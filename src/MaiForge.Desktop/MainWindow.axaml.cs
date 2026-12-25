@@ -132,6 +132,7 @@ public sealed partial class MainWindow : Window
             _held.Clear();
             ClearFreehandHint();
             if (_gesture is { Mode: Drag.Draw }) CancelStroke();
+            else if (_gesture != null) CancelGesture();
         };
         _timer.Tick += (_, _) => PlaybackTick();
         _autosave.Tick += async (_, _) =>
@@ -166,6 +167,7 @@ public sealed partial class MainWindow : Window
         Closing += ClosingEditor;
         Closed += (_, _) =>
         {
+            StopPressDelay();
             _timer.Stop(); _debounce.Stop(); _autosave.Stop();
             _audioCursor.Dispose();
             _transport.Dispose(); _art.Dispose(); ReleaseArchive();
@@ -186,7 +188,7 @@ public sealed partial class MainWindow : Window
     private void Error(string message) => Info(message, true);
     private void Reload(bool keepCode = false, bool followCursor = true)
     {
-        if (_chain != null) CancelGesture();
+        if (_chain != null || _gesture != null) CancelGesture();
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
         var draft = Drafts.GetValueOrDefault(_id);

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
@@ -13,6 +16,39 @@ public sealed partial class MainWindow
         10 => Tool.TouchHold,
         _ => _tool
     };
+
+    private static bool SameKind(Tool tool, SimaiNote n) => tool switch
+    {
+        Tool.Tap => n.Kind == SimaiNoteKind.Tap,
+        Tool.Hold => n.Kind == SimaiNoteKind.Hold,
+        Tool.Touch => n.Kind == SimaiNoteKind.Touch,
+        Tool.TouchHold => n.Kind == SimaiNoteKind.TouchHold,
+        Tool.Slide or Tool.Wifi => Notation.IsSlide(n),
+        _ => false
+    };
+
+    private IDisposable? _pressDelay;
+    private void StopPressDelay()
+    {
+        _pressDelay?.Dispose();
+        _pressDelay = null;
+    }
+
+    private void ArmPressDelay(Gesture g)
+    {
+        if (g is not { Mode: Drag.Place, Right: false, Hit: { Tail: false } hit } ||
+            _star != null || _chain != null || !SameKind(PlacementTool(g.OnField, g.From.Y), hit.Note)) return;
+        StopPressDelay();
+        Info($"短按叠放   ·   保持 {_settings.MoveDelay:0.###} 秒后可移动");
+        _pressDelay = DispatcherTimer.RunOnce(() =>
+        {
+            _pressDelay = null;
+            if (!ReferenceEquals(_gesture, g) || g.Revision != _editor.Revision || _busy) return;
+            _gesture = g with { Mode = Drag.Move };
+            SelectNotes([hit.Note]);
+            Info("已选中音符   ·   拖动移动，松手确认   ·   Esc 取消");
+        }, TimeSpan.FromSeconds((double)_settings.MoveDelay));
+    }
 
     private int TargetRow(int lane) => Types ? _rows.IndexOf(lane) + 1 : lane;
 

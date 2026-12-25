@@ -111,6 +111,7 @@ public sealed partial class MainWindow
                 }
                 g.To = e.GetPosition(surface);
                 if (g.Mode == Drag.Place) g.PaintTap = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                if (_pressDelay != null && double.Hypot(g.To.X - g.From.X, g.To.Y - g.From.Y) > 5) StopPressDelay();
                 if (g.Mode == Drag.Draw)
                 {
                     AddStrokePoint(g, Local(g.To));
@@ -138,6 +139,7 @@ public sealed partial class MainWindow
                 if (_gesture is not { } g || g.OnField != field) return;
                 g.To = e.GetPosition(surface);
                 if (g.Mode == Drag.Place) g.PaintTap = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                StopPressDelay();
                 _gesture = null;
                 e.Pointer.Capture(null);
                 Guard(() => Release(g));
@@ -153,7 +155,7 @@ public sealed partial class MainWindow
             {
                 surface.Cursor = null;
                 if (_gesture is { Mode: Drag.Draw } && field) { CancelStroke(); return; }
-                if (_gesture?.OnField == field) _gesture = null;
+                if (_gesture?.OnField == field) { StopPressDelay(); _gesture = null; }
                 Redraw();
             };
             surface.PointerWheelChanged += (_, e) =>
@@ -200,11 +202,13 @@ public sealed partial class MainWindow
             double approach = key == 0 ? _display.TouchApproach : _display.Approach;
             if (lead > approach || _seconds > (double)n.EndSeconds + .05) continue;
             var center = key == 0 ? Zone(Notation.Zone(n)) : Key(key, _display.Radius(lead));
-            if ((center - p).Length < 64) return new Hit(n, center.X, center.Y, false);
+            if ((center - p).Length < 64 && (n.Branches.Count == 0 || lead >= -.05))
+                return new Hit(n, center.X, center.Y, false);
+            if (!_display.ShowSlide((double)n.TimeSeconds, _seconds)) continue;
             int index = 0;
             foreach (var segment in n.Branches.SelectMany(b => b.Segments))
             {
-                if ((Key(segment.Path[^1] - '0') - p).Length < 55) return new Hit(n, 0, 0, true, index);
+                if (_seconds <= (double)segment.EndSeconds && (Key(segment.Path[^1] - '0') - p).Length < 55) return new Hit(n, 0, 0, true, index);
                 index++;
             }
         }
@@ -324,7 +328,23 @@ public sealed partial class MainWindow
             hit = _chain == null ? Pick(p, field) : null;
             if (right && _star != null) { CancelGesture(); return; }
             if (_tool == Tool.Erase || right && !(field && _tool is Tool.Touch or Tool.TouchHold)) mode = Drag.Delete;
-            else if (_tool != Tool.Select) mode = Drag.Place;
+            else if (_tool != Tool.Select)
+            {
+                var tool = PlacementTool(field, p.Y);
+                mode = Drag.Place;
+                if (!right && _star == null && _chain == null && hit is { } target)
+                {
+                    // Tail handles take priority, including an unselected note under its own drawing tool.
+                    if (target.Tail && SameKind(tool, target.Note) &&
+                        (!field || _selected.Contains(target.Note.Id) || !e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+                    {
+                        SelectNotes([target.Note]);
+                        mode = Drag.Stretch;
+                    }
+                    else if (!SameKind(tool, target.Note) && _selected.Contains(target.Note.Id))
+                        mode = target.Tail ? Drag.Stretch : Drag.Move;
+                }
+            }
             else if (hit.HasValue)
             {
                 var n = hit.Value.Note;
@@ -346,6 +366,7 @@ public sealed partial class MainWindow
             TempoTarget = tempoTarget, MarkerIndex = marker, MarkerStart = marker < 0 ? 0 : _marks[marker], PixelsPerSecond = _pps
         };
         e.Pointer.Capture(surface);
+        ArmPressDelay(_gesture);
         Redraw();
     }
 
@@ -539,6 +560,7 @@ public sealed partial class MainWindow
     }
     private void CancelGesture()
     {
+        StopPressDelay();
         var active = _gesture;
         _gesture = null; _star = null;
         if (_chain != null)

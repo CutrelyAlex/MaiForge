@@ -632,6 +632,43 @@ internal class Program
                 Gesture(timeline, new(X(1.75), Y(1)), new(X(2.15), Y(5)));
                 var tapEnd = editor.Document.FindNote(editor.Selection!);
                 Assert(editor.Selected.Count == 1 && tapEnd.Token == "5" && tapEnd.TimeSeconds == 2.15m, "single Tap follows pointer");
+                await Task.Delay(100);
+                var targetTap = new Point(X(2.15), Y(5));
+                Gesture(timeline, targetTap, targetTap);
+                Assert(editor.Document.Difficulties[0].Notes.Count(n => n.TimeSeconds == 2.15m && n.Token == "5") == 2,
+                    "short press stacks even when selected");
+                Send(Key.Z, KeyModifiers.Control);
+                await Task.Delay(90);
+                async Task LongPressTap(double seconds, bool drift)
+                {
+                    var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+                    var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                    Point P(Point p) => timeline.TranslatePoint(p, w)!.Value;
+                    timeline.RaiseEvent(new PointerPressedEventArgs(timeline, pointer, w, P(targetTap), 0, down, 0, 1));
+                    var jitter = new Point(drift ? 15 : 1, 1);
+                    timeline.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, timeline, pointer, w, P(targetTap + jitter), 1, down, 0));
+                    await Task.Delay(TimeSpan.FromSeconds(seconds));
+                    var end = P(new Point(X(2.35), Y(7)));
+                    timeline.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, timeline, pointer, w, end, 2, down, 0));
+                    timeline.RaiseEvent(new PointerReleasedEventArgs(timeline, pointer, w, end, 3,
+                        new PointerPointProperties(0, PointerUpdateKind.LeftButtonReleased), 0, MouseButton.Left));
+                }
+                await LongPressTap(.95, false);
+                var movedTap = editor.Document.FindNote(editor.Selection!);
+                Assert(movedTap.Token == "7" && movedTap.TimeSeconds == 2.35m &&
+                    editor.Document.Difficulties[0].Notes.Count == baseDoc.Difficulties[0].Notes.Count + 1, "held same note moves");
+                Send(Key.Z, KeyModifiers.Control);
+                await Task.Delay(90);
+                Set("_settings", new StudioSettings(MoveDelay: .12m));
+                await LongPressTap(.21, true);
+                Assert(editor.Document.Difficulties[0].Notes.Count == baseDoc.Difficulties[0].Notes.Count + 2, "early movement cancels long press");
+                Send(Key.Z, KeyModifiers.Control);
+                await Task.Delay(90);
+                await LongPressTap(.21, false);
+                Assert(editor.Document.Difficulties[0].Notes.Count == baseDoc.Difficulties[0].Notes.Count + 1 &&
+                    editor.Document.FindNote(editor.Selection!).TimeSeconds == 2.35m, "adjustable long press");
+                Set("_settings", new StudioSettings());
+                Send(Key.Z, KeyModifiers.Control);
                 Send(Key.Z, KeyModifiers.Control);
                 Gesture(timeline, new(X(2.15), Y(5)), new(X(1.75), Y(1)), KeyModifiers.Shift);
                 Assert(editor.Selected.Count == 5 && editor.Selected.All(id => editor.Document.FindNote(id).Token.Length == 1), "reverse brush without break");
@@ -651,6 +688,7 @@ internal class Program
                 Assert(editor.Selection == hold.Id, "select the middle of a Hold");
                 Gesture(timeline, new(X(2.05), Y(3)), new(X(2.25), Y(5)));
                 Assert(editor.Selected.Contains(hold.Id), "marquee across Hold body");
+                Send(Key.H);
                 Gesture(timeline, new(X(2.55), Y(4)), new(X(2.95), Y(4)));
                 Assert(editor.Document.FindNote(editor.Selection!).HoldLength?.Seconds == 1.2m, "resize");
                 Send(Key.Z, KeyModifiers.Control); Send(Key.Z, KeyModifiers.Control);
@@ -761,6 +799,7 @@ internal class Program
                 Send(Key.V);
                 await Task.Delay(130);
                 Call("Seek", 1.75, true);
+                Send(Key.Q);
                 Gesture(timeline, new(X(2.55), Y(6)), new(X(2.65), Y(6)));
                 Assert(editor.Document.FindNote("5:6").Branches[0].Segments[0].Duration.Seconds == .5m, "sample segment " + editor.Document.FindNote("5:6").Token);
                 Send(Key.Z, KeyModifiers.Control);
