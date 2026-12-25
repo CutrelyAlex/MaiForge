@@ -64,6 +64,17 @@ internal class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                void CheckModeBar()
+                {
+                    var buttons = new[] { Find<Button>("EditMode"), Find<Button>("ViewMode"), Find<Button>("Export") };
+                    var centers = buttons.Select(b => b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value).ToArray();
+                    if (Math.Abs(centers[1].X - w.Bounds.Width / 2) > 1 || centers[0].X >= centers[1].X || centers[1].X >= centers[2].X ||
+                        centers.Any(p => Math.Abs(p.Y - centers[0].Y) > 1) ||
+                        buttons.Where((button, i) => w.InputHitTest(centers[i]) is not Visual hit ||
+                            hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
+                        throw new Exception("Mode bar misaligned or obscured");
+                }
+                CheckModeBar();
                 Snapshot("studio", scale);
                 var art = Get<object>("_art");
                 var skin = art.GetType().GetProperty("SkinFolder")!.GetValue(art);
@@ -464,6 +475,7 @@ internal class Program
 
                 w.Width = 940; w.Height = 600;
                 await Task.Delay(250);
+                CheckModeBar();
                 Snapshot("compact2");
                 Find<ToggleButton>("LayerDetails").IsChecked = true;
                 await Task.Delay(90);
@@ -736,14 +748,23 @@ internal class Program
                 Get<Action>("_acceptSheet")();
                 await measure.WaitAsync(TimeSpan.FromSeconds(2));
                 Assert(double.TryParse(destination.Text, out var tempo) && tempo is > 80 and < 210, "tap tempo");
-                var exportDialog = (Task)Call("ExportDialog")!;
+                Click(Find<Button>("Export"));
                 await Task.Delay(120);
                 Snapshot("export-chart", scale);
                 var mode = modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "导出视频");
                 mode.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(100);
                 Snapshot("export-video", scale);
-                Get<Action>("_dismiss")(); await exportDialog;
+                Get<Action>("_dismiss")();
+                await Task.Delay(100);
+                Assert(!Get<bool>("_busy") && Find<ToggleButton>("EditMode").IsChecked == true, "export returns to editor");
+                Click(Find<Button>("ViewMode"));
+                Click(Find<Button>("Export"));
+                await Task.Delay(100);
+                Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "返回预览"));
+                await Task.Delay(100);
+                Assert(!modal.IsVisible && Find<ToggleButton>("ViewMode").IsChecked == true, "export returns to preview");
+                Click(Find<Button>("EditMode"));
                 var repeat = Find<ToggleButton>("Repeat");
                 Call("Seek", 1.7, true); Call("SetLoop", true);
                 Call("Seek", 1.86, true); Call("SetLoop", false);

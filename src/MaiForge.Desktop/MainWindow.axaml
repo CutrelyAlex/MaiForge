@@ -90,22 +90,21 @@
   <Grid>
   <Grid x:Name="Layout" RowDefinitions="36,36,*,4,38,245,23">
     <Border x:Name="FileBar" Background="#18191D" Padding="12,0" BorderBrush="#30323A" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+      <Grid ColumnDefinitions="3*,2*,3*" ColumnSpacing="14">
         <StackPanel Classes="bar" Spacing="10">
           <Image x:Name="BrandMark" Width="24" Height="24" Source="/Brand/Mark.png"
                  VerticalAlignment="Center" AutomationProperties.Name="MaiForge" ToolTip.Tip="MaiForge"/>
           <Menu x:Name="Commands" VerticalAlignment="Center" Background="Transparent"/>
         </StackPanel>
         <TextBlock x:Name="SongName" Grid.Column="1" HorizontalAlignment="Center" Classes="dim"/>
-        <StackPanel Grid.Column="2" Classes="bar">
+        <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <Button x:Name="ImportAudio" Content="＋ 导入音频" Classes="flat"/>
           <Button x:Name="Save" Content="保存" Classes="flat" ToolTip.Tip="保存工程   Ctrl+S"/>
-          <Button x:Name="Export" Content="导出   ↗" Padding="13,3"/>
         </StackPanel>
       </Grid>
     </Border>
     <Border Grid.Row="1" Background="#202126" Padding="8,0">
-      <Grid ColumnDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto,*">
         <StackPanel Classes="bar">
           <Button x:Name="Undo" Content="↶" FontSize="18" Classes="flat" ToolTip.Tip="撤销   Ctrl+Z"/>
           <Button x:Name="Redo" Content="↷" FontSize="18" Classes="flat" ToolTip.Tip="重做   Ctrl+Y"/>
@@ -119,10 +118,11 @@
           </Grid>
         </StackPanel>
         <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
-          <ToggleButton x:Name="EditMode" Classes="flat" Content="制谱" IsChecked="True"/>
-          <ToggleButton x:Name="ViewMode" Classes="flat" Content="预览"/>
+          <ToggleButton x:Name="EditMode" Classes="flat" Width="52" Content="制谱" IsChecked="True"/>
+          <ToggleButton x:Name="ViewMode" Classes="flat" Width="52" Content="预览"/>
+          <Button x:Name="Export" Classes="flat" Width="52" Content="导出" ToolTip.Tip="导出谱面或视频"/>
         </StackPanel>
-        <StackPanel Grid.Column="2" Classes="bar">
+        <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <ToggleButton x:Name="BreakLock" Content="绝赞  ⇧" ToolTip.Tip="点击锁定绝赞，按住 Shift 可临时使用"/>
           <ToggleButton x:Name="ExLock" Content="保护套  Alt" ToolTip.Tip="点击锁定 EX，按住 Alt 可临时使用"/>
           <TextBlock Margin="8,0,0,0" Classes="dim" Text="吸附"/>

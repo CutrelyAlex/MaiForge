@@ -127,7 +127,7 @@ public sealed partial class MainWindow
         content.Margin = new Thickness(24, 8);
         do
         {
-            if (await Sheet("导出", content, ["开始导出", "返回制谱"], page: true) != 1) return;
+            if (await Sheet("导出", content, ["开始导出", _preview ? "返回预览" : "返回制谱"], page: true) != 1) return;
             if (destination == null) await PickDestination();
         } while (destination == null);
         if (video.IsChecked == true)
