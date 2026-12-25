@@ -30,6 +30,8 @@ internal class Program
         Check(MuriAnalysis.Run(Parse("1-5[4:1],,,,,,,,5"), true, false).Issues.Any(i => i.Kind == MuriKind.撞尾), "tail");
         Check(MuriAnalysis.Run(Parse("1/3/5"), false, true).Issues is [{ Hands: 3 }], "multi");
         Check(MuriAnalysis.Run(Parse("1/3"), true, true).Issues.Length == 0, "pair");
+        Check(MuriAnalysis.Run(Parse("1b/Cf/B4/B5/E5"), false, true).Issues.Length == 0, "offset palm over touch group");
+        Check(MuriAnalysis.Run(Parse("1b/Cf/B4/B5/A5"), false, true).Issues is [{ Hands: 3 }], "over-wide group");
         var parallel = Parse("5>8[8:1]/8-5[8:1],,,,8-3[8:1]/5-8[8:1]");
         var jumps = MuriAnalysis.Run(parallel, false, true);
         Check(jumps.Issues.Any(i => i.Kind == MuriKind.内屏 && i.Detail.Contains("B6(跳过)")), "early judgement");

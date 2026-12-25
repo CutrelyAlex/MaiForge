@@ -171,6 +171,31 @@ internal sealed partial class MuriAnalysis
         return u.X * v.X + u.Y * v.Y >= .99863 * u.Length * v.Length;
     }
 
+    // A single palm fits if the radius-180 discs around all target points intersect.
+    // Testing the two possible centres through each boundary pair avoids bias towards
+    // a dense cluster, e.g. a central touch together with B4, B5 and E5.
+    private static bool FitsOneHand(SKPoint[] targets)
+    {
+        const float radius = 180;
+        bool Covers(SKPoint center) => targets.All(p => (p - center).Length <= radius + .001f);
+        if (targets.Length < 2 || Covers(targets[0])) return true;
+        for (int i = 0; i < targets.Length; i++)
+            for (int j = i + 1; j < targets.Length; j++)
+            {
+                var a = targets[i];
+                var b = targets[j];
+                var delta = b - a;
+                float distance = delta.Length;
+                if (distance > 2 * radius) return false;
+                if (distance < .001f) continue;
+                var middle = new SKPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+                float h = MathF.Sqrt(radius * radius - distance * distance / 4) / distance;
+                var offset = new SKPoint(-delta.Y * h, delta.X * h);
+                if (Covers(middle + offset) || Covers(middle - offset)) return true;
+            }
+        return false;
+    }
+
     private void CountHands()
     {
         var active = new List<Hand>();
@@ -189,8 +214,7 @@ internal sealed partial class MuriAnalysis
             foreach (var batch in distinct.Where(h => h.Touch && h.Source.HoldLength == null).GroupBy(h => h.Start))
             {
                 var points = batch.Select(h => Zone(h.Pad)).ToArray();
-                var center = new SKPoint(points.Average(p => p.X), points.Average(p => p.Y));
-                count -= points.Length - (points.All(p => (p - center).Length <= 180) ? 1 : 2);
+                count -= points.Length - (FitsOneHand(points) ? 1 : 2);
             }
             if (count <= 2 || !seen.Add(string.Join(",", distinct.Select(h => h.Source.Id)))) continue;
             var target = group.Last();
