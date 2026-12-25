@@ -286,6 +286,12 @@ public sealed partial class MainWindow : Window
         MarkB.Click += (_, _) => SetLoop(false);
         More.Click += (_, _) => ZoomTimeline(1.25);
         Less.Click += (_, _) => ZoomTimeline(.8);
+        Timeline.SizeChanged += (_, _) => UpdateLaneScroll();
+        LaneScroll.ValueChanged += (_, _) =>
+        {
+            _hits.Clear();
+            Timeline.InvalidateVisual();
+        };
         ByKey.Click += (_, _) => GroupTracks(false);
         ByType.Click += (_, _) => GroupTracks(true);
         EditMode.Click += (_, _) => SetPreview(false);
@@ -307,6 +313,7 @@ public sealed partial class MainWindow : Window
     private void ZoomField(float delta) => SetDisplay(_display with { Zoom = Math.Clamp(_display.Zoom + delta, .4f, 1.8f) });
     private void GroupTracks(bool type)
     {
+        LaneScroll.Value = 0;
         ByType.IsChecked = type; ByKey.IsChecked = !type;
         ArrangeLanes();
         Redraw();

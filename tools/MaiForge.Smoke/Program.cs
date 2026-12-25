@@ -237,7 +237,53 @@ internal class Program
                 Assert(Math.Abs(Get<double>("_pps") - zoomBefore) < .001, "timeline zoom in");
                 var origin = Get<double>("_origin");
                 double X(double s) => 127 + (s - origin) * 175;
-                double Y(int row) => 21 + timeline.Bounds.Height * .15 + (row - .5) * (timeline.Bounds.Height * .85 - 21) / 10;
+                double Y(int row) => (float)Call("Y", row)!;
+                void Wheel(double y, double delta, KeyModifiers mods)
+                {
+                    var ptr = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+                    var position = timeline.TranslatePoint(new Point(X(1), y), w)!.Value;
+                    var e = new PointerWheelEventArgs(timeline, ptr, w, position, 0,
+                        new PointerPointProperties(0, PointerUpdateKind.Other), mods, new Vector(0, delta));
+                    timeline.RaiseEvent(e);
+                    Assert(e.Handled, "timeline wheel");
+                }
+                var laneScroll = Find<ScrollBar>("LaneScroll");
+                double anchor = Y(5), stepBefore = Y(2) - Y(1);
+                Wheel(anchor, 4, KeyModifiers.Alt);
+                await Task.Delay(100);
+                double enlarged = Y(2) - Y(1);
+                Assert(enlarged > stepBefore * 2 && Math.Abs(Y(5) - anchor) < .01 &&
+                    laneScroll.IsEffectivelyVisible && laneScroll.Maximum > 0 && laneScroll.Bounds.Height > 0 &&
+                    Get<double>("_pps") == zoomBefore && Get<double>("_origin") == origin, "anchored lane zoom");
+                double oldScroll = laneScroll.Value;
+                Wheel(anchor, -1, KeyModifiers.Shift);
+                Assert(laneScroll.Value > oldScroll && Get<double>("_origin") == origin, "vertical wheel scroll");
+                laneScroll.Value = laneScroll.Maximum;
+                await Task.Delay(90);
+                Assert((int)Call("Row", Y(10))! == 10 && (int)Call("Row", 27d)! == 0 &&
+                    Y(10) < timeline.Bounds.Height && Y(1) < 0, "scroll coordinates with pinned audio");
+                var laneLock = new Point(110, Y(10));
+                Gesture(timeline, laneLock, laneLock);
+                Assert(Get<HashSet<int>>("_locked").SetEquals([10]), "lock correct lane after scroll");
+                Gesture(timeline, laneLock, laneLock);
+                var lastNote = baseDoc.Difficulties[0].Notes.Single(n => n.Kind == SimaiNoteKind.TouchHold);
+                var lastPoint = new Point((float)Call("X", (double)lastNote.TimeSeconds)!, Y(10));
+                Gesture(timeline, lastPoint, lastPoint);
+                Assert(editor.Selected.Contains(lastNote.Id), "select visible TouchHold after scrolling");
+                Snapshot("lane-zoom", scale);
+                Call("GroupTracks", true);
+                await Task.Delay(70);
+                Assert(Math.Abs(Y(2) - Y(1) - enlarged) < .01, "group tracks retain explicit width");
+                Call("GroupTracks", false);
+                Call("SaveLayout");
+                Call("ResetLaneHeight");
+                Assert(Math.Abs(Y(2) - Y(1) - stepBefore) < .01 && laneScroll.Value == 0, "reset lane size");
+                Call("LoadLayout");
+                Assert(Math.Abs(Y(2) - Y(1) - enlarged) < .01, "persist lane size");
+                Wheel(anchor, -4, KeyModifiers.Alt);
+                Assert(Math.Abs(Y(2) - Y(1) - stepBefore) < .01 && !laneScroll.IsVisible, "zoom back out");
+                Call("ResetLaneHeight");
+                Console.WriteLine("Alt wheel lane zoom, pinned audio, scrollbar and lane hit tests OK");
                 Point Pad(int key)
                 {
                     double a = (key * 45 - 112.5) * Math.PI / 180, radius = field.Bounds.Height * .41;

@@ -57,6 +57,7 @@ public sealed partial class MainWindow
         _loopA = session?.ProjectFile.LoopStart ?? 0; _loopB = session?.ProjectFile.LoopEnd ?? 0;
         _marks.AddRange(session?.ProjectFile.Markers ?? []);
         _seconds = 0; _origin = -.15;
+        LaneScroll.Value = 0;
         SetGridMeter(session?.ProjectFile.Meter ?? TimeSignature.CommonTime);
         BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
         Reload();

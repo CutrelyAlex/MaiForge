@@ -64,6 +64,7 @@ public sealed partial class MainWindow
             ("粘贴     Ctrl+V", Paste), ("删除     Del", DeleteNotes), ("查找     Ctrl+F", () => Run(Search)));
         var view = MenuGroup("视图", ("#工作区", () => { }), ("保存为启动布局", SaveLayout), ("恢复默认布局", ResetLayoutNow),
             ("#预览与轨道", () => { }), ("全屏预览     F11", ToggleFull),
+            ("恢复默认轨道宽度", ResetLaneHeight),
             ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }));
         view.Items.Insert(1, LayoutMenu());
         MenuGroup("配置", ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)),
@@ -128,7 +129,7 @@ public sealed partial class MainWindow
             Tool.Wifi => "圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消",
             Tool.Touch => "点击触区放置   ·   右键放置并前进一格",
             Tool.Erase => "单击或框选删除   ·   Ctrl+Z 撤销",
-            Tool.Pan => "拖动平移时间轴   ·   Ctrl + 滚轮缩放",
+            Tool.Pan => "拖动平移时间轴   ·   Ctrl + 滚轮缩放时间   ·   Alt + 滚轮缩放轨道宽度",
             _ => "点击圆盘或轨道放置，时间轴拖动可连续落键   ·   Shift 绝赞   ·   Alt 保护套"
         });
     }

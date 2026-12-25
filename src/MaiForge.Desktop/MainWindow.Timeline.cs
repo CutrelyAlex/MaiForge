@@ -74,6 +74,7 @@ public sealed partial class MainWindow
                 }
             }
         }
+        UpdateLaneScroll();
     }
     private static readonly SKPath Speaker = SKPath.ParseSvgPathData("M-8 -3H-5L0 -7V7L-5 3H-8Z");
     private static readonly SKPath SoundOn = SKPath.ParseSvgPathData("M3 -3Q6 0 3 3 M5 -6Q11 0 5 6");
@@ -82,11 +83,42 @@ public sealed partial class MainWindow
     private void ToggleMute() => Volume.Value = Volume.Value > 0 ? 0 : _previousVolume;
     private float AudioHeight => (float)Math.Clamp(Timeline.Bounds.Height * .15, 20, 51);
     private float Top => AudioHeight + Ruler;
-    private float RowHeight => Math.Max(1, ((float)Timeline.Bounds.Height - Top) / Math.Max(1, Rows));
+    private const float DefaultLaneHeight = 18, MinLaneHeight = 12, MaxLaneHeight = 64;
+    private float RowHeight { get; set; } = DefaultLaneHeight;
     private float X(double seconds) => Gutter + (float)((seconds - _origin) * _pps);
     private double Time(double x) => _origin + (x - Gutter) / _pps;
-    private float Y(int row) => Top + RowHeight * (row - .5f);
-    private int Row(double y) => y < Top ? 0 : Math.Clamp((int)((y - Top) / RowHeight) + 1, 1, Rows);
+    // The ruler and audio track stay pinned. All lane geometry shares this scroll offset.
+    private float Y(int row) => Top + RowHeight * (row - .5f) - (float)LaneScroll.Value;
+    private int Row(double y) => y < Top ? 0 : (int)((y - Top + LaneScroll.Value) / RowHeight) + 1;
+
+    private void UpdateLaneScroll()
+    {
+        double viewport = Math.Max(0, Timeline.Bounds.Height - Top);
+        LaneScroll.Margin = new Thickness(0, Top, 0, 0);
+        LaneScroll.SmallChange = RowHeight;
+        LaneScroll.LargeChange = Math.Max(RowHeight, viewport - RowHeight);
+        LaneScroll.ViewportSize = viewport;
+        LaneScroll.Maximum = Math.Max(0, Rows * RowHeight - viewport);
+        LaneScroll.Value = Math.Min(LaneScroll.Maximum, LaneScroll.Value);
+        LaneScroll.IsVisible = viewport > 0 && LaneScroll.Maximum > .01;
+    }
+
+    private void SetLaneHeight(float height, double anchorY)
+    {
+        double offset = Math.Max(0, anchorY - Top);
+        double row = (LaneScroll.Value + offset) / RowHeight;
+        RowHeight = Math.Clamp(height, MinLaneHeight, MaxLaneHeight);
+        UpdateLaneScroll();
+        LaneScroll.Value = Math.Clamp(row * RowHeight - offset, 0, LaneScroll.Maximum);
+        _hits.Clear();
+        Timeline.InvalidateVisual();
+    }
+
+    private void ResetLaneHeight()
+    {
+        LaneScroll.Value = 0;
+        SetLaneHeight(DefaultLaneHeight, Top);
+    }
 
     private static int KeyLane(SimaiNote n) => n.Kind switch { SimaiNoteKind.Touch => 9, SimaiNoteKind.TouchHold => 10, _ => Notation.Key(n) };
     private static int TypeLane(SimaiNote n) => n.Kind switch
@@ -129,11 +161,15 @@ public sealed partial class MainWindow
 
         float font = Math.Clamp(rh * .66f, 9, 12);
         d.Label($"轨道  {Rows + 1}", new(14, Ruler / 2), 11, 0x9DA5B6, SKTextAlign.Left);
+        c.Save();
         for (int row = 0; row <= Rows; row++)
         {
+            if (row == 1) c.ClipRect(new SKRect(0, Top, width, height));
             int lane = row == 0 ? 0 : _rows[row - 1];
             float h = row == 0 ? AudioHeight : rh;
             float y = row == 0 ? Ruler + h / 2 : Y(row);
+            if (row > 0 && y + h / 2 <= Top) continue;
+            if (y - h / 2 >= height) break;
             bool focus = row != 0 && active.Any(n => Occupies(n, row));
             d.Box(0, y - h / 2, width, h, focus ? 0x20333Bu : row % 2 == 0 ? 0x1D1F25u : 0x191B20u);
             d.Line(new(0, y - h / 2), new(width, y - h / 2), 0x33353E, .8f);
@@ -162,6 +198,7 @@ public sealed partial class MainWindow
                 c.DrawArc(SKRect.Create(109, y - 6, 6, 9), 180, locked ? 180 : 130, false, d.Color(col, 1.3f));
             }
         }
+        c.Restore();
         d.Line(new(Gutter, 0), new(Gutter, height), 0x484C59, 1);
         c.Save();
         c.ClipRect(new SKRect(Gutter, 0, width, height));
@@ -189,7 +226,9 @@ public sealed partial class MainWindow
             }
         }
         else if (_track == null) d.Label("＋   单击导入音频", new(Gutter + 15, Ruler + AudioHeight / 2), 12, 0x98A5BD, SKTextAlign.Left);
-        float radius = Math.Min(8, rh * .31f);
+        c.Save();
+        c.ClipRect(new SKRect(Gutter, Top, width, height));
+        float radius = Math.Min(14, rh * .31f);
         foreach (var v in _scene.Notes)
         {
             var n = v.Note;
@@ -264,6 +303,9 @@ public sealed partial class MainWindow
             int row = Types ? _rows.IndexOf(touch ? 14 : 11) + 1 : touch ? 9 : take.Token[0] - '0';
             d.Ring(new(X(At(take.Beat)), Y(row)), radius, 0xF97665, 3);
         }
+        c.Restore();
+        float firstVisible = Top;
+        _hits.RemoveAll(h => h.Y < firstVisible || h.Y >= height);
         float cursor = X(_seconds);
         d.Line(new(cursor, 0), new(cursor, height), Playfield.Mint, 1.4f);
         d.Box(cursor - 5, 0, 10, 12, Playfield.Mint, 2);
@@ -303,7 +345,9 @@ public sealed partial class MainWindow
             {
                 float x = X(At(SnapAt(Time(g.To.X))));
                 d.Line(new(x, 0), new(x, height), 0xBDEEFF, 1);
-                d.Ring(new(x, Y(Math.Max(1, Row(g.To.Y)))), radius + 2, Playfield.Ice, 2);
+                int row = Row(g.To.Y);
+                if (row > 0 && row <= Rows && Y(row) >= Top)
+                    d.Ring(new(x, Y(row)), radius + 2, Playfield.Ice, 2);
             }
         }
         DrawTempoMarkers(d, width);

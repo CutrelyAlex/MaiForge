@@ -158,6 +158,13 @@ public sealed partial class MainWindow
                 if (_gesture != null) { e.Handled = true; return; }
                 if (field && e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomField(e.Delta.Y > 0 ? .1f : -.1f);
                 else if (field) StepCursor(e.Delta.Y > 0 ? -1 : 1);
+                else if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+                {
+                    SetLaneHeight(RowHeight * (float)Math.Pow(1.2, e.Delta.Y), e.GetPosition(surface).Y);
+                    Info($"轨道宽度  {RowHeight / DefaultLaneHeight:P0}   ·   Alt + 滚轮缩放   ·   Shift + 滚轮上下滚动");
+                }
+                else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                    LaneScroll.Value -= (e.Delta.Y + e.Delta.X) * RowHeight * 2;
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomTimeline(e.Delta.Y > 0 ? 1.2 : 1 / 1.2, e.GetPosition(surface).X);
                 else { _origin = Math.Max(StartTime - 1, _origin - (e.Delta.Y + e.Delta.X) * 100 / _pps); Redraw(); }
                 e.Handled = true;
@@ -170,7 +177,7 @@ public sealed partial class MainWindow
     private Hit? Pick(Point point, bool field)
     {
         if (!field)
-            return _hits.Where(h => Math.Abs(h.X - point.X) < 10 && Math.Abs(h.Y - point.Y) < Math.Max(3, RowHeight * .5))
+            return _hits.Where(h => Math.Abs(h.X - point.X) < Math.Clamp(RowHeight * .35, 10, 16) && Math.Abs(h.Y - point.Y) < Math.Max(3, RowHeight * .5))
                 .OrderBy(h => Math.Abs(h.X - point.X) + Math.Abs(h.Y - point.Y)).Cast<Hit?>().FirstOrDefault();
         var p = Local(point);
         foreach (var v in _scene.Notes.OrderBy(n => Math.Abs((double)n.Note.TimeSeconds - _seconds)))
@@ -235,6 +242,7 @@ public sealed partial class MainWindow
         {
             if (p.Y < Ruler) return;
             int row = Row(p.Y);
+            if (row > Rows) return;
             if (row == 0)
             {
                 if (p.X > 100) ToggleMute();
@@ -298,6 +306,7 @@ public sealed partial class MainWindow
         else
         {
             if (_preview) { TogglePlay(); return; }
+            if (!field && Row(p.Y) > Rows && _tool != Tool.Select) return;
             if (field && Local(p).Length > 578) return;
             if (_transport.Running) PauseAndUpdate(false);
             BeforeEdit();

@@ -12,7 +12,8 @@ public sealed partial class MainWindow
 {
     private sealed record WorkspaceSettings(double Left, double Right, double Bottom, Display Display, bool Types,
         int Division, double Scale, double Volume, double ClickLevel, double Offset, bool Advance, double AnswerDelay = 0,
-        bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true, bool SnapMarkers = true);
+        bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true, bool SnapMarkers = true,
+        float LaneHeight = DefaultLaneHeight);
 
     private bool _showCode = true, _showInspector = true, _showTimeline = true;
 
@@ -89,7 +90,7 @@ public sealed partial class MainWindow
         Column(4, RightSplit, inspector);
         Column(5, InspectorPane, inspector, 218);
         Layout.RowDefinitions[3].MaxHeight = Layout.RowDefinitions[5].MaxHeight = timeline ? double.PositiveInfinity : 0;
-        BottomSplit.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
+        BottomSplit.IsVisible = TimelinePane.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
         ByKey.IsVisible = ByType.IsVisible = timeline;
         AxisTitle.IsVisible = timeline && Bounds.Width >= 1100;
         if (timeline) Timeline.InvalidateVisual();
@@ -109,6 +110,7 @@ public sealed partial class MainWindow
         Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(Bounds.Height * .32, 190, 370));
         ApplyPanels();
         SetDisplay(_display with { Zoom = 1, Zones = true, Guides = false });
+        ResetLaneHeight();
         GroupTracks(false);
     }
 
@@ -148,7 +150,7 @@ public sealed partial class MainWindow
         var cols = Workspace.ColumnDefinitions;
         var state = new WorkspaceSettings(cols[1].Width.Value, cols[5].Width.Value, Layout.RowDefinitions[5].Height.Value,
             _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs,
-            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true);
+            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true, RowHeight);
         Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
         string temp = LayoutPath + "." + Guid.NewGuid().ToString("N");
         try
@@ -179,6 +181,7 @@ public sealed partial class MainWindow
             StarLead = Math.Clamp(state.Display.StarLead, Display.MinStarLead, Display.MaxStarLead),
             Brightness = Math.Clamp(state.Display.Brightness, 0, 95), Layers = state.Display.Layers ?? new()
         });
+        SetLaneHeight(state.LaneHeight, Top);
         GroupTracks(state.Types);
         _pps = Math.Clamp(state.Scale, 20, 2000);
         if (Array.IndexOf(_divs, state.Division) is >= 0 and var index) GridSize.SelectedIndex = index;
