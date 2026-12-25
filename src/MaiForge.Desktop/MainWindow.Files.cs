@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia.Controls;
+using MaiForge.Core;
 using MaiForge.Simai;
 using System.IO.Compression;
 using System.Text;
@@ -56,6 +57,7 @@ public sealed partial class MainWindow
         _loopA = session?.ProjectFile.LoopStart ?? 0; _loopB = session?.ProjectFile.LoopEnd ?? 0;
         _marks.AddRange(session?.ProjectFile.Markers ?? []);
         _seconds = 0; _origin = -.15;
+        SetGridMeter(session?.ProjectFile.Meter ?? TimeSignature.CommonTime);
         BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
         Reload();
         SetTool(Tool.Select);
@@ -350,6 +352,7 @@ public sealed partial class MainWindow
                 var video = await StageMedia(_art.Video?.Path, staging, "pv");
                 var next = await MaiForgeProjectSession.OpenAsync(staging);
                 next.SelectDifficulty(_id); next.SetMedia(audio, bg, video);
+                next.SetMeter(_meter);
                 next.SetTimeline(_marks, _loopA, _loopB);
                 await next.SaveAsync();
                 PublishDirectory(staging, target);
@@ -364,6 +367,7 @@ public sealed partial class MainWindow
         else if (session != null)
         {
             session.SelectDifficulty(_id);
+            session.SetMeter(_meter);
             session.SetTimeline(_marks, _loopA, _loopB);
             if (_mediaDirty)
             {

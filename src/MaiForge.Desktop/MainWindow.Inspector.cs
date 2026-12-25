@@ -190,7 +190,7 @@ public sealed partial class MainWindow
                 }
                 if (duration != null && (duration.Text != originalDuration || wait?.Text != originalWait))
                     value = NoteActions.WithDuration(n with { Token = value }, Number(duration.Text), wait == null || Number(wait.Text) == 1 ? null : Number(wait.Text) * 60 / bpm);
-                var beat = start!.Text == originalStart ? n.SlotBeat : ChartEdit.Snap(Number(start.Text), Division);
+                var beat = start!.Text == originalStart ? n.SlotBeat : ChartEdit.Snap(Number(start.Text), Step);
                 Change([n], [new(beat, value, n.Stagger)], "修改属性"); Seek(At(beat));
             }, true));
             if (slide) Add(Btn("切换无头星", () => Flags(NoteFlags.Headless)),
@@ -347,8 +347,8 @@ public sealed partial class MainWindow
             Heading("时间与对齐"),
             Pair(Operation("前移一格", () => Move(-1), notes.All(n => n.SlotBeat.CompareTo(Step) >= 0), "不能移到第 0 拍前"),
                 Operation("后移一格", () => Move(1))),
-            Pair(Operation("吸附网格", () => ApplyTo(n => n.Position() with { Beat = ChartEdit.Snap(n.SlotBeat.ToDecimal(), Division) }, "吸附网格"),
-                    notes.Any(n => ChartEdit.Snap(n.SlotBeat.ToDecimal(), Division) != n.SlotBeat), "按当前细分对齐最近的网格"),
+            Pair(Operation("吸附网格", () => ApplyTo(n => n.Position() with { Beat = Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) }, "吸附网格"),
+                    notes.Any(n => Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) != n.SlotBeat), "按当前细分对齐最近的网格"),
                 Operation("对齐播放头", () => ApplyTo(n => n.Position() with { Beat = CursorBeat }, "对齐播放头"))),
             Heading("音符转换"),
             Pair(Operation("长按转连打", Jacks, notes.Any(n => n.HoldLength != null), "选择 Hold 或 Touch Hold"),
@@ -382,8 +382,15 @@ public sealed partial class MainWindow
         var designer = new TextBox { Text = Chart.Designer ?? "" };
         var first = new TextBox { Text = Num(Doc.Metadata.FirstBeatSeconds ?? 0) };
         var bpm = new TextBox { Text = Num(Chart.Tempo.BpmAt(default)) };
+        int[] denominators = [1, 2, 4, 8, 16, 32];
+        var count = Choice(Enumerable.Range(1, 32).Select(n => n.ToString()).ToArray(), _meter.Numerator - 1);
+        var unit = Choice(denominators.Select(n => n.ToString()).ToArray(), Array.IndexOf(denominators, _meter.Denominator));
+        Avalonia.Automation.AutomationProperties.SetName(count, "每小节拍数");
+        Avalonia.Automation.AutomationProperties.SetName(unit, "拍号分母");
+        var signature = Pair(Label("拍号"), Pair(count, Pair(Label("/"), unit, "7,*"), "*,1.2*"), "48,*");
+        ToolTip.SetTip(signature, "每小节拍数 / 每拍音符时值。应用后调整网格与节拍器，保留原有音符时间。");
         var song = Section(RowOf("曲名", title), RowOf("曲师", artist), RowOf("等级", level), RowOf("谱师", designer));
-        var timing = Section(RowOf("首拍 / 秒", first), RowOf("起始 BPM", bpm),
+        var timing = Section(RowOf("首拍 / 秒", first), RowOf("起始 BPM", bpm), signature,
             Pair(Btn("此处设首拍", () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn("敲击测速", () => Run(() => TapTempo(bpm)))),
             Btn("在播放头插入变速点", () => Run(TempoDialog)), Label("Shift 拖动原曲可校准所有难度的首拍。", 12));
         var manage = Section(
@@ -392,13 +399,24 @@ public sealed partial class MainWindow
             Pair(Btn("背景图片", () => Run(BackgroundImage)), Btn("背景视频", () => Run(BackgroundVideo))));
         var apply = Btn("应用工程信息", () =>
         {
+            var meter = new TimeSignature(count.SelectedIndex + 1, denominators[unit.SelectedIndex]);
             var text = Doc.Text;
             if (Number(bpm.Text) != Chart.Tempo.BpmAt(default))
                 text = ChartEdit.TempoAt(Doc, Chart, default, Number(bpm.Text));
-            foreach (var (key, value) in new[] { ("title", title.Text), ("artist", artist.Text), ("first", Num(Number(first.Text))),
-                ("lv_" + _id, level.Text), ("des_" + _id, designer.Text) })
-                text = ChartEdit.Field(text, key, value ?? "");
-            ReplaceDocument(text, "修改工程信息");
+            foreach (var (key, value, current) in new[] { ("title", title.Text, Doc.Metadata.Title),
+                ("artist", artist.Text, Doc.Metadata.Artist), ("first", Num(Number(first.Text)), Num(Doc.Metadata.FirstBeatSeconds ?? 0)),
+                ("lv_" + _id, level.Text, Chart.Level), ("des_" + _id, designer.Text, Chart.Designer) })
+                if ((value ?? "") != (current ?? "")) text = ChartEdit.Field(text, key, value ?? "");
+            if (text != Doc.Text) ReplaceDocument(text, "修改工程信息");
+            if (_meter == meter) return;
+            SetGridMeter(meter);
+            if (_session != null) _session.SetMeter(meter);
+            else _mediaDirty = true;
+            Restart();
+            RefreshHeader();
+            RefreshInspector();
+            UpdateCursor(false);
+            Info($"已应用拍号 {meter}   ·   每小节 {meter.Numerator} 拍，原有音符时间不变");
         }, true);
         Add(Heading("曲目"), song, Heading("节奏"), timing, Heading("难度与媒体"), manage);
         InspectorFooter.Child = apply;

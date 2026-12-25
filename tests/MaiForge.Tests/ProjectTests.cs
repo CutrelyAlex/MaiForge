@@ -46,6 +46,27 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task MeterSurvivesRecoveryAndSaveWithoutChangingSimai()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Sidecar)!);
+        await File.WriteAllTextAsync(Sidecar, """{"schemaVersion":1}""", _token);
+        var session = await Open();
+        Assert.Equal(TimeSignature.CommonTime, session.ProjectFile.Meter);
+        Assert.Throws<ArgumentOutOfRangeException>(() => session.SetMeter(new(3, 0)));
+        Assert.False(session.IsDirty);
+        session.SetMeter(new(7, 8));
+        Assert.True(session.IsDirty);
+        await session.SaveDraftAsync(_token);
+        var recovered = await Open();
+        recovered.RestoreDraft();
+        Assert.Equal(new TimeSignature(7, 8), recovered.ProjectFile.Meter);
+        await recovered.SaveAsync(_token);
+        Assert.Equal(new TimeSignature(7, 8), (await Open()).ProjectFile.Meter);
+        Assert.Equal(ChartFixture.Bytes, await File.ReadAllBytesAsync(Chart, _token));
+        Assert.False(File.Exists(Chart + ".bak"));
+    }
+
+    [Fact]
     public async Task OpeningAndUnmodifiedSaveAreLossless()
     {
         var project = await Open();

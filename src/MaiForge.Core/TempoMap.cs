@@ -73,6 +73,20 @@ public sealed class TempoMap
         return segment.Beat.ToDecimal() + (seconds - segment.Seconds) * segment.Bpm / 60m;
     }
 
+    /// <summary>Compare on the audio timeline. A tempo change can fall inside a grid cell.</summary>
+    public Beat NearestGridBeat(decimal seconds, Beat step, bool allowPickup = false)
+    {
+        if (step.Numerator.Sign <= 0) throw new ArgumentOutOfRangeException(nameof(step));
+        decimal position = BeatAtSeconds(seconds);
+        if (position <= 0 && !allowPickup) return default;
+        long cell = (long)Math.Floor(position * (decimal)step.Denominator / (decimal)step.Numerator);
+        var left = new Beat(step.Numerator * cell, step.Denominator);
+        var right = left + step;
+        decimal from = SecondsAt(left), to = SecondsAt(right);
+        if (from < Math.Min(0, _segments[0].Seconds)) return right;
+        return seconds - from < to - seconds ? left : right;
+    }
+
     public long SampleAt(Beat beat, int sampleRate)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);

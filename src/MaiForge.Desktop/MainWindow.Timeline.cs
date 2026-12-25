@@ -305,21 +305,39 @@ public sealed partial class MainWindow
 
     private void DrawGrid(Ink d, float width, float height)
     {
-        int resolution = Division / (int)System.Numerics.BigInteger.GreatestCommonDivisor(4, Division);
-        int first = (int)Math.Max(0, Math.Floor(Chart.Tempo.BeatAtSeconds((decimal)_origin) * resolution));
+        int unit = _meter.Denominator;
+        int division = Division > 0 ? Division : unit;
+        int resolution = division * unit / (int)System.Numerics.BigInteger.GreatestCommonDivisor(unit, division);
+        int perPulse = resolution / unit, perBar = perPulse * _meter.Numerator, perCell = resolution / division;
+        double startTime = StartTime;
+        var tempo = Chart.Tempo;
+        long first = (long)Math.Floor(tempo.BeatAtSeconds((decimal)Math.Max(_origin, startTime)) * resolution / 4);
+        long limit = (long)Math.Ceiling(tempo.BeatAtSeconds((decimal)Time(width)) * resolution / 4);
+        // For dense grids, skip sub-pulses until the next pulse, then recheck the local tempo.
+        double pulseWidth = _pps * 240 / (double)tempo.TempoAtSeconds((decimal)_origin).Bpm / unit;
         float last = -200;
-        for (int i = first; i < first + 12000; i++)
+        for (long i = first; i <= limit && i < first + 50000; i++)
         {
-            var beat = new Beat(i, resolution);
-            float x = X(At(beat));
-            if (x > width) break;
-            bool bar = i % (4 * resolution) == 0, quarter = i % resolution == 0;
-            if (!quarter && (i * (long)Division % (4 * resolution) != 0 || _pps * 240 / (double)Chart.Tempo.BpmAt(beat) / Division < 8)) continue;
-            d.Line(new(x, quarter ? 4 : Ruler), new(x, height), bar ? 0x515661u : quarter ? 0x393D48u : 0x282B32u, bar ? 1.2f : .8f);
-            if (quarter && x > last + 21)
+            bool bar = i % perBar == 0, pulse = i % perPulse == 0;
+            if (!pulse && pulseWidth * unit / division < 8)
             {
-                d.Label((bar ? i / resolution / 4 + 1 : i / resolution % 4 + 1).ToString(), new(x + 5, 10), bar ? 12 : 10,
-                    bar ? 0xD3DBEAu : 0x8A95ABu, SKTextAlign.Left);
+                i += perPulse - (i % perPulse + perPulse) % perPulse - 1;
+                continue;
+            }
+            if (!pulse && i % perCell != 0) continue;
+            var beat = new Beat(i * 4, resolution);
+            double time = At(beat);
+            if (time < startTime) continue;
+            float x = X(time);
+            if (x > width) break;
+            if (pulse) pulseWidth = _pps * 240 / (double)tempo.BpmAt(beat) / unit;
+            if (!bar && pulse && pulseWidth < 4) continue;
+            d.Line(new(x, pulse ? 4 : Ruler), new(x, height), bar ? 0x515661u : pulse ? 0x393D48u : 0x282B32u, bar ? 1.2f : .8f);
+            if (!pulse || i < 0 || x <= last + 21) continue;
+            if (bar || pulseWidth * (_meter.Numerator - i / perPulse % _meter.Numerator) > 21)
+            {
+                long number = bar ? i / perBar + 1 : i / perPulse % _meter.Numerator + 1;
+                d.Label(number.ToString(), new(x + 5, 10), bar ? 12 : 10, bar ? 0xD3DBEAu : 0x8A95ABu, SKTextAlign.Left);
                 last = x;
             }
         }

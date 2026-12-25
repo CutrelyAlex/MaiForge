@@ -257,7 +257,7 @@ public sealed partial class MainWindow
     private void Jacks()
     {
         var notes = RequireNotes();
-        Change(notes, notes.SelectMany(n => NoteActions.Jacks(n, Division, Chart.Tempo)), "长按转连打");
+        Change(notes, notes.SelectMany(n => NoteActions.Jacks(n, Step, Chart.Tempo)), "长按转连打");
     }
     private void Stagger()
     {

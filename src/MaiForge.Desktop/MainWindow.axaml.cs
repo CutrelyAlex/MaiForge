@@ -40,7 +40,10 @@ public sealed partial class MainWindow : Window
     private SoundMix _mix = SoundMix.Default;
     private SoundMix PlaybackMix => Answer.IsChecked == true ? _mix : _mix with { Answer = 0 };
     private readonly double[] _rates = [.25, .5, .75, .9, 1, 1.25, 1.5, 2];
-    private readonly int[] _divs = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192];
+    private const int WholeBar = 0, WholePulse = -1;
+    private TimeSignature _meter = TimeSignature.CommonTime;
+    private int[] _divs = [];
+    private static readonly int[] Divisions = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192];
     private readonly List<double> _marks = [];
     private readonly List<Placement> _take = [];
     private readonly HashSet<Key> _held = [];
@@ -51,8 +54,30 @@ public sealed partial class MainWindow : Window
     private string _shape = "-", _zone = "C";
     private decimal _length = 1, _wait = 1;
     private bool _advance, _drawSlides = true, _waveform = true;
-    private int Division => _divs[Math.Max(GridSize.SelectedIndex, 0)];
-    private Beat Step => new(4, Division);
+    private int Division => GridSize.SelectedIndex is >= 0 and var index && index < _divs.Length ? _divs[index] : 16;
+    private Beat Step => Division switch
+    {
+        WholeBar => _meter.AtPulse(_meter.Numerator),
+        WholePulse => _meter.AtPulse(1),
+        _ => new Beat(4, Division)
+    };
+
+    private void SetGridMeter(TimeSignature meter)
+    {
+        if (!meter.IsValid()) meter = TimeSignature.CommonTime;
+        if (_meter == meter && _divs.Length != 0) return;
+        int previous = Division;
+        _meter = meter;
+        // Only offer note values that divide the bar exactly, so stepping never skips a downbeat.
+        _divs = [.. Divisions.Where(meter.FitsBar), WholePulse, WholeBar];
+        GridSize.ItemsSource = _divs.Select(x => x switch
+        {
+            WholeBar => "整小节", WholePulse => "整拍", _ => "1/" + x
+        }).ToArray();
+        int index = Array.IndexOf(_divs, previous);
+        GridSize.SelectedIndex = index >= 0 ? index : Array.FindIndex(_divs, d => d >= previous);
+        ToolTip.SetTip(GridSize, $"拍号 {meter}   ·   整拍为 1/{meter.Denominator}，每小节 {meter.Numerator} 拍");
+    }
     private SimaiDocument Doc => _editor.Document;
     private SimaiDifficulty SourceChart => Doc.Difficulties.First(d => d.Id == _id);
     private SimaiDifficulty Chart => _draftAnalysis?.Preview ?? SourceChart;
@@ -61,7 +86,7 @@ public sealed partial class MainWindow : Window
     private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
     private Beat CursorBeat => SnapAt(_seconds);
-    private Beat SnapAt(double t) => ChartEdit.Snap(Chart.Tempo.BeatAtSeconds((decimal)t), Division);
+    private Beat SnapAt(double t) => Chart.Tempo.NearestGridBeat((decimal)t, Step);
     private double At(Beat b) => (double)Chart.Tempo.SecondsAt(b);
     private string Body => Doc.Text[SourceChart.BodySpan.Start..SourceChart.BodySpan.End];
     private static string Num(decimal v) => Notation.Decimal(v);
@@ -88,8 +113,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Speed.ItemsSource = _rates.Select(x => x.ToString("0.##", CultureInfo.InvariantCulture) + "×").ToArray();
         Speed.SelectedIndex = 4;
-        GridSize.ItemsSource = _divs.Select(x => "1/" + x).ToArray();
-        GridSize.SelectedIndex = 7;
+        SetGridMeter(TimeSignature.CommonTime);
         _scene = new Scene(Chart);
         ArrangeLanes();
         WireCommands();
@@ -219,9 +243,8 @@ public sealed partial class MainWindow : Window
         _editor.CursorSeconds = _seconds;
         TrackPlayback();
         _art.Video?.Seek(_seconds);
-        var beat = CursorBeat;
-        var b = beat.ToDecimal();
-        MeasureText.Text = $"第 {Math.Floor(b / 4) + 1} 小节  ·  {b % 4 + 1:0.###} 拍";
+        var (bar, pulse) = _meter.Locate(Chart.Tempo.BeatAtSeconds((decimal)_seconds));
+        MeasureText.Text = $"第 {bar} 小节  ·  {pulse:0.###} 拍    {_meter}";
         Bpm.Text = $"{Chart.Tempo.TempoAtSeconds((decimal)_seconds).Bpm:0.###} BPM";
         Timecode.Text = Clock(_seconds);
         if (follow && Timeline.Bounds.Width > Gutter)
@@ -355,7 +378,7 @@ public sealed partial class MainWindow : Window
         double a = region ? _loopA : StartTime, b = region ? _loopB : Duration;
         if (loop && (_seconds < a || _seconds >= b)) _seconds = a;
         var warning = _transport.Start(_seconds, _rates[Math.Max(Speed.SelectedIndex, 0)], _track, Chart,
-            PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0);
+            PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0, _meter);
         if (warning != null) Error(warning);
         _timer.Start();
         Play.Content = "Ⅱ";

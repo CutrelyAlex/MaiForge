@@ -35,6 +35,12 @@ public sealed class MaiForgeProjectSession
         ProjectFile = ProjectFile with { AudioFile = audio, BackgroundFile = background, VideoFile = video };
     }
 
+    public void SetMeter(TimeSignature meter)
+    {
+        if (!meter.IsValid()) throw new ArgumentOutOfRangeException(nameof(meter));
+        ProjectFile = ProjectFile with { Meter = meter };
+    }
+
     public void SetTimeline(IEnumerable<double> markers, double loopStart, double loopEnd)
     {
         var list = markers.Order().ToArray();

@@ -45,11 +45,14 @@ public static class NoteActions
             ? Notation.SetFlags(n.Token, 0, flag) : Notation.SetFlags(n.Token, flag));
     }
 
-    public static IEnumerable<Placement> Jacks(SimaiNote note, int division, TempoMap tempo)
+    public static IEnumerable<Placement> Jacks(SimaiNote note, int division, TempoMap tempo) =>
+        Jacks(note, new Beat(4, division), tempo);
+
+    public static IEnumerable<Placement> Jacks(SimaiNote note, Beat step, TempoMap tempo)
     {
+        if (step.Numerator.Sign <= 0) throw new ArgumentOutOfRangeException(nameof(step));
         if (note.HoldLength == null) { yield return note.Position(); yield break; }
         var token = note.Token.Split('[')[0].Replace("h", "");
-        var step = new Beat(4, division);
         var at = note.Beat;
         for (int i = 0; i == 0 || tempo.SecondsAt(at) <= note.EndSeconds; i++, at += step)
         {

@@ -8,6 +8,36 @@ namespace MaiForge.Tests;
 public sealed class TimingAndEditorTests
 {
     [Theory]
+    [InlineData(3, 4, 12)]
+    [InlineData(6, 8, 12)]
+    [InlineData(7, 8, 14)]
+    [InlineData(5, 4, 20)]
+    [InlineData(4, 4, 16)]
+    public void MeterUsesQuarterNotesForSimai(int count, int unit, int sixteenths)
+    {
+        var meter = new TimeSignature(count, unit);
+        Assert.True(meter.FitsBar(16));
+        Assert.Equal(new Beat(sixteenths, 4), meter.AtPulse(count));
+        Assert.Equal((2L, 1m), meter.Locate(meter.AtPulse(count).ToDecimal()));
+        Assert.Equal((1L, (decimal)count), meter.Locate(meter.AtPulse(count - 1).ToDecimal()));
+        Assert.Equal(meter.AtPulse(count), ChartEdit.Snap(meter.AtPulse(count).ToDecimal() + .1m, meter.AtPulse(count)));
+        Assert.Equal(meter.AtPulse(1), ChartEdit.Snap(3m / unit, meter.AtPulse(1)));
+    }
+
+    [Fact]
+    public void NearestGridUsesElapsedSecondsAcrossChangesAndOffset()
+    {
+        var map = new TempoMap(.6m, [new(default, 60), new(new Beat(1, 2), 240)]);
+        var step = new Beat(1, 1);
+        // One cell spans 0.600 to 1.225 seconds, with a tempo change at 1.100.
+        Assert.Equal(default, map.NearestGridBeat(.912m, step));
+        Assert.Equal(step, map.NearestGridBeat(.913m, step));
+        Assert.Equal(default, map.NearestGridBeat(0m, step, true));
+        Assert.Equal(new Beat(-1, 2), map.NearestGridBeat(.11m, new Beat(1, 2), true));
+        Assert.Equal(default, map.NearestGridBeat(.11m, new Beat(1, 2)));
+    }
+
+    [Theory]
     [InlineData(44100)]
     [InlineData(48000)]
     [InlineData(96000)]

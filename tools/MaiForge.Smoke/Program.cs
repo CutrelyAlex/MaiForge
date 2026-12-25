@@ -206,6 +206,36 @@ internal class Program
                     return new Point(field.Bounds.Width / 2 + radius * Math.Cos(a), field.Bounds.Height / 2 + radius * Math.Sin(a));
                 }
                 void Set(string name, object? val) => w.GetType().GetField(name, flags)!.SetValue(w, val);
+                var grid = Find<ComboBox>("GridSize");
+                void ApplyMeter(int numerator, int denominator)
+                {
+                    Call("SelectTab", 2);
+                    var boxes = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<ComboBox>().ToArray();
+                    boxes.Single(b => b.ItemCount == 32).SelectedIndex = numerator - 1;
+                    boxes.Single(b => b.ItemCount == 6).SelectedItem = denominator.ToString();
+                    Click((Button)Find<Border>("InspectorFooter").Child!);
+                    Assert(Get<TimeSignature>("_meter") == new TimeSignature(numerator, denominator), "apply meter");
+                }
+                ApplyMeter(3, 4);
+                grid.SelectedItem = "整拍";
+                Call("Seek", .75, false);
+                Assert(Find<TextBlock>("MeasureText").Text!.StartsWith("第 1 小节  ·  3 拍"), "3/4 pulse");
+                ApplyMeter(6, 8);
+                Assert(Find<TextBlock>("MeasureText").Text!.StartsWith("第 1 小节  ·  5 拍"), "6/8 pulse");
+                Call("StepCursor", 1);
+                Assert(Get<double>("_seconds") == 1, "6/8 eighth step");
+                grid.SelectedItem = "整小节";
+                Assert((Beat)Call("SnapAt", 1.27)! == new Beat(3, 1), "6/8 bar snap");
+                grid.SelectedItem = "1/16";
+                Call("Seek", 1.25, false);
+                Assert(Find<TextBlock>("MeasureText").Text!.StartsWith("第 2 小节  ·  1 拍"), "6/8 bar");
+                Assert(editor.Document.Text == baseDoc.Text && !editor.IsDirty, "meter changed source");
+                await Task.Delay(90);
+                Snapshot("meter-6-8", scale);
+                Call("ResetSong", editor, null, "测试", null, null);
+                Assert(Get<TimeSignature>("_meter") == TimeSignature.CommonTime, "new project restores default meter");
+                Call("Seek", 1.75, true);
+                Console.WriteLine("3/4, 6/8, bar and pulse snap, lossless meter OK");
                 // Optional private fixture: read only the supplied chart bytes, never open a project session.
                 int repairAt = Array.IndexOf(args, "--repair-chart");
                 byte[] broken = repairAt >= 0 ? await File.ReadAllBytesAsync(args[repairAt + 1]) :
@@ -548,7 +578,9 @@ internal class Program
                 {
                     var fixture = SimaiDocument.Parse("&inote_5=(120){4}1/5,E").Difficulties[0];
                     var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
-                    var mixer = Activator.CreateInstance(stream, null, fixture, 0d, 1d, Mix(1, 0, 0, 1), false, .02, 0d, 0d)!;
+                    var clicks = Activator.CreateInstance(stream, null, fixture, 0d, 1d, Mix(1, 0, 0, 0), true, 0d, 0d, 0d, new TimeSignature(6, 8))!;
+                    Assert(((long[])stream.GetField("_beats", flags)!.GetValue(clicks)!).Take(3).SequenceEqual([0L, 12000L, 24000L]), "6/8 click spacing");
+                    var mixer = Activator.CreateInstance(stream, null, fixture, 0d, 1d, Mix(1, 0, 0, 1), false, .02, 0d, 0d, TimeSignature.CommonTime)!;
                     var data = new byte[cue.Length * 2 + 960 * 4];
                     stream.GetMethod("Read")!.Invoke(mixer, [data, 0, data.Length]);
                     var samples = new short[cue.Length];
@@ -567,7 +599,7 @@ internal class Program
                     byte[] Simulate(object levels)
                     {
                         var fixture = SimaiDocument.Parse("&inote_5=(120){4}1bx,E").Difficulties[0];
-                        var player = Activator.CreateInstance(stream, null, fixture, 0d, 1d, levels, false, 0d, 0d, 0d)!;
+                        var player = Activator.CreateInstance(stream, null, fixture, 0d, 1d, levels, false, 0d, 0d, 0d, TimeSignature.CommonTime)!;
                         var bytes = new byte[24000];
                         stream.GetMethod("Read")!.Invoke(player, [bytes, 0, bytes.Length]);
                         return bytes;
@@ -598,7 +630,7 @@ internal class Program
                 Console.WriteLine("Import button, cancellation, audio filter and selected file OK");
                 {
                     var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
-                    var loop = Activator.CreateInstance(stream, track, baseDoc.Difficulties[0], .25, 1d, Mix(1, 1, 0, 0), false, 0d, .25, .5)!;
+                    var loop = Activator.CreateInstance(stream, track, baseDoc.Difficulties[0], .25, 1d, Mix(1, 1, 0, 0), false, 0d, .25, .5, TimeSignature.CommonTime)!;
                     var firstPass = new byte[12000 * 4];
                     var pass = new byte[firstPass.Length];
                     var read = stream.GetMethod("Read")!;
@@ -862,6 +894,7 @@ internal class Program
                     Call("Seek", 1.6, true); await Task.Delay(600);
                     Snapshot("background");
                 }
+                ApplyMeter(7, 8);
                 Call("Marker");
                 var saved = Path.Combine(folder, "重开测试");
                 await (Task)Call("WriteProject", saved)!;
@@ -873,6 +906,7 @@ internal class Program
                 Assert(Get<SimaiDocumentEditor>("_editor").Document.Text == doc.Document.Text, "reopen");
                 Assert(Get<object>("_track") != null, "media");
                 Assert(Get<List<double>>("_marks").Count == 1, "markers");
+                Assert(Get<TimeSignature>("_meter") == new TimeSignature(7, 8), "reopen 7/8");
                 using (var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(folder, "export.zip")))
                 {
                     Assert(zip.GetEntry("track.wav") != null && zip.GetEntry("maidata.txt") != null, "ZIP contents");

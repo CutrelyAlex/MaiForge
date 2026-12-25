@@ -105,7 +105,7 @@ internal sealed class Transport : IDisposable
     }
 
     public string? Start(double seconds, double rate, AudioTrack? track, SimaiDifficulty chart, SoundMix levels,
-        bool metronome, double delay, double loopStart, double loopEnd)
+        bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter)
     {
         Dispose();
         _origin = seconds;
@@ -116,7 +116,7 @@ internal sealed class Transport : IDisposable
         {
             try
             {
-                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd);
+                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter);
                 _device = new WaveOutEvent { DesiredLatency = 70, NumberOfBuffers = 3 };
                 _device.Init(_stream);
                 _device.Play();
@@ -143,7 +143,7 @@ internal sealed class Transport : IDisposable
     public static void WriteMix(string path, AudioTrack? track, SimaiDifficulty chart, double seconds,
         SoundMix levels, CancellationToken token)
     {
-        var mixer = new PreviewStream(track, chart, 0, 1, levels, false, 0, 0, 0);
+        var mixer = new PreviewStream(track, chart, 0, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
         using var writer = new WaveFileWriter(path, mixer.WaveFormat);
         var block = new byte[AudioTrack.Rate * 4];
         long frames = checked((long)Math.Ceiling(seconds * AudioTrack.Rate));
@@ -170,7 +170,7 @@ internal sealed class Transport : IDisposable
         public volatile SoundMix Levels;
 
         public PreviewStream(AudioTrack? track, SimaiDifficulty chart, double seconds, double rate, SoundMix levels,
-            bool metronome, double delay, double loopStart, double loopEnd)
+            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter)
         {
             _data = track?.Pcm ?? [];
             _voices = new SoundVoices(chart, delay);
@@ -183,10 +183,10 @@ internal sealed class Transport : IDisposable
             if (metronome)
             {
                 double end = Math.Max(track?.Duration ?? 0, (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max() + 10);
-                int start = (int)Math.Max(0, Math.Floor(chart.Tempo.BeatAtSeconds((decimal)Math.Min(seconds, loopStart))));
+                int start = (int)Math.Max(0, Math.Floor(chart.Tempo.BeatAtSeconds((decimal)Math.Min(seconds, loopStart)) * meter.Denominator / 4));
                 for (int i = start; i < start + 100000; ++i)
                 {
-                    var frame = chart.Tempo.SampleAt(new Beat(i, 1), AudioTrack.Rate);
+                    var frame = chart.Tempo.SampleAt(meter.AtPulse(i), AudioTrack.Rate);
                     if (frame > end * AudioTrack.Rate) break;
                     hits.Add(frame);
                 }

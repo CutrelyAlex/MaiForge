@@ -12,6 +12,7 @@ public sealed record MaiForgeProjectFile
     public string? AudioFile { get; init; }
     public string? BackgroundFile { get; init; }
     public string? VideoFile { get; init; }
+    public TimeSignature Meter { get; init; } = TimeSignature.CommonTime;
     public double[] Markers { get; init; } = [];
     public double LoopStart { get; init; }
     public double LoopEnd { get; init; }

@@ -13,8 +13,15 @@ public static class ChartEdit
 {
     private sealed record Patch(int Start, int Length, string Text, bool Restore = false);
 
-    public static Beat Snap(decimal beat, int division) =>
-        new Beat((long)Math.Round(Math.Max(0, beat) * division / 4, MidpointRounding.AwayFromZero) * 4, division);
+    public static Beat Snap(decimal beat, int division) => Snap(beat, new Beat(4, division));
+
+    public static Beat Snap(decimal beat, Beat step)
+    {
+        if (step.Numerator.Sign <= 0) throw new ArgumentOutOfRangeException(nameof(step));
+        long count = (long)Math.Round(Math.Max(0, beat) * (decimal)step.Denominator / (decimal)step.Numerator,
+            MidpointRounding.AwayFromZero);
+        return new Beat(count * step.Numerator, step.Denominator);
+    }
 
     public static bool Change(this SimaiDocumentEditor editor, string difficulty, IEnumerable<SimaiNote> remove,
         IEnumerable<Placement> additions, string description)
