@@ -763,6 +763,9 @@ internal class Program
                 Snapshot("compact2");
                 Find<ToggleButton>("ZoneMenu").IsChecked = true;
                 await Task.Delay(90);
+                var guideHeader = Find<ToggleButton>("GuideMenu");
+                var lowerEdge = guideHeader.TranslatePoint(new Point(0, guideHeader.Bounds.Height), field)!.Value;
+                Assert(lowerEdge.Y <= field.Bounds.Height - 25, "compact preview menus fit above zoom controls");
                 Snapshot("compact-layers");
                 Find<ToggleButton>("ZoneMenu").IsChecked = false;
                 w.Width = 1920 / scale; w.Height = 1080 / scale;
