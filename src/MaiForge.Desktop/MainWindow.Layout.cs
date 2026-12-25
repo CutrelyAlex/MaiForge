@@ -118,6 +118,7 @@ public sealed partial class MainWindow
     {
         if (_preview != preview)
         {
+            if (preview) { FlushText(); AnalyzeOn(CheckTiming.PlayOrPreview); }
             _preview = preview;
             CancelGesture();
         }

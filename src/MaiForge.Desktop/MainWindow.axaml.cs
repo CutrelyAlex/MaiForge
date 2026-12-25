@@ -167,6 +167,7 @@ public sealed partial class MainWindow : Window
         Closing += ClosingEditor;
         Closed += (_, _) =>
         {
+            ClearAnalysis();
             StopPressDelay();
             _timer.Stop(); _debounce.Stop(); _autosave.Stop();
             _audioCursor.Dispose();
@@ -195,6 +196,7 @@ public sealed partial class MainWindow : Window
         if (!keepCode) Code.Text = draft ?? Body;
         AnalyzeDraft(draft, !keepCode);
         _scene = new Scene(Chart);
+        AnalyzeOn(CheckTiming.Edit);
         ArrangeLanes();
         _editor.ActiveDifficulty = _id;
         RefreshDifficulties();
@@ -410,6 +412,7 @@ public sealed partial class MainWindow : Window
         else
         {
             if (Repeat.IsChecked == true && _loopB > _loopA && (_seconds < _loopA || _seconds >= _loopB)) _seconds = _loopA;
+            AnalyzeOn(CheckTiming.PlayOrPreview);
             Start();
         }
     }

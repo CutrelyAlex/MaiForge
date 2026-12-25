@@ -361,6 +361,7 @@ public sealed partial class MainWindow
                     d.Ring(new(x, Y(row)), radius + 2, Playfield.Ice, 2);
             }
         }
+        DrawWarnings(d, width);
         DrawTempoMarkers(d, width);
         c.Restore();
     }

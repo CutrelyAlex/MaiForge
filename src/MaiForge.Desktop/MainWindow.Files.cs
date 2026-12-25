@@ -394,6 +394,7 @@ public sealed partial class MainWindow
         }
         ReleaseArchive();
         _source = "maidata.txt"; _mediaDirty = false;
+        AnalyzeOn(CheckTiming.Save);
         RefreshHeader();
     }
 

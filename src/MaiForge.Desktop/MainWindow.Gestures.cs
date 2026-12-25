@@ -85,6 +85,7 @@ public sealed partial class MainWindow
                 }
                 d.C.Restore();
             }
+            else DrawWarningCard(d, w, h);
         };
         foreach (var surface in new[] { Timeline, Field })
         {
@@ -114,6 +115,7 @@ public sealed partial class MainWindow
                     if (!field)
                     {
                         var pos = e.GetPosition(surface);
+                        HoverWarning(WarningAt(pos));
                         SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < Top;
                         surface.Cursor = overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
@@ -163,7 +165,7 @@ public sealed partial class MainWindow
             };
             surface.PointerExited += (_, _) =>
             {
-                if (!field) { _overAudio = false; SetRulerPointer(null); }
+                if (!field) { _overAudio = false; SetRulerPointer(null); HoverWarning(null); }
                 else if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
             };
             surface.PointerCaptureLost += (_, _) =>
@@ -265,6 +267,11 @@ public sealed partial class MainWindow
             if (right && field) { UndoChain(); return; }
             if (!field) { Info("正在绘制连续星星，Enter 确认，Esc 取消"); return; }
             if (Local(p).Length is < 320 or > 578 || !buttons.IsLeftButtonPressed) return;
+        }
+        if (!field && buttons.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && WarningAt(p) is { } issue)
+        {
+            LocateWarning(issue);
+            return;
         }
         if (field && !_preview && _held.Contains(Avalonia.Input.Key.D) && Record.IsChecked != true && buttons.IsLeftButtonPressed)
         {

@@ -81,6 +81,11 @@ public sealed partial class MainWindow
         ),
             ("清除循环区间", () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
         ));
+        MenuGroup("无理", ("#当前难度", () => { }),
+            ("静态无理检测", () => ManualCheck(_staticCheck)), ("动态无理检测", () => ManualCheck(_dynamicCheck)),
+            ("#查看提示", () => { }), ("问题列表…", () => Run(WarningList)),
+            ("上一个问题", () => JumpWarning(-1)), ("下一个问题", () => JumpWarning(1)),
+            ("显示 / 隐藏提示", () => { _showWarnings = !_showWarnings; _hoverWarning = null; Redraw(); }));
         MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));
         WireCaption();
         Export.Click += (_, _) => Run(ExportDialog);

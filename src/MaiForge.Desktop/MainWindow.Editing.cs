@@ -30,6 +30,7 @@ public sealed partial class MainWindow
             if ((Code.Text ?? "") == Drafts.GetValueOrDefault(_id, Body))
             {
                 _pendingText = false;
+                Redraw();
                 _debounce.Stop();
                 ShowError();
                 RefreshHeader();
@@ -37,6 +38,8 @@ public sealed partial class MainWindow
             }
             if (_transport.Running) Pause();
             _pendingText = true;
+            HoverWarning(null);
+            Redraw();
             _presenter?.SetErrors([], -1);
             _presenter?.Track();
             _draftRedo = null;
