@@ -73,6 +73,8 @@ public sealed partial class MainWindow
                 d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
                 if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (_hold != null) DrawFieldHold(d, _hold);
+                else if (g is { Mode: Drag.Place, OnField: true } && _tool is Tool.Hold or Tool.TouchHold)
+                    DrawFieldHold(d, BeginHold(g, _tool));
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
                 if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
@@ -155,8 +157,9 @@ public sealed partial class MainWindow
             surface.PointerReleased += (_, e) =>
             {
                 if (_gesture is not { } g || g.OnField != field) return;
+                // Commit exactly the brush preview shown on the last movement, even if
+                // Shift is released immediately before the mouse button.
                 g.To = e.GetPosition(surface);
-                if (g.Mode == Drag.Place) g.PaintTap = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
                 StopPressDelay();
                 _gesture = null;
                 e.Pointer.Capture(null);
@@ -487,6 +490,14 @@ public sealed partial class MainWindow
                     return;
                 }
                 bool slide = tool is Tool.Slide or Tool.Wifi;
+                if (!g.OnField && !drag && g.Hit is { Tail: false, Note: var headNote } &&
+                    SameKind(tool, headNote) && tool is Tool.Tap or Tool.Touch)
+                {
+                    // In type lanes a head can have a different key or zone from the last tool default.
+                    Place(tool, headNote.SlotBeat, tool == Tool.Tap ? Notation.Key(headNote) : _key,
+                        tool == Tool.Touch ? Notation.Zone(headNote) : _zone, g.Flags, _endKey, stagger: headNote.Stagger);
+                    return;
+                }
                 if (g.OnField && tool == Tool.Tap)
                 {
                     Place(tool, start, end, _zone, g.Flags, _endKey);

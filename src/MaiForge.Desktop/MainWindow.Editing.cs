@@ -273,7 +273,7 @@ public sealed partial class MainWindow
         var code = Notation.Length(Notation.Beats(beats));
         return slide && _wait != 1 ? $"[{Num(_wait * 60 / Chart.Tempo.BpmAt(start))}##" + code[1..] : code;
     }
-    private void Place(Tool tool, Beat start, int key, string zone, NoteFlags flags, int end, decimal? length = null, bool next = false, string? drawnPath = null)
+    private void Place(Tool tool, Beat start, int key, string zone, NoteFlags flags, int end, decimal? length = null, bool next = false, string? drawnPath = null, int stagger = 0)
     {
         BeforeEdit();
         var token = tool switch
@@ -287,7 +287,7 @@ public sealed partial class MainWindow
         };
         _key = key; _zone = zone; _endKey = end;
         token = Notation.SetFlags(token, flags);
-        Change([], [new(start, token)], "放置 " + token);
+        Change([], [new(start, token, stagger)], "放置 " + token);
         Seek(At(next || _advance ? start + Step : start));
     }
 }
