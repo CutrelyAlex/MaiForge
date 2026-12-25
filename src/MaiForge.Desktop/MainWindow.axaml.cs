@@ -146,6 +146,7 @@ public sealed partial class MainWindow : Window
             if (File.Exists(file)) _editor = new(SimaiDocument.FromBytes(File.ReadAllBytes(file)));
             _source = "内置练习";
             ResetLayoutNow();
+            Guard(() => _settings = StudioSettings.Load());
             Guard(LoadLayout);
             Guard(LoadPreviewSettings);
             Guard(LoadSoundSettings);

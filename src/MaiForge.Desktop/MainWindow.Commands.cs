@@ -67,7 +67,7 @@ public sealed partial class MainWindow
             ("恢复默认轨道宽度", ResetLaneHeight),
             ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }));
         view.Items.Insert(1, LayoutMenu());
-        MenuGroup("配置", ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)),
+        MenuGroup("配置", ("MaiForge 设置", () => Run(StudioPreferences)), ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)),
             ("#音符皮肤", () => { }), ("默认", () => ApplySkin(LocalMedia.Installed("默认"))),
             ("经典", () => ApplySkin(LocalMedia.ClassicSkin())), ("从目录载入…", () => Run(ChooseSkin)));
         MenuGroup("谱面", ("#难度管理", () => { }), ("新增难度", () => Run(() => AddDifficulty(false))),
