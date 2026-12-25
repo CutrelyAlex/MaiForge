@@ -10,6 +10,7 @@
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="#写一段谱">写一段谱</a> ·
+  <a href="#无理检测">无理检测</a> ·
   <a href="#预览与混音">预览与混音</a> ·
   <a href="#保存与导出">保存与导出</a> ·
   <a href="#参与开发">参与开发</a> ·
@@ -100,6 +101,21 @@ Simai 有误时，顶部会显示当前难度正文中的行列和原因。点�
 
 </details>
 
+## 无理检测
+
+在「无理」菜单中手动检查当前难度。悬停波形下沿的红点，圆盘会用引线标出相关触区。单击红点可定位到时间轴和 Simai 原文。同一时间有多处提示时，打开「无理 → 问题列表」逐项查看。
+
+![外键提示，波形下沿显示红点，圆盘引线指向 A2 区域并标出提前 100 毫秒](.github/images/analysis.png)
+
+| 检查 | 提示内容 | 默认触发时机 |
+| --- | --- | --- |
+| 静态 | 外键、撞尾、叠键候选 | 有效修改、保存、开始播放或进入预览 |
+| 动态 | 模拟触区按下与释放，检查误触、内屏提前完成和多押 | 保存、开始播放或进入预览 |
+
+在「配置 → MaiForge 设置 → 性能」分别选择「仅手动」「保存时」「点击播放或预览时」「每次修改时」。每档包含前面各档的触发时机。存在语法错误的难度会暂停检测，修正后按设置继续。
+
+同一风险的静态与动态证据会合并。负时间差表示提前触发。动态检测完成后，圆盘中的箭头可以随判定提前消失，引导星仍按谱面时值移动。检测基于双手和 180 Hz 触区模拟，复杂路径及手型可能产生漏报或误报。检查提示不会写入谱面或导出视频。
+
 ## 预览与混音
 
 <table>
@@ -132,7 +148,7 @@ Simai 有误时，顶部会显示当前难度正文中的行列和原因。点�
 
 欢迎在 [Issues](https://github.com/CutrelyAlex/MaiForge/issues) 提交问题或建议。遇到谱面解析或预览差异时，请附上能复现问题的最短 Simai 片段、BPM、出现时间和预期效果。
 
-**后续计划**　无理检测、音源分离辅助和 AI 编辑建议仍在规划中。
+**后续计划**　完善复杂路径和手顺的检测，探索音源分离辅助与 AI 编辑建议。
 
 <details>
 <summary><strong>从源码构建、运行测试与检查示例谱面</strong></summary>
@@ -161,7 +177,7 @@ Simai 有误时，顶部会显示当前难度正文中的行列和原因。点�
 
 ## 致谢与许可
 
-谱面解析参考 [MajSimai](https://github.com/TeamMajdata/MajSimai)，批量编辑、时间轴与视频导出参考 [MiaCode](https://github.com/Team-MiaCode/MiaCode)。音频处理和路径分类分别参考 [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) 与 [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)。各项目保留原有权利。
+谱面解析参考 [MajSimai](https://github.com/TeamMajdata/MajSimai)，批量编辑、时间轴、视频导出和无理检测参考 [MiaCode](https://github.com/Team-MiaCode/MiaCode)。音频处理参考 [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX)。路径分类和无理检测结果对照 [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)。各项目保留原有权利。
 
 MaiForge 的原创代码采用 [GNU GPL v3.0](LICENSE)（`GPL-3.0-only`）。内置皮肤和音效为网络素材，具体出处和授权条款尚未核实，未纳入代码许可。使用或再分发前请阅读[素材说明](assets/NOTICE.md)。
 
