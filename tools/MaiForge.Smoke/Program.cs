@@ -316,13 +316,40 @@ internal class Program
                 await Task.Delay(90);
                 Assert(!Find<Button>("LaterLevels").IsVisible && Find<ToggleButton>("BreakLock").IsChecked == false, "reset locks and overflow");
                 var grid = Find<ComboBox>("GridSize");
+                Button ApplyButton() => (Button)Find<Border>("InspectorFooter").Child!;
+                Call("SelectTab", 2);
+                var form = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<TextBox>().ToArray();
+                var songTitle = form.First();
+                var projectBpm = form.Last();
+                string? originalTitle = songTitle.Text, originalBpm = projectBpm.Text;
+                Assert(!ApplyButton().IsEnabled && form.Length == 6, "unchanged project is quiet");
+                songTitle.Text += " · 编辑";
+                Assert(ApplyButton().IsEnabled && songTitle.Classes.Contains("pending") && !editor.IsDirty, "highlight only until applied");
+                projectBpm.Text = "-1";
+                Assert(!ApplyButton().IsEnabled && projectBpm.Classes.Contains("invalidValue"), "invalid BPM highlighted");
+                projectBpm.Text = originalBpm + ".00";
+                songTitle.Text = originalTitle;
+                Assert(!ApplyButton().IsEnabled && !form.Any(b => b.Classes.Contains("pending")), "reverting clears highlights");
+                songTitle.Text = "练习谱 · 修订";
+                projectBpm.Text = "126.5";
+                await Task.Delay(100);
+                Snapshot("project-pending", scale);
+                Assert(ApplyButton().IsEnabled && ApplyButton().Content!.ToString()!.Contains("2 项") && !editor.IsDirty, "pending count");
+                songTitle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                Assert(editor.Document.Metadata.Title == "练习谱 · 修订" && editor.Document.Difficulties[0].Tempo.BpmAt(default) == 126.5m &&
+                    !ApplyButton().IsEnabled, "apply project by Enter");
+                Call("History", false);
+                Assert(editor.Document.Text == baseDoc.Text && !editor.IsDirty, "undo metadata as one edit");
+                Console.WriteLine("Pending project highlights, validation, Enter and undo OK");
                 void ApplyMeter(int numerator, int denominator)
                 {
                     Call("SelectTab", 2);
                     var boxes = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<ComboBox>().ToArray();
                     boxes.Single(b => b.ItemCount == 32).SelectedIndex = numerator - 1;
                     boxes.Single(b => b.ItemCount == 6).SelectedItem = denominator.ToString();
-                    Click((Button)Find<Border>("InspectorFooter").Child!);
+                    Assert(ApplyButton().IsEnabled && boxes.Any(b => b.Classes.Contains("pending")), "meter needs apply");
+                    Click(ApplyButton());
+                    Assert(!ApplyButton().IsEnabled, "meter applied");
                     Assert(Get<TimeSignature>("_meter") == new TimeSignature(numerator, denominator), "apply meter");
                 }
                 ApplyMeter(3, 4);

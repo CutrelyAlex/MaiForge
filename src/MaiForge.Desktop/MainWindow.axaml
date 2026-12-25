@@ -139,6 +139,14 @@
     <Style Selector="ComboBox">
       <Setter Property="Padding" Value="7,2,0,2"/>
     </Style>
+    <Style Selector="TextBox.pending, ComboBox.pending">
+      <Setter Property="BorderBrush" Value="#F6B55D"/>
+      <Setter Property="Background" Value="#30271E"/>
+    </Style>
+    <Style Selector="TextBox.invalidValue">
+      <Setter Property="BorderBrush" Value="#FF8278"/>
+      <Setter Property="Background" Value="#392127"/>
+    </Style>
     <Style Selector="Border.pane">
       <Setter Property="Background" Value="#1C1D22"/>
       <Setter Property="BorderBrush" Value="#31343D"/>

@@ -397,7 +397,7 @@ public sealed partial class MainWindow
             Pair(Btn("新建难度", () => Run(() => AddDifficulty(false))), Btn("复制难度", () => Run(() => AddDifficulty(true)))),
             Btn("更换音频", () => Run(Import)),
             Pair(Btn("背景图片", () => Run(BackgroundImage)), Btn("背景视频", () => Run(BackgroundVideo))));
-        var apply = Btn("应用工程信息", () =>
+        void Apply()
         {
             var meter = new TimeSignature(count.SelectedIndex + 1, denominators[unit.SelectedIndex]);
             var text = Doc.Text;
@@ -417,7 +417,48 @@ public sealed partial class MainWindow
             RefreshInspector();
             UpdateCursor(false);
             Info($"已应用拍号 {meter}   ·   每小节 {meter.Numerator} 拍，原有音符时间不变");
-        }, true);
+        }
+
+        var apply = Btn("应用工程信息", Apply);
+        ToolTip.SetTip(apply, "点击或在输入框中按 Enter 应用全部修改，再保存工程。");
+        var textFields = new[] { title, artist, level, designer }
+            .Select(box => (Box: box, Original: box.Text ?? "")).ToArray();
+        decimal originalFirst = Number(first.Text), originalBpm = Number(bpm.Text);
+        int originalCount = count.SelectedIndex, originalUnit = unit.SelectedIndex;
+        void UpdatePending()
+        {
+            int changes = 0;
+            void Mark(TemplatedControl input, bool changed, bool valid = true)
+            {
+                input.Classes.Set("pending", changed && valid);
+                input.Classes.Set("invalidValue", !valid);
+                if (changed) changes++;
+            }
+            foreach (var (box, original) in textFields) Mark(box, (box.Text ?? "") != original);
+            bool validFirst = TryNumber(first.Text, out var seconds);
+            bool validBpm = TryNumber(bpm.Text, out var tempo) && tempo is >= .001m and <= 1000000m;
+            Mark(first, !validFirst || seconds != originalFirst, validFirst);
+            Mark(bpm, !validBpm || tempo != originalBpm, validBpm);
+            Mark(count, count.SelectedIndex != originalCount);
+            Mark(unit, unit.SelectedIndex != originalUnit);
+            string? problem = !validFirst ? "请填写有效的首拍秒数" : !validBpm ? "请检查起始 BPM" : null;
+            apply.IsEnabled = changes > 0 && problem == null;
+            apply.Classes.Set("primary", apply.IsEnabled);
+            apply.Content = problem ?? (changes > 0 ? $"应用工程信息  ·  {changes} 项修改" : "应用工程信息");
+        }
+        foreach (var box in new[] { title, artist, level, designer, first, bpm })
+        {
+            box.TextChanging += (_, _) => UpdatePending();
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key != Avalonia.Input.Key.Enter || !apply.IsEnabled) return;
+                e.Handled = true;
+                Guard(Apply);
+            };
+        }
+        count.SelectionChanged += (_, _) => UpdatePending();
+        unit.SelectionChanged += (_, _) => UpdatePending();
+        UpdatePending();
         Add(Heading("曲目"), song, Heading("节奏"), timing, Heading("难度与媒体"), manage);
         InspectorFooter.Child = apply;
         InspectorFooter.IsVisible = true;
