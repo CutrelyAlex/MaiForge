@@ -131,6 +131,30 @@ internal class Program
                     return new Point(field.Bounds.Width / 2 + radius * Math.Cos(a), field.Bounds.Height / 2 + radius * Math.Sin(a));
                 }
                 void Set(string name, object? val) => w.GetType().GetField(name, flags)!.SetValue(w, val);
+                var touchChart = new SimaiDocumentEditor(SimaiDocument.Parse(
+                    "&inote_5=(120){4}1/5,A1/A2/A3/A4/A5/A6/A7/A8/B1/B2/B3/B4/B5/B6/B7/B8,Ch[4:1]/A1h[4:2],E"));
+                Call("ResetSong", touchChart, null, "触区测试", null, null);
+                foreach (bool byType in new[] { false, true })
+                {
+                    Call("GroupTracks", byType);
+                    await Task.Delay(110);
+                    var rows = Get<List<int>>("_rows");
+                    Assert(rows.Count == (byType ? 6 : 10) && rows.Count(l => l == (byType ? 14 : 9)) == 1 &&
+                        rows.Count(l => l == (byType ? 15 : 10)) == 1, "one lane per touch family");
+                    Assert(Get<System.Collections.ICollection>("_hits").Count == 5, "one head per touch family, one longest hold tail");
+                    foreach (var (time, expected) in new[] { (.5, 16), (1d, 2) })
+                    {
+                        var pos = new Point((float)Call("X", time)!, (float)Call("Y", rows.Count - (expected == 16 ? 1 : 0))!);
+                        Gesture(timeline, pos, pos);
+                        Assert(touchChart.Selected.Count == expected, "touch icon selects every source note");
+                    }
+                    Assert(touchChart.Document.Difficulties[0].Notes.Count == 20, "touch source preserved");
+                    Snapshot(byType ? "touch-type" : "touch-key", scale);
+                }
+                Call("GroupTracks", false);
+                Call("ResetSong", editor, null, "测试", null, null);
+                Call("Seek", 1.75, true);
+                await Task.Delay(120);
                 var volume = Find<RangeBase>("Volume");
                 Assert(w.InputHitTest(volume.TranslatePoint(new Point(36, 14), w)!.Value) == volume, "volume hit target");
                 Gesture(volume, new(7, 14), new(42, 14));

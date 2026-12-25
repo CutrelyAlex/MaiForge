@@ -116,6 +116,9 @@ public sealed partial class MainWindow
             };
         }
     }
+    private SimaiNote[] HitNotes(Hit hit, bool field) =>
+        !field && !hit.Tail && _touchGroups.TryGetValue(hit.Note.Id, out var group) ? group : [hit.Note];
+
     private Hit? Pick(Point point, bool field)
     {
         if (!field)
@@ -222,12 +225,15 @@ public sealed partial class MainWindow
             else if (hit.HasValue)
             {
                 var n = hit.Value.Note;
+                var picked = HitNotes(hit.Value, field);
+                bool allSelected = picked.All(item => _selected.Contains(item.Id));
                 if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
                 {
-                    SelectNotes(_selected.Contains(n.Id) ? Selection.Where(item => item != n) : Selection.Append(n));
+                    SelectNotes(allSelected ? Selection.Except(picked) : Selection.Union(picked));
                     return;
                 }
-                if (!_selected.Contains(n.Id)) SelectNotes([n]);
+                if (!allSelected) SelectNotes(picked);
+                if (picked.Length > 1) Info($"同拍 {n.Kind} 共 {picked.Length} 个，圆盘或 Simai 可单独选择。");
                 mode = hit.Value.Tail && (_drawSlides || !Notation.IsSlide(n)) ? Drag.Stretch : Drag.Move;
             }
             else mode = Drag.Box;
@@ -277,8 +283,8 @@ public sealed partial class MainWindow
                 return;
             case Drag.Box:
             case Drag.Delete:
-                var notes = drag && !g.OnField ? _hits.Where(h => area.Contains(new Point(h.X, h.Y))).Select(h => h.Note).Distinct().ToArray()
-                    : note == null ? [] : new[] { note };
+                var notes = drag && !g.OnField ? _hits.Where(h => area.Contains(new Point(h.X, h.Y))).SelectMany(h => HitNotes(h, false)).Distinct().ToArray()
+                    : g.Hit is { } picked ? HitNotes(picked, g.OnField) : Array.Empty<SimaiNote>();
                 if (g.Mode == Drag.Delete)
                 {
                     if (notes.Length > 0) Change(notes, [], "擦除音符");

@@ -16,13 +16,15 @@ public sealed partial class MainWindow
     private readonly List<int> _rows = [];
     private readonly Dictionary<string, int> _assigned = [];
     private readonly Dictionary<string, (int Order, int Count)> _stack = [];
+    // Each simultaneous touch family has one visible head. The source notes remain independent.
+    private readonly Dictionary<string, SimaiNote[]> _touchGroups = [];
     private int Rows => _rows.Count;
     private static readonly string[] LaneNames = ["原曲", "1","2","3","4","5","6","7","8","Touch","TouchHold",
         "Tap", "Hold", "星星", "Touch", "TouchHold"];
 
     private void ArrangeLanes()
     {
-        _rows.Clear(); _assigned.Clear(); _stack.Clear();
+        _rows.Clear(); _assigned.Clear(); _stack.Clear(); _touchGroups.Clear();
         for (int lane = Types ? 11 : 1; lane <= (Types ? 15 : 10); lane++)
         {
             int first = _rows.Count + 1;
@@ -31,6 +33,17 @@ public sealed partial class MainWindow
             foreach (var group in groups)
             {
                 int i = 0, total = group.Count();
+                if (lane is 9 or 10 or 14 or 15)
+                {
+                    // Draw the longest hold so that shorter tails never obscure the common attack.
+                    var touches = group.OrderByDescending(n => n.EndSeconds).ToArray();
+                    foreach (var n in touches)
+                    {
+                        _assigned[n.Id] = first;
+                        if (total > 1) _touchGroups[n.Id] = touches;
+                    }
+                    continue;
+                }
                 foreach (var n in group)
                 {
                     if (Types && first + i > _rows.Count) _rows.Add(lane);
@@ -162,6 +175,11 @@ public sealed partial class MainWindow
             }
             uint col = Playfield.Tint(v);
             bool selected = _selected.Contains(n.Id);
+            if (_touchGroups.TryGetValue(n.Id, out var touches))
+            {
+                if (touches[0] != n) continue;
+                selected = touches.Any(t => _selected.Contains(t.Id));
+            }
             if (n.HoldLength != null)
             {
                 Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
@@ -232,8 +250,6 @@ public sealed partial class MainWindow
                 if (v.Routes.Count == 0 && r >= 6) d.Label(Notation.Zone(n), center, Math.Min(10, r), 0xF2FAFF);
                 else if (v.Routes.Count > 0) d.Label(Notation.Zone(n), new(x + r + 5, y - r * .7f), font * .8f, 0xBAD7E9, SKTextAlign.Left);
             }
-            else if (Types || Notation.Key(n) == 0)
-                d.Label(Notation.Zone(n), new(x + r + 3, y), font * .85f, 0xBAD7E9, SKTextAlign.Left);
             _hits.Add(new(n, x, y, false));
             void Tail(float tx, float ty, uint color, int segment = -1)
             {
