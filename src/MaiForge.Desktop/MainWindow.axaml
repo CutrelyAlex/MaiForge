@@ -90,7 +90,7 @@
   <Grid>
   <Grid x:Name="Layout" RowDefinitions="36,36,*,4,38,245,23">
     <Border x:Name="FileBar" Background="#18191D" Padding="12,0" BorderBrush="#30323A" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="3*,2*,3*" ColumnSpacing="14">
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="14">
         <StackPanel Classes="bar" Spacing="10">
           <Image x:Name="BrandMark" Width="24" Height="24" Source="/Brand/Mark.png"
                  VerticalAlignment="Center" AutomationProperties.Name="MaiForge" ToolTip.Tip="MaiForge"/>
@@ -279,8 +279,8 @@
               <TextBlock x:Name="VolumeText" Text="78%" Width="34" TextAlignment="Right" Classes="dim" FontSize="11"/>
             </StackPanel>
           </Border>
-          <Border Width="1" Height="18" Margin="6,0" Background="#464B55" VerticalAlignment="Center"/>
-          <StackPanel Classes="bar" Spacing="0">
+          <StackPanel x:Name="TimelineZoom" Classes="bar" Spacing="0">
+            <Border Width="1" Height="18" Margin="6,0,11,0" Background="#464B55" VerticalAlignment="Center"/>
             <Button Classes="flat" Content="−" x:Name="Less" Width="30" AutomationProperties.Name="缩小时间轴" ToolTip.Tip="缩小时间轴"/>
             <Button Classes="flat" Content="＋" x:Name="More" Width="30" AutomationProperties.Name="放大时间轴" ToolTip.Tip="放大时间轴"/>
           </StackPanel>

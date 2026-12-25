@@ -55,6 +55,11 @@ public sealed partial class MainWindow
     {
         FlushText();
         if (_draftAnalysis is not { } draft) return;
+        if (delta != 0 && !CodePane.IsVisible)
+        {
+            _showCode = true;
+            SetPreview(false);
+        }
         _issueIndex = (_issueIndex + delta + draft.Errors.Count) % draft.Errors.Count;
         ShowError();
         var span = draft.Errors[_issueIndex].Span;

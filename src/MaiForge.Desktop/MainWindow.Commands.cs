@@ -16,7 +16,6 @@ public sealed partial class MainWindow
     private readonly List<ToggleButton> _buttons = [];
     private readonly string[] _names = ["选择", "Tap", "Hold", "星星", "Wifi", "Touch", "Touch Hold", "橡皮擦", "平移"];
     private const string KeysByTool = "VAHQWTREG";
-    private double _leftWidth, _rightWidth, _bottomHeight;
     private bool _beforeFull;
     private void WireCommands()
     {
@@ -36,7 +35,7 @@ public sealed partial class MainWindow
             button.Click += (_, _) => SetTool(tool);
             Rail.Children.Add(button); _buttons.Add(button);
         }
-        void MenuGroup(string label, params (string Label, Action Action)[] items)
+        MenuItem MenuGroup(string label, params (string Label, Action Action)[] items)
         {
             var group = new MenuItem { Header = label };
             Commands.Items.Add(group);
@@ -53,6 +52,7 @@ public sealed partial class MainWindow
                 menu.Click += (_, _) => Guard(item.Action);
                 group.Items.Add(menu);
             }
+            return group;
         }
         MenuGroup("文件", ("#MaiForge  ·  工程", () => { }), ("新建空谱     Ctrl+N", () => Run(NewSong)),
             ("打开谱面或压缩包     Ctrl+O", () => Run(Open)),
@@ -62,15 +62,16 @@ public sealed partial class MainWindow
         MenuGroup("编辑", ("撤销     Ctrl+Z", () => History(false)), ("重做     Ctrl+Y", () => History(true)),
             ("全选     Ctrl+A", SelectAll), ("复制     Ctrl+C", () => Copy(false)), ("剪切     Ctrl+X", () => Copy(true)),
             ("粘贴     Ctrl+V", Paste), ("删除     Del", DeleteNotes), ("查找     Ctrl+F", () => Run(Search)));
-        MenuGroup("配置", ("#工作区", () => { }), ("保存为启动布局", SaveLayout), ("恢复默认布局", ResetLayoutNow),
-            ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }
-        ),
-            ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)), ("全屏预览     F11", ToggleFull),
+        var view = MenuGroup("视图", ("#工作区", () => { }), ("保存为启动布局", SaveLayout), ("恢复默认布局", ResetLayoutNow),
+            ("#预览与轨道", () => { }), ("全屏预览     F11", ToggleFull),
+            ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }));
+        view.Items.Insert(1, LayoutMenu());
+        MenuGroup("配置", ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)),
             ("#音符皮肤", () => { }), ("默认", () => ApplySkin(LocalMedia.Installed("默认"))),
             ("经典", () => ApplySkin(LocalMedia.ClassicSkin())), ("从目录载入…", () => Run(ChooseSkin)));
         MenuGroup("谱面", ("#难度管理", () => { }), ("新增难度", () => Run(() => AddDifficulty(false))),
             ("复制为新难度", () => Run(() => AddDifficulty(true))), ("删除当前难度", () => Run(RemoveDifficulty)),
-            ("#曲目与时间", () => { }), ("曲目信息与 BPM", () => SelectTab(2)), ("在播放头插入变速点", () => Run(TempoDialog)), ("音符统计", () => Run(Statistics)),
+            ("#曲目与时间", () => { }), ("曲目信息与 BPM", ShowProject), ("在播放头插入变速点", () => Run(TempoDialog)), ("音符统计", () => Run(Statistics)),
             ("#背景素材", () => { }), ("导入背景图", () => Run(BackgroundImage)), ("导入背景视频", () => Run(BackgroundVideo)),
             ("重新载入背景", ReloadBackground));
         MenuGroup("工具", ("连续绘制星星     C", StartChain), ("切换星星端点编辑     L", ToggleEndpoints),
@@ -102,10 +103,11 @@ public sealed partial class MainWindow
         SizeChanged += (_, _) =>
         {
             Total.IsVisible = Bounds.Width >= 1240;
-            AxisTitle.IsVisible = Bounds.Width >= 1100;
+            SongName.MaxWidth = Math.Max(96, Bounds.Width - 820);
+            AxisTitle.IsVisible = Timeline.IsVisible && Bounds.Width >= 1100;
             Answer.IsVisible = Tick.IsVisible = Bounds.Width >= 1120;
             Record.IsVisible = Bounds.Width >= 1020;
-            if (!_full && !_preview && Bounds.Width < 1200 && Workspace.ColumnDefinitions[1].ActualWidth > 225)
+            if (CodePane.IsVisible && Bounds.Width < 1200 && Workspace.ColumnDefinitions[1].ActualWidth > 225)
                 Workspace.ColumnDefinitions[1].Width = new GridLength(208);
         };
     }
@@ -151,66 +153,6 @@ public sealed partial class MainWindow
         else Seek(_marks.Where(x => x < _seconds - .001).DefaultIfEmpty(StartTime).Max());
     }
 
-    private void ResetLayoutNow()
-    {
-        if (_full) ToggleFull();
-        if (_preview) SetPreview(false);
-        double w = Bounds.Width;
-        Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(w * .205, 196, 390));
-        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(w * .203, 237, 360));
-        Workspace.ColumnDefinitions[1].MinWidth = 150;
-        Workspace.ColumnDefinitions[5].MinWidth = 218;
-        Workspace.ColumnDefinitions[3].MinWidth = 210;
-        Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(Bounds.Height * .32, 190, 370));
-        SetDisplay(_display with { Zoom = 1, Zones = true, Guides = false });
-        GroupTracks(false);
-    }
-    private void SetPreview(bool preview)
-    {
-        if (_preview != preview)
-        {
-            if (preview)
-            {
-                _leftWidth = Workspace.ColumnDefinitions[1].ActualWidth;
-                _rightWidth = Workspace.ColumnDefinitions[5].ActualWidth;
-            }
-            _preview = preview;
-            for (int i = 0; i < 6; i++)
-            {
-                if (i == 3) continue;
-                var col = Workspace.ColumnDefinitions[i];
-                col.MinWidth = preview ? 0 : i == 1 ? 150 : i == 5 ? 218 : 0;
-                col.Width = new GridLength(preview ? 0 : i == 0 ? 46 : i == 1 ? _leftWidth : i == 5 ? _rightWidth : 4);
-            }
-            ToolsPane.IsVisible = CodePane.IsVisible = InspectorPane.IsVisible = LeftSplit.IsVisible = RightSplit.IsVisible = !preview;
-            CancelGesture();
-        }
-        EditMode.IsChecked = !preview;
-        ViewMode.IsChecked = preview;
-        Field.Focus();
-    }
-    private void ToggleFull()
-    {
-        if (!_full)
-        {
-            _previousState = WindowState; _beforeFull = _preview;
-            _bottomHeight = Timeline.Bounds.Height;
-            SetPreview(true);
-        }
-        _full = !_full;
-        double[] sizes = [36, 36, -1, 4, 38, _bottomHeight, 23];
-        foreach (Control child in Layout.Children.OfType<Control>())
-        {
-            int row = Grid.GetRow(child);
-            if (row == 2) continue;
-            child.IsVisible = !_full;
-            Layout.RowDefinitions[row].Height = new GridLength(_full ? 0 : sizes[row]);
-        }
-        Overlay.IsVisible = !_full;
-        WindowState = _full ? WindowState.FullScreen : _previousState;
-        if (!_full) SetPreview(_beforeFull);
-        Field.Focus();
-    }
     private void Keys(object? sender, KeyEventArgs e)
     {
         if (_dismiss != null)

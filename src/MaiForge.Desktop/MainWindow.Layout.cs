@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
+using Avalonia.Data;
 using System.Text.Json;
 
 namespace MaiForge.Desktop;
@@ -7,16 +10,123 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private sealed record WorkspaceSettings(double Left, double Right, double Bottom, Display Display, bool Types,
-        int Division, double Scale, double Volume, double ClickLevel, double Offset, bool Advance, double AnswerDelay = 0);
+        int Division, double Scale, double Volume, double ClickLevel, double Offset, bool Advance, double AnswerDelay = 0,
+        bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true);
+
+    private bool _showCode = true, _showInspector = true, _showTimeline = true;
+
+    private MenuItem LayoutMenu()
+    {
+        var menu = new MenuItem { Header = "布局" };
+        void AddSwitch(string title, Control pane, Action<bool> set)
+        {
+            var toggle = new ToggleSwitch
+            {
+                OnContent = null, OffContent = null, IsHitTestVisible = false, Focusable = false,
+                Padding = new Thickness(0), Width = 46
+            };
+            toggle.Bind(ToggleSwitch.IsCheckedProperty, new Binding(nameof(IsVisible)) { Source = pane, Mode = BindingMode.OneWay });
+            var item = new MenuItem { Header = Pair(Label(title, 13, "#E8EDF4"), toggle, "116,46"), StaysOpenOnClick = true };
+            AutomationProperties.SetName(item, title);
+            item.Click += (_, _) =>
+            {
+                bool show = !pane.IsVisible;
+                set(show);
+                if (_preview && pane != Timeline) SetPreview(false);
+                else ApplyPanels();
+                Info((show ? "已启用" : "已关闭") + title);
+            };
+            menu.Items.Add(item);
+        }
+        AddSwitch("Simai 编辑页", CodePane, show => _showCode = show);
+        AddSwitch("属性页", InspectorPane, show => _showInspector = show);
+        AddSwitch("时间轴", Timeline, show => _showTimeline = show);
+        return menu;
+    }
+
+    private void ShowProject()
+    {
+        _showInspector = true;
+        SelectTab(2);
+        ApplyPanels();
+    }
+
+    private void ApplyPanels()
+    {
+        // Clamp the measured size only. The user's splitter positions stay in Width / Height.
+        void Column(int index, Control control, bool visible, double minimum = 0)
+        {
+            var column = Workspace.ColumnDefinitions[index];
+            column.MinWidth = visible ? minimum : 0;
+            column.MaxWidth = visible ? double.PositiveInfinity : 0;
+            control.IsVisible = visible;
+        }
+        bool code = _showCode && !_preview, inspector = _showInspector && !_preview;
+        bool timeline = _showTimeline && !_full;
+        Column(0, ToolsPane, !_preview);
+        Column(1, CodePane, code, 150);
+        Column(2, LeftSplit, code);
+        Column(4, RightSplit, inspector);
+        Column(5, InspectorPane, inspector, 218);
+        Layout.RowDefinitions[3].MaxHeight = Layout.RowDefinitions[5].MaxHeight = timeline ? double.PositiveInfinity : 0;
+        BottomSplit.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
+        ByKey.IsVisible = ByType.IsVisible = timeline;
+        AxisTitle.IsVisible = timeline && Bounds.Width >= 1100;
+        if (timeline) Timeline.InvalidateVisual();
+        Field.InvalidateVisual();
+    }
+
+    private void ResetLayoutNow()
+    {
+        if (_full) ToggleFull();
+        if (_preview) SetPreview(false);
+        _showCode = _showInspector = _showTimeline = true;
+        Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(Bounds.Width * .205, 196, 390));
+        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .203, 237, 360));
+        Workspace.ColumnDefinitions[3].MinWidth = 210;
+        Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(Bounds.Height * .32, 190, 370));
+        ApplyPanels();
+        SetDisplay(_display with { Zoom = 1, Zones = true, Guides = false });
+        GroupTracks(false);
+    }
+
+    private void SetPreview(bool preview)
+    {
+        if (_preview != preview)
+        {
+            _preview = preview;
+            CancelGesture();
+        }
+        ApplyPanels();
+        EditMode.IsChecked = !preview;
+        ViewMode.IsChecked = preview;
+        Field.Focus();
+    }
+
+    private void ToggleFull()
+    {
+        if (!_full) { _previousState = WindowState; _beforeFull = _preview; }
+        _full = !_full;
+        foreach (var child in Layout.Children)
+        {
+            int row = Grid.GetRow(child);
+            if (row is 2 or 3 or 5) continue;
+            child.IsVisible = !_full;
+            Layout.RowDefinitions[row].MaxHeight = _full ? 0 : double.PositiveInfinity;
+        }
+        Overlay.IsVisible = !_full;
+        SetPreview(_full || _beforeFull);
+        WindowState = _full ? WindowState.FullScreen : _previousState;
+    }
 
     private static string LayoutPath => Path.Combine(LocalMedia.Root, "workspace.json");
 
     private void SaveLayout()
     {
-        if (_preview) SetPreview(false);
         var cols = Workspace.ColumnDefinitions;
-        var state = new WorkspaceSettings(cols[1].ActualWidth, cols[5].ActualWidth, Timeline.Bounds.Height,
-            _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs);
+        var state = new WorkspaceSettings(cols[1].Width.Value, cols[5].Width.Value, Layout.RowDefinitions[5].Height.Value,
+            _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs,
+            _showCode, _showInspector, _showTimeline);
         Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
         string temp = LayoutPath + "." + Guid.NewGuid().ToString("N");
         try
@@ -36,6 +146,8 @@ public sealed partial class MainWindow
         Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(state.Left, 150, Bounds.Width * .3));
         Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(state.Right, 218, Bounds.Width * .3));
         Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(state.Bottom, 170, Bounds.Height * .45));
+        (_showCode, _showInspector, _showTimeline) = (state.ShowCode, state.ShowInspector, state.ShowTimeline);
+        ApplyPanels();
         SetDisplay(state.Display with
         {
             Zoom = Math.Clamp(state.Display.Zoom, .4f, 1.8f),

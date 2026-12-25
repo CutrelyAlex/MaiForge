@@ -153,6 +153,45 @@ internal class Program
                     c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
                         mods, right ? MouseButton.Right : MouseButton.Left));
                 }
+                var menuBar = Find<Menu>("Commands");
+                var viewMenu = menuBar.Items.OfType<MenuItem>().Single(m => m.Header as string == "视图");
+                var layoutMenu = viewMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");
+                var switches = layoutMenu.Items.OfType<MenuItem>().ToArray();
+                var workspace = Find<Grid>("Workspace");
+                var layoutGrid = Find<Grid>("Layout");
+                async Task Flip(int index)
+                {
+                    var item = switches[index];
+                    item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                    await Task.Delay(65);
+                }
+                var codePane = Find<Control>("CodePane");
+                var inspectorPane = Find<Control>("InspectorPane");
+                var initialSize = (codePane.Bounds.Width, inspectorPane.Bounds.Width, timeline.Bounds.Height);
+                Assert(switches.Length == 3 && switches.All(item => item.StaysOpenOnClick), "three layout switches");
+                await Flip(0);
+                Assert(!codePane.IsVisible && workspace.ColumnDefinitions[1].ActualWidth == 0 &&
+                    workspace.ColumnDefinitions[2].ActualWidth == 0 && inspectorPane.IsVisible, "collapse Simai and splitter");
+                await Flip(1);
+                await Flip(2);
+                Assert(!inspectorPane.IsVisible && workspace.ColumnDefinitions[5].ActualWidth == 0 &&
+                    layoutGrid.RowDefinitions[3].ActualHeight == 0 && layoutGrid.RowDefinitions[5].ActualHeight == 0 &&
+                    !timeline.IsVisible && !Find<Button>("More").IsEffectivelyVisible && Find<Button>("Play").IsEffectivelyVisible,
+                    "collapsed layout keeps playback");
+                Snapshot("panels-hidden", scale);
+                Call("SetPreview", true);
+                Call("SaveLayout");
+                Call("SetPreview", false);
+                Assert(!codePane.IsVisible && !timeline.IsVisible, "preserve choices after preview");
+                Call("ResetLayoutNow");
+                Assert(codePane.IsVisible && inspectorPane.IsVisible && timeline.IsVisible, "reset panels");
+                Call("LoadLayout");
+                Assert(!codePane.IsVisible && !inspectorPane.IsVisible && !timeline.IsVisible, "load collapsed startup layout");
+                await Flip(2);
+                await Flip(1);
+                await Flip(0);
+                Assert(initialSize == (codePane.Bounds.Width, inspectorPane.Bounds.Width, timeline.Bounds.Height), "restore panel sizes");
+                Console.WriteLine("Independent panel switches, preview, startup layout and reset OK");
                 var zoomBefore = Get<double>("_pps");
                 Click(Find<Button>("Less"));
                 Assert(Get<double>("_pps") < zoomBefore, "timeline zoom out");
