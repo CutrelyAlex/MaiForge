@@ -153,6 +153,11 @@ internal class Program
                     c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
                         mods, right ? MouseButton.Right : MouseButton.Left));
                 }
+                var zoomBefore = Get<double>("_pps");
+                Click(Find<Button>("Less"));
+                Assert(Get<double>("_pps") < zoomBefore, "timeline zoom out");
+                Click(Find<Button>("More"));
+                Assert(Math.Abs(Get<double>("_pps") - zoomBefore) < .001, "timeline zoom in");
                 var origin = Get<double>("_origin");
                 double X(double s) => 127 + (s - origin) * 175;
                 double Y(int row) => 21 + timeline.Bounds.Height * .15 + (row - .5) * (timeline.Bounds.Height * .85 - 21) / 10;

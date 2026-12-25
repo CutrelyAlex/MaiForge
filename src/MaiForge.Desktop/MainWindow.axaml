@@ -281,9 +281,8 @@
           </Border>
           <Border Width="1" Height="18" Margin="6,0" Background="#464B55" VerticalAlignment="Center"/>
           <StackPanel Classes="bar" Spacing="0">
-            <Button Classes="flat" Content="−" x:Name="Less" ToolTip.Tip="缩小时间轴"/>
-            <Path Data="M13 8A5 5 0 1 0 3 8A5 5 0 1 0 13 8M12 12L18 18" Stroke="#B7BFCE" StrokeThickness="1.6" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"/>
-            <Button Classes="flat" Content="＋" x:Name="More" ToolTip.Tip="放大时间轴"/>
+            <Button Classes="flat" Content="−" x:Name="Less" Width="30" AutomationProperties.Name="缩小时间轴" ToolTip.Tip="缩小时间轴"/>
+            <Button Classes="flat" Content="＋" x:Name="More" Width="30" AutomationProperties.Name="放大时间轴" ToolTip.Tip="放大时间轴"/>
           </StackPanel>
         </StackPanel>
       </Grid>
