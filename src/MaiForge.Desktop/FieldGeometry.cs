@@ -141,10 +141,27 @@ internal readonly record struct RoutePart(string Path, int Key, double Fraction)
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
     IReadOnlyList<RoutePart> Parts);
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes);
+internal readonly record struct TempoMarker(double Seconds, decimal Before, decimal After)
+{
+    public static TempoMarker[] Build(TempoMap tempo)
+    {
+        var changes = tempo.Changes;
+        List<TempoMarker> markers = [];
+        for (int i = 1; i < changes.Count; i++)
+        {
+            var change = changes[i];
+            if (change.Bpm != changes[i - 1].Bpm)
+                markers.Add(new((double)tempo.SecondsAt(change.Beat), changes[i - 1].Bpm, change.Bpm));
+        }
+        return markers.ToArray();
+    }
+}
+
 internal sealed class Scene(SimaiDifficulty chart)
 {
     public SimaiDifficulty Chart { get; } = chart;
     public VisualNote[] Notes { get; } = Build(chart);
+    public TempoMarker[] TempoMarkers { get; } = TempoMarker.Build(chart.Tempo);
     public Impact[] Impacts { get; } = Impact.Build(chart);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
     public double End { get; } = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();

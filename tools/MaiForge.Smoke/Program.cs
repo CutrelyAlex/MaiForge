@@ -232,6 +232,36 @@ internal class Program
                 Assert(editor.Document.Text == baseDoc.Text && !editor.IsDirty, "meter changed source");
                 await Task.Delay(90);
                 Snapshot("meter-6-8", scale);
+                double changeX = (float)Call("X", 1.75)!;
+                void HoverRuler(double x, double y)
+                {
+                    var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+                    timeline.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, timeline, pointer, w,
+                        timeline.TranslatePoint(new Point(x, y), w)!.Value, 1, new PointerPointProperties(0, PointerUpdateKind.Other), 0));
+                }
+                decimal TempoAfter(double x)
+                {
+                    var marker = Call("TempoMarkerAt", x)!;
+                    return (decimal)marker.GetType().GetProperty("After")!.GetValue(marker)!;
+                }
+                Assert(TempoAfter(changeX) == 150 && Call("TempoMarkerAt", changeX + 20) == null, "tempo marker");
+                Gesture(timeline, new(changeX, 7), new(changeX, 7), right: true);
+                HoverRuler(changeX, 16);
+                Assert(Get<double?>("_rulerPointer") == changeX, "hover tempo with manual flag");
+                await Task.Delay(70);
+                Snapshot("tempo-hover", scale);
+                HoverRuler(changeX, 30);
+                Assert(Get<double?>("_rulerPointer") == null, "leave ruler");
+                Gesture(timeline, new(changeX + 3, 16), new(changeX + 3, 16));
+                Assert(Get<double>("_seconds") == 1.75 && status.Text!.Contains("150 BPM"), "seek orange marker");
+                Gesture(timeline, new(changeX, 16), new(changeX + 35, 16));
+                Assert(Math.Abs(Get<double>("_seconds") - 1.95) < .00001, "scrub away from tempo marker");
+                Gesture(timeline, new(changeX, 6), new(changeX + 17.5, 6));
+                Assert(Math.Abs(Get<List<double>>("_marks").Single() - 1.85) < .00001 && TempoAfter(changeX) == 150,
+                    "overlapping flag moves independently");
+                Gesture(timeline, new(changeX + 17.5, 6), new(changeX + 17.5, 6), right: true);
+                Assert(Get<List<double>>("_marks").Count == 0 && TempoAfter(changeX) == 150, "deleting flag preserves tempo");
+                Console.WriteLine("Orange tempo hover, seek and shared marker hit zones OK");
                 Call("ResetSong", editor, null, "测试", null, null);
                 Assert(Get<TimeSignature>("_meter") == TimeSignature.CommonTime, "new project restores default meter");
                 Call("Seek", 1.75, true);
@@ -411,8 +441,10 @@ internal class Program
                 Gesture(bpmHandle, new(10, 6), new(20, 6));
                 var map = editor.Document.Difficulties[0].Tempo;
                 Assert(map.BpmAt(default) == 120 && map.BpmAt(new Beat(4, 1)) == 152, "drag BPM");
+                Assert(TempoAfter(X(1.75)) == 152, "BPM drag updates tempo marker");
                 Send(Key.Z, KeyModifiers.Control);
                 Assert(editor.Document.Text == initial, "BPM undo");
+                Assert(TempoAfter(X(1.75)) == 150, "undo rebuilds tempo marker");
                 Gesture(bpmHandle, new(10, 6), new(10, 6), clicks: 2);
                 Assert(bpmInput.IsVisible, "BPM input");
                 bpmInput.Text = "149.5";

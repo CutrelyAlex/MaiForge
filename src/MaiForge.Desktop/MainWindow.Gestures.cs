@@ -19,6 +19,8 @@ public sealed partial class MainWindow
         public double MarkerStart;
         public bool MarkerMoved => Math.Abs(To.X - From.X) > 2;
         public double PixelsPerSecond;
+        public double? TempoTarget;
+        public double ScrubTime => TempoTarget is double time && Math.Abs(To.X - From.X) <= 2 ? time : ToTime(To.X);
         public List<SKPoint> Stroke { get; } = [];
         public double AudioShift => Math.Round((To.X - From.X) / PixelsPerSecond, 6);
         public double ToTime(double x) => Origin + (x - Gutter) / PixelsPerSecond;
@@ -98,6 +100,7 @@ public sealed partial class MainWindow
                     if (!field)
                     {
                         var pos = e.GetPosition(surface);
+                        SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < Top;
                         surface.Cursor = overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
                         if (overAudio && !_overAudio) Info("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐");
@@ -118,7 +121,7 @@ public sealed partial class MainWindow
                 {
                     Info($"标记   {Clock(MovingMarkerTime(g))}   ·   松手移动，再次右键移除");
                 }
-                else if (g.Mode == Drag.Scrub) Seek(g.ToTime(g.To.X), false);
+                else if (g.Mode == Drag.Scrub) Seek(g.ScrubTime, false);
                 else if (g.Mode == Drag.Pan) _origin = Math.Max(StartTime - 1, g.Origin - (g.To.X - g.From.X) / _pps);
                 else
                 {
@@ -140,7 +143,7 @@ public sealed partial class MainWindow
             };
             surface.PointerExited += (_, _) =>
             {
-                if (!field) _overAudio = false;
+                if (!field) { _overAudio = false; SetRulerPointer(null); }
                 else if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
             };
             surface.PointerCaptureLost += (_, _) =>
@@ -193,8 +196,10 @@ public sealed partial class MainWindow
     private void Press(StudioCanvas surface, bool field, PointerPressedEventArgs e)
     {
         var p = e.GetPosition(surface);
+        if (!field) SetRulerPointer(null);
         double origin = _origin;
         int marker = -1;
+        double? tempoTarget = null;
         var buttons = e.GetCurrentPoint(surface).Properties;
         bool right = buttons.IsRightButtonPressed;
         surface.Focus();
@@ -259,6 +264,15 @@ public sealed partial class MainWindow
             mode = Drag.Audio;
         }
         else if (buttons.IsMiddleButtonPressed || _tool == Tool.Pan) mode = Drag.Pan;
+        else if (!field && p.Y < Ruler && buttons.IsLeftButtonPressed && TempoMarkerAt(p.X) is { } change &&
+                 (p.Y >= Ruler - 9 || ClosestMarker(p.X) == -1))
+        {
+            PauseAndUpdate(false);
+            tempoTarget = change.Seconds;
+            Seek(change.Seconds, false);
+            mode = Drag.Scrub;
+            Info($"变速   {change.Before:0.###} → {change.After:0.###} BPM   ·   {Clock(change.Seconds)}");
+        }
         else if (!field && p.Y < Ruler && (marker = ClosestMarker(p.X)) != -1)
         {
             if (right)
@@ -309,7 +323,7 @@ public sealed partial class MainWindow
         }
         _gesture = new Gesture(mode, field, p, e.KeyModifiers, Modifiers(e.KeyModifiers), hit, origin, _editor.Revision, e.Pointer, right)
         {
-            MarkerIndex = marker, MarkerStart = marker < 0 ? 0 : _marks[marker], PixelsPerSecond = _pps
+            TempoTarget = tempoTarget, MarkerIndex = marker, MarkerStart = marker < 0 ? 0 : _marks[marker], PixelsPerSecond = _pps
         };
         e.Pointer.Capture(surface);
         Redraw();
@@ -342,7 +356,7 @@ public sealed partial class MainWindow
                     Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {Num(adjusted)} 秒   ·   Ctrl+Z 撤销");
                 }
                 return;
-            case Drag.Scrub: Seek(g.ToTime(b.X), false); return;
+            case Drag.Scrub: Seek(g.ScrubTime, false); return;
             case Drag.Marker:
                 if (g.MarkerIndex < 0 || g.MarkerIndex >= _marks.Count || _marks[g.MarkerIndex] != g.MarkerStart) return;
                 if (!g.MarkerMoved)

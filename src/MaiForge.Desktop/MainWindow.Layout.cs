@@ -73,6 +73,7 @@ public sealed partial class MainWindow
         ByKey.IsVisible = ByType.IsVisible = timeline;
         AxisTitle.IsVisible = timeline && Bounds.Width >= 1100;
         if (timeline) Timeline.InvalidateVisual();
+        else SetRulerPointer(null);
         Field.InvalidateVisual();
     }
 
