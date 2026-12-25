@@ -27,7 +27,9 @@
 
 ## 快速开始
 
-**Windows · .NET 10 SDK · 开发版**　首次启动需要联网还原 NuGet 依赖。完成后，基本制谱流程可以离线使用。
+**Windows x64 免安装版**　从 [最新发布页](https://github.com/CutrelyAlex/MaiForge/releases/latest) 下载以 `-win-x64.zip` 结尾的压缩包，完整解压后双击 `MaiForge.Desktop.exe`。压缩包已包含 .NET 运行时。
+
+**从源码启动**　首次启动需要联网还原 NuGet 依赖。完成后，基本制谱流程可以离线使用。
 
 1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，选择与系统匹配的 Windows SDK 安装程序。
 2. [下载源码 ZIP](https://github.com/CutrelyAlex/MaiForge/archive/refs/heads/main.zip) 并完整解压，或用 Git 克隆本仓库。
