@@ -192,15 +192,16 @@
       </Grid>
       <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="#141519" ResizeDirection="Columns"/>
       <Border Grid.Column="5" Classes="pane" x:Name="InspectorPane">
-        <Grid RowDefinitions="34,*">
+        <Grid RowDefinitions="34,*,Auto">
           <StackPanel Classes="bar" Margin="9,0">
             <ToggleButton x:Name="Properties" Classes="flat" Content="属性" IsChecked="True"/>
             <ToggleButton x:Name="Batch" Classes="flat" Content="批量"/>
             <ToggleButton x:Name="Project" Classes="flat" Content="工程"/>
           </StackPanel>
           <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="12,7,12,14" Spacing="5" x:Name="Inspector"/>
+            <StackPanel Margin="12,6,12,5" Spacing="4" x:Name="Inspector"/>
           </ScrollViewer>
+          <Border Grid.Row="2" x:Name="InspectorFooter" BorderThickness="0,1,0,0" BorderBrush="#32353E" Padding="12,5,12,6" IsVisible="False"/>
         </Grid>
       </Border>
     </Grid>

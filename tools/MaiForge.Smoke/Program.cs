@@ -421,7 +421,9 @@ internal class Program
                 Assert(Math.Abs(volume.Value - oldVolume) < .001, "saved gain");
 
                 Call("SelectTab", 2);
-                Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "节奏"));
+                var headings = inspector.GetVisualDescendants().OfType<TextBlock>().Select(b => b.Text).ToList();
+                Assert(new[] { "曲目", "节奏", "难度与媒体" }.All(headings.Contains) &&
+                    !inspector.GetVisualDescendants().OfType<ToggleButton>().Any(b => b.Content as string == "节奏"), "unified project sections");
                 await Task.Delay(90);
                 Snapshot("timing", scale);
                 Call("SelectNotes", doc.Document.Difficulties[0].Notes.Take(16).ToArray(), true);

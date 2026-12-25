@@ -65,6 +65,8 @@ public sealed partial class MainWindow
     private void RefreshInspector()
     {
         Inspector.Children.Clear();
+        InspectorFooter.Child = null;
+        InspectorFooter.IsVisible = false;
         if (_selected.Count == 0 && _tool is Tool.Select or Tool.Pan or Tool.Erase)
         {
             if (_tab != 2) InspectorScroll.Offset = default;
@@ -225,7 +227,10 @@ public sealed partial class MainWindow
         return grid;
     }
 
-    private int _batchGroup, _songGroup;
+    private int _batchGroup;
+
+    private static Grid Heading(string title) => Pair(Label(title, 12, "#79DDC7"),
+        new Border { Background = Brush.Parse("#393D47"), Height = 1, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
 
     private void GroupedTools(int selected, Action<int> remember, params (string Name, StackPanel Panel)[] groups)
     {
@@ -305,9 +310,9 @@ public sealed partial class MainWindow
         var timing = Section(RowOf("首拍 / 秒", first), RowOf("起始 BPM", bpm),
             Pair(Btn("此处设首拍", () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn("敲击测速", () => Run(() => TapTempo(bpm)))),
             Btn("在播放头插入变速点", () => Run(TempoDialog)), Label("Shift 拖动原曲可校准所有难度的首拍。", 12));
-        var manage = Section(Label("难度", 12, "#75E1CA"),
+        var manage = Section(
             Pair(Btn("新建难度", () => Run(() => AddDifficulty(false))), Btn("复制难度", () => Run(() => AddDifficulty(true)))),
-            Label("媒体", 12, "#75E1CA"), Btn("更换音频", () => Run(Import)),
+            Btn("更换音频", () => Run(Import)),
             Pair(Btn("背景图片", () => Run(BackgroundImage)), Btn("背景视频", () => Run(BackgroundVideo))));
         var apply = Btn("应用工程信息", () =>
         {
@@ -319,8 +324,8 @@ public sealed partial class MainWindow
                 text = ChartEdit.Field(text, key, value ?? "");
             ReplaceDocument(text, "修改工程信息");
         }, true);
-        GroupedTools(_songGroup, i => { _songGroup = i; apply.IsVisible = i != 2; },
-            ("曲目", song), ("节奏", timing), ("管理", manage));
-        Add(apply);
+        Add(Heading("曲目"), song, Heading("节奏"), timing, Heading("难度与媒体"), manage);
+        InspectorFooter.Child = apply;
+        InspectorFooter.IsVisible = true;
     }
 }
