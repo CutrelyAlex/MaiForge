@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Automation;
 using Avalonia.Data;
+using Avalonia.Media;
 using System.Text.Json;
 
 namespace MaiForge.Desktop;
@@ -14,6 +15,25 @@ public sealed partial class MainWindow
         bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true, bool SnapMarkers = true);
 
     private bool _showCode = true, _showInspector = true, _showTimeline = true;
+
+    private void WireCaption()
+    {
+        var maximize = Geometry.Parse("M0 0H11V11H0Z M1 1V10H10V1Z");
+        var restore = Geometry.Parse("M0 2H9V11H0Z M1 3V10H8V3Z M2 0H11V9H10V1H2Z");
+        void UpdateCaption()
+        {
+            bool large = WindowState == WindowState.Maximized;
+            WindowSizeIcon.Data = large ? restore : maximize;
+            AutomationProperties.SetName(MaximizeWindow, large ? "还原" : "最大化");
+            ToolTip.SetTip(MaximizeWindow, large ? "还原" : "最大化");
+        }
+        MinimizeWindow.Click += (_, _) => WindowState = WindowState.Minimized;
+        MaximizeWindow.Click += (_, _) => WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal : WindowState.Maximized;
+        CloseWindow.Click += (_, _) => Close();
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) UpdateCaption(); };
+        UpdateCaption();
+    }
 
     private MenuItem LayoutMenu()
     {

@@ -81,8 +81,7 @@ public sealed partial class MainWindow
             ("清除循环区间", () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
         ));
         MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));
-        ImportAudio.Click += (_, _) => Run(Import);
-        Save.Click += (_, _) => Run(() => SaveProject(false));
+        WireCaption();
         Export.Click += (_, _) => Run(ExportDialog);
         Undo.Click += (_, _) => Guard(() => History(false));
         Redo.Click += (_, _) => Guard(() => History(true));

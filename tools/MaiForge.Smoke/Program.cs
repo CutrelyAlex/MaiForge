@@ -153,6 +153,10 @@ internal class Program
                     c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
                         mods, right ? MouseButton.Right : MouseButton.Left));
                 }
+                Assert(w.ExtendClientAreaToDecorationsHint && w.IsExtendedIntoWindowDecorations, "custom window caption");
+                Assert(w.FindControl<Button>("ImportAudio") == null && w.FindControl<Button>("Save") == null, "file commands live in menu");
+                var caption = new[] { Find<Button>("MinimizeWindow"), Find<Button>("MaximizeWindow"), Find<Button>("CloseWindow") };
+                Assert(caption.All(b => b.IsEffectivelyVisible && b.Bounds.Width >= 44), "caption buttons visible");
                 var menuBar = Find<Menu>("Commands");
                 var viewMenu = menuBar.Items.OfType<MenuItem>().Single(m => m.Header as string == "视图");
                 var layoutMenu = viewMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");
@@ -705,7 +709,9 @@ internal class Program
                 }
                 var blank = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4}E"));
                 Call("ResetSong", blank, null, "新工程", null, null);
-                Click(Find<Button>("ImportAudio"));
+                var files = menuBar.Items.OfType<MenuItem>().Single(m => m.Header as string == "文件");
+                var import = files.Items.OfType<MenuItem>().Single(m => m.Header as string == "导入音频");
+                import.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 await Task.Delay(70);
                 Assert(lastRequest is FilePickerOpenOptions { AllowMultiple: false } request &&
                     request.FileTypeFilter!.Single().Patterns!.SequenceEqual(new[] { "*.wav", "*.ogg", "*.mp3", "*.flac", "*.m4a", "*.aac", "*.opus" }) &&
@@ -715,7 +721,7 @@ internal class Program
                 Find<Grid>("Layout").IsEnabled = true;
                 var track = Get<object>("_track");
                 Assert(Get<SimaiDocumentEditor>("_editor").Document.Metadata.Title == "pulse", "picked audio decoded");
-                Console.WriteLine("Import button, cancellation, audio filter and selected file OK");
+                Console.WriteLine("Import menu, cancellation, audio filter and selected file OK");
                 {
                     var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
                     var loop = Activator.CreateInstance(stream, track, baseDoc.Difficulties[0], .25, 1d, Mix(1, 1, 0, 0), false, 0d, .25, .5, TimeSignature.CommonTime)!;

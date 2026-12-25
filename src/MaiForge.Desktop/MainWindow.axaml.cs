@@ -205,11 +205,10 @@ public sealed partial class MainWindow : Window
     private void RefreshHeader()
     {
         Title = $"{Doc.Metadata.Title ?? _source}{(Dirty ? " *" : "")} · MaiForge";
-        SongName.Text = (Doc.Metadata.Title ?? "未命名") + "  /  " + _source;
+        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? "未命名") + "  /  " + _source;
         ToolTip.SetTip(SongName, _session?.ChartPath ?? _source);
         Undo.IsEnabled = _editor.CanUndo || _pendingText || Drafts.ContainsKey(_id);
         Redo.IsEnabled = _editor.CanRedo || _draftRedo?.Id == _id;
-        Save.Content = Dirty ? "● 保存" : "保存";
         Syntax.Text = _pendingText ? "正在解析…" : Drafts.ContainsKey(_id) ? "草稿 · 近似预览" : "✓  语法正常";
         Syntax.Foreground = Brush.Parse(Drafts.ContainsKey(_id) ? "#FFB78F" : "#6BE0C4");
         AudioInfo.Text = _track == null ? "未载入音频" : Path.GetFileName(_track.Path) + "   ·   48 kHz";

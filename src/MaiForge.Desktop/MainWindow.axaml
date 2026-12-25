@@ -3,8 +3,18 @@
         xmlns:local="using:MaiForge.Desktop"
         x:Class="MaiForge.Desktop.MainWindow"
         Icon="/Brand/MaiForge.ico"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="36"
         Title="MaiForge" Width="1280" Height="760" MinWidth="920" MinHeight="580"
         Background="#121317" Foreground="#EBEDF4" FontSize="13" WindowStartupLocation="CenterScreen">
+  <Window.WindowDecorationsTheme>
+    <ControlTheme TargetType="WindowDrawnDecorations">
+      <Setter Property="Template">
+        <WindowDrawnDecorationsTemplate>
+          <WindowDrawnDecorationsContent/>
+        </WindowDrawnDecorationsTemplate>
+      </Setter>
+    </ControlTheme>
+  </Window.WindowDecorationsTheme>
   <Window.Styles>
     <Style Selector="TextBlock">
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -41,6 +51,21 @@
       <Setter Property="Background" Value="#433654"/>
       <Setter Property="Foreground" Value="#DABFFF"/>
       <Setter Property="BorderBrush" Value="#7859A1"/>
+    </Style>
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="35"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Focusable" Value="False"/>
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#353841"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button#CloseWindow:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C"/>
     </Style>
     <Style Selector="ToggleButton.category">
       <Setter Property="Padding" Value="2,3"/>
@@ -94,17 +119,25 @@
   </Window.Styles>
   <Grid>
   <Grid x:Name="Layout" RowDefinitions="36,36,*,4,38,245,23">
-    <Border x:Name="FileBar" Background="#18191D" Padding="12,0" BorderBrush="#30323A" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="14">
-        <StackPanel Classes="bar" Spacing="10">
+    <Border x:Name="FileBar" Background="#18191D" BorderBrush="#30323A" BorderThickness="0,0,0,1"
+            WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="*,Auto,*">
+        <StackPanel Classes="bar" Spacing="10" Margin="12,0,0,0" HorizontalAlignment="Left">
           <Image x:Name="BrandMark" Width="24" Height="24" Source="/Brand/Mark.png"
                  VerticalAlignment="Center" AutomationProperties.Name="MaiForge" ToolTip.Tip="MaiForge"/>
-          <Menu x:Name="Commands" VerticalAlignment="Center" Background="Transparent"/>
+          <Menu x:Name="Commands" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="User"/>
         </StackPanel>
         <TextBlock x:Name="SongName" Grid.Column="1" HorizontalAlignment="Center" Classes="dim"/>
-        <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
-          <Button x:Name="ImportAudio" Content="＋ 导入音频" Classes="flat"/>
-          <Button x:Name="Save" Content="保存" Classes="flat" ToolTip.Tip="保存工程   Ctrl+S"/>
+        <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right" Spacing="0" WindowDecorationProperties.ElementRole="User">
+          <Button x:Name="MinimizeWindow" Classes="flat caption" AutomationProperties.Name="最小化" ToolTip.Tip="最小化">
+            <PathIcon Width="11" Height="1" Data="M0 0H11V1H0Z"/>
+          </Button>
+          <Button x:Name="MaximizeWindow" Classes="flat caption">
+            <PathIcon x:Name="WindowSizeIcon" Width="11" Height="11"/>
+          </Button>
+          <Button x:Name="CloseWindow" Classes="flat caption" AutomationProperties.Name="关闭" ToolTip.Tip="关闭   Alt+F4">
+            <PathIcon Width="11" Height="11" Data="M0 1L1 0L6 5L11 0L12 1L7 6L12 11L11 12L6 7L1 12L0 11L5 6Z"/>
+          </Button>
         </StackPanel>
       </Grid>
     </Border>
