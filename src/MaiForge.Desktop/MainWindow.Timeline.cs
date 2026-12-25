@@ -37,8 +37,9 @@ public sealed partial class MainWindow
                 foreach (var n in notes.OrderBy(n => n.TimeSeconds))
                 {
                     int row = 0;
-                    for (int i = 0; i < n.Branches.Count && row + i < freeAt.Count; i++)
-                        if (freeAt[row + i] > n.TimeSeconds) { row += i + 1; i = -1; }
+                    // Both endpoints are hit targets, including a tail exactly on the next head.
+                    for (int i = 0; i < freeAt.Count && i < row + n.Branches.Count; i++)
+                        if (freeAt[i] >= n.TimeSeconds) row = i + 1;
                     _assigned[n.Id] = first + row;
                     foreach (var branch in n.Branches)
                     {

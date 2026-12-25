@@ -201,7 +201,7 @@ internal class Program
                 Call("GroupTracks", true);
                 Call("SelectNotes", new[] { pathChart.Document.FindNote("5:1") }, true);
                 await Task.Delay(125);
-                Assert(Get<List<int>>("_rows").Count(row => row == 13) == 2, "separate simultaneous slide paths");
+                Assert(Get<List<int>>("_rows").Count(row => row == 13) == 3, "separate coincident slide handles and simultaneous paths");
                 Snapshot("chain-type", scale);
                 Call("GroupTracks", false);
                 Call("ResetSong", editor, null, "测试", null, null);
