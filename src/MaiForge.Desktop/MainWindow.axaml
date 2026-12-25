@@ -228,7 +228,7 @@
           </ScrollViewer>
           <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="2" Margin="0,2,0,4">
             <Border Height="1" Width="28" Background="#454953" Margin="0,0,0,2"/>
-            <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="锁定绝赞   Ctrl+B    ·    按住 Shift 临时使用"
+            <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="锁定绝赞   Ctrl+B    ·    按住 Ctrl 临时使用"
                           AutomationProperties.Name="锁定绝赞">
               <local:StudioCanvas x:Name="BreakIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
             </ToggleButton>

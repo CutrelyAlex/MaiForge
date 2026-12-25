@@ -311,6 +311,8 @@ public sealed partial class MainWindow
             int row = Types ? _rows.IndexOf(touch ? 14 : 11) + 1 : touch ? 9 : take.Token[0] - '0';
             d.Ring(new(X(At(take.Beat)), Y(row)), radius, 0xF97665, 3);
         }
+        if (_gesture is { Mode: Drag.Place, OnField: false } tap && PlacementTool(false, tap.From.Y) == Tool.Tap)
+            DrawTapPreview(d, tap, radius);
         c.Restore();
         float firstVisible = Top;
         _hits.RemoveAll(h => h.Y < firstVisible || h.Y >= height);
@@ -354,7 +356,7 @@ public sealed partial class MainWindow
                 float x = X(At(SnapAt(Time(g.To.X))));
                 d.Line(new(x, 0), new(x, height), 0xBDEEFF, 1);
                 int row = Row(g.To.Y);
-                if (row > 0 && row <= Rows && Y(row) >= Top)
+                if (row > 0 && row <= Rows && Y(row) >= Top && (g.Mode != Drag.Place || PlacementTool(false, g.From.Y) != Tool.Tap))
                     d.Ring(new(x, Y(row)), radius + 2, Playfield.Ice, 2);
             }
         }

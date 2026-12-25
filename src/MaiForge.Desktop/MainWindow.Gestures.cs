@@ -15,6 +15,7 @@ public sealed partial class MainWindow
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
         public Point To = From;
+        public bool PaintTap = Mods.HasFlag(KeyModifiers.Shift);
         public int MarkerIndex = -1;
         public double MarkerStart;
         public bool MarkerMoved => Math.Abs(To.X - From.X) > 2;
@@ -45,7 +46,7 @@ public sealed partial class MainWindow
     private Gesture? _gesture;
     private readonly Cursor _audioCursor = new(StandardCursorType.SizeWestEast);
     private bool _overAudio;
-    private bool _paintRun = true;
+    private bool _paintTouch = true;
     private (int Key, Beat Beat, NoteFlags Flags)? _star;
     private SKPoint Local(Point p)
     {
@@ -109,6 +110,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 g.To = e.GetPosition(surface);
+                if (g.Mode == Drag.Place) g.PaintTap = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
                 if (g.Mode == Drag.Draw)
                 {
                     AddStrokePoint(g, Local(g.To));
@@ -135,6 +137,7 @@ public sealed partial class MainWindow
             {
                 if (_gesture is not { } g || g.OnField != field) return;
                 g.To = e.GetPosition(surface);
+                if (g.Mode == Drag.Place) g.PaintTap = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
                 _gesture = null;
                 e.Pointer.Capture(null);
                 Guard(() => Release(g));
@@ -419,28 +422,29 @@ public sealed partial class MainWindow
                     if (Local(b).Length is >= 320 and <= 578) AddChainStep(_chain, first, end, drag, g.Flags);
                     return;
                 }
-                var tool = _tool;
-                if (!g.OnField && !Types)
-                {
-                    if (Row(a.Y) == 9) tool = Tool.Touch;
-                    else if (Row(a.Y) == 10) tool = Tool.TouchHold;
-                }
+                var tool = PlacementTool(g.OnField, a.Y);
                 bool slide = tool is Tool.Slide or Tool.Wifi;
-                if (_paintRun && !g.OnField && drag && start != finish && tool is Tool.Tap or Tool.Touch)
+                if (g.OnField && tool == Tool.Tap)
                 {
-                    var run = new List<Placement>();
-                    int count = checked((int)Math.Round(Math.Abs((finish - start).ToDecimal()) / Step.ToDecimal()));
-                    if (count is < 1 or > 4096) throw new ArgumentException("笔刷范围过长，请缩小选区。");
-                    int finalKey = Types || Row(b.Y) is 0 or > 8 ? first : end;
-                    var at = start;
-                    for (int i = 0; i <= count; i++)
+                    Place(tool, start, end, _zone, g.Flags, _endKey);
+                    return;
+                }
+                if (!g.OnField && tool is Tool.Tap or Tool.Touch)
+                {
+                    var placements = TapTargets(g, tool).ToArray();
+                    if (placements.Length == 0) throw new ArgumentException("笔刷范围过长，请缩小选区。");
+                    if (placements.Length == 1)
                     {
-                        int key = (int)Math.Round(first + (finalKey - first) * (double)i / count);
-                        run.Add(new(at, Notation.SetFlags(tool == Tool.Touch ? _zone : key.ToString(), g.Flags)));
-                        at = finish.CompareTo(start) > 0 ? at + Step : at - Step;
+                        var tap = placements[0];
+                        Place(tool, tap.Beat, tap.Key, _zone, g.Flags, _endKey);
                     }
-                    Change([], run, $"连续放置 {run.Count} 个音符");
-                    Seek(At(finish));
+                    else
+                    {
+                        var run = placements.Select(t => new Placement(t.Beat,
+                            Notation.SetFlags(tool == Tool.Touch ? _zone : t.Key.ToString(), g.Flags)));
+                        Change([], run, $"连续放置 {placements.Length} 个音符");
+                        Seek(At(finish));
+                    }
                     return;
                 }
                 if (g.OnField && slide)

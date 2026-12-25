@@ -16,8 +16,9 @@ internal static partial class Playfield
         new(-86.4f,204.9f), new(-122.5f,286.8f)];
     private static readonly SKColorFilter[] ExColors = new uint[] { 0xFFF2B0DB, 0xFFFFFF59, 0xFFFFB03B, 0xFF38B5EB }
         .Select(c => SKColorFilter.CreateBlendMode(new SKColor(c), SKBlendMode.Modulate)).ToArray();
-    internal static SKColorFilter ExTint(VisualNote v) => ExColors[v.Flags.HasFlag(NoteFlags.Break) ? 2 : v.Each ? 1 :
-        v.Routes.Count > 0 || v.Flags.HasFlag(NoteFlags.Star) ? 3 : 0];
+    internal static SKColorFilter ExTint(VisualNote v) => ExTint(v.Flags, v.Each, v.Routes.Count > 0);
+    internal static SKColorFilter ExTint(NoteFlags flags, bool each = false, bool slide = false) =>
+        ExColors[flags.HasFlag(NoteFlags.Break) ? 2 : each ? 1 : slide || flags.HasFlag(NoteFlags.Star) ? 3 : 0];
     internal static void LockIcon(Ink d, Artwork art, float width, float height, bool ex)
     {
         d.C.Clear(SKColors.Transparent);

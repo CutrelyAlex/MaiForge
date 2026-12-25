@@ -599,11 +599,11 @@ internal class Program
                 Console.WriteLine("Volume, mute, off-screen seek, ruler flags and BPM gestures OK");
                 var old = editor.Document.Text;
                 Send(Key.A);
-                foreach (var mods in new KeyModifiers[] { KeyModifiers.Shift, KeyModifiers.Alt, KeyModifiers.Alt | KeyModifiers.Shift })
+                foreach (var mods in new KeyModifiers[] { KeyModifiers.Control, KeyModifiers.Alt, KeyModifiers.Alt | KeyModifiers.Control })
                 {
                     Gesture(field, Pad(4), Pad(4), mods);
                     Console.WriteLine($"Gesture {mods} => {status.Text}");
-                    string token = mods == KeyModifiers.Shift ? "4b" : mods == KeyModifiers.Alt ? "4x" : "4bx";
+                    string token = mods == KeyModifiers.Control ? "4b" : mods == KeyModifiers.Alt ? "4x" : "4bx";
                     Assert(editor.Document.FindNote(editor.Selection!).Token == token, "modifiers");
                     Send(Key.Z, KeyModifiers.Control);
                     Assert(editor.Document.Text == old, "undo");
@@ -629,7 +629,15 @@ internal class Program
                 if (w.InputHitTest(field.TranslatePoint(Pad(2), w)!.Value) != field) throw new Exception("field click intercepted");
                 if (w.InputHitTest(timeline.TranslatePoint(new Point(400, 100), w)!.Value) != timeline) throw new Exception("timeline click intercepted");
                 Send(Key.A);
-                Gesture(timeline, new(X(1.75), Y(1)), new(X(2.15), Y(5)), KeyModifiers.Shift | KeyModifiers.Alt);
+                Gesture(timeline, new(X(1.75), Y(1)), new(X(2.15), Y(5)));
+                var tapEnd = editor.Document.FindNote(editor.Selection!);
+                Assert(editor.Selected.Count == 1 && tapEnd.Token == "5" && tapEnd.TimeSeconds == 2.15m, "single Tap follows pointer");
+                Send(Key.Z, KeyModifiers.Control);
+                Gesture(timeline, new(X(2.15), Y(5)), new(X(1.75), Y(1)), KeyModifiers.Shift);
+                Assert(editor.Selected.Count == 5 && editor.Selected.All(id => editor.Document.FindNote(id).Token.Length == 1), "reverse brush without break");
+                Send(Key.Z, KeyModifiers.Control);
+                Gesture(timeline, new(X(1.75), Y(1)), new(X(2.15), Y(5)), KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Alt,
+                    capture: "brush-preview");
                 Assert(editor.Selected.Count == 5 && editor.Selected.All(id => editor.Document.FindNote(id).Token.EndsWith("bx")), "continuous placement");
                 Send(Key.Z, KeyModifiers.Control);
                 Assert(editor.Document.Text == old, "brush undo");
@@ -648,7 +656,7 @@ internal class Program
                 Send(Key.Z, KeyModifiers.Control); Send(Key.Z, KeyModifiers.Control);
                 Assert(editor.Document.Text == old, "resize undo");
                 Send(Key.Q); Call("Seek", 1.75, true);
-                Gesture(field, Pad(2), Pad(6), KeyModifiers.Alt | KeyModifiers.Shift);
+                Gesture(field, Pad(2), Pad(6), KeyModifiers.Alt | KeyModifiers.Control);
                 Assert(editor.Document.FindNote(editor.Selection!).Token == "2bx-6[4:1]", "slide");
                 Send(Key.Z, KeyModifiers.Control);
                 Send(Key.V);
@@ -662,7 +670,7 @@ internal class Program
                 Gesture(field, Pad(1), center);
                 Gesture(field, Pad(1), Pad(1));
                 Assert(editor.Document.Text == old, "reject invalid freehand strokes");
-                Gesture(field, Pad(1), Pad(3), KeyModifiers.Alt | KeyModifiers.Shift, via: [center]);
+                Gesture(field, Pad(1), Pad(3), KeyModifiers.Alt | KeyModifiers.Control, via: [center]);
                 KeyUp(Key.D);
                 Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "1bxv3[4:1]", "freehand V through center");
                 Assert(Get<object>("_tool").ToString() == "Select" && !Get<HashSet<Key>>("_held").Contains(Key.D), "D is temporary");
@@ -674,7 +682,7 @@ internal class Program
                 Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "2w6[4:1]", "explicit Wifi");
                 Send(Key.Z, KeyModifiers.Control);
                 Send(Key.Q);
-                Gesture(field, Pad(1), Pad(1), KeyModifiers.Shift);
+                Gesture(field, Pad(1), Pad(1), KeyModifiers.Control);
                 Send(Key.D);
                 Gesture(field, Pad(1), Pad(1), via: [Pad(2), Pad(3), Pad(4), Pad(5), Pad(6), Pad(7), Pad(8)]);
                 KeyUp(Key.D);
@@ -713,7 +721,7 @@ internal class Program
                 Console.WriteLine("Q selects stars, D draws single and continuous paths, invalid strokes, cancel and undo OK");
                 Send(Key.C);
                 Call("SelectTab", 0);
-                Gesture(field, Pad(1), Pad(4), KeyModifiers.Shift | KeyModifiers.Alt);
+                Gesture(field, Pad(1), Pad(4), KeyModifiers.Control | KeyModifiers.Alt);
                 Gesture(field, Pad(7), Pad(7));
                 Gesture(field, Pad(2), Pad(2));
                 Gesture(field, Pad(7), Pad(7), right: true);
@@ -900,7 +908,7 @@ internal class Program
                 await Task.Delay(440);
                 Assert(doc.Document.Difficulties[0].Notes.Count > 25 && !Find<Border>("ErrorPanel").IsVisible, "code sync and clear errors");
                 field.Focus(); Send(Key.A); Call("Seek", 3.2, true);
-                Gesture(field, Pad(3), Pad(3), KeyModifiers.Shift | KeyModifiers.Alt);
+                Gesture(field, Pad(3), Pad(3), KeyModifiers.Control | KeyModifiers.Alt);
                 Assert(doc.Document.FindNote(doc.Selection!).Token == "3bx", "edit audio chart");
                 Send(Key.V); Call("Seek", 1.6, true);
                 var selected = doc.Document.Difficulties[0].Notes.Single(n => n.Token == "2-6[8:3]");
@@ -1148,7 +1156,7 @@ internal class Program
                 Call("TogglePlay");
                 Send(Key.R, KeyModifiers.Control);
                 await Task.Delay(120);
-                Send(Key.D5, KeyModifiers.Shift | KeyModifiers.Alt);
+                Send(Key.D5, KeyModifiers.Control | KeyModifiers.Alt);
                 await Task.Delay(150);
                 Send(Key.D2);
                 Send(Key.Space);

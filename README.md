@@ -76,8 +76,9 @@ MaiForge 依次查找环境变量 `MAIFORGE_FFMPEG` 指定的可执行文件、`
 | Tap、Hold、星星、Wifi | `A`、`H`、`Q`、`W` |
 | 在圆盘手绘星星（普通或连续） | 按住 `D` 并用左键拖动 |
 | Touch、Touch Hold | `T`、`R` |
+| 拖动调整 Tap 落点、按网格铺 Tap | 松手放置单个 Tap，按住 `Shift` 拖动连续铺设并预览，`Esc` 取消 |
 | 锁定或解锁绝赞、保护套 | `Ctrl + B`、`Ctrl + E` |
-| 放置绝赞、保护套、两者叠加 | `Shift`、`Alt`、`Shift + Alt` 配合左键 |
+| 放置绝赞、保护套、两者叠加 | `Ctrl`、`Alt`、`Ctrl + Alt` 配合左键 |
 | 下一个、上一个 Simai 错误 | `F8`、`Shift + F8` |
 | 转换选中音符的绝赞、保护套、星星绝赞 | `B`、`X`、`S` |
 | 拖框多选、增减选区 | 在空白轨道拖动、`Ctrl` 加单击 |

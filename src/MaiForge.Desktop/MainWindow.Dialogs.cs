@@ -95,10 +95,10 @@ public sealed partial class MainWindow
 
     private async Task Help() => await Dialog("制谱快捷键", [
         Label("V 选择    A Tap    H Hold    Q 星星    W Wifi\nT Touch    R Touch Hold    E 擦除    G 平移"),
-        Label("按住 Shift 添加绝赞，Alt 添加保护套。Ctrl+B / Ctrl+E 锁定两种标记。B / X 转换选区，S 切换星星绝赞，F 烟花，J / K 星头，M 伪双押。"),
+        Label("按住 Ctrl 添加绝赞，Alt 添加保护套。Ctrl+B / Ctrl+E 锁定两种标记。B / X 转换选区，S 切换星星绝赞，F 烟花，J / K 星头，M 伪双押。"),
         Label("1–8 落键后前进。左右移动播放头，Ctrl + 左右移动选区。圆盘拖动或点两次画星星。Ctrl + 单击增选，时间轴拖框，拖尾端改时长。"),
         Label("按住 D 在圆盘手绘，松手识别标准路径。C 连续绘制星星，依次点击起点和终点。右键或退格撤回末段，Enter 确认，Esc 取消。F8 / Shift+F8 跳转下一个 / 上一个 Simai 错误。"),
-        Label("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Tap 工具在时间轴上拖动可连续落键。"),
+        Label("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Tap 工具在时间轴上按住 Shift 拖动可连续落键。"),
         Label("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。录入旁的磁铁控制紫色标记吸附。悬停橙色变速点查看 BPM。时间轴滚轮平移，Ctrl + 滚轮缩放时间，Alt + 滚轮调整轨道宽度，Shift + 滚轮上下滚动。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。")
     ], "关闭");
 

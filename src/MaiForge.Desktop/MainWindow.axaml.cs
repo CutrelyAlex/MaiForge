@@ -159,7 +159,7 @@ public sealed partial class MainWindow : Window
                 SelectNotes([example]);
                 Seek((double)example.TimeSeconds);
             }
-            Info("从“文件”新建空谱或导入音频   ·   拖框多选   ·   Shift 绝赞   ·   Alt 保护套");
+            Info("从“文件”新建空谱或导入音频   ·   拖框多选   ·   Ctrl 绝赞   ·   Alt 保护套");
             _autosave.Start();
         };
         Closing += ClosingEditor;

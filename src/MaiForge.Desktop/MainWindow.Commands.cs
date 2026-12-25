@@ -130,7 +130,7 @@ public sealed partial class MainWindow
             Tool.Touch => "点击触区放置   ·   右键放置并前进一格",
             Tool.Erase => "单击或框选删除   ·   Ctrl+Z 撤销",
             Tool.Pan => "拖动平移时间轴   ·   Ctrl + 滚轮缩放时间   ·   Alt + 滚轮缩放轨道宽度",
-            _ => "点击圆盘或轨道放置，时间轴拖动可连续落键   ·   Shift 绝赞   ·   Alt 保护套"
+            _ => "点击圆盘或轨道放置，Shift 拖动铺 Tap   ·   Ctrl 绝赞   ·   Alt 保护套"
         });
     }
     private void ToggleEndpoints() { _drawSlides = !_drawSlides; Info("拖动星星终点编辑" + (_drawSlides ? "已开启" : "已关闭")); }
@@ -210,7 +210,7 @@ public sealed partial class MainWindow
             if (e.Key == Key.Escape) { CancelGesture(); Info("已取消连续绘制"); }
             else if (e.Key == Key.Enter) Guard(FinishChain);
             else if (e.Key == Key.Back || ctrl && e.Key == Key.Z) UndoChain();
-            else if (!ctrl && e.Key is >= Key.D1 and <= Key.D8)
+            else if (e.Key is >= Key.D1 and <= Key.D8)
             {
                 int key = e.Key - Key.D0 + 1;
                 Guard(() => AddChainStep(_chain, key, key, false, Modifiers(e.KeyModifiers)));
@@ -221,7 +221,7 @@ public sealed partial class MainWindow
             return;
         }
         if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsFocused && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;
-        if (Record.IsChecked == true && _transport.Running && !ctrl)
+        if (Record.IsChecked == true && _transport.Running)
         {
             if (e.Key == Key.Escape)
             {
@@ -236,7 +236,8 @@ public sealed partial class MainWindow
         }
         if (_preview && !ctrl && e.Key is not (Key.Space or Key.F11 or Key.Home or Key.End or Key.Left or Key.Right or
             Key.OemOpenBrackets or Key.OemCloseBrackets or Key.Escape or Key.P)) return;
-        Action? action = ctrl ? e.Key switch
+        bool noteKey = !_preview && (e.Key is >= Key.D1 and <= Key.D8 || _tool == Tool.Tap && e.Key is Key.Up or Key.Down);
+        Action? action = ctrl && !noteKey ? e.Key switch
         {
             Key.S => () => Run(() => SaveProject(shift)),
             Key.O => () => Run(Open),

@@ -126,10 +126,10 @@ public class VisualEditTests
     [InlineData(true, true, NoteFlags.None, "1bx")]
     [InlineData(true, false, NoteFlags.Ex, "1bx")]
     [InlineData(false, true, NoteFlags.Break, "1bx")]
-    public void ChordsAndLocks(bool shift, bool alt, NoteFlags locked, string result)
+    public void ChordsAndLocks(bool control, bool alt, NoteFlags locked, string result)
     {
         var e = Open();
-        e.Change("5", [], [new(default, Notation.SetFlags("1", Notation.Modifiers(shift, alt, locked)))], "放置");
+        e.Change("5", [], [new(default, Notation.SetFlags("1", Notation.Modifiers(control, alt, locked)))], "放置");
         Assert.Equal(result, e.Document.FindNote("5:0").Token);
     }
 

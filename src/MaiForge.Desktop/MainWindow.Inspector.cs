@@ -167,10 +167,11 @@ public sealed partial class MainWindow
             if (wait != null) wait.LostFocus += (_, _) => Guard(Defaults);
             if (duration != null) duration.LostFocus += (_, _) => Guard(Defaults);
             var advance = new CheckBox { Content = "放置后前进一格", IsChecked = _advance };
-            if (_tool is Tool.Tap or Tool.Touch)
+            if (_tool == Tool.Tap) Add(Label("拖动调整落点，按住 Shift 拖动可连续铺 Tap。", 12));
+            if (_tool == Tool.Touch)
             {
-                var brush = new CheckBox { Content = "在时间轴拖动连续落键", IsChecked = _paintRun };
-                brush.IsCheckedChanged += (_, _) => _paintRun = brush.IsChecked == true;
+                var brush = new CheckBox { Content = "拖动连续放置 Touch", IsChecked = _paintTouch };
+                brush.IsCheckedChanged += (_, _) => _paintTouch = brush.IsChecked == true;
                 Add(brush);
             }
             advance.IsCheckedChanged += (_, _) => _advance = advance.IsChecked == true;

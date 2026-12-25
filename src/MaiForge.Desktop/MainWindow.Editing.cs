@@ -262,7 +262,7 @@ public sealed partial class MainWindow
             n.Branches[0].Segments[0].Duration.Seconds * Chart.Tempo.BpmAt(n.Beat) / 60m,
             15 / Chart.Tempo.BpmAt(n.Beat))), "星星等待 ¼ 拍");
     }
-    private NoteFlags Modifiers(KeyModifiers mods) => Notation.Modifiers(mods.HasFlag(KeyModifiers.Shift),
+    private NoteFlags Modifiers(KeyModifiers mods) => Notation.Modifiers(mods.HasFlag(KeyModifiers.Control),
         mods.HasFlag(KeyModifiers.Alt), (BreakLock.IsChecked == true ? NoteFlags.Break : 0) | (ExLock.IsChecked == true ? NoteFlags.Ex : 0));
     private string DurationCode(decimal beats, Beat start, bool slide)
     {

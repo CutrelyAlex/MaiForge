@@ -13,8 +13,8 @@ public enum Transform { Clockwise, Counterclockwise, MirrorHorizontal, MirrorVer
 
 public static partial class Notation
 {
-    public static NoteFlags Modifiers(bool shift, bool alt, NoteFlags locked) =>
-        locked | (shift ? NoteFlags.Break : 0) | (alt ? NoteFlags.Ex : 0);
+    public static NoteFlags Modifiers(bool control, bool alt, NoteFlags locked) =>
+        locked | (control ? NoteFlags.Break : 0) | (alt ? NoteFlags.Ex : 0);
 
     public static int Key(SimaiNote n) => n.Token[0] is >= '1' and <= '8' ? n.Token[0] - '0' : 0;
     public static string Zone(SimaiNote n) => n.Token[..HeadSize(n.Token)];
