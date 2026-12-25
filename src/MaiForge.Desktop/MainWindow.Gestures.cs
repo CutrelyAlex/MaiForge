@@ -63,12 +63,14 @@ public sealed partial class MainWindow
             var g = _gesture;
             if (g is { OnField: true }) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
-                _preview ? null : _selected, active, _chain == null ? Hidden : static _ => true);
-            if (g is { OnField: true } || _star.HasValue || _chain != null || _hold != null)
+                _preview ? null : _selected, active, _chain != null ? static _ => true :
+                _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id));
+            if (g is { OnField: true } || _star.HasValue || _chain != null || _hold != null || _shapePreview != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
                 d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
+                if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (_hold != null) DrawFieldHold(d, _hold);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);

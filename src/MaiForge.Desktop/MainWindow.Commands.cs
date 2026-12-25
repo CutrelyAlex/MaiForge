@@ -227,6 +227,7 @@ public sealed partial class MainWindow
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Escape && focused is TextBox tb && tb.Classes.Contains("noteInput")) return;
         if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsFocused && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;
         if (Record.IsChecked == true && _transport.Running)
         {

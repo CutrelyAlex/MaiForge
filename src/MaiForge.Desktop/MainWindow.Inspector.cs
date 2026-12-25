@@ -65,16 +65,18 @@ public sealed partial class MainWindow
     }
     private void TitleRow(string text) => Add(Label(text, 15, "#F3F5FB"),
         new Border { Height = 1, Background = Brush.Parse("#32353E") });
-    private TextBox Input(string label, string? value)
+    private TextBox Input(string label, string? value, bool stepper = false)
     {
         var box = new TextBox { Text = value ?? "" };
-        Add(RowOf(label, box));
+        Avalonia.Automation.AutomationProperties.SetName(box, label);
+        Add(RowOf(label, stepper ? WithSteps(box, label) : box));
         return box;
     }
     private void RefreshInspector(bool explicitBatch = false)
     {
         // Keep the live drawing controls and their pending text when the active tab is reselected.
-        if (_chain?.Preview.Parent != null) return;
+        if (_applyingProperty || _chain?.Preview.Parent != null) return;
+        ClearShapePreview();
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
         InspectorFooter.IsVisible = false;
@@ -107,14 +109,28 @@ public sealed partial class MainWindow
         int first = n == null ? _key : Notation.Key(n);
         int last = n != null && slide ? n.Branches[0].Segments[^1].Path[^1] - '0' : _endKey;
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
-        TitleRow(n == null ? "放置  " + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? "星星" : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}");
+        string Caption() => n == null ? "放置  " + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? "星星" : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}";
+        var caption = Label(Caption(), 15, "#F3F5FB");
+        Add(caption, new Border { Height = 1, Background = Brush.Parse("#32353E") });
+        TextBox? token = null;
         if (n == null && _tool == Tool.Slide) Add(Btn("连续绘制    C", StartChain), Label("按住 D 在圆盘手绘形状。", 11));
         if (n != null)
         {
-            var token = new TextBox { Text = n.Token, FontFamily = new FontFamily("Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
-            void ApplyToken() => Change([n], [n.At(token.Text?.Trim() ?? "")], "修改音符写法");
-            token.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Guard(ApplyToken); };
-            Add(Pair(token, Btn("应用", ApplyToken), "*,55"));
+            token = new TextBox { Text = n.Token, FontFamily = new FontFamily("Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
+            token.Classes.Add("noteInput");
+            void ApplyToken()
+            {
+                string value = token.Text?.Trim() ?? "";
+                if (_applyingProperty || value == n.Token || !ReferenceEquals(Selection.FirstOrDefault(), n)) return;
+                Change([n], [n.At(value)], "修改音符写法");
+            }
+            token.KeyDown += (_, e) =>
+            {
+                if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; Guard(ApplyToken); }
+                if (e.Key == Avalonia.Input.Key.Escape) { token.Text = n.Token; Field.Focus(); e.Handled = true; }
+            };
+            token.LostFocus += (_, _) => Guard(ApplyToken);
+            Add(token);
             Add(MarkerButtons(n));
         }
         var origin = Choice(keys, first - 1);
@@ -135,6 +151,7 @@ public sealed partial class MainWindow
         var turnRow = RowOf("V 折点", turn);
         if (slide && simple)
         {
+            WireShapePreview(path, () => (origin.SelectedIndex + 1, end.SelectedIndex + 1, turn.SelectedIndex));
             Add(turnRow);
             turnRow.IsVisible = shape == "V";
             path.SelectionChanged += (_, _) => turnRow.IsVisible = path.SelectedIndex == 12;
@@ -153,19 +170,49 @@ public sealed partial class MainWindow
             turn.SelectionChanged += (_, _) => _turn = turn.SelectedIndex;
         }
         var start = n != null ? Input("起拍", Num(Math.Round(n.SlotBeat.ToDecimal(), 8))) : null;
-        var bpm = Chart.Tempo.BpmAt(n?.Beat ?? CursorBeat);
-        var wait = slide && simple ? Input("等待 / 拍", Num(n == null ? _wait : Math.Round(n.Branches[0].WaitSeconds * bpm / 60, 6))) : null;
-        var duration = timed && simple ? Input("时长 / 拍", Num(n == null ? _length : Math.Round((n.HoldLength?.Seconds ?? n.Branches[0].Segments[0].Duration.Seconds) * bpm / 60, 6))) : null;
-        string? originalStart = start?.Text, originalDuration = duration?.Text, originalWait = wait?.Text;
+        decimal Bpm() => Chart.Tempo.BpmAt(n?.Beat ?? CursorBeat);
+        decimal Wait() => n == null ? _wait : Math.Round(n.Branches[0].WaitSeconds * Bpm() / 60, 6);
+        decimal DurationBeats() => n == null ? _length : Math.Round((n.HoldLength?.Seconds ?? n.Branches[0].Segments[0].Duration.Seconds) * Bpm() / 60, 6);
+        var wait = slide && simple ? Input("等待 / 拍", Num(Wait()), true) : null;
+        var duration = timed && simple ? Input("时长 / 拍", Num(DurationBeats()), slide) : null;
+        bool syncing = false;
+
+        void ChangeProperty(string value, Beat? at = null)
+        {
+            if (n == null || syncing || _applyingProperty || !ReferenceEquals(n, Selection.FirstOrDefault())) return;
+            var beat = at ?? n.SlotBeat;
+            if (beat == n.SlotBeat && value == n.Token) return;
+            _applyingProperty = true;
+            try
+            {
+                Change([n], [new(beat, value, n.Stagger)], "修改属性");
+                n = Selection.Single();
+                caption.Text = Caption();
+                token!.Text = n.Token;
+                Seek((double)n.TimeSeconds);
+            }
+            finally { _applyingProperty = false; }
+        }
+
+        if (start != null)
+            LiveNumber(start, () => Math.Round(n!.SlotBeat.ToDecimal(), 8), number =>
+            {
+                if (number < 0) throw new ArgumentException("起拍不能小于 0。");
+                ChangeProperty(n!.Token, ChartEdit.Snap(number, Step));
+                if (wait != null) wait.Text = Num(Wait());
+                if (duration != null) duration.Text = Num(DurationBeats());
+            });
+        void Timing(decimal length, decimal delay)
+        {
+            if (length < 0 || slide && length == 0 || delay < 0 || length > 10000 || delay > 10000)
+                throw new ArgumentException("请检查等待和时长，星星时长必须大于 0。");
+            if (n == null) { _length = length; _wait = delay; return; }
+            ChangeProperty(NoteActions.WithDuration(n, length, !slide || delay == 1 ? null : delay * 60 / Bpm()));
+        }
+        if (wait != null) LiveNumber(wait, Wait, value => Timing(DurationBeats(), value));
+        if (duration != null) LiveNumber(duration, DurationBeats, value => Timing(value, slide ? Wait() : _wait));
         if (n == null)
         {
-            void Defaults()
-            {
-                if (wait != null) _wait = Math.Clamp(Number(wait.Text), 0, 1000);
-                if (duration != null) _length = Math.Clamp(Number(duration.Text), 0, 1000);
-            }
-            if (wait != null) wait.LostFocus += (_, _) => Guard(Defaults);
-            if (duration != null) duration.LostFocus += (_, _) => Guard(Defaults);
             var advance = new CheckBox { Content = "放置后前进一格", IsChecked = _advance };
             if (_tool == Tool.Tap) Add(Label("拖动调整落点，按住 Shift 拖动可连续铺 Tap。", 12));
             if (_tool == Tool.Touch)
@@ -177,32 +224,46 @@ public sealed partial class MainWindow
             advance.IsCheckedChanged += (_, _) => _advance = advance.IsChecked == true;
             Add(advance, Btn("在播放头放置", () =>
             {
-                Defaults();
                 Place(_tool, CursorBeat, _key, _zone, Modifiers(0), _endKey);
             }, true));
         }
         else
         {
-            Add(Btn("应用位置和时值", () =>
+            void Choose(ComboBox box, Func<string> makeToken)
             {
-                string value = n.Token;
-                if (touch || !slide)
-                    value = (touch ? FieldGeometry.Zones[zone.SelectedIndex] : keys[origin.SelectedIndex]) + n.Token[Notation.HeadSize(n.Token)..];
-                else if (simple)
+                int previous = box.SelectedIndex;
+                box.SelectionChanged += (_, _) =>
+                {
+                    if (syncing || box.SelectedIndex < 0) return;
+                    try
+                    {
+                        ChangeProperty(makeToken());
+                        previous = box.SelectedIndex;
+                    }
+                    catch (Exception error)
+                    {
+                        syncing = true;
+                        try { box.SelectedIndex = previous; }
+                        finally { syncing = false; }
+                        Error(error.Message);
+                    }
+                };
+            }
+            if (touch) Choose(zone, () => FieldGeometry.Zones[zone.SelectedIndex] + n.Token[Notation.HeadSize(n.Token)..]);
+            else if (!slide) Choose(origin, () => keys[origin.SelectedIndex] + n.Token[1..]);
+            else if (simple)
+            {
+                string ShapeToken()
                 {
                     var part = Notation.PathParts().Match(n.Token);
-                    value = keys[origin.SelectedIndex] + n.Token[1..part.Index] +
+                    return keys[origin.SelectedIndex] + n.Token[1..part.Index] +
                         Notation.Path(origin.SelectedIndex + 1, Notation.Shapes[path.SelectedIndex], end.SelectedIndex + 1, turn.SelectedIndex)
                         + n.Token[(part.Index + part.Length)..];
                 }
-                if (duration != null && (duration.Text != originalDuration || wait?.Text != originalWait))
-                    value = NoteActions.WithDuration(n with { Token = value }, Number(duration.Text), wait == null || Number(wait.Text) == 1 ? null : Number(wait.Text) * 60 / bpm);
-                var beat = start!.Text == originalStart ? n.SlotBeat : ChartEdit.Snap(Number(start.Text), Step);
-                Change([n], [new(beat, value, n.Stagger)], "修改属性"); Seek(At(beat));
-            }, true));
+                foreach (var box in new[] { origin, end, path, turn }) Choose(box, ShapeToken);
+            }
             if (slide) Add(Btn("切换无头星", () => Flags(NoteFlags.Headless)),
                 Pair(Btn("反向", () => Map(Transform.Reverse)), Btn("续接星星", () => Run(AppendSlide))));
-            if (touch) Add(Btn("切换烟花   F", () => Flags(NoteFlags.Firework)));
             if (n.Kind == SimaiNoteKind.Tap) Add(Btn("切换星形 Tap", () => Flags(NoteFlags.Star)));
         }
     }
@@ -210,7 +271,7 @@ public sealed partial class MainWindow
     private Grid MarkerButtons(SimaiNote n)
     {
         bool slide = Notation.IsSlide(n);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(slide ? "*,*,*" : "*,*"), ColumnSpacing = 4 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(slide || Notation.Key(n) == 0 ? "*,*,*" : "*,*"), ColumnSpacing = 4 };
         void Icon(NoteFlags flag, string title, string path, string key, string accent)
         {
             bool on = Notation.Flags(n.Token).HasFlag(flag);
@@ -243,6 +304,7 @@ public sealed partial class MainWindow
         }
         Icon(NoteFlags.Break, "绝赞", ToolIcons.Break, "B", "#FF9558");
         Icon(NoteFlags.Ex, "保护套", ToolIcons.Ex, "X", "#7BDADC");
+        if (Notation.Key(n) == 0) Icon(NoteFlags.Firework, "烟花", ToolIcons.Firework, "F", "#FFD166");
         if (slide) Icon(NoteFlags.SlideBreak, "星星绝赞", "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z", "S", "#FFB760");
         return grid;
     }

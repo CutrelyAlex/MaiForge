@@ -990,6 +990,57 @@ internal class Program
                 var inspector = Find<StackPanel>("Inspector");
                 Button[] Markers() => inspector.GetVisualDescendants().OfType<Button>().Where(b => b.Content is StackPanel).ToArray();
                 Assert(Markers().Length == 3, "slide property columns");
+                T Property<T>(string name) where T : Control => inspector.GetVisualDescendants().OfType<T>()
+                    .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+                SimaiNote CurrentNote() => doc.Document.FindNote(doc.Selection!);
+                void UndoProperty() { field.Focus(); Send(Key.Z, KeyModifiers.Control); }
+                Click(Property<Button>("等待增加一拍"));
+                Assert(CurrentNote().Branches[0].WaitSeconds == .8m, "immediate wait step");
+                var lengthInput = Property<TextBox>("时长 / 拍");
+                lengthInput.Focus();
+                lengthInput.Text = "2.25";
+                await Task.Delay(360);
+                Assert(lengthInput.IsFocused && CurrentNote().Branches[0].Segments[0].Duration.Seconds == .9m, "fractional slide duration without losing focus");
+                Click(Property<Button>("时长减少一拍"));
+                Assert(CurrentNote().Branches[0].Segments[0].Duration.Seconds == .5m, "immediate focused step retains fraction");
+                lengthInput.Text = "0";
+                await Task.Delay(340);
+                Assert(lengthInput.Classes.Contains("invalidValue") && CurrentNote().Branches[0].Segments[0].Duration.Seconds == .5m, "reject zero duration");
+                lengthInput.Text = "1.25";
+                field.Focus();
+                for (int i = 0; i < 3; ++i) UndoProperty();
+                Assert(CurrentNote().Token == selected.Token, "each step undoes once");
+                await Task.Delay(100);
+                var shapeList = inspector.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemCount == Notation.Shapes.Length);
+                shapeList.IsDropDownOpen = true;
+                await Task.Delay(130);
+                var option = (ComboBoxItem)shapeList.Items[5]!;
+                var hoverPointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+                option.RaiseEvent(new PointerEventArgs(InputElement.PointerEnteredEvent, option, hoverPointer, w, new Point(0,0), 1,
+                    new PointerPointProperties(0, PointerUpdateKind.Other), 0));
+                Assert(Get<(int, string)?>("_shapePreview") == (2, "p6") && CurrentNote().Token == selected.Token, "shape hover without commit");
+                await Task.Delay(90);
+                Snapshot("shape-hover", scale);
+                shapeList.IsDropDownOpen = false;
+                Assert(Get<object?>("_shapePreview") == null && CurrentNote().Token == selected.Token, "close clears preview");
+                shapeList.SelectedIndex = 5;
+                Assert(CurrentNote().Token == "2p6[8:3]", "choice updates immediately");
+                UndoProperty();
+                foreach (string touchToken in new[] { "Ch[4:1]", "A2" })
+                {
+                    var touchNote = doc.Document.Difficulties[0].Notes.First(n => n.Token == touchToken);
+                    Call("SelectNotes", new SimaiNote[] { touchNote }, true);
+                    await Task.Delay(80);
+                    Assert(Markers().Length == 3, "firework column");
+                    Click(Markers()[2]);
+                    Assert(Notation.Flags(CurrentNote().Token).HasFlag(NoteFlags.Firework), "firework activated");
+                    await Task.Delay(90);
+                    if (touchToken.StartsWith("C")) Snapshot("firework", scale);
+                    UndoProperty();
+                }
+                Call("SelectNotes", new SimaiNote[] { doc.Document.FindNote(selected.Id) }, true);
+                await Task.Delay(90);
+                Console.WriteLine("Live timing, shape hover, commit, firework and undo OK");
                 for (int i = 0; i < 3; i++) Markers()[i].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 var marked = Notation.Flags(doc.Document.FindNote(doc.Selection!).Token);
                 Assert(marked.HasFlag(NoteFlags.Break | NoteFlags.Ex | NoteFlags.SlideBreak), "slide markers");

@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         chain.Done = Btn("完成  Enter", FinishChain, true);
         chain.Undo = Btn("撤回末段", UndoChain);
         Add(Heading("连续星星"), RowOf("下一段", path), turnRow, RowOf("计时", mode),
-            RowOf("等待 / 拍", chain.Wait), Pair(caption, chain.Length, "72,*"),
+            RowOf("等待 / 拍", WithSteps(chain.Wait, "等待")), Pair(caption, WithSteps(chain.Length, "时长"), "72,*"),
             chain.Preview, Label("按住 D 手绘，右键撤回末段。", 12),
             Pair(chain.Undo, Btn("取消", CancelGesture)), chain.Done);
         UpdateChain(chain);

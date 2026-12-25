@@ -8,6 +8,8 @@ namespace MaiForge.Desktop;
 internal static class ToolIcons
 {
     public const string Break = "M12 1L14 8L21 6L17 12L22 17L15 16L12 23L9 16L2 17L7 12L3 6L10 8Z";
+    public const string Firework = "M12 1V7 M12 17V23 M1 12H7 M17 12H23 M4 4L8 8 M16 16L20 20 M4 20L8 16 M16 8L20 4 "
+        + "M12 9L13 11L15 12L13 13L12 15L11 13L9 12L11 11Z M7 2L8 4 M17 2L16 4 M2 17L4 16 M20 8L22 7 M7 22L8 20 M17 22L16 20 M2 7L4 8 M20 16L22 17";
     public const string Ex = "M12 1L21 5V12Q20 18 12 23Q4 18 3 12V5Z M12 6L7 8V12L12 18L17 12V8Z";
 
     public static Canvas Create(Tool tool)

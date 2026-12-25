@@ -210,7 +210,7 @@ public sealed partial class MainWindow
         var shape = Choice(Notation.Shapes);
         var end = Choice(Enumerable.Range(1, 8).Select(k => k.ToString()).ToArray());
         var duration = new TextBox { Text = "1" };
-        int action = await Dialog("连接星星", [RowOf("路径", shape), RowOf("终点", end), RowOf("时长 / 拍", duration),
+        int action = await Dialog("连接星星", [RowOf("路径", shape), RowOf("终点", end), RowOf("时长 / 拍", WithSteps(duration, "时长")),
             Label("续接从最后一段的终点出发，分支与原星星共用星头。")], "续接", "同头分支", "取消");
         if (action is not (1 or 2)) return;
         string next = SlideEditing.Extend(n, action == 2, Notation.Shapes[shape.SelectedIndex], end.SelectedIndex + 1, Notation.Beats(Number(duration.Text)));
