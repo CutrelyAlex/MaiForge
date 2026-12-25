@@ -177,8 +177,16 @@ public sealed partial class MainWindow
     private Hit? Pick(Point point, bool field)
     {
         if (!field)
-            return _hits.Where(h => Math.Abs(h.X - point.X) < Math.Clamp(RowHeight * .35, 10, 16) && Math.Abs(h.Y - point.Y) < Math.Max(3, RowHeight * .5))
-                .OrderBy(h => Math.Abs(h.X - point.X) + Math.Abs(h.Y - point.Y)).Cast<Hit?>().FirstOrDefault();
+        {
+            var endpoint = _hits.Where(h => Math.Abs(h.X - point.X) < Math.Clamp(RowHeight * .35, 10, 16)
+                    && Math.Abs(h.Y - point.Y) < Math.Max(3, RowHeight * .5))
+                .OrderBy(h => Math.Abs(h.X - point.X) + Math.Abs(h.Y - point.Y))
+                .ThenByDescending(h => _selected.Contains(h.Note.Id)).Cast<Hit?>().FirstOrDefault();
+            if (endpoint != null) return endpoint;
+            return _holdBodies.Where(b => b.Head.X <= point.X && point.X <= b.End && Math.Abs(b.Head.Y - point.Y) < RowHeight * .5)
+                .OrderBy(b => Math.Abs(b.Head.Y - point.Y)).ThenByDescending(b => _selected.Contains(b.Head.Note.Id))
+                .Select(b => (Hit?)b.Head).FirstOrDefault();
+        }
         var p = Local(point);
         foreach (var v in _scene.Notes.OrderBy(n => Math.Abs((double)n.Note.TimeSeconds - _seconds)))
         {
@@ -386,7 +394,9 @@ public sealed partial class MainWindow
                 return;
             case Drag.Box:
             case Drag.Delete:
-                var notes = drag && !g.OnField ? _hits.Where(h => area.Contains(new Point(h.X, h.Y))).SelectMany(h => HitNotes(h, false)).Distinct().ToArray()
+                var notes = drag && !g.OnField ? _hits.Where(h => area.Contains(new Point(h.X, h.Y)))
+                    .Concat(_holdBodies.Where(b => b.Intersects(area)).Select(b => b.Head))
+                    .SelectMany(h => HitNotes(h, false)).Distinct().ToArray()
                     : g.Hit is { } picked ? HitNotes(picked, g.OnField) : Array.Empty<SimaiNote>();
                 if (g.Mode == Drag.Delete)
                 {

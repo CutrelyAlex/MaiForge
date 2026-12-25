@@ -638,6 +638,11 @@ internal class Program
                 var hold = editor.Document.FindNote(editor.Selection!);
                 Assert(hold.Token == "4hx[4:2]", "hold drag " + hold.Token);
                 Send(Key.V); await Task.Delay(150);
+                var bodyPoint = new Point(X(2.15), Y(4));
+                Gesture(timeline, bodyPoint, bodyPoint);
+                Assert(editor.Selection == hold.Id, "select the middle of a Hold");
+                Gesture(timeline, new(X(2.05), Y(3)), new(X(2.25), Y(5)));
+                Assert(editor.Selected.Contains(hold.Id), "marquee across Hold body");
                 Gesture(timeline, new(X(2.55), Y(4)), new(X(2.95), Y(4)));
                 Assert(editor.Document.FindNote(editor.Selection!).HoldLength?.Seconds == 1.2m, "resize");
                 Send(Key.Z, KeyModifiers.Control); Send(Key.Z, KeyModifiers.Control);

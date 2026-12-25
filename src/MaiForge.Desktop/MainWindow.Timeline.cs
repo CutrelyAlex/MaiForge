@@ -12,6 +12,11 @@ public sealed partial class MainWindow
     private const float Ruler = 21;
     private readonly record struct Hit(SimaiNote Note, float X, float Y, bool Tail, int Segment = -1, int SharedStep = -1, double JoinTime = 0);
     private readonly List<Hit> _hits = [];
+    private readonly record struct HoldBody(Hit Head, float End)
+    {
+        public bool Intersects(Rect rect) => Head.Y >= rect.Top && Head.Y <= rect.Bottom && Head.X <= rect.Right && End >= rect.Left;
+    }
+    private readonly List<HoldBody> _holdBodies = [];
     private bool Types => ByType.IsChecked == true;
     private readonly List<int> _rows = [];
     private readonly Dictionary<string, int> _assigned = [];
@@ -111,6 +116,7 @@ public sealed partial class MainWindow
         UpdateLaneScroll();
         LaneScroll.Value = Math.Clamp(row * RowHeight - offset, 0, LaneScroll.Maximum);
         _hits.Clear();
+        _holdBodies.Clear();
         Timeline.InvalidateVisual();
     }
 
@@ -155,6 +161,7 @@ public sealed partial class MainWindow
     {
         var c = d.C;
         _hits.Clear();
+        _holdBodies.Clear();
         c.Clear(new SKColor(0xFF191B20));
         var rh = RowHeight;
         var active = Selection;
@@ -258,6 +265,7 @@ public sealed partial class MainWindow
                     d.Line(new(end, y - weight * .86f), new(end, y + weight * .86f), bar, 2.5f);
                 }
                 else Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
+                if (y >= Top && y < height) _holdBodies.Add(new(new(n, x, y, false), end));
                 _hits.Add(new(n, end, y, true));
             }
             if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);

@@ -290,6 +290,7 @@ public sealed partial class MainWindow : Window
         LaneScroll.ValueChanged += (_, _) =>
         {
             _hits.Clear();
+            _holdBodies.Clear();
             Timeline.InvalidateVisual();
         };
         ByKey.Click += (_, _) => GroupTracks(false);
