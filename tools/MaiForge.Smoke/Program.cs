@@ -519,12 +519,26 @@ internal class Program
                 Console.WriteLine($"Repair preview {analysis.Preview.Notes.Count} notes, {analysis.Errors.Count} errors, first {firstError.Location}");
                 Assert(Find<TextBlock>("Caret").Text == $"行 {firstError.Location.Line}   列 {firstError.Location.Column}", "body coordinates");
                 Snapshot("errors", scale);
+                double expandedCodeHeight = code.Bounds.Height;
+                var foldError = Find<Button>("FoldError");
+                int caretBeforeFold = code.CaretIndex;
+                Click(foldError);
+                await Task.Delay(100);
+                Assert(!Find<Button>("ErrorJump").IsVisible && Find<Button>("NextError").IsEffectivelyVisible &&
+                    code.Bounds.Height > expandedCodeHeight + 15 && code.CaretIndex == caretBeforeFold && code.IsFocused,
+                    "fold error details keeps caret and editor focus");
+                Snapshot("errors-folded", scale);
                 await Flip(0);
                 Assert(!codePane.IsVisible, "hide code with errors");
                 Send(Key.F8);
                 Assert(codePane.IsVisible && SwitchOn(switches[0]), "F8 reopens code and restores toggle");
                 await Task.Delay(110);
                 Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[1].Span.Start, "jump to next issue");
+                Assert(!Find<Button>("ErrorJump").IsVisible && Find<TextBlock>("ErrorCount").Text!.Contains("2/"),
+                    "F8 navigation keeps fold and updates count");
+                Click(foldError);
+                await Task.Delay(70);
+                Assert(Find<Button>("ErrorJump").IsEffectivelyVisible, "can reopen error details");
                 Snapshot("errors-next", scale);
                 Send(Key.F8, KeyModifiers.Shift);
                 Assert(code.CaretIndex == firstError.Span.Start, "back to first issue");
@@ -548,6 +562,12 @@ internal class Program
                 void ToggleHints() => warningToggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 Assert(warningPanel.IsVisible && warningNav.IsVisible && warningPresenter.Warnings.Length == 2 &&
                     Find<TextBlock>("WarningCount").Text == "警告  1/1", "candidate has orange text and both source spans");
+                var foldWarning = Find<Button>("FoldWarning");
+                Click(foldWarning);
+                await Task.Delay(80);
+                Assert(!Find<Button>("WarningJump").IsVisible && Find<Button>("ErrorJump").IsVisible &&
+                    warningNav.IsVisible && warningPresenter.Warnings.Length == 2, "only hide warning details");
+                Snapshot("warning-folded", scale);
                 ToggleHints();
                 Assert(!warningPanel.IsVisible && !warningNav.IsVisible && warningPresenter.Warnings.Length == 0 &&
                     !Get<TextBlock>("_warningCheck").IsVisible, "hide warnings everywhere");
@@ -557,6 +577,9 @@ internal class Program
                 await Task.Delay(140);
                 Assert(Warnings() is [{ Kind: MuriKind.外键, Actual: not null, Candidate: not null }, { Hands: 3 }], "preview adds dynamic evidence");
                 Call("SetPreview", false);
+                Assert(!Find<Button>("WarningJump").IsVisible && warningPanel.IsVisible &&
+                    Find<TextBlock>("WarningCount").Text!.Contains("1/2"), "fold survives updated analysis");
+                Click(foldWarning);
                 double wx = (float)Call("X", .5)!;
                 double wy = (float)w.GetType().GetProperty("Top", flags)!.GetValue(w)! - 8;
                 HoverRuler(wx, wy);

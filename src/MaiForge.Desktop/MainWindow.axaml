@@ -250,7 +250,14 @@
           <Border Grid.Row="1" x:Name="ErrorPanel" IsVisible="False" Background="#35242B" Padding="7,3,7,5">
             <StackPanel Spacing="2">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
-                <TextBlock x:Name="ErrorCount" Foreground="#FFAD94" FontSize="12"/>
+                <Button x:Name="FoldError" Classes="flat" Padding="1,0" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left" Focusable="False">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon x:Name="ErrorChevron" Width="10" Height="6" Foreground="#FFAD94"
+                              Data="M0 1.4L1.4 0L5 3.6L8.6 0L10 1.4L5 6Z"/>
+                    <TextBlock x:Name="ErrorCount" Foreground="#FFAD94" FontSize="12"/>
+                  </StackPanel>
+                </Button>
                 <Button x:Name="PrevError" Grid.Column="1" Classes="flat" Content="上一个" Padding="3,1" FontSize="12"
                         AutomationProperties.Name="上一个错误" ToolTip.Tip="上一个错误   Shift+F8"/>
                 <Button x:Name="NextError" Grid.Column="2" Classes="flat" Content="下一个" Padding="3,1" FontSize="12"
@@ -265,7 +272,14 @@
           <Border Grid.Row="1" x:Name="WarningPanel" IsVisible="False" Padding="7,3,7,5">
             <StackPanel Spacing="2">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
-                <TextBlock x:Name="WarningCount" FontSize="12"/>
+                <Button x:Name="FoldWarning" Classes="flat" Padding="1,0" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left" Focusable="False">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon x:Name="WarningChevron" Width="10" Height="6" Foreground="#FFB65E"
+                              Data="M0 1.4L1.4 0L5 3.6L8.6 0L10 1.4L5 6Z"/>
+                    <TextBlock x:Name="WarningCount" Foreground="#FFB65E" FontSize="12"/>
+                  </StackPanel>
+                </Button>
                 <Button Grid.Column="1" x:Name="PrevWarning" Classes="flat" Content="上一个" Padding="3,1" FontSize="12"
                         AutomationProperties.Name="上一个无理" ToolTip.Tip="上一个无理   Shift+F8"/>
                 <Button Grid.Column="2" x:Name="NextWarning" Classes="flat" Content="下一个" Padding="3,1" FontSize="12"

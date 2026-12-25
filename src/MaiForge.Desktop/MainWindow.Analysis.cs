@@ -126,8 +126,9 @@ public sealed partial class MainWindow
         Volume.Width = compact ? 55 : 84;
         VolumeText.IsVisible = !compact;
         OpenWarnings.Content = compact ? "无理" : $"无理 {_warnings.Length}";
-        PrevWarning.Content = CodePane.Bounds.Width is > 0 and < 208 ? "‹" : "上一个";
-        NextWarning.Content = CodePane.Bounds.Width is > 0 and < 208 ? "›" : "下一个";
+        bool narrow = CodePane.Bounds.Width is > 0 and < 222;
+        PrevError.Content = PrevWarning.Content = narrow ? "‹" : "上一个";
+        NextError.Content = NextWarning.Content = narrow ? "›" : "下一个";
     }
 
     private void RefreshWarnings()
@@ -147,7 +148,7 @@ public sealed partial class MainWindow
         var loc = SimaiDocument.LocateInBody(Code.Text ?? "", item.Target.Span.Start - offset);
         OpenWarnings.Foreground = _warnings.Any(w => !w.Caution) ? RiskBrush : CautionBrush;
         WarningPanel.Background = Brush.Parse(item.Caution ? "#342B21" : "#35212A");
-        WarningCount.Foreground = WarningDetail.Foreground = item.Caution ? CautionBrush : RiskBrush;
+        WarningChevron.Foreground = WarningCount.Foreground = WarningDetail.Foreground = item.Caution ? CautionBrush : RiskBrush;
         WarningCount.Text = $"{item.Severity}  {Array.IndexOf(_warnings, item) + 1}/{_warnings.Length}";
         WarningDetail.Text = $"第 {loc.Line} 行 · 第 {loc.Column} 列　{item.Kind} {item.Pad}　{item.Delta}\n{item.HandHint ?? item.Reason}";
         ToolTip.SetTip(WarningJump, $"{WarningDetail.Text}\n{item.Detail}\n{EvidenceText(item)}");

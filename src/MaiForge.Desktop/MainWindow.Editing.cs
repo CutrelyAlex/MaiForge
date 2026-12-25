@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private (string Id, string Body)? _draftRedo;
     private void WireCode()
     {
+        WireDiagnosticFolds();
         PrevError.Click += (_, _) => JumpError(-1);
         NextError.Click += (_, _) => JumpError(1);
         ErrorJump.Click += (_, _) => JumpError(0);

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MaiForge.Simai;
@@ -11,6 +13,29 @@ public sealed partial class MainWindow
     private DraftAnalysis? _draftAnalysis;
     private string _draftFailure = "请检查谱面正文。";
     private int _issueIndex;
+
+    // Preserve each fold across reparses without making a collapsed warning hide a new syntax error.
+    private void WireDiagnosticFolds()
+    {
+        void Wire(Button header, PathIcon chevron, Button details, string name)
+        {
+            void Update()
+            {
+                chevron.RenderTransform = new RotateTransform(details.IsVisible ? 0 : -90);
+                string action = (details.IsVisible ? "收起" : "展开") + name;
+                AutomationProperties.SetName(header, action);
+                ToolTip.SetTip(header, action);
+            }
+            header.Click += (_, _) =>
+            {
+                details.IsVisible = !details.IsVisible;
+                Update();
+            };
+            Update();
+        }
+        Wire(FoldError, ErrorChevron, ErrorJump, "错误详情");
+        Wire(FoldWarning, WarningChevron, WarningJump, "无理详情");
+    }
 
     private void AnalyzeDraft(string? body, bool first)
     {
