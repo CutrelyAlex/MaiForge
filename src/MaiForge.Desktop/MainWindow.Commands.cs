@@ -228,8 +228,9 @@ public sealed partial class MainWindow
         }
         var focused = FocusManager?.GetFocusedElement();
         bool input = focused is TextBox || focused is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
-        if (_chain != null && (e.Key is Key.Escape or Key.Enter || !input) &&
-            focused is not ComboBox { IsDropDownOpen: true })
+        if (_chain != null && focused is ComboBox choice && (choice.IsDropDownOpen ||
+            e.Key is Key.Up or Key.Down or Key.Space or Key.F4)) return;
+        if (_chain != null && (e.Key is Key.Escape or Key.Enter || !input))
         {
             if (e.Key == Key.Escape) { CancelGesture(); Info("已取消连续绘制"); }
             else if (e.Key == Key.Enter) Guard(FinishChain);

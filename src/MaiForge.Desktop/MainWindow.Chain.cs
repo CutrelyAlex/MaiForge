@@ -159,12 +159,6 @@ public sealed partial class MainWindow
                 Playfield.Sprite(d, _art, "slide", route[i], .68f, angle);
             }
         }
-        for (int k = 1; k <= 8; k++)
-        {
-            var pad = Key(k, 534);
-            d.Ring(pad, 24, 0x1B2B35);
-            d.Label(k.ToString(), pad, 32, k == chain.LastKey ? Playfield.Mint : 0xD3E6F4);
-        }
         int start = chain.LastKey;
         if (start == 0 && _gesture is { OnField: true } g) start = KeyAt(Local(g.From));
         if (start == 0) return;
