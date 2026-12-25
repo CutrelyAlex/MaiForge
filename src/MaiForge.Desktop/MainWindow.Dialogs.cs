@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         Label("1–8 落键后前进。左右移动播放头，Ctrl + 左右移动选区。圆盘拖动或点两次画星星。Ctrl + 单击增选，时间轴拖框，拖尾端改时长。"),
         Label("按住 D 在圆盘手绘，松手识别标准路径。C 连续绘制星星，依次点击起点和终点。右键或退格撤回末段，Enter 确认，Esc 取消。F8 / Shift+F8 跳转下一个 / 上一个 Simai 错误。"),
         Label("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Tap 工具在时间轴上按住 Shift 拖动可连续落键。长条单击定头，移动预览，再次单击定尾。右键或 Esc 取消。"),
-        Label("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。录入旁的磁铁控制紫色标记吸附。悬停橙色变速点查看 BPM。时间轴滚轮平移，Ctrl + 滚轮缩放时间，Alt + 滚轮调整轨道宽度，Shift + 滚轮上下滚动。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。")
+        Label("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。录入旁的磁铁控制紫色标记吸附。悬停蓝色变速点查看 BPM，右键修改。时间轴滚轮平移，Ctrl + 滚轮缩放时间，Alt + 滚轮调整轨道宽度，Shift + 滚轮上下滚动。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。")
     ], "关闭");
 
     private async Task Preferences()
@@ -186,15 +186,6 @@ public sealed partial class MainWindow
         if (await Dialog(copy ? "复制当前难度" : "新增难度", [selector], "确定", "取消") != 1) return;
         string id = ids[selector.SelectedIndex];
         ReplaceDocument(NoteActions.AddDifficulty(Doc, id, copy ? Body : $"({Num(Chart.Tempo.BpmAt(default))}){{16}}\nE"), "新增难度 " + id, id);
-    }
-    private async Task TempoDialog()
-    {
-        BeforeEdit();
-        var beat = CursorBeat;
-        var input = new TextBox { Text = Num(Chart.Tempo.BpmAt(beat)) };
-        if (await Dialog("变速点", [Label($"从第 {beat} 拍生效，直到下一个变速点。"), RowOf("BPM", input)], "应用", "取消") != 1) return;
-        ReplaceDocument(ChartEdit.TempoAt(Doc, Chart, beat, Number(input.Text)), "插入变速点");
-        Seek(At(beat));
     }
     private async Task RemoveDifficulty()
     {

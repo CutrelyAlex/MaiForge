@@ -272,6 +272,12 @@ public sealed partial class MainWindow
             if (!field) { Info("正在绘制连续星星，Enter 确认，Esc 取消"); return; }
             if (Local(p).Length is < 320 or > 578 || !buttons.IsLeftButtonPressed) return;
         }
+        if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
+        {
+            BeforeEdit();
+            OpenTempo(tempo.Beat);
+            return;
+        }
         if (!field && buttons.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && WarningAt(p) is { } issue)
         {
             LocateWarning(issue);

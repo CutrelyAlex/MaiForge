@@ -461,7 +461,7 @@ public sealed partial class MainWindow
         var song = Section(RowOf("曲名", title), RowOf("曲师", artist), RowOf("等级", level), RowOf("谱师", designer));
         var timing = Section(RowOf("首拍 / 秒", first), RowOf("起始 BPM", bpm), signature,
             Pair(Btn("此处设首拍", () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn("敲击测速", () => Run(() => TapTempo(bpm)))),
-            Btn("在播放头插入变速点", () => Run(TempoDialog)), Label("Shift 拖动原曲可校准所有难度的首拍。", 12));
+            Btn("插入或变化变速点", EditTempoAtCursor), Label("Shift 拖动原曲可校准所有难度的首拍。", 12));
         var manage = Section(
             Pair(Btn("新建难度", () => Run(() => AddDifficulty(false))), Btn("复制难度", () => Run(() => AddDifficulty(true)))),
             Btn("更换音频", () => Run(Import)),

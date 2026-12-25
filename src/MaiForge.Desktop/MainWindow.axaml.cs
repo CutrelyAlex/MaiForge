@@ -190,6 +190,7 @@ public sealed partial class MainWindow : Window
     private void Reload(bool keepCode = false, bool followCursor = true)
     {
         if (_chain != null || _gesture != null || _hold != null) CancelGesture();
+        TempoPopup.IsVisible = false;
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
         var draft = Drafts.GetValueOrDefault(_id);
@@ -242,7 +243,7 @@ public sealed partial class MainWindow : Window
         Redraw();
     }
 
-    private void Redraw() { Field.InvalidateVisual(); Timeline.InvalidateVisual(); }
+    private void Redraw() { PositionTempo(); Field.InvalidateVisual(); Timeline.InvalidateVisual(); }
     private void UpdateCursor(bool follow = true)
     {
         _editor.CursorSeconds = _seconds;

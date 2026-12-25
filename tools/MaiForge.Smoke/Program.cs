@@ -452,7 +452,7 @@ internal class Program
                 HoverRuler(changeX, 30);
                 Assert(Get<double?>("_rulerPointer") == null, "leave ruler");
                 Gesture(timeline, new(changeX + 3, 16), new(changeX + 3, 16));
-                Assert(Get<double>("_seconds") == 1.75 && status.Text!.Contains("150 BPM"), "seek orange marker");
+                Assert(Get<double>("_seconds") == 1.75 && status.Text!.Contains("150 BPM"), "seek blue marker");
                 Gesture(timeline, new(changeX, 16), new(changeX + 35, 16));
                 Assert(Math.Abs(Get<double>("_seconds") - 1.95) < .00001, "scrub away from tempo marker");
                 Gesture(timeline, new(changeX, 6), new(changeX + 17.5, 6));
@@ -460,7 +460,42 @@ internal class Program
                     "overlapping flag moves independently");
                 Gesture(timeline, new(changeX + 17.5, 6), new(changeX + 17.5, 6), right: true);
                 Assert(Get<List<double>>("_marks").Count == 0 && TempoAfter(changeX) == 150, "deleting flag preserves tempo");
-                Console.WriteLine("Orange tempo hover, seek and shared marker hit zones OK");
+                var tempoPopup = Find<Border>("TempoPopup");
+                var tempoValue = Find<TextBox>("TempoValue");
+                var tempoBefore = editor.Document.Text;
+                grid.SelectedItem = "整小节";
+                Gesture(timeline, new(changeX, 16), new(changeX, 16), right: true);
+                await Task.Delay(120);
+                Assert(tempoPopup.IsEffectivelyVisible && tempoValue.Text == "150" && !Find<Grid>("ModalLayer").IsVisible &&
+                    Find<Grid>("Layout").IsEnabled && Get<List<double>>("_marks").Count == 0, "nonmodal tempo edit without flag");
+                Assert(tempoValue.IsEffectivelyVisible && tempoValue.Bounds.Width > 60 &&
+                    w.InputHitTest(tempoValue.TranslatePoint(new Point(12, 10), w)!.Value) is Visual inputVisual &&
+                    (inputVisual == tempoValue || tempoValue.IsVisualAncestorOf(inputVisual)), "tempo value hit area");
+                Snapshot("tempo-edit", scale);
+                tempoValue.Text = "0";
+                Send(Key.Enter);
+                Assert(tempoPopup.IsVisible && Find<TextBlock>("TempoError").IsVisible && editor.Document.Text == tempoBefore, "invalid tempo stays open");
+                tempoValue.Text = "157.25";
+                Send(Key.Enter);
+                Assert(!tempoPopup.IsVisible && TempoAfter(changeX) == 157.25m && editor.Document.Text == tempoBefore.Replace("(150)", "(157.25)"),
+                    "right-click mutates original unsnapped marker");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == tempoBefore, "tempo tempoPopup undo");
+                grid.SelectedItem = "1/16";
+                Call("Seek", 1.25, true);
+                Call("EditTempoAtCursor");
+                await Task.Delay(80);
+                tempoValue.Text = "111";
+                Send(Key.Escape);
+                Assert(!tempoPopup.IsVisible && editor.Document.Text == tempoBefore, "tempo tempoPopup cancel");
+                Call("EditTempoAtCursor");
+                await Task.Delay(80);
+                tempoValue.Text = "111";
+                Click(Find<Button>("ConfirmTempo"));
+                Assert(TempoAfter((float)Call("X", 1.25)!) == 111, "tempo at cursor");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == tempoBefore, "undo insertion");
+                Console.WriteLine("Blue tempo hover, nonmodal BPM, exact beat, validation and undo OK");
                 Call("ResetSong", editor, null, "测试", null, null);
                 Assert(Get<TimeSignature>("_meter") == TimeSignature.CommonTime, "new project restores default meter");
                 Call("Seek", 1.75, true);

@@ -141,7 +141,7 @@ internal readonly record struct RoutePart(string Path, int Key, double Fraction)
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
     IReadOnlyList<RoutePart> Parts);
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes);
-internal readonly record struct TempoMarker(double Seconds, decimal Before, decimal After)
+internal readonly record struct TempoMarker(double Seconds, decimal Before, decimal After, Beat Beat)
 {
     public static TempoMarker[] Build(TempoMap tempo)
     {
@@ -151,7 +151,7 @@ internal readonly record struct TempoMarker(double Seconds, decimal Before, deci
         {
             var change = changes[i];
             if (change.Bpm != changes[i - 1].Bpm)
-                markers.Add(new((double)tempo.SecondsAt(change.Beat), changes[i - 1].Bpm, change.Bpm));
+                markers.Add(new((double)tempo.SecondsAt(change.Beat), changes[i - 1].Bpm, change.Bpm, change.Beat));
         }
         return markers.ToArray();
     }

@@ -4,6 +4,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
+using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
 
@@ -11,8 +13,89 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
+    private Beat _tempoBeat;
+    private void EditTempoAtCursor()
+    {
+        BeforeEdit();
+        // Do not snap an existing tempo marker onto a different subdivision.
+        var exact = _scene.TempoMarkers.FirstOrDefault(m => Math.Abs(m.Seconds - _seconds) < .00001);
+        OpenTempo(exact.After > 0 ? exact.Beat : CursorBeat);
+    }
+
+    private void OpenTempo(Beat beat)
+    {
+        if (_full) ToggleFull();
+        if (!_showTimeline) { _showTimeline = true; ApplyPanels(); }
+        _tempoBeat = beat;
+        Seek(At(beat));
+        var exists = Chart.Tempo.Changes.Any(c => c.Beat == beat);
+        TempoTitle.Text = $"{(exists ? "修改" : "插入")}变速点   ·   {Clock(_seconds)}";
+        TempoValue.Text = Num(Chart.Tempo.BpmAt(beat));
+        TempoError.IsVisible = false;
+        TempoValue.Classes.Remove("invalidValue");
+        TempoPopup.IsVisible = true;
+        PositionTempo();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!TempoPopup.IsVisible) return;
+            UpdateCursor();
+            TempoValue.Focus();
+            TempoValue.SelectAll();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void PositionTempo()
+    {
+        if (!TempoPopup.IsVisible) return;
+        double x = X(At(_tempoBeat));
+        TempoPopup.Margin = new Thickness(Math.Clamp(x - TempoPopup.Width / 2, Gutter + 2,
+            Math.Max(Gutter + 2, Timeline.Bounds.Width - TempoPopup.Width - 4)), 24, 0, 0);
+    }
+
+    private void FinishTempo(bool apply)
+    {
+        if (!TempoPopup.IsVisible) return;
+        if (apply)
+        {
+            try
+            {
+                var value = Number(TempoValue.Text);
+                if (value <= 0 || value > 1000000 || Num(value) == "0") throw new ArgumentException("BPM 必须大于 0 且不超过 1000000");
+                if (value != Chart.Tempo.BpmAt(_tempoBeat))
+                {
+                    var text = ChartEdit.TempoAt(Doc, Chart, _tempoBeat, value);
+                    ReplaceDocument(text, "插入或修改变速点");
+                    Seek(At(_tempoBeat));
+                }
+            }
+            catch (Exception ex)
+            {
+                TempoError.Text = ex.Message;
+                TempoError.IsVisible = true;
+                TempoValue.Classes.Set("invalidValue", true);
+                TempoValue.Focus();
+                return;
+            }
+        }
+        TempoPopup.IsVisible = false;
+        Timeline.Focus();
+    }
+
     private void WireBpm()
     {
+        ConfirmTempo.Click += (_, _) => FinishTempo(true);
+        CancelTempo.Click += (_, _) => FinishTempo(false);
+        TempoValue.TextChanging += (_, _) =>
+        {
+            TempoError.IsVisible = false;
+            TempoValue.Classes.Remove("invalidValue");
+        };
+        Timeline.SizeChanged += (_, _) => PositionTempo();
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (TempoPopup.IsVisible && e.Source is Visual v && v != TempoPopup && !TempoPopup.IsVisualAncestorOf(v))
+                TempoPopup.IsVisible = false;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Point down = default;
         Beat segment = default, cursor = default;
         decimal value = 0, original = 0;

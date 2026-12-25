@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             ("经典", () => ApplySkin(LocalMedia.ClassicSkin())), ("从目录载入…", () => Run(ChooseSkin)));
         MenuGroup("谱面", ("#难度管理", () => { }), ("新增难度", () => Run(() => AddDifficulty(false))),
             ("复制为新难度", () => Run(() => AddDifficulty(true))), ("删除当前难度", () => Run(RemoveDifficulty)),
-            ("#曲目与时间", () => { }), ("曲目信息与 BPM", ShowProject), ("在播放头插入变速点", () => Run(TempoDialog)), ("音符统计", () => Run(Statistics)),
+            ("#曲目与时间", () => { }), ("曲目信息与 BPM", ShowProject), ("插入或变化变速点", EditTempoAtCursor), ("音符统计", () => Run(Statistics)),
             ("#背景素材", () => { }), ("导入背景图", () => Run(BackgroundImage)), ("导入背景视频", () => Run(BackgroundVideo)),
             ("重新载入背景", ReloadBackground));
         MenuGroup("工具", ("连续绘制星星     C", StartChain), ("切换星星端点编辑     L", ToggleEndpoints),
@@ -178,6 +178,12 @@ public sealed partial class MainWindow
         if (_dismiss != null)
         {
             if (e.Key == Key.Escape) { _dismiss(); e.Handled = true; }
+            return;
+        }
+        if (TempoPopup.IsVisible && e.Key is Key.Enter or Key.Escape)
+        {
+            e.Handled = true;
+            FinishTempo(e.Key == Key.Enter);
             return;
         }
         if (_busy || e.Handled || e.Source == BpmInput ||

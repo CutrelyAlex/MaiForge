@@ -426,6 +426,22 @@
     </Border>
     <Grid Grid.Row="5" x:Name="TimelinePane" ColumnDefinitions="*,Auto">
       <local:StudioCanvas x:Name="Timeline" AutomationProperties.Name="时间轴与波形"/>
+      <Border x:Name="TempoPopup" IsVisible="False" Width="234" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="6"
+                Background="#F91B2737" BorderBrush="#518FD9" BorderThickness="1" Padding="8,5">
+          <StackPanel Spacing="3">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock x:Name="TempoTitle" Foreground="#9DCCFF" FontSize="12"/>
+              <Button Grid.Column="1" x:Name="CancelTempo" Classes="flat" Content="×" Width="24" Padding="0"
+                      ToolTip.Tip="取消   Esc" AutomationProperties.Name="取消变速编辑"/>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+              <TextBlock Text="BPM" FontSize="12"/>
+              <TextBox Grid.Column="1" x:Name="TempoValue" AutomationProperties.Name="变速点 BPM"/>
+              <Button Grid.Column="2" x:Name="ConfirmTempo" Content="确定" Background="#335F93" ToolTip.Tip="应用变速   Enter"/>
+            </Grid>
+            <TextBlock x:Name="TempoError" IsVisible="False" FontSize="11" Foreground="#FFA295"/>
+          </StackPanel>
+      </Border>
       <ScrollBar Grid.Column="1" x:Name="LaneScroll" Orientation="Vertical" AllowAutoHide="False" Width="14"
                  Minimum="0" IsVisible="False" AutomationProperties.Name="上下滚动音符轨道"/>
     </Grid>

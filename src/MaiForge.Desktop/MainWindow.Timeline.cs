@@ -215,7 +215,7 @@ public sealed partial class MainWindow
         {
             float x = X(change.Seconds);
             if (x > width) break;
-            if (x >= Gutter) d.Line(new(x, Ruler), new(x, height), 0x95FF9D53, 1.2f);
+            if (x >= Gutter) d.Line(new(x, Ruler), new(x, height), 0x9565ACFF, 1.2f);
         }
         if (_track is { } audio && _waveform)
         {
@@ -395,7 +395,7 @@ public sealed partial class MainWindow
     private void DrawTempoMarkers(Ink d, float width)
     {
         if (_scene.TempoMarkers.Length == 0) return;
-        var hover = _rulerPointer is double pointer && _gesture == null ? TempoMarkerAt(pointer) : null;
+        var hover = _rulerPointer is double pointer && !TempoPopup.IsVisible && _gesture == null ? TempoMarkerAt(pointer) : null;
         using var triangle = new SKPath();
         foreach (var change in _scene.TempoMarkers)
         {
@@ -405,16 +405,16 @@ public sealed partial class MainWindow
             // Keep the lower edge of the ruler visible even under the playback handle or a manual flag.
             triangle.Rewind();
             triangle.AddPoly([new(x - 7, Ruler - 9), new(x + 7, Ruler - 9), new(x, Ruler)], true);
-            d.C.DrawPath(triangle, d.Color(hover == change ? 0xFFCA87u : 0xFF9D48u));
-            d.C.DrawPath(triangle, d.Color(0x58331F, 1));
+            d.C.DrawPath(triangle, d.Color(hover == change ? 0xB8DCFFu : 0x65ACFFu));
+            d.C.DrawPath(triangle, d.Color(0x183958, 1));
         }
         if (hover is not { } mark) return;
-        const float w = 202;
+        const float w = 225;
         float left = Math.Clamp(X(mark.Seconds) - w / 2, Gutter + 3, Math.Max(Gutter + 3, width - w - 3));
         d.Box(left, Ruler + 3, w, 43, 0x101115, 5);
-        d.Box(left + 1, Ruler + 4, w - 2, 41, 0x302721, 4);
-        d.Label($"变速   {mark.Before:0.###}  →  {mark.After:0.###} BPM", new(left + w / 2, Ruler + 16), 12, 0xFFB263);
-        d.Label($"{Clock(mark.Seconds)}   ·   单击定位", new(left + w / 2, Ruler + 33), 11, 0xE8D8C8);
+        d.Box(left + 1, Ruler + 4, w - 2, 41, 0x1D3046, 4);
+        d.Label($"变速   {mark.Before:0.###}  →  {mark.After:0.###} BPM", new(left + w / 2, Ruler + 16), 12, 0x8FC5FF);
+        d.Label($"{Clock(mark.Seconds)}  ·  左键定位  右键修改", new(left + w / 2, Ruler + 33), 11, 0xDBEAFB);
     }
 
     private void DrawGrid(Ink d, float width, float height)
