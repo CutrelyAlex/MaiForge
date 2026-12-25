@@ -48,6 +48,12 @@ public sealed partial class MainWindow
     {
         if (_chain != null && index != 0) CancelGesture();
         if (_preview) SetPreview(false);
+        if (index == 2 && _tab == 2 && InspectorFooter.Child is Button)
+        {
+            // Reselecting the open project tab must not discard pending inputs.
+            Project.IsChecked = true;
+            return;
+        }
         _tab = index;
         Properties.IsChecked = index == 0; Batch.IsChecked = index == 1; Project.IsChecked = index == 2;
         InspectorScroll.Offset = default;

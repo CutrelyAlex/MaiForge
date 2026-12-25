@@ -332,6 +332,8 @@ internal class Program
                 Assert(!ApplyButton().IsEnabled && !form.Any(b => b.Classes.Contains("pending")), "reverting clears highlights");
                 songTitle.Text = "练习谱 · 修订";
                 projectBpm.Text = "126.5";
+                Click(Find<Button>("Project"));
+                Assert(songTitle.IsEffectivelyVisible && Find<ToggleButton>("Project").IsChecked == true, "reselect project keeps edits");
                 await Task.Delay(100);
                 Snapshot("project-pending", scale);
                 Assert(ApplyButton().IsEnabled && ApplyButton().Content!.ToString()!.Contains("2 项") && !editor.IsDirty, "pending count");
