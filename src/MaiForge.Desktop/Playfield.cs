@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using static MaiForge.Desktop.FieldGeometry;
+
+namespace MaiForge.Desktop;
+
+internal sealed class Artwork : IDisposable
+{
+    public SKBitmap? Background { get; private set; }
+    public BackgroundPreview? Video { get; private set; }
+    public void SetVideo(BackgroundPreview? video)
+    {
+        Video?.Dispose();
+        Video = video;
+    }
+    public Dictionary<string, SKImage> Skin { get; } = [];
+    public void LoadBackground(string? path)
+    {
+        var next = path == null ? null : SKBitmap.Decode(path) ?? throw new IOException("背景图片无法解码。");
+        Background?.Dispose();
+        Background = next;
+    }
+    public string? SkinFolder { get; private set; }
+    public void LoadSkin(string? folder)
+    {
+        Dictionary<string, SKImage> next = [];
+        void Read(string source)
+        {
+            foreach (var path in Directory.EnumerateFiles(source, "*.png"))
+            {
+                string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+                if (name.Split('_')[0] is not ("star" or "tap" or "hold" or "touch" or "touchhold" or "wifi" or "slide" or "beat")) continue;
+                if (next.ContainsKey(name)) continue;
+                using var bitmap = SKBitmap.Decode(path);
+                if (bitmap == null) continue;
+                bitmap.SetImmutable();
+                next[name] = SKImage.FromBitmap(bitmap);
+            }
+        }
+        try
+        {
+            if (folder != null)
+            {
+                Read(folder);
+                if (next.Count == 0) throw new IOException("目录中未找到可用皮肤。");
+                if (LocalMedia.Installed("默认") is { } fallback && folder != fallback) Read(fallback);
+            }
+        }
+        catch
+        {
+            foreach (var image in next.Values) image.Dispose();
+            throw;
+        }
+        foreach (var bitmap in Skin.Values) bitmap.Dispose();
+        Skin.Clear();
+        foreach (var entry in next) Skin.Add(entry.Key, entry.Value);
+        SkinFolder = folder;
+    }
+    public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); }
+}
+
+internal sealed record LayerOptions(bool Labels = false, int Opacity = 50, bool Rings = true, bool Rays = true, bool Effects = true,
+    bool Follow = true, bool Zones = true, bool Guides = false);
+
+internal sealed record Display(bool Zones = true, bool Guides = false, float Zoom = 1,
+    double Speed = 8, double TouchSpeed = 8, int Brightness = 35, double StarLead = 0)
+{
+    public LayerOptions Layers { get; init; } = new();
+
+    // Field units per second. A note grows at the spawn ring, then travels at full size.
+    private const float Ring = 4.8f, Travel = 3.5750003f;
+    public float Velocity => 107.25f / (71.41845f * MathF.Pow((float)Speed + .9975f, -.9855586f));
+    public double Approach => 6.0750003f / Velocity;
+    public double TouchApproach => 3.2093856f * MathF.Pow((float)TouchSpeed, -.9549622f);
+    public double StarSeconds => StarLead > 0 ? StarLead : 3.926913f / Velocity;
+    public float Radius(double lead) => 100 * (Ring - Math.Clamp((float)lead * Velocity, 0, Travel));
+    public float Growth(double lead)
+    {
+        float distance = (float)lead * Velocity;
+        return distance <= Travel ? 1 : Math.Clamp((Ring - distance) * .4f + .51f, 0, 1);
+    }
+}
+
+internal static partial class Playfield
+{
+    public const uint Mint = 0x67DFC3, Ice = 0x5DE8FF, Coral = 0xFF7737;
+    public static float Scale(float width, float height, float zoom) => Math.Min(width, height) * zoom / 1140;
+    public static uint Tint(VisualNote v) => v.Flags.HasFlag(NoteFlags.Break) ? Coral :
+        v.Each ? 0xFFCE42u : v.Note.Kind switch
+        {
+            SimaiNoteKind.Slide or SimaiNoteKind.Wifi => 0x35BCFF,
+            SimaiNoteKind.Touch => 0x31D5FC,
+            SimaiNoteKind.TouchHold => Mint,
+            _ => 0xFF437F
+        };
+
+    public static void Draw(Ink d, float width, float height, Scene scene, double seconds, Display options,
+        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null,
+        SKBitmap? videoFrame = null)
+    {
+        var c = d.C;
+        c.Clear(new SKColor(0xff131519));
+        var background = videoFrame ?? art.Video?.Current ?? art.Background;
+        if (background != null)
+        {
+            float ratio = Math.Max(width / background.Width, height / background.Height);
+            float w = background.Width * ratio, h = background.Height * ratio;
+            c.DrawBitmap(background, SKRect.Create((width - w) / 2, (height - h) / 2, w, h));
+            c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
+        }
+        c.Save();
+        c.Translate(width / 2, height / 2);
+        c.Scale(Scale(width, height, options.Zoom));
+        int target = 0;
+        if (selected != null)
+        {
+            var focus = scene.Notes.FirstOrDefault(v => selected.Contains(v.Note.Id));
+            if (focus != null)
+            {
+                active = Notation.Key(focus.Note);
+                if (focus.Note.Branches.Count > 0) target = focus.Note.Branches[0].Segments[^1].Path[^1] - '0';
+            }
+        }
+        Board(d, options, active, target, background != null);
+        Notes(d, scene, seconds, options, art, selected, hidden);
+        if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
+        c.Restore();
+    }
+
+    public static void Star(Ink ink, SKPoint p, float radius, uint color)
+    {
+        using var path = new SKPath();
+        path.MoveTo(p + Polar(-90, radius));
+        for (int i = 1; i < 10; i++) path.LineTo(p + Polar(-90 + i * 36, radius * (i % 2 == 0 ? 1 : .54)));
+        path.Close();
+        ink.C.DrawPath(path, ink.Color(0x0D1F32));
+        ink.C.DrawPath(path, ink.Color(0xEAFBFF, radius * .27f));
+        ink.C.DrawPath(path, ink.Color(color, radius * .17f));
+    }
+
+    private static void Board(Ink d, Display options, int active, int target, bool background)
+    {
+        var c = d.C;
+        d.Ring(default, 556, 0x343A46, 3);
+        d.Ring(default, 524, 0x0B0D12, 53);
+        if (!background) d.Ring(default, 480, 0x191D25);
+        for (int i = 1; i <= 8; ++i)
+        {
+            bool on = i == active || i == target;
+            var arc = SKRect.Create(-524, -524, 1048, 1048);
+            c.DrawArc(arc, Angle(i) - 19.9f, 39.8f, false, d.Color(on ? 0x244350u : 0x262A34u, 40));
+            c.DrawArc(SKRect.Create(-539, -539, 1078, 1078), Angle(i) - 19, 38, false, d.Color(on ? Ice : 0x535965, on ? 6 : 3));
+            var p = Polar(Angle(i) + (on ? -12 : 0), 524);
+            d.Ring(p, 25, on ? 0xADF2FFu : 0x3A404C);
+            d.Label(i.ToString(), p, 31, on ? 0x132330u : 0xF0F3FA);
+        }
+        var layers = options.Layers;
+        if (options.Zones && layers.Opacity > 0)
+        {
+            uint alpha = (uint)(layers.Opacity * 255 / 100) << 24;
+            for (int i = 1; i <= 8; ++i)
+            {
+                bool on = i == active || i == target;
+                c.Save();
+                c.RotateDegrees((i - 1) * 45);
+                c.DrawPath(AreaD, d.Color(alpha | 0x222630));
+                c.DrawPath(AreaA, d.Color(alpha | (on ? 0x244353u : 0x2D323E)));
+                c.DrawPath(AreaA, d.Color(alpha | 0x788399, 2));
+                c.DrawPath(AreaB, d.Color(alpha | (on ? 0x304D5Bu : 0x353B4B)));
+                c.DrawPath(AreaB, d.Color(alpha | 0x737D91, 2));
+                c.DrawPath(AreaE, d.Color(alpha | 0x41495C));
+                c.DrawPath(AreaE, d.Color(alpha | 0x738096, 2));
+                c.Restore();
+            }
+            c.DrawPath(AreaC, d.Color(alpha | 0x282E3B));
+            c.DrawPath(AreaC, d.Color(alpha | 0x677184, 2));
+            if (layers.Labels)
+                foreach (var z in Zones) d.Label(z, Zone(z), z[0] is 'A' or 'C' ? 31 : 26, alpha | 0xEBF2FF);
+        }
+        if (options.Guides && layers.Rings)
+            for (int r = 120; r < 480; r += 120) d.Ring(default, r, 0x667E91A5, 2);
+        if (options.Guides && layers.Rays)
+            for (int j = 0; j < 16; ++j)
+                for (int r = 25; r < 475; r += 21) d.Line(Polar(j * 22.5, r), Polar(j * 22.5, r + 8), 0x77949BB0, 2);
+
+        d.Ring(default, 480, 0xB1B9CA, 4);
+        for (int k = 1; k <= 8; k++) d.Ring(Key(k), 11, 0xE3E8F4);
+    }
+}

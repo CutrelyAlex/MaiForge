@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using System.Globalization;
+
+namespace MaiForge.Desktop;
+
+internal enum Tool { Select, Tap, Hold, Slide, Wifi, Touch, TouchHold, Erase, Pan }
+
+public sealed partial class MainWindow : Window
+{
+    private const string Blank = "&title=新谱面\n&artist=\n&first=0\n&lv_5=\n&inote_5=(150){16}\nE\n";
+    private SimaiDocumentEditor _editor = new(SimaiDocument.Parse(Blank));
+    private MaiForgeProjectSession? _session;
+    private string _id = "5", _source = "新工程";
+    private Scene _scene = null!;
+    private readonly Transport _transport = new();
+    private AudioTrack? _track;
+    private string? _background;
+    private readonly Artwork _art = new();
+    private Display _display = new();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(260) };
+    private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly Dictionary<string, string> _looseDrafts = [];
+    private Dictionary<string, string> Drafts => _session?.TextDrafts ?? _looseDrafts;
+    private bool _sync, _pendingText, _mediaDirty, _preview, _full, _busy, _closeAllowed;
+    private WindowState _previousState;
+    private double _seconds, _pps = 175, _origin = -.15, _loopA, _loopB;
+    private double _offsetMs, _answerDelayMs;
+    private SoundMix _mix = SoundMix.Default;
+    private SoundMix PlaybackMix => Answer.IsChecked == true ? _mix : _mix with { Answer = 0 };
+    private readonly double[] _rates = [.25, .5, .75, .9, 1, 1.25, 1.5, 2];
+    private readonly int[] _divs = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192];
+    private readonly List<double> _marks = [];
+    private readonly List<Placement> _take = [];
+    private readonly HashSet<Key> _held = [];
+    private readonly HashSet<string> _selected = [];
+    private readonly HashSet<int> _hidden = [], _locked = [];
+    private Tool _tool;
+    private int _tab, _key = 1, _endKey = 5, _turn;
+    private string _shape = "-", _zone = "C";
+    private decimal _length = 1, _wait = 1;
+    private bool _advance, _drawSlides = true, _waveform = true;
+    private int Division => _divs[Math.Max(GridSize.SelectedIndex, 0)];
+    private Beat Step => new(4, Division);
+    private SimaiDocument Doc => _editor.Document;
+    private SimaiDifficulty Chart => Doc.Difficulties.First(d => d.Id == _id);
+    private SimaiNote[] Selection => Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
+    private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || _mediaDirty || _pendingText || Drafts.Count > 0;
+    private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
+    private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
+    private Beat CursorBeat => SnapAt(_seconds);
+    private Beat SnapAt(double t) => ChartEdit.Snap(Chart.Tempo.BeatAtSeconds((decimal)t), Division);
+    private double At(Beat b) => (double)Chart.Tempo.SecondsAt(b);
+    private string Body => Doc.Text[Chart.BodySpan.Start..Chart.BodySpan.End];
+    private static string Num(decimal v) => Notation.Decimal(v);
+    private static string Clock(double s) => $"{(s < 0 ? "−" : "")}{(int)(Math.Abs(s) / 60):00}:{Math.Abs(s) % 60:00.000}";
+    private static decimal Number(string? text) => decimal.TryParse(text, NumberStyles.Number & ~NumberStyles.AllowThousands,
+        CultureInfo.InvariantCulture, out var v) ? v : throw new FormatException("请填写有效数字，小数使用 . 分隔。");
+    private static string Difficulty(string id) => id switch
+    {
+        "1" => "EASY",
+        "2" => "BASIC",
+        "3" => "ADVANCED",
+        "4" => "EXPERT",
+        "5" => "MASTER",
+        "6" => "Re:MASTER",
+        "7" => "UTAGE",
+        _ => "难度 " + id
+    };
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Speed.ItemsSource = _rates.Select(x => x.ToString("0.##", CultureInfo.InvariantCulture) + "×").ToArray();
+        Speed.SelectedIndex = 4;
+        GridSize.ItemsSource = _divs.Select(x => "1/" + x).ToArray();
+        GridSize.SelectedIndex = 7;
+        _scene = new Scene(Chart);
+        ArrangeLanes();
+        WireCommands();
+        WireGestures();
+        WireTransport();
+        WireCode();
+        AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => _held.Remove(e.Key), RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => _held.Clear();
+        _timer.Tick += (_, _) => PlaybackTick();
+        _autosave.Tick += async (_, _) =>
+        {
+            if (!_busy && _session is { HasPendingRecovery: false } s)
+                try { FlushText(); await s.SaveDraftAsync(); }
+                catch (Exception ex) { Error(ex.Message); }
+        };
+        Opened += (_, _) =>
+        {
+            string file = Path.Combine(AppContext.BaseDirectory, "Example", "maidata.txt");
+            if (File.Exists(file)) _editor = new(SimaiDocument.FromBytes(File.ReadAllBytes(file)));
+            _source = "内置练习";
+            ResetLayoutNow();
+            Guard(LoadLayout);
+            Guard(LoadPreviewSettings);
+            Guard(LoadSoundSettings);
+            Guard(() => _art.LoadSkin(LocalMedia.StartupSkin()));
+            Reload();
+            SetTool(Tool.Select);
+            if (Chart.Notes.FirstOrDefault(Notation.IsSlide) is { } example)
+            {
+                SelectNotes([example]);
+                Seek((double)example.TimeSeconds);
+            }
+            Info("从“文件”新建空谱或导入音频   ·   拖框多选   ·   Shift 绝赞   ·   Alt 保护套");
+            _autosave.Start();
+        };
+        Closing += ClosingEditor;
+        Closed += (_, _) =>
+        {
+            _timer.Stop(); _debounce.Stop(); _autosave.Stop();
+            _audioCursor.Dispose();
+            _transport.Dispose(); _art.Dispose(); ReleaseArchive();
+        };
+    }
+
+    private void Guard(Action action)
+    {
+        try { action(); }
+        catch (Exception e) { Error(e.Message); }
+    }
+    private void Info(string text, bool warning = false)
+    {
+        Status.Text = text.ReplaceLineEndings(" ");
+        Status.Foreground = Brush.Parse(warning ? "#FFB78F" : "#ACB3C2");
+        ToolTip.SetTip(Status, text);
+    }
+    private void Error(string message) => Info(message, true);
+    private void Reload(bool keepCode = false, bool followCursor = true)
+    {
+        _sync = true;
+        if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
+        _scene = new Scene(Chart);
+        ArrangeLanes();
+        _editor.ActiveDifficulty = _id;
+        Levels.ItemsSource = Doc.Difficulties.Select(d => Difficulty(d.Id) + "   " + d.Level).ToArray();
+        Levels.SelectedIndex = Doc.Difficulties.ToList().IndexOf(Chart);
+        if (!keepCode) Code.Text = Drafts.GetValueOrDefault(_id, Body);
+        _sync = false;
+        _selected.Clear();
+        _selected.UnionWith(_editor.Selected);
+        if (!keepCode) Highlight();
+        RefreshHeader();
+        RefreshInspector();
+        UpdateCursor(followCursor);
+    }
+
+    private void RefreshHeader()
+    {
+        Title = $"{Doc.Metadata.Title ?? _source}{(Dirty ? " *" : "")} · MaiForge";
+        SongName.Text = (Doc.Metadata.Title ?? "未命名") + "  /  " + _source;
+        ToolTip.SetTip(SongName, _session?.ChartPath ?? _source);
+        Undo.IsEnabled = _editor.CanUndo || _pendingText || Drafts.ContainsKey(_id);
+        Redo.IsEnabled = _editor.CanRedo || _draftRedo?.Id == _id;
+        Save.Content = Dirty ? "● 保存" : "保存";
+        Syntax.Text = _pendingText ? "正在解析…" : Drafts.ContainsKey(_id) ? "草稿 · 显示上次有效预览" : "✓  语法正常";
+        Syntax.Foreground = Brush.Parse(Drafts.ContainsKey(_id) ? "#FFB78F" : "#6BE0C4");
+        AudioInfo.Text = _track == null ? "未载入音频" : Path.GetFileName(_track.Path) + "   ·   48 kHz";
+        AudioInfo.MaxWidth = 220;
+        ToolTip.SetTip(AudioInfo, _track?.Path);
+        Total.Text = "/ " + Clock(Duration);
+        SelectionCount.Text = $"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符";
+        UpdateCaret();
+    }
+
+    private void SelectNotes(IEnumerable<SimaiNote> selection, bool reveal = true)
+    {
+        var notes = selection.ToArray();
+        if (notes.Length > 0 && _tab == 2)
+        {
+            _tab = 0; Properties.IsChecked = true; Project.IsChecked = false;
+            InspectorScroll.Offset = default;
+        }
+        _editor.SelectMany(notes.Select(n => n.Id));
+        _selected.Clear();
+        _selected.UnionWith(_editor.Selected);
+        if (reveal) Highlight();
+        RefreshHeader();
+        RefreshInspector();
+        Redraw();
+    }
+
+    private void Redraw() { Field.InvalidateVisual(); Timeline.InvalidateVisual(); }
+    private void UpdateCursor(bool follow = true)
+    {
+        _editor.CursorSeconds = _seconds;
+        TrackPlayback();
+        _art.Video?.Seek(_seconds);
+        var beat = CursorBeat;
+        var b = beat.ToDecimal();
+        MeasureText.Text = $"第 {Math.Floor(b / 4) + 1} 小节  ·  {b % 4 + 1:0.###} 拍";
+        Bpm.Text = $"{Chart.Tempo.TempoAtSeconds((decimal)_seconds).Bpm:0.###} BPM";
+        Timecode.Text = Clock(_seconds);
+        if (follow && Timeline.Bounds.Width > Gutter)
+        {
+            double span = (Timeline.Bounds.Width - Gutter) / _pps;
+            if (_seconds < _origin || _seconds > _origin + span * .9) _origin = _seconds - span * .25;
+        }
+        Redraw();
+    }
+
+    private void WireTransport()
+    {
+        Play.Click += (_, _) => TogglePlay();
+        Record.Click += (_, _) => Guard(() => Arm(Record.IsChecked == true));
+        Previous.Click += (_, _) => Jump(-1);
+        Next.Click += (_, _) => Jump(1);
+        Speed.SelectionChanged += (_, _) => Restart();
+        Tick.Click += (_, _) => Restart();
+        Repeat.Click += (_, _) => { Restart(); Redraw(); };
+        var on = Geometry.Parse("M1 7H5L10 3V17L5 13H1Z M13 6Q17 10 13 14 M16 3Q23 10 16 17");
+        var off = Geometry.Parse("M1 7H5L10 3V17L5 13H1Z M13 6L20 14M20 6L13 14");
+        void UpdateVolume()
+        {
+            VolumeText.Text = $"{Volume.Value:0}%";
+            SpeakerIcon.Data = Volume.Value == 0 ? off : on;
+            if (Volume.Value > 0) _previousVolume = Volume.Value;
+            _mix = _mix with { Music = (float)Volume.Value / 100 };
+            _transport.SetVolume(PlaybackMix);
+            Timeline.InvalidateVisual();
+        }
+        Mute.Click += (_, _) => ToggleMute();
+        Volume.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) UpdateVolume(); };
+        UpdateVolume();
+        Answer.Click += (_, _) => _transport.SetVolume(PlaybackMix);
+        GridSize.SelectionChanged += (_, _) => UpdateCursor();
+        MarkA.Click += (_, _) => SetLoop(true);
+        MarkB.Click += (_, _) => SetLoop(false);
+        More.Click += (_, _) => ZoomTimeline(1.25);
+        Less.Click += (_, _) => ZoomTimeline(.8);
+        ByKey.Click += (_, _) => GroupTracks(false);
+        ByType.Click += (_, _) => GroupTracks(true);
+        EditMode.Click += (_, _) => SetPreview(false);
+        ViewMode.Click += (_, _) => SetPreview(true);
+        Fullscreen.Click += (_, _) => ToggleFull();
+        WireLayers();
+        ZoomIn.Click += (_, _) => ZoomField(.1f);
+        ZoomOut.Click += (_, _) => ZoomField(-.1f);
+        ZoomReset.Click += (_, _) => SetDisplay(_display with { Zoom = 1 });
+    }
+    private void SetDisplay(Display display)
+    {
+        var layers = display.Layers with { Zones = display.Zones, Guides = display.Guides, Opacity = Math.Clamp(display.Layers.Opacity, 0, 100) };
+        _display = display with { Layers = layers };
+        SyncLayers();
+        ZoomReset.Content = $"{display.Zoom:P0}";
+        Field.InvalidateVisual();
+    }
+    private void ZoomField(float delta) => SetDisplay(_display with { Zoom = Math.Clamp(_display.Zoom + delta, .4f, 1.8f) });
+    private void GroupTracks(bool type)
+    {
+        ByType.IsChecked = type; ByKey.IsChecked = !type;
+        ArrangeLanes();
+        Redraw();
+    }
+    private void SetLoop(bool first)
+    {
+        if (first) _loopA = _seconds; else _loopB = _seconds;
+        TimelineChanged(); Restart();
+        Info($"循环 A  {Clock(_loopA)}      B  {Clock(_loopB)}" + (_loopA >= _loopB ? "    ·    请将 B 设在 A 后方" : ""));
+        Redraw();
+    }
+    private void Jump(int direction)
+    {
+        var times = Chart.Notes.Select(n => (double)n.TimeSeconds);
+        Seek(direction < 0 ? times.Where(t => t < _seconds - .001).DefaultIfEmpty(StartTime).Max()
+            : times.Where(t => t > _seconds + .001).DefaultIfEmpty(Duration).Min());
+    }
+    private void Seek(double seconds, bool follow = true)
+    {
+        bool running = _transport.Running;
+        if (running) Pause();
+        _seconds = Math.Max(StartTime, seconds);
+        UpdateCursor(follow);
+        if (running) Start();
+    }
+    private void Pause() => PauseAndUpdate(true);
+    private void PauseAndUpdate(bool follow)
+    {
+        if (_transport.Running) _seconds = _transport.Position;
+        _transport.Dispose(); _timer.Stop();
+        Play.Content = "▶";
+        if (_take.Count > 0)
+        {
+            var captured = _take.ToArray();
+            _take.Clear();
+            Guard(() => Change([], captured, $"实时录入 {captured.Length} 个音符"));
+        }
+        UpdateCursor(follow);
+    }
+
+    private void Arm(bool enabled)
+    {
+        Record.IsChecked = false;
+        if (_transport.Running) Pause();
+        if (enabled)
+        {
+            BeforeEdit();
+            Record.IsChecked = true;
+            Repeat.IsChecked = false;
+            Field.Focus();
+            Start();
+        }
+        Info(enabled ? "录入中   ·   数字键 1–8 或点击圆盘，空格结束，Esc 放弃" : "实时录入已关闭");
+    }
+    private void CaptureKey(string value, KeyModifiers modifiers)
+    {
+        var beat = SnapAt(_transport.Position);
+        var token = Notation.SetFlags(value, Modifiers(modifiers));
+        if (IsLockedToken(token)) { Error("目标轨道已锁定"); return; }
+        var item = new Placement(beat, token);
+        if (!_take.Contains(item)) _take.Add(item);
+        Info($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   空格结束，Esc 放弃");
+        Timeline.InvalidateVisual();
+    }
+    private void Start()
+    {
+        if (_seconds >= Duration) _seconds = StartTime;
+        bool loop = Repeat.IsChecked == true;
+        bool region = loop && _loopB > _loopA;
+        double a = region ? _loopA : StartTime, b = region ? _loopB : Duration;
+        if (loop && (_seconds < a || _seconds >= b)) _seconds = a;
+        var warning = _transport.Start(_seconds, _rates[Math.Max(Speed.SelectedIndex, 0)], _track, Chart,
+            PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0);
+        if (warning != null) Error(warning);
+        _timer.Start();
+        Play.Content = "Ⅱ";
+        TrackPlayback();
+    }
+    private void Restart() { if (_transport.Running) { Pause(); Start(); } }
+    private void TogglePlay()
+    {
+        FlushText();
+        if (_transport.Running) Pause();
+        else
+        {
+            if (Repeat.IsChecked == true && _loopB > _loopA && (_seconds < _loopA || _seconds >= _loopB)) _seconds = _loopA;
+            Start();
+        }
+    }
+    private void PlaybackTick()
+    {
+        _seconds = _transport.Position;
+        if (Repeat.IsChecked != true && _seconds >= Duration)
+        {
+            Pause();
+            _seconds = Duration;
+        }
+        UpdateCursor();
+    }
+}

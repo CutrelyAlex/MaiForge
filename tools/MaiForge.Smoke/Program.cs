@@ -1,0 +1,621 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Controls.Primitives;
+using Avalonia.VisualTree;
+using Avalonia.Threading;
+using Avalonia.Media.Imaging;
+using MaiForge.Desktop;
+using MaiForge.Simai;
+using MaiForge.Core;
+using System.Reflection;
+
+internal class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+        Environment.ExitCode = 1;
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                Directory.CreateDirectory("artifacts/ui-check");
+                Environment.SetEnvironmentVariable("MAIFORGE_SETTINGS", Path.GetFullPath("artifacts/ui-check/settings-" + Guid.NewGuid().ToString("N")));
+                var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000), ShowInTaskbar = false, ShowActivated = false };
+                w.GetType().GetProperty("UseNativePickers", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(w, false);
+                w.Show();
+                double scale = w.RenderScaling;
+                w.Width = 1920 / scale; w.Height = 1080 / scale;
+                Console.WriteLine("DPI " + scale);
+                await Task.Delay(550);
+                string dir = Path.GetFullPath("artifacts/ui-check");
+                string Output(string name) => Path.Combine(dir, name);
+                void Snapshot(string name, double factor = 1)
+                {
+                    var rect = w.Bounds;
+                    using var bmp = new RenderTargetBitmap(new PixelSize((int)Math.Round(rect.Width * factor), (int)Math.Round(rect.Height * factor)), new Vector(96 * factor, 96 * factor));
+                    bmp.Render(w); bmp.Save(Output(name + ".png"), new PngBitmapEncoderOptions());
+                    Console.WriteLine("snapshot " + name + " " + rect);
+                }
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+                object? Call(string m, params object?[] args) => w.GetType().GetMethod(m, flags)!.Invoke(w, args);
+                T Get<T>(string name) => (T)w.GetType().GetField(name, flags)!.GetValue(w)!;
+                T Find<T>(string name) where T : Control => w.FindControl<T>(name)!;
+                var field = Find<Control>("Field"); var timeline = Find<Control>("Timeline"); var code = Find<TextBox>("Code");
+                var status = Find<TextBlock>("Status");
+                if (w.Title?.EndsWith(" · MaiForge", StringComparison.Ordinal) != true ||
+                    w.Icon == null || Find<Image>("BrandMark").Source == null)
+                    throw new Exception("Missing application title, icon or toolbar mark");
+                Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                Snapshot("studio", scale);
+                var art = Get<object>("_art");
+                var skin = art.GetType().GetProperty("SkinFolder")!.GetValue(art);
+                var cue = (short[])AppType("LocalMedia").GetProperty("Answer")!.GetValue(null)!;
+                Console.WriteLine($"Local media {skin}, answer {cue.Length / 2} frames");
+                if (args.Contains("--local-media") && (skin == null || cue.Length == 0))
+                    throw new Exception("Local preview assets missing");
+                if (args.Contains("--local-media"))
+                {
+                    var installed = AppType("LocalMedia").GetMethod("Installed")!.Invoke(null, ["默认"]);
+                    var classic = AppType("LocalMedia").GetMethod("ClassicSkin")!.Invoke(null, null);
+                    if (classic == null || installed == null || classic.Equals(installed)) throw new Exception("Both skins required");
+                    foreach (var (folderName, screenshot) in new[] { (classic, "classic"), (installed, "default") })
+                    {
+                        art.GetType().GetMethod("LoadSkin")!.Invoke(art, [folderName]);
+                        var sprites = (System.Collections.IDictionary)art.GetType().GetProperty("Skin")!.GetValue(art)!;
+                        if (sprites.Count < 68 || !sprites.Contains("wifi_10") || !sprites.Contains("star_double_ex")) throw new Exception("Missing sprites");
+                        Call("Redraw"); await Task.Delay(100);
+                        Snapshot(screenshot, scale);
+                    }
+                    if (File.ReadAllBytes(Output("classic.png")).SequenceEqual(File.ReadAllBytes(Output("default.png"))))
+                        throw new Exception("Star and Tap textures did not switch");
+                    Console.WriteLine("Classic/default: 68 or more textures, different frames");
+                }
+                var example = Get<SimaiDocumentEditor>("_editor").Document.Difficulties[0];
+                var wifi = example.Notes.Single(n => n.Kind == SimaiNoteKind.Wifi);
+                Call("SelectNotes", new SimaiNote[] { wifi }, true);
+                Call("Seek", (double)wifi.TimeSeconds, true);
+                await Task.Delay(100);
+                Snapshot("wifi", scale);
+                Call("SetPreview", true);
+                Call("Seek", (double)wifi.TimeSeconds + .55, true);
+                await Task.Delay(120);
+                Snapshot("wifi-moving", scale);
+                Call("SetPreview", false);
+                var display = Get<object>("_display");
+                double Velocity(double speed) => 107.25f / (71.41845f * MathF.Pow((float)speed + .9975f, -.9855586f));
+                foreach (double speed in new double[] { 1, 4.5, 8, 9.5, 10, 20 })
+                {
+                    var test = Activator.CreateInstance(display.GetType(), true, false, 1f, speed, 8d, 35, 0d)!;
+                    var growth = test.GetType().GetMethod("Growth")!;
+                    var radius = test.GetType().GetMethod("Radius")!;
+                    for (int ms = 0; ms <= 2200; ms++)
+                    {
+                        double lead = ms / 1000d;
+                        float distance = (float)lead * (float)Velocity(speed);
+                        float size = (float)growth.Invoke(test, [lead])!;
+                        float r = (float)radius.Invoke(test, [lead])!;
+                        if (Math.Abs(size - Math.Clamp((4.8f - distance) * .4f + .51f, 0, 1)) > .000001 ||
+                            Math.Abs(r - Math.Max(122.5f, 480f - distance * 100)) > .0001)
+                            throw new Exception($"Timing mismatch {speed} {ms}");
+                    }
+                }
+                Console.WriteLine("Spawn and growth OK: 13,206 speed/time pairs");
+                var baseDoc = SimaiDocument.FromBytes(await File.ReadAllBytesAsync(Path.GetFullPath("examples/simai/双难度/maidata.txt")));
+                Call("ResetSong", new SimaiDocumentEditor(baseDoc), null, "测试", null, null);
+                Call("Seek", 1.75, true);
+                await Task.Delay(140);
+                var editor = Get<SimaiDocumentEditor>("_editor");
+                void Assert(bool ok, string reason) { if (!ok) throw new Exception(reason + " " + status.Text); }
+                void Send(Key key, KeyModifiers mods = 0) => w.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = mods });
+                void Gesture(Control c, Point from, Point to, KeyModifiers mods = 0, int clicks = 1, bool cancel = false)
+                {
+                    var ptr = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+                    Point P(Point p) => c.TranslatePoint(p, w)!.Value;
+                    var press = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                    c.RaiseEvent(new PointerPressedEventArgs(c, ptr, w, P(from), 0, press, mods, clicks));
+                    c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, w, P(to), 1, press, mods));
+                    if (cancel) Send(Key.Escape);
+                    c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, PointerUpdateKind.LeftButtonReleased), mods, MouseButton.Left));
+                }
+                var origin = Get<double>("_origin");
+                double X(double s) => 127 + (s - origin) * 175;
+                double Y(int row) => 21 + timeline.Bounds.Height * .15 + (row - .5) * (timeline.Bounds.Height * .85 - 21) / 10;
+                Point Pad(int key)
+                {
+                    double a = (key * 45 - 112.5) * Math.PI / 180, radius = field.Bounds.Height * .41;
+                    return new Point(field.Bounds.Width / 2 + radius * Math.Cos(a), field.Bounds.Height / 2 + radius * Math.Sin(a));
+                }
+                void Set(string name, object? val) => w.GetType().GetField(name, flags)!.SetValue(w, val);
+                var volume = Find<RangeBase>("Volume");
+                Assert(w.InputHitTest(volume.TranslatePoint(new Point(36, 14), w)!.Value) == volume, "volume hit target");
+                Gesture(volume, new(7, 14), new(42, 14));
+                Assert(volume.Value == 50 && Find<TextBlock>("VolumeText").Text == "50%", "volume drag");
+                Gesture(timeline, new(111, 35), new(111, 35));
+                Assert(volume.Value == 0, "mute");
+                Gesture(timeline, new(111, 35), new(111, 35));
+                Assert(volume.Value == 50, "restore");
+                volume.Value = 78;
+                Set("_origin", 10d);
+                Gesture(timeline, new(214.5, 9), new(214.5, 9));
+                Assert(Math.Abs(Get<double>("_seconds") - 10.5) < .001, "off-screen seek");
+                Gesture(timeline, new(214.5, 9), new(214.5, 9), clicks: 2);
+                var marks = Get<List<double>>("_marks");
+                Assert(marks.Count == 1 && Math.Abs(marks[0] - 10.5) < .001, "create flag");
+                Gesture(timeline, new(214.5, 9), new(302, 9));
+                Assert(Math.Abs(marks.Single() - 11) < .001, "drag flag");
+                Gesture(timeline, new(302, 9), new(302, 9), clicks: 2);
+                Assert(marks.Count == 0, "remove flag");
+                Set("_origin", origin);
+                Call("Seek", 1.75, true);
+                var bpmHandle = Find<Control>("BpmHandle");
+                var bpmInput = Find<TextBox>("BpmInput");
+                var initial = editor.Document.Text;
+                Gesture(bpmHandle, new(10, 6), new(20, 6));
+                var map = editor.Document.Difficulties[0].Tempo;
+                Assert(map.BpmAt(default) == 120 && map.BpmAt(new Beat(4, 1)) == 152, "drag BPM");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == initial, "BPM undo");
+                Gesture(bpmHandle, new(10, 6), new(10, 6), clicks: 2);
+                Assert(bpmInput.IsVisible, "BPM input");
+                bpmInput.Text = "149.5";
+                bpmInput.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                Assert(editor.Document.Difficulties[0].Tempo.BpmAt(new Beat(4, 1)) == 149.5m, "type BPM");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == initial, "BPM input undo");
+                Set("_origin", origin);
+                Call("Seek", 1.75, true);
+                await Task.Delay(100);
+                Console.WriteLine("Volume, mute, off-screen seek, ruler flags and BPM gestures OK");
+                var old = editor.Document.Text;
+                Send(Key.A);
+                foreach (var mods in new KeyModifiers[] { KeyModifiers.Shift, KeyModifiers.Alt, KeyModifiers.Alt | KeyModifiers.Shift })
+                {
+                    Gesture(field, Pad(4), Pad(4), mods);
+                    Console.WriteLine($"Gesture {mods} => {status.Text}");
+                    string token = mods == KeyModifiers.Shift ? "4b" : mods == KeyModifiers.Alt ? "4x" : "4bx";
+                    Assert(editor.Document.FindNote(editor.Selection!).Token == token, "modifiers");
+                    Send(Key.Z, KeyModifiers.Control);
+                    Assert(editor.Document.Text == old, "undo");
+                }
+                Send(Key.B, KeyModifiers.Control);
+                Gesture(timeline, new(X(1.75), Y(6)), new(X(1.75), Y(6)), KeyModifiers.Alt);
+                Assert(editor.Document.FindNote(editor.Selection!).Token == "6bx", "lock + alt");
+                Send(Key.Z, KeyModifiers.Control); Send(Key.B, KeyModifiers.Control);
+                Send(Key.V); await Task.Delay(100);
+                Gesture(timeline, new(X(.18), Y(1)), new(X(1.38), Y(10)));
+                Console.WriteLine($"box {editor.Selected.Count} status {status.Text}");
+                Assert(editor.Selected.Count > 1, "box");
+                Send(Key.X);
+                Assert(editor.Selected.All(id => editor.Document.FindNote(id).Token.Contains('x')), "bulk X");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "bulk undo");
+                Call("Seek", 1.75, true); Gesture(field, Pad(3), Pad(4));
+                Console.WriteLine($"drag {status.Text} {editor.Selection}");
+                Assert(editor.Document.Text != old, "drag");
+                Send(Key.Z, KeyModifiers.Control); Assert(editor.Document.Text == old, "drag undo");
+                await Task.Delay(180);
+                Snapshot("drag", scale);
+                if (w.InputHitTest(field.TranslatePoint(Pad(2), w)!.Value) != field) throw new Exception("field click intercepted");
+                if (w.InputHitTest(timeline.TranslatePoint(new Point(400, 100), w)!.Value) != timeline) throw new Exception("timeline click intercepted");
+                Send(Key.A);
+                Gesture(timeline, new(X(1.75), Y(1)), new(X(2.15), Y(5)), KeyModifiers.Shift | KeyModifiers.Alt);
+                Assert(editor.Selected.Count == 5 && editor.Selected.All(id => editor.Document.FindNote(id).Token.EndsWith("bx")), "continuous placement");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "brush undo");
+                Send(Key.H);
+                Gesture(timeline, new(X(1.75), Y(4)), new(X(2.55), Y(4)), KeyModifiers.Alt);
+                var hold = editor.Document.FindNote(editor.Selection!);
+                Assert(hold.Token == "4hx[4:2]", "hold drag " + hold.Token);
+                Send(Key.V); await Task.Delay(150);
+                Gesture(timeline, new(X(2.55), Y(4)), new(X(2.95), Y(4)));
+                Assert(editor.Document.FindNote(editor.Selection!).HoldLength?.Seconds == 1.2m, "resize");
+                Send(Key.Z, KeyModifiers.Control); Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "resize undo");
+                Send(Key.D); Call("Seek", 1.75, true);
+                Gesture(field, Pad(2), Pad(6), KeyModifiers.Alt | KeyModifiers.Shift);
+                Assert(editor.Document.FindNote(editor.Selection!).Token == "2bx-6[4:1]", "slide");
+                Send(Key.Z, KeyModifiers.Control);
+                Send(Key.T);
+                Gesture(field, new Point(field.Bounds.Width / 2, field.Bounds.Height / 2), new Point(field.Bounds.Width / 2, field.Bounds.Height / 2));
+                Assert(editor.Document.FindNote(editor.Selection!).Token == "C", "touch");
+                Send(Key.Z, KeyModifiers.Control);
+                Send(Key.V);
+                await Task.Delay(130);
+                Call("Seek", 1.75, true);
+                Gesture(timeline, new(X(2.55), Y(6)), new(X(2.65), Y(6)));
+                Assert(editor.Document.FindNote("5:6").Branches[0].Segments[0].Duration.Seconds == .5m, "sample segment " + editor.Document.FindNote("5:6").Token);
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "end move undo");
+                Console.WriteLine("Hit targets, Hold/Slide/Touch, tail stretch and multi-segment edit OK");
+
+                w.Width = 940; w.Height = 600;
+                await Task.Delay(250);
+                Snapshot("compact2");
+                Find<ToggleButton>("LayerDetails").IsChecked = true;
+                await Task.Delay(90);
+                Snapshot("compact-layers");
+                Find<ToggleButton>("LayerDetails").IsChecked = false;
+                w.Width = 1920 / scale; w.Height = 1080 / scale;
+                await Task.Delay(200);
+                string folder = Output("run-" + DateTime.Now.ToString("MMdd-HHmmss"));
+                Directory.CreateDirectory(folder);
+                string wave = Path.Combine(folder, "pulse.wav");
+                using (var bw = new BinaryWriter(File.Create(wave)))
+                {
+                    int frames = 48000 * 6;
+                    bw.Write("RIFF"u8); bw.Write(36 + frames * 4); bw.Write("WAVEfmt "u8); bw.Write(16); bw.Write((short)1); bw.Write((short)2);
+                    bw.Write(48000); bw.Write(192000); bw.Write((short)4); bw.Write((short)16); bw.Write("data"u8); bw.Write(frames * 4);
+                    var noise = new Random(72);
+                    for (int i = 0; i < frames; i++)
+                    {
+                        var t = i % 19200; var s = (short)(Math.Exp(-t / 2400d) * noise.Next(-4600, 4600)); bw.Write(s); bw.Write(s);
+                    }
+                }
+                Type AppType(string name) => typeof(MainWindow).Assembly.GetType("MaiForge.Desktop." + name)!;
+                async Task<object> LoadAudio(string path)
+                {
+                    var task = (Task)AppType("AudioTrack").GetMethod("Load")!.Invoke(null, [path, CancellationToken.None])!;
+                    await task; return task.GetType().GetProperty("Result")!.GetValue(task)!;
+                }
+                object Mix(float master, float music, float notes, float answer) => Activator.CreateInstance(
+                    AppType("SoundMix"), master, music, notes, answer, Enumerable.Repeat(1f, 11).ToArray())!;
+                if (cue.Length > 0)
+                {
+                    var fixture = SimaiDocument.Parse("&inote_5=(120){4}1/5,E").Difficulties[0];
+                    var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
+                    var mixer = Activator.CreateInstance(stream, null, fixture, 0d, 1d, Mix(1, 0, 0, 1), false, .02, 0d, 0d)!;
+                    var data = new byte[cue.Length * 2 + 960 * 4];
+                    stream.GetMethod("Read")!.Invoke(mixer, [data, 0, data.Length]);
+                    var samples = new short[cue.Length];
+                    Buffer.BlockCopy(data, 960 * 4, samples, 0, cue.Length * 2);
+                    Assert(data.Take(960 * 4).All(b => b == 0) && samples.SequenceEqual(cue), "answer delay or duplicate chord sample");
+                    Console.WriteLine("20 ms answer delay and single cue for simultaneous chord, PCM identical");
+                }
+                if (args.Contains("--local-media"))
+                {
+                    foreach (var kind in Enum.GetValues<Cue>())
+                    {
+                        var sample = (short[])AppType("LocalMedia").GetMethod("Sample")!.Invoke(null, [kind])!;
+                        Assert(sample.Any(x => x != 0) && sample.Length % 2 == 0, $"missing {kind}");
+                    }
+                    var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
+                    byte[] Simulate(object levels)
+                    {
+                        var fixture = SimaiDocument.Parse("&inote_5=(120){4}1bx,E").Difficulties[0];
+                        var player = Activator.CreateInstance(stream, null, fixture, 0d, 1d, levels, false, 0d, 0d, 0d)!;
+                        var bytes = new byte[24000];
+                        stream.GetMethod("Read")!.Invoke(player, [bytes, 0, bytes.Length]);
+                        return bytes;
+                    }
+                    Assert(Simulate(Mix(0, 1, 1, 1)).All(x => x == 0), "master mute");
+                    Assert(Simulate(Mix(1, 0, 1, 0)).Any(x => x != 0), "isolated note effects");
+                    Assert(Simulate(Mix(1, 1, 0, 0)).All(x => x == 0), "mute effects and answer");
+                    Console.WriteLine("11 samples loaded, isolated note and master gain checks passed");
+                }
+                var track = await LoadAudio(wave);
+                Console.WriteLine("Decoded " + track.GetType().GetProperty("Duration")!.GetValue(track) + "s");
+                var doc = new SimaiDocumentEditor(SimaiDocument.Parse("&title=折光练习\n&first=0\n&lv_5=13+\n&inote_5=(150){16}\nE\n&inote_6=(120){8}1,2,E\n"));
+                Call("ResetSong", doc, null, "新工程", track, null);
+                var beforeShift = doc.Document.Text;
+                Gesture(timeline, new(300, 35), new(335, 35), KeyModifiers.Shift, cancel: true);
+                Assert(doc.Document.Text == beforeShift && !doc.CanUndo, "cancel audio drag");
+                Gesture(timeline, new(300, 35), new(300, 35), KeyModifiers.Shift);
+                Assert(!doc.CanUndo, "no movement");
+                var startOrigin = Get<double>("_origin");
+                Gesture(timeline, new(300, 35), new(335, 35), KeyModifiers.Shift);
+                Assert(doc.Document.Metadata.FirstBeatSeconds == -.2m && doc.Document.Difficulties[1].Notes[0].TimeSeconds == -.2m, "audio alignment");
+                Assert(Math.Abs(Get<double>("_origin") - startOrigin + .2) < .001, "audio drag origin");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(doc.Document.Text == beforeShift && Math.Abs(Get<double>("_origin") - startOrigin) < .001, "undo audio");
+                Send(Key.Y, KeyModifiers.Control);
+                Assert(doc.Document.Metadata.FirstBeatSeconds == -.2m, "redo audio");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(doc.Document.Text == beforeShift, "undo audio again");
+                Assert(Find<ComboBox>("Levels").ItemCount == 2, "levels");
+                code.Focus();
+                code.SelectAll();
+                code.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "(150){16}1h[" });
+                await Task.Delay(490);
+                Assert(doc.Document.Difficulties[0].Notes.Count == 0 && Find<TextBlock>("Syntax").Text!.Contains("草稿"), "protect invalid draft");
+                var levels = Find<ComboBox>("Levels");
+                levels.SelectedIndex = 1; await Task.Delay(100); levels.SelectedIndex = 0; await Task.Delay(140);
+                Assert(code.Text!.EndsWith("1h["), "draft lost");
+                string text = "|| 八键\n(150){16}\n1,2,3,4,5,6,7,8,\n4h[4:1],,,A2,,7,2,8,\n\n|| 星星与触区\n2-6[8:3],,E8,,7,4,,,\n1/5,,2,,3,,4,,\nCh[4:1],,8,,A2,,5,,\n\n|| 绝赞和保护套\n1bx,,2x,,3b,,4,,\n5,,6,,7,,8,,\n1w5[4:1],,,,,,,,\nE\n";
+                code.Focus();
+                code.SelectAll();
+                code.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
+                await Task.Delay(440);
+                Assert(doc.Document.Difficulties[0].Notes.Count > 25, "code sync");
+                field.Focus(); Send(Key.A); Call("Seek", 3.2, true);
+                Gesture(field, Pad(3), Pad(3), KeyModifiers.Shift | KeyModifiers.Alt);
+                Assert(doc.Document.FindNote(doc.Selection!).Token == "3bx", "edit audio chart");
+                Send(Key.V); Call("Seek", 1.6, true);
+                var selected = doc.Document.Difficulties[0].Notes.Single(n => n.Token == "2-6[8:3]");
+                Call("SelectNotes", new SimaiNote[] { selected }, true);
+                await Task.Delay(160);
+                Gesture(timeline, new(X(2.9), 10), new(X(2.9), 10), clicks: 2);
+                await Task.Delay(100);
+                Snapshot("editor-1920", scale);
+                Gesture(timeline, new(X(2.9), 10), new(X(2.9), 10), clicks: 2);
+                var inspector = Find<StackPanel>("Inspector");
+                Button[] Markers() => inspector.GetVisualDescendants().OfType<Button>().Where(b => b.Content is StackPanel).ToArray();
+                Assert(Markers().Length == 3, "slide property columns");
+                for (int i = 0; i < 3; i++) Markers()[i].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var marked = Notation.Flags(doc.Document.FindNote(doc.Selection!).Token);
+                Assert(marked.HasFlag(NoteFlags.Break | NoteFlags.Ex | NoteFlags.SlideBreak), "slide markers");
+                await Task.Delay(130);
+                Snapshot("marked", scale);
+                for (int i = 0; i < 3; i++) Send(Key.Z, KeyModifiers.Control);
+                Assert(doc.Document.FindNote(selected.Id).Token == selected.Token, "markers undo");
+                Call("SelectNotes", Array.Empty<SimaiNote>(), true);
+                Assert(Find<ToggleButton>("Project").IsChecked == true, "empty selection");
+                await Task.Delay(130);
+                Snapshot("empty", scale);
+                Call("SelectNotes", new SimaiNote[] { selected }, true);
+                Assert(Find<ToggleButton>("Properties").IsChecked == true, "selection switches inspector");
+                Call("GroupTracks", true); await Task.Delay(90);
+                Snapshot("bytype", scale);
+                var assigned = Get<Dictionary<string, int>>("_assigned");
+                var chord = doc.Document.Difficulties[0].Notes.Where(n => n.TimeSeconds == 2.4m).ToList();
+                Assert(chord.Count == 2 && chord.Select(n => assigned[n.Id]).Distinct().Count() == 2, "type lanes");
+                Call("GroupTracks", false);
+                Call("SetPreview", true); await Task.Delay(100);
+                Snapshot("playback");
+                Call("SetPreview", false);
+                var modal = Find<Grid>("ModalLayer");
+                var panel = Find<Grid>("Layout");
+                void Click(Button b) => b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                void Switch(string name, bool on)
+                {
+                    var toggle = Find<ToggleButton>(name);
+                    toggle.IsChecked = on;
+                    Click(toggle);
+                }
+                var mixSheet = (Task)Call("VolumeSettings")!;
+                await Task.Delay(150);
+                var sliders = modal.GetVisualDescendants().OfType<RangeBase>().Where(c => c.GetType().Name == "VolumeBar").ToArray();
+                var auditions = modal.GetVisualDescendants().OfType<Button>().Where(b => b.Content as string == "▷").ToArray();
+                Assert(sliders.Length == 14 && auditions.Length == 11, "mix controls");
+                var oldVolume = volume.Value;
+                sliders[1].Value = 41;
+                Assert(Math.Abs(volume.Value - 41) < .001, "live gain");
+                sliders[4].Value = 72;
+                Click(auditions[1]);
+                await Task.Delay(120);
+                Snapshot("mix", scale);
+                Get<Action>("_dismiss")(); await mixSheet;
+                Assert(Math.Abs(volume.Value - oldVolume) < .001, "restore gain");
+                mixSheet = (Task)Call("VolumeSettings")!;
+                await Task.Delay(120);
+                Get<Action>("_acceptSheet")(); await mixSheet;
+                Call("LoadSoundSettings");
+                Assert(Math.Abs(volume.Value - oldVolume) < .001, "saved gain");
+
+                Call("SelectTab", 2);
+                Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "节奏"));
+                await Task.Delay(90);
+                Snapshot("timing", scale);
+                Call("SelectNotes", doc.Document.Difficulties[0].Notes.Take(16).ToArray(), true);
+                Call("SelectTab", 1);
+                await Task.Delay(90);
+                Snapshot("batch", scale);
+                Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "变换"));
+                await Task.Delay(90);
+                Snapshot("transform", scale);
+                Call("SelectNotes", Array.Empty<SimaiNote>(), true);
+                Call("Seek", .47, true);
+                Switch("LayerDetails", true);
+                var opacity = Find<RangeBase>("ZoneOpacity");
+                await Task.Delay(130);
+                Assert(opacity.IsEffectivelyVisible && opacity.Value == 50 && Find<ToggleButton>("ZoneLabels").IsChecked == false, "layer defaults");
+                Switch("ZoneLabels", true);
+                Switch("Guides", true);
+                opacity.Value = 74;
+                await Task.Delay(310);
+                Snapshot("layers", scale);
+                Switch("LayerDetails", false);
+                Switch("Guides", false);
+                Switch("ZoneLabels", false);
+                opacity.Value = 50;
+                await Task.Delay(110);
+                Snapshot("hit", scale);
+                Switch("HitEffects", false);
+                await Task.Delay(100);
+                Snapshot("no-hit", scale);
+                Assert(!File.ReadAllBytes(Output("hit.png")).SequenceEqual(File.ReadAllBytes(Output("no-hit.png"))), "effect switch");
+                Switch("HitEffects", true);
+                await Task.Delay(300);
+                Call("LoadPreviewSettings");
+                Assert(opacity.Value == 50 && Find<ToggleButton>("HitEffects").IsChecked == true, "layer persistence");
+                Console.WriteLine("Layer settings, hit effects, audio alignment, inspector groups, mix UI passed");
+                var preferences = (Task)Call("Preferences")!;
+                await Task.Delay(150);
+                Assert(modal.IsVisible && !panel.IsEnabled, "sheet focus");
+                Snapshot("preferences", scale);
+                Get<Action>("_dismiss")(); await preferences;
+                Assert(!modal.IsVisible && panel.IsEnabled, "sheet close");
+                var destination = new TextBox();
+                var measure = (Task)Call("TapTempo", destination)!;
+                await Task.Delay(100);
+                for (int i = 0; i < 3; ++i)
+                {
+                    Send(Key.Space);
+                    w.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Space });
+                    if (i != 2) await Task.Delay(390);
+                }
+                await Task.Delay(100);
+                Snapshot("tap-tempo", scale);
+                Get<Action>("_acceptSheet")();
+                await measure.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert(double.TryParse(destination.Text, out var tempo) && tempo is > 80 and < 210, "tap tempo");
+                var exportDialog = (Task)Call("ExportDialog")!;
+                await Task.Delay(120);
+                Snapshot("export-chart", scale);
+                var mode = modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "导出视频");
+                mode.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(100);
+                Snapshot("export-video", scale);
+                Get<Action>("_dismiss")(); await exportDialog;
+                var repeat = Find<ToggleButton>("Repeat");
+                Call("Seek", 1.7, true); Call("SetLoop", true);
+                Call("Seek", 1.86, true); Call("SetLoop", false);
+                repeat.IsChecked = true;
+                Call("TogglePlay");
+                await Task.Delay(560);
+                var presenter = Get<object>("_presenter");
+                int PlayingStart() => (int)presenter.GetType().GetProperty("PlayingStart")!.GetValue(presenter)!;
+                Assert(PlayingStart() >= 0, "loop tracking");
+                Switch("FollowCode", false);
+                Assert(PlayingStart() == -1, "disable tracking");
+                Switch("FollowCode", true);
+                Assert(PlayingStart() >= 0, "enable tracking");
+                var loopTime = Get<double>("_seconds");
+                Assert(loopTime >= 1.7 && loopTime < 1.86, "A/B loop");
+                Call("TogglePlay");
+                repeat.IsChecked = false;
+                Set("_loopA", 0d); Set("_loopB", 0d);
+                Console.WriteLine($"Internal dialogs, tap tempo {tempo}, loop position {loopTime} OK");
+                Assert(PlayingStart() == -1, "stop tracking");
+                var selectionBefore = (code.CaretIndex, code.SelectionStart, code.SelectionEnd, code.Text);
+                Call("Seek", 2.41, true);
+                Call("TogglePlay");
+                await Task.Delay(60);
+                Snapshot("tracking", scale);
+                Assert(PlayingStart() >= 0 && selectionBefore == (code.CaretIndex, code.SelectionStart, code.SelectionEnd, code.Text), "follow preserves caret and text");
+                Call("TogglePlay");
+                Call("Seek", .2, true); Call("TogglePlay"); await Task.Delay(475);
+                var transport = Get<object>("_transport");
+                Console.WriteLine("Playback at " + Get<double>("_seconds") + "s Silent=" + transport.GetType().GetProperty("Silent")!.GetValue(transport));
+                Assert(Get<double>("_seconds") > .35, "transport");
+                Call("TogglePlay");
+                Send(Key.R, KeyModifiers.Control);
+                await Task.Delay(120);
+                Send(Key.D5, KeyModifiers.Shift | KeyModifiers.Alt);
+                await Task.Delay(150);
+                Send(Key.D2);
+                Send(Key.Space);
+                Assert(doc.Selected.Count == 2 && doc.Document.FindNote(doc.Selection!).Token == "5bx", "take");
+                Send(Key.Z, KeyModifiers.Control);
+                Send(Key.R, KeyModifiers.Control);
+                bool testBackground = args.Contains("--background");
+                if (testBackground)
+                {
+                    var bgPath = Path.Combine(folder, "bga-test.mp4");
+                    var proc = new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("MAIFORGE_FFMPEG") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiForge", "tools", "ffmpeg.exe")) { UseShellExecute = false, CreateNoWindow = true };
+                    foreach (var a in new[] { "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=7", "-c:v", "libx264", bgPath }) proc.ArgumentList.Add(a);
+                    using var background = System.Diagnostics.Process.Start(proc)!;
+                    await background.WaitForExitAsync();
+                    Call("SetVideo", bgPath);
+                    Call("Seek", 1.6, true); await Task.Delay(600);
+                    Snapshot("background");
+                }
+                Call("Marker");
+                var saved = Path.Combine(folder, "重开测试");
+                await (Task)Call("WriteProject", saved)!;
+                var session = Get<MaiForgeProjectSession>("_session");
+                Assert(!session.IsDirty && File.Exists(Path.Combine(saved, "track.wav")), "project");
+                await (Task)Call("WriteChart", Path.Combine(folder, "export.zip"), true)!;
+                await (Task)Call("WriteChart", Path.Combine(folder, "export.txt"), false)!;
+                await (Task)Call("OpenFile", session.ChartPath)!;
+                Assert(Get<SimaiDocumentEditor>("_editor").Document.Text == doc.Document.Text, "reopen");
+                Assert(Get<object>("_track") != null, "media");
+                Assert(Get<List<double>>("_marks").Count == 1, "markers");
+                using (var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(folder, "export.zip")))
+                {
+                    Assert(zip.GetEntry("track.wav") != null && zip.GetEntry("maidata.txt") != null, "ZIP contents");
+                    Assert(zip.Entries.Count == (testBackground ? 3 : 2), "unexpected archive entries");
+                }
+                Assert(File.ReadAllBytes(session.ChartPath).SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "export.txt"))), "text export changed chart");
+                if (testBackground) Assert(File.Exists(Path.Combine(saved, "pv.mp4")), "background missing");
+                var adx = Path.Combine(folder, "export.adx");
+                await (Task)Call("WriteChart", adx, true)!;
+                using (var archive = System.IO.Compression.ZipFile.OpenRead(adx))
+                    Assert(archive.GetEntry("chart.json") != null && archive.GetEntry("track.ogg") != null, "adx entries");
+                var exported = Path.Combine(folder, "folder");
+                Directory.CreateDirectory(exported);
+                await (Task)Call("ExportFolder", exported)!;
+                Assert(File.Exists(Path.Combine(exported, "maidata.txt")) && File.Exists(Path.Combine(exported, "track.wav")), "folder export");
+                await (Task)Call("ImportProject", exported)!;
+                panel.IsEnabled = true;
+                Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == exported, "bind original folder");
+                var confirm = (Task<bool>)Call("SaveProject", false)!;
+                await Task.Delay(100);
+                Assert(modal.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text?.Contains(exported) == true), "save location");
+                Get<Action>("_dismiss")();
+                Assert(!await confirm, "cancel save");
+                foreach (string path in new[] { Path.Combine(folder, "export.zip"), adx })
+                {
+                    var bytes = await File.ReadAllBytesAsync(path);
+                    await (Task)Call("ImportProject", path)!;
+                    var temp = Get<string>("_archiveRoot");
+                    Assert(Get<object?>("_session") == null && Directory.Exists(temp), "detached");
+                    Assert(Get<SimaiDocumentEditor>("_editor").Document.Text == doc.Document.Text && Get<object>("_track") != null, "import package");
+                    Set("_lastDirectory", folder);
+                    var save = (Task<bool>)Call("SaveProject", false)!;
+                    await Task.Delay(150);
+                    string target = Path.GetExtension(path).TrimStart('.') + "-saved";
+                    var inputs = modal.GetVisualDescendants().OfType<TextBox>().ToArray();
+                    Assert(inputs.Length == 2, "internal browser");
+                    inputs[1].Text = target;
+                    if (path == adx) Snapshot("save-as", scale);
+                    Get<Action>("_acceptSheet")();
+                    await Task.Delay(140);
+                    if (path == adx) Snapshot("confirm", scale);
+                    Get<Action>("_acceptSheet")();
+                    Assert(await save.WaitAsync(TimeSpan.FromSeconds(10)), "package save as");
+                    panel.IsEnabled = true;
+                    Assert(File.Exists(Path.Combine(folder, target, path == adx ? "track.ogg" : "track.wav")) && !Directory.Exists(temp), "release extracted media");
+                    var original = await File.ReadAllBytesAsync(path);
+                    Assert(bytes.SequenceEqual(original), "archive changed");
+                }
+                var open = (Task)Call("Open")!;
+                await Task.Delay(120);
+                var openInputs = modal.GetVisualDescendants().OfType<TextBox>().ToArray();
+                Assert(openInputs.Length == 2, "internal open project dialog");
+                openInputs[1].Text = "adx-saved";
+                Get<Action>("_acceptSheet")();
+                await open.WaitAsync(TimeSpan.FromSeconds(10));
+                panel.IsEnabled = true;
+                Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == Path.Combine(folder, "adx-saved"), "open folder via browser");
+                var page = (Task)Call("ExportDialog")!;
+                await Task.Delay(80);
+                var outputFormat = modal.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemCount == 4 && c.IsEffectivelyVisible);
+                outputFormat.SelectedIndex = 2;
+                var pick = modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
+                pick.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(110);
+                Assert(modal.Children.Count == 2, "browser overlay");
+                var picker = modal.Children.Last().GetVisualDescendants().OfType<TextBox>().ToArray();
+                picker[1].Text = Path.Combine(folder, "browser-export");
+                Get<Action>("_acceptSheet")(); await Task.Delay(150);
+                Assert(modal.Children.Count == 1 && File.Exists(Path.Combine(folder, "browser-export.adx")) == false, "nested picker");
+                Snapshot("adx", scale);
+                Get<Action>("_acceptSheet")(); await page.WaitAsync(TimeSpan.FromSeconds(10));
+                panel.IsEnabled = true;
+                Assert(File.Exists(Path.Combine(folder, "browser-export.adx")), "export through UI");
+                Console.WriteLine("Folder binding, ZIP, ADX, archive save as and source preservation OK");
+                string video = Path.Combine(folder, "preview.mp4");
+                var export = AppType("VideoExporter").GetMethod("Export")!;
+                Task Encode(string file, CancellationToken token) => (Task)export.Invoke(null, [file, Get<object>("_scene"), Get<object>("_display"), Get<object>("_art"), Get<object>("_track"), 1920, 1080, 30, new Progress<int>(), token, null])!;
+                using var cancel = new CancellationTokenSource(); cancel.Cancel();
+                try { await Task.Run(() => Encode(video, cancel.Token)); throw new Exception("cancel failed"); } catch (OperationCanceledException) { }
+                Assert(!File.Exists(video) && !Directory.GetFiles(folder, ".render-*.mp4").Any(), "partial output");
+                await (Task)Call("RenderMovie", video, 1920, 1080, testBackground ? 30 : 60, testBackground ? null : Mix(1, .78f, .45f, .30f))!;
+                Assert(!modal.IsVisible && !Directory.GetFiles(folder, ".render-*").Any(), "export cleanup");
+                Console.WriteLine("Exported " + video + " " + new FileInfo(video).Length);
+                Assert(new FileInfo(video).Length > 5000, "video");
+
+                w.Close();
+                Environment.ExitCode = 0;
+            }
+            catch (Exception e) { Console.Error.WriteLine(e); }
+            finally { cts.Cancel(); }
+        });
+        Dispatcher.UIThread.MainLoop(cts.Token);
+    }
+}

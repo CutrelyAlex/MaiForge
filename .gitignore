@@ -1,0 +1,64 @@
+# IDE and local settings
+.vs/
+.idea/
+.vscode/
+*.suo
+*.user
+*.userprefs
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local documentation
+[Dd][Oo][Cc][Ss]/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+*.local
+*.log
+
+# Development output
+/build/
+/out/
+/dist/
+/artifacts/
+/.cache/
+[Bb]in/
+[Oo]bj/
+node_modules/
+target/
+.venv/
+__pycache__/
+*.py[cod]
+TestResults/
+.avalonia-build-tasks/
+*.binlog
+*.nupkg
+*.snupkg
+*.pfx
+
+# Personal projects, analysis results and model downloads
+/workspace/
+/songs/
+/media/
+/models/
+/exports/
+/analysis-cache/
+.maiforge/
+maidata.txt.bak
+*.safetensors
+*.ckpt
+*.onnx
+*.pth
+*.pt
+*.mp3
+*.flac
+*.mp4
+*.wav
+!/assets/Audio/*.wav
+*.ogg
+*.m4a
+*.zip
+*.adx

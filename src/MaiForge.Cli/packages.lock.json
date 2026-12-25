@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "maiforge.core": {
+        "type": "Project"
+      },
+      "maiforge.simai": {
+        "type": "Project",
+        "dependencies": {
+          "MaiForge.Core": "[0.1.0-dev, )"
+        }
+      }
+    }
+  }
+}

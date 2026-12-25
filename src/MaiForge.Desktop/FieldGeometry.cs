@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+
+namespace MaiForge.Desktop;
+
+internal static class FieldGeometry
+{
+    public static float Angle(int key) => -67.5f + 45 * (key - 1);
+    public static SKPoint Polar(double angle, double radius)
+    {
+        var a = angle * Math.PI / 180;
+        return new((float)(Math.Cos(a) * radius), (float)(Math.Sin(a) * radius));
+    }
+    public static SKPoint Key(int key, float radius = 480) => Polar(Angle(key), radius);
+    public static int KeyAt(SKPoint point) => Notation.Wrap(1 + (int)Math.Floor((Math.Atan2(point.Y, point.X) * 180 / Math.PI + 90) / 45));
+    public static SKPoint Zone(string zone)
+    {
+        if (zone[0] == 'C') return default;
+        var angle = Angle(zone[1] - '0');
+        return zone[0] switch
+        {
+            'B' => Polar(angle, 222),
+            'D' => Polar(angle - 22.5, 434),
+            'E' => Polar(angle - 22.5, 310),
+            _ => Polar(angle, 397)
+        };
+    }
+
+    public static readonly SKPath AreaD = SKPath.ParseSvgPathData("M-70 -475 A480 480 0 0 1 70 -475 L54 -345 L0 -399 L-54 -345Z");
+    public static readonly SKPath AreaA = SKPath.ParseSvgPathData("M70 -475 A480 480 0 0 1 286.4 -385.3 L207 -281 L158 -281 L88 -310 L54 -345Z");
+    public static readonly SKPath AreaB = SKPath.ParseSvgPathData("M6 -226 L61 -281 L156 -241 L156 -164 L128 -136 L57 -136 L6 -188Z");
+    public static readonly SKPath AreaC = SKPath.ParseSvgPathData("M-51 -125 L51 -125 L125 -51 L125 51 L51 125 L-51 125 L-125 51 L-125 -51Z");
+    public static readonly SKPath AreaE = SKPath.ParseSvgPathData("M0 -383 L73 -310 L0 -237 L-73 -310Z");
+    public static readonly string[] Zones = ["C", .. "ABDE".SelectMany(c => Enumerable.Range(1, 8).Select(k => $"{c}{k}"))];
+
+    public static string ZoneAt(SKPoint point)
+    {
+        if (AreaC.Contains(point.X, point.Y)) return "C";
+        double angle = Math.Atan2(point.Y, point.X) * 180 / Math.PI;
+        for (int k = 1; k <= 8; k++)
+        {
+            var p = Polar(angle - (k - 1) * 45, point.Length);
+            if (AreaA.Contains(p.X, p.Y)) return "A" + k;
+            if (AreaB.Contains(p.X, p.Y)) return "B" + k;
+            if (AreaD.Contains(p.X, p.Y)) return "D" + k;
+            if (AreaE.Contains(p.X, p.Y)) return "E" + k;
+        }
+        return Zones.MinBy(z => (Zone(z) - point).Length)!;
+    }
+
+    private static double Degrees(SKPoint p) => Math.Atan2(p.Y, p.X) * 180 / Math.PI;
+    private static double Sweep(double angle, int sign)
+    {
+        double delta = (angle * sign % 360 + 360) % 360;
+        return sign * (delta < .01 ? 360 : delta);
+    }
+
+    // Construct paths in a 480-unit field. Uniform distance sampling prevents acceleration at joins.
+    public static SKPoint[] Route(int first, string path, int fan = 0)
+    {
+        var points = new List<SKPoint> { Key(first) };
+        int key = first;
+        foreach (System.Text.RegularExpressions.Match part in Notation.PathParts().Matches(path))
+        {
+            string shape = part.Groups[1].Value;
+            int end = part.Value[^1] - '0';
+            var a = Key(key);
+            var b = Key(end + (shape == "w" ? fan : 0));
+            switch (shape)
+            {
+                case "v": points.Add(default); break;
+                case "V": points.Add(Key(part.Value[1] - '0')); break;
+                case "^":
+                case ">":
+                case "<":
+                    int sign = shape == "^" ? ((end - key + 8) % 8 < 4 ? 1 : -1) : (shape == ">" == Notation.Top(key) ? 1 : -1);
+                    Arc(default, 480, Angle(key), Sweep(Angle(end) - Angle(key), sign));
+                    break;
+                case "s":
+                case "z":
+                    float turn = shape == "s" ? -90 : 90;
+                    points.Add(Polar(Angle(key) + turn, 199));
+                    points.Add(Polar(Angle(end) + turn, 199));
+                    break;
+                case "p":
+                case "q":
+                case "pp":
+                case "qq":
+                    int direction = shape[0] == 'p' ? -1 : 1;
+                    float r = shape.Length == 1 ? 183.688f : 221.731f;
+                    var center = shape.Length == 1 ? default : Polar(Angle(key) - 67.5 * direction, r);
+                    double Tangent(SKPoint p, int d) => Degrees(p - center) + d * Math.Acos(Math.Min(1, r / (p - center).Length)) * 180 / Math.PI;
+                    double start = Tangent(a, direction), finish = Tangent(b, -direction);
+                    double arc = Sweep(finish - start, direction);
+                    if (shape.Length == 2 && Math.Abs(arc) < 135) arc += direction * 360;
+                    Arc(center, r, start, arc);
+                    break;
+            }
+            points.Add(b);
+            key = end;
+        }
+        var result = new List<SKPoint> { points[0] };
+        float remaining = 5;
+        for (int i = 1; i < points.Count; ++i)
+        {
+            var v = points[i] - points[i - 1];
+            var len = v.Length;
+            while (remaining < len)
+            {
+                float f = remaining / len;
+                result.Add(points[i - 1] + new SKPoint(f * v.X, f * v.Y));
+                remaining += 5;
+            }
+            remaining -= len;
+        }
+        result.Add(points[^1]);
+        return result.ToArray();
+
+        void Arc(SKPoint center, float radius, double start, double sweep)
+        {
+            int count = (int)Math.Ceiling(Math.Abs(sweep) / 2);
+            for (int i = 0; i <= count; i++) points.Add(center + Polar(start + sweep * i / count, radius));
+        }
+    }
+}
+
+internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak);
+internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes);
+internal sealed class Scene(SimaiDifficulty chart)
+{
+    public SimaiDifficulty Chart { get; } = chart;
+    public VisualNote[] Notes { get; } = Build(chart);
+    public Impact[] Impacts { get; } = Impact.Build(chart);
+    public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
+    public double End { get; } = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
+    private static VisualNote[] Build(SimaiDifficulty chart)
+    {
+        var groups = chart.Notes.ToLookup(n => n.Beat);
+        return chart.Notes.Select(n =>
+        {
+            List<SlideRoute> routes = [];
+            var flags = Notation.Flags(n.Token);
+            var branches = n.Branches.Count == 0 ? [] : n.Token.Split('*');
+            int index = 0;
+            foreach (var branch in n.Branches)
+            {
+                bool broken = branches[index][(index == 0 ? Notation.PathParts().Match(n.Token).Index : 0)..].Contains('b');
+                index++;
+                int first = Notation.Key(n);
+                foreach (var segment in branch.Segments)
+                {
+                    int spread = segment.Path.Contains('w') ? 1 : 0;
+                    for (int f = -spread; f <= spread; f++)
+                        routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, FieldGeometry.Route(first, segment.Path, f), first, spread == 0 ? 2 : f, segment == branch.Segments[0], broken));
+                    first = segment.Path[^1] - '0';
+                }
+            }
+            var simultaneous = groups[n.Beat].Where(x => x.Stagger == 0 && x.Id != n.Id && Notation.Zone(x) != Notation.Zone(n));
+            bool each = n.Stagger == 0 && !flags.HasFlag(NoteFlags.Headless) &&
+                simultaneous.Any(x => !Notation.Flags(x.Token).HasFlag(NoteFlags.Headless));
+            bool slideEach = n.Stagger == 0 && routes.Count != 0 && simultaneous.Any(Notation.IsSlide);
+            return new VisualNote(n, flags, each, slideEach, routes);
+        }).ToArray();
+    }
+}

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MaiForge.Cli/MaiForge.Cli.csproj" />
+    <Project Path="src/MaiForge.Core/MaiForge.Core.csproj" />
+    <Project Path="src/MaiForge.Desktop/MaiForge.Desktop.csproj" />
+    <Project Path="src/MaiForge.Simai/MaiForge.Simai.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MaiForge.Tests/MaiForge.Tests.csproj" />
+  </Folder>
+</Solution>

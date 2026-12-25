@@ -1,0 +1,141 @@
+<p align="center">
+  <img src=".github/images/banner.png" alt="MaiForge · maimai 谱面编辑器" width="100%">
+</p>
+
+<p align="center">
+  <strong>在圆盘上落键，沿波形对拍，随时回到 Simai 精修。</strong><br>
+  MaiForge 是一款面向 maimai 自制谱作者的开源 Windows 桌面编辑器。
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#写一段谱">写一段谱</a> ·
+  <a href="#预览与混音">预览与混音</a> ·
+  <a href="#保存与导出">保存与导出</a> ·
+  <a href="#参与开发">参与开发</a> ·
+  <a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+</p>
+
+![MaiForge 工作区，同一条星星在左侧 Simai、中央圆盘与下方时间轴中同步选中，右侧显示起终点和时值](.github/images/workspace.png)
+
+在时间轴点选一颗星星，圆盘会标出起点和终点，左侧会选中对应的 Simai 写法。你可以直接拖动终点，也可以在右侧输入精确的等待拍数和滑动时长。
+
+## 快速开始
+
+**Windows · .NET 10 SDK · 开发版**　首次启动需要联网还原 NuGet 依赖。完成后，基本制谱流程可以离线使用。
+
+1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，选择与系统匹配的 Windows SDK 安装程序。
+2. [下载源码 ZIP](https://github.com/CutrelyAlex/MaiForge/archive/refs/heads/main.zip) 并完整解压，或用 Git 克隆本仓库。
+3. 双击根目录的 [`MaiForge.cmd`](MaiForge.cmd)。首次打开[《折光练习》](examples/simai/工作区示例/maidata.txt)，按 <kbd>空格</kbd> 试听音符，按 <kbd>F11</kbd> 全屏预览。
+
+> [!TIP]
+> 练习谱只含谱面。要导入自己的音乐、使用背景视频或导出 MP4，请先安装 FFmpeg。已有 FFmpeg 的用户可以直接将其加入 `PATH`。
+
+<details>
+<summary><strong>安装或指定 FFmpeg</strong> · Windows x64</summary>
+
+在项目根目录打开 PowerShell，运行[安装脚本](tools/setup-ffmpeg.ps1)。脚本会校验下载包的 SHA-256，并将程序安装到当前用户的应用数据目录。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\setup-ffmpeg.ps1
+```
+
+MaiForge 依次查找环境变量 `MAIFORGE_FFMPEG` 指定的可执行文件、`%LOCALAPPDATA%\MaiForge\tools\ffmpeg.exe` 和系统 `PATH`。更改环境变量后重新打开编辑器。
+
+</details>
+
+## 写一段谱
+
+**1　对齐第一拍**<br>
+点击「导入音频」，在「工程 → 节奏」敲击测速并应用。按住 <kbd>Shift</kbd> 横向拖动原曲波形，松手后更新所有难度的首拍。向右拖 200 毫秒，`&first` 就会减少 0.2 秒。原音频保持不变。
+
+**2　画出星星**<br>
+按 <kbd>D</kbd> 选择星星工具，从 2 号键拖到 6 号键。在右侧选择直线，等待 1 拍、滑动 1.5 拍，对应示例里的 `2-6[8:3]`。按 <kbd>V</kbd> 切回选择工具，拖动尾端微调。
+
+**3　反复听这一小节**<br>
+在起点按 <kbd>[</kbd>，终点按 <kbd>]</kbd>，开启时间轴上的循环按钮。打开左侧「追踪」，播放时会滚动并高亮对应音符，原有的文本选区会保留。
+
+<details>
+<summary><strong>常用快捷键</strong> · 放置、批量转换与时间轴</summary>
+
+点击圆盘或时间轴后使用下列快捷键。输入框有焦点时优先编辑文字。
+
+| 操作 | 按键或手势 |
+| --- | --- |
+| 选择、擦除、平移 | `V`、`E`、`G` |
+| Tap、Hold、星星、Wifi | `A`、`H`、`D`、`W` |
+| Touch、Touch Hold | `T`、`R` |
+| 放置绝赞、保护套、两者叠加 | `Shift`、`Alt`、`Shift + Alt` 配合左键 |
+| 转换选中音符的绝赞、保护套、星星绝赞 | `B`、`X`、`S` |
+| 拖框多选、增减选区 | 在空白轨道拖动、`Ctrl` 加单击 |
+| 放置或删除标记、移动标记 | 双击标尺或旗标、拖动旗标 |
+| 缩放时间轴、取消拖动、撤销 | `Ctrl` 加滚轮、`Esc`、`Ctrl + Z` |
+
+选中多个音符后，可以在「批量」中按标记、变换和星星分组操作，例如镜像选区、吸附网格或合并同头星。
+
+</details>
+
+## 预览与混音
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/images/layers.png" alt="圆盘展示判定区标志、同心圆与黄色命中特效"></td>
+    <td width="50%"><img src=".github/images/mix.png" alt="音量设置包含四项总控、十项音符音分项和试听按钮"></td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>看清落点</strong><br>在圆盘右上角展开「图层」。判定区默认隐藏标志，不透明度为 50%。同心圆、径向线和黄色命中特效均可单独开关。</td>
+    <td valign="top"><strong>听清每种音符</strong><br>在「配置 → 音量设置」调整总音量、音乐、音符音和正解音。要检查星星起滑的时机，可以降低音乐音量，单独试听星星滑动音。</td>
+  </tr>
+</table>
+
+「配置 → 预览设置」可分别调整按键流速、触摸流速、星星提前显示时间、画面延迟和正解音延迟。两项延迟只影响实时预览。皮肤可选默认、经典或自定义目录。
+
+## 保存与导出
+
+![导出视频页面，左侧预览圆盘，右侧选择分辨率、帧率和混入的音效](.github/images/export.png)
+
+| 目标 | 操作 |
+| --- | --- |
+| 继续编辑已有工程 | 从「文件」打开工程文件夹，或按 `Ctrl + O` 选择 `maidata.txt`、ZIP、ADX。压缩包需要包含 `maidata.txt`。 |
+| 保留所有难度和编辑状态 | 按 `Ctrl + S` 确认保存位置。压缩包首次保存会另选文件夹，原包保持不变。工程标记、循环区间等信息保存在 `.maiforge`。 |
+| 分享谱面 | 选择「导出谱面」，输出文件夹、ZIP、ADX 或纯文本。只需要 Simai 时选 TXT。 |
+| 分享演示视频 | 选择「导出视频」，将当前难度输出为 30 或 60 fps 的 MP4，支持 1080p 和正方形画面。音符音和正解音可分别混入。 |
+
+## 参与开发
+
+欢迎在 [Issues](https://github.com/CutrelyAlex/MaiForge/issues) 提交问题或建议。遇到谱面解析或预览差异时，请附上能复现问题的最短 Simai 片段、BPM、出现时间和预期效果。
+
+**后续计划**　无理检测、音源分离辅助和 AI 编辑建议仍在规划中。
+
+<details>
+<summary><strong>从源码构建、运行测试与检查示例谱面</strong></summary>
+
+在仓库根目录打开 PowerShell。编译前请先关闭正在使用同一输出目录的编辑器。
+
+```powershell
+.\dev.cmd restore MaiForge.slnx --locked-mode
+.\dev.cmd build MaiForge.slnx -c Release --no-restore
+.\dev.cmd test --solution MaiForge.slnx -c Release --no-build
+.\dev.cmd run --project src/MaiForge.Cli -c Release --no-build -- inspect "./examples/simai/工作区示例" --notes
+.\dev.cmd run --project src/MaiForge.Desktop -c Release --no-build
+```
+
+`dev.cmd` 优先使用 `%USERPROFILE%\.dotnet` 下的 .NET 10 SDK。依赖版本集中在 [Directory.Packages.props](Directory.Packages.props)。更新依赖时，请一并提交相应锁文件。
+
+| 模块 | 职责 |
+| --- | --- |
+| [Desktop](src/MaiForge.Desktop) | Avalonia 工作区、SkiaSharp 绘制、音频播放和视频导出 |
+| [Simai](src/MaiForge.Simai) | 解析、源码定位、谱面变换、工程读写与音效调度 |
+| [Core](src/MaiForge.Core) | 拍位、速度映射、音符与工程数据模型 |
+| [CLI](src/MaiForge.Cli) | 命令行检查、单键修改与导出 |
+| [Tests](tests/MaiForge.Tests) · [Smoke](tools/MaiForge.Smoke) | 单元测试、Windows 实窗交互和导出验证 |
+
+</details>
+
+## 致谢与许可
+
+谱面解析参考 [MajSimai](https://github.com/TeamMajdata/MajSimai)，批量编辑、时间轴与视频导出参考 [MiaCode](https://github.com/Team-MiaCode/MiaCode)。音频处理和路径分类分别参考 [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) 与 [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)。各项目保留原有权利。
+
+MaiForge 的原创代码采用 [GNU GPL v3.0](LICENSE)（`GPL-3.0-only`）。内置皮肤和音效为网络素材，具体出处和授权条款尚未核实，未纳入代码许可。使用或再分发前请阅读[素材说明](assets/NOTICE.md)。
+
+Copyright © 2026 MaiForge contributors

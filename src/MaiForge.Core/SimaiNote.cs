@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-only
+namespace MaiForge.Core;
+
+public enum SimaiNoteKind { Tap, Hold, Slide, Wifi, Touch, TouchHold }
+
+/// <summary>Lengths are evaluated at the note's BPM unless the token specifies another time base.</summary>
+public readonly record struct NoteLength(Beat? Beats, decimal Seconds);
+
+/// <summary>A chain without individual durations retains its complete path as a single timed unit.</summary>
+public sealed record SlideSegment(string Path, decimal StartSeconds, NoteLength Duration)
+{
+    public decimal EndSeconds => StartSeconds + Duration.Seconds;
+}
+
+public sealed record SlideBranch(decimal WaitSeconds, IReadOnlyList<SlideSegment> Segments);
+
+/// <summary>One editable head. A star can have multiple simultaneous branches.</summary>
+public sealed record SimaiNote(
+    string Id,
+    string DifficultyId,
+    string Token,
+    SourceSpan Span,
+    SourceLocation Location,
+    SimaiNoteKind Kind,
+    Beat Beat,
+    decimal TimeSeconds,
+    NoteLength? HoldLength,
+    IReadOnlyList<SlideBranch> Branches)
+{
+    public int Stagger { get; init; }
+    public Beat SlotBeat => Beat - new Beat(Stagger, 32);
+    public decimal EndSeconds => Branches.Count == 0
+        ? TimeSeconds + (HoldLength?.Seconds ?? 0m)
+        : Branches.Max(branch => branch.Segments[^1].EndSeconds);
+}

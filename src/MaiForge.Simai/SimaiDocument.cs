@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Globalization;
+using System.Text;
+using MaiForge.Core;
+
+namespace MaiForge.Simai;
+
+/// <summary>An immutable source snapshot. Only the selected key's original character is rewritten.</summary>
+public sealed class SimaiDocument
+{
+    private static readonly UTF8Encoding Utf8 = new(false, true);
+    public string Text { get; }
+    public bool HasUtf8Bom { get; }
+    public ChartMetadata Metadata { get; }
+    public IReadOnlyList<SimaiDifficulty> Difficulties { get; }
+
+    private sealed record Header(string Name, int Start, int ValueStart, string Value);
+
+    private SimaiDocument(string text, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties)
+    {
+        Text = text;
+        HasUtf8Bom = hasBom;
+        Metadata = metadata;
+        Difficulties = difficulties.AsReadOnly();
+    }
+
+    public static SimaiDocument FromBytes(ReadOnlySpan<byte> bytes, Action<string, SimaiParseException>? onError = null)
+    {
+        bool bom = bytes.StartsWith(Encoding.UTF8.Preamble);
+        return Read(Utf8.GetString(bom ? bytes[Encoding.UTF8.Preamble.Length..] : bytes), bom, onError);
+    }
+
+    public byte[] GetEncodedBytes()
+    {
+        var payload = Utf8.GetBytes(Text);
+        return HasUtf8Bom ? [.. Encoding.UTF8.Preamble, .. payload] : payload;
+    }
+
+    public static SimaiDocument Parse(string text, bool hasUtf8Bom = false) => Read(text, hasUtf8Bom, null);
+
+    /// <summary>Broken bodies remain verbatim drafts. The result must be saved as a new project.</summary>
+    public static (SimaiDocument Snapshot, Dictionary<string, string> Drafts) OpenForRepair(byte[] bytes)
+    {
+        var invalid = new HashSet<string>();
+        var partial = FromBytes(bytes, (id, _) => invalid.Add(id));
+        var drafts = new Dictionary<string, string>();
+        if (invalid.Count == 0) return (partial, drafts);
+        var fields = System.Text.RegularExpressions.Regex.Matches(partial.Text, @"(?im)^[ \t]*&([^=\r\n]+)=[ \t]*");
+        var builder = new StringBuilder(partial.Text);
+        for (int i = fields.Count - 1; i >= 0; --i)
+        {
+            var name = fields[i].Groups[1].Value.Trim();
+            if (!name.StartsWith("inote_", StringComparison.OrdinalIgnoreCase) || !invalid.Contains(name[6..])) continue;
+            int start = fields[i].Index + fields[i].Length;
+            int end = i + 1 < fields.Count ? fields[i + 1].Index : partial.Text.Length;
+            drafts.Add(name[6..], partial.Text[start..end]);
+            builder.Remove(start, end - start).Insert(start, "E\n");
+        }
+        if (drafts.Count != invalid.Count) throw new FormatException("不能安全拆分难度，请保留原件并修正字段。");
+        return (Parse(builder.ToString(), partial.HasUtf8Bom), drafts);
+    }
+
+    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var source = new SourceText(text);
+        var headers = new List<Header>();
+        var fields = new Dictionary<string, Header>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (start, line) in source.Lines())
+        {
+            if (!line.TrimStart().StartsWith('&'))
+                continue;
+            int equals = line.IndexOf('=');
+            if (equals < 0)
+                throw source.Error(start + line.Length, "字段缺少等号。");
+
+            var name = line[..equals].Trim()[1..].Trim();
+            var value = line[(equals + 1)..].TrimStart();
+            int offset = start + line.Length - value.Length;
+            var header = new Header(name, start, offset, value.TrimEnd());
+            headers.Add(header);
+            fields[name] = header;
+        }
+
+        string? Read(string key) => fields.TryGetValue(key, out var field) && field.Value.Length > 0
+            ? field.Value : null;
+
+        decimal? Number(string key)
+        {
+            if (Read(key) is not { } value)
+                return null;
+            const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign;
+            if (!decimal.TryParse(value, styles, CultureInfo.InvariantCulture, out var number) ||
+                Math.Abs(number) > 1000000 || key == "wholebpm" && number < 0.001m)
+                throw source.Error(fields[key].ValueStart, $"&{key} 的数值无效，请检查小数点和取值范围。");
+            return number;
+        }
+
+        var metadata = new ChartMetadata(Read("title"), Read("artist"), Number("first"));
+        var bpm = Number("wholebpm");
+        var difficulties = new List<SimaiDifficulty>();
+        var seen = new HashSet<string>();
+        for (int i = 0; i < headers.Count; i++)
+        {
+            var header = headers[i];
+            if (!header.Name.StartsWith("inote_", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string id = header.Name[6..];
+            if (id.Length == 0 || id[0] == '0' || !id.All(char.IsAsciiDigit))
+                throw source.Error(header.Start, "请使用正整数作为 &inote_ 的难度编号。");
+            if (!seen.Add(id))
+                throw source.Error(header.Start, $"难度 {id} 已有谱面，请检查重复的 &inote_{id}。");
+
+            int end = i + 1 == headers.Count ? text.Length : headers[i + 1].Start;
+            var span = new SourceSpan(header.ValueStart, end - header.ValueStart);
+            var parser = new DifficultyParser(source, span, id, metadata.FirstBeatSeconds ?? 0m, bpm);
+            try
+            {
+                difficulties.Add(parser.Parse(Read($"lv_{id}"), Read($"des_{id}") ?? Read("des")));
+            }
+            catch (SimaiParseException error) when (onError is not null)
+            {
+                onError(id, error);
+            }
+        }
+        if (seen.Count == 0)
+            throw source.Error(0, "未找到 &inote_ 难度字段，请选择完整的 maidata.txt。");
+
+        return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties);
+    }
+
+    public SimaiNote FindNote(string noteId) =>
+        Difficulties.SelectMany(d => d.Notes).FirstOrDefault(n => n.Id == noteId)
+            ?? throw new KeyNotFoundException($"找不到音符 {noteId}。");
+
+    internal SimaiDocument WithTapKey(SimaiNote note, int key)
+    {
+        if (note.Kind != SimaiNoteKind.Tap)
+            throw new InvalidOperationException("当前命令只能移动 Tap。");
+        ArgumentOutOfRangeException.ThrowIfLessThan(key, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(key, 8);
+        if (note.Token[0] == '0' + key)
+            return this;
+
+        int index = note.Span.Start;
+        var updated = string.Concat(Text.AsSpan(0, index), key.ToString(CultureInfo.InvariantCulture), Text.AsSpan(index + 1));
+        return Parse(updated, HasUtf8Bom);
+    }
+}

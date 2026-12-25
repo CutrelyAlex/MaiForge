@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
+using MaiForge.Simai;
+using Xunit;
+
+namespace MaiForge.Tests;
+
+public class VisualEditTests
+{
+    private static SimaiDocumentEditor Open(string body = "E") => new(SimaiDocument.Parse("&first=0.12\n&inote_5=(120){4}" + body + "\n&inote_6=(200){16}8,E\n"));
+
+    [Fact]
+    public void RepairedSnapshotKeepsUnknownFieldsAndOtherDifficulties()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes("&title=A\r\n&inote_5= (150){4}3h[\r\n&extra=!\r\n&inote_6=(120)7,E");
+        var (doc, drafts) = SimaiDocument.OpenForRepair(bytes);
+        Assert.Equal("(150){4}3h[\r\n", drafts["5"]);
+        Assert.Equal("7", doc.FindNote("6:0").Token);
+        Assert.Contains("&extra=!\r\n", doc.Text);
+        Assert.Equal(bytes, System.Text.Encoding.UTF8.GetBytes(ChartEdit.ReplaceBody(doc, doc.Difficulties[0], drafts["5"])));
+    }
+
+    [Fact]
+    public void TempoMarkerAtANewGridPositionPreservesOtherNotes()
+    {
+        var e = Open("1/3,,4,(90)7,E");
+        foreach (var (beat, bpm) in new (Beat, decimal)[] { (default, 140), (new(1, 3), 200), (new(2, 1), 120), (new(6, 1), 111) })
+        {
+            string next = ChartEdit.TempoAt(e.Document, e.Document.Difficulties[0], beat, bpm);
+            e.Apply(SimaiDocument.Parse(next), [], "BPM");
+            var chart = e.Document.Difficulties[0];
+            Assert.Equal(bpm, chart.Tempo.BpmAt(beat));
+            Assert.Equal(["1", "3", "4", "7"], chart.Notes.Select(n => n.Token));
+            Assert.Equal(new Beat(3, 1), chart.Notes[^1].Beat);
+        }
+    }
+
+    [Fact]
+    public void DuplicatePlacementSelectsOnlyTheNewInstance()
+    {
+        var e = Open("1/2,4,E");
+        e.Change("5", [], [new(default, "1")], "放置");
+        Assert.Equal("5:2", Assert.Single(e.Selected));
+        e.Change("5", [e.Document.FindNote("5:2")], [], "删除");
+        Assert.Contains("1/2,4,E", e.Document.Text);
+    }
+
+    [Fact]
+    public void UndoReturnsToPreviousDifficultyAndCursor()
+    {
+        var e = Open("1,E");
+        e.ActiveDifficulty = "5"; e.CursorSeconds = 1.375;
+        e.Change("5", [], [new(new Beat(1, 3), "7")], "放置");
+        e.ActiveDifficulty = "6"; e.CursorSeconds = 2;
+        e.Undo();
+        Assert.Equal("5", e.ActiveDifficulty);
+        Assert.Equal(1.375, e.CursorSeconds);
+        e.Redo();
+        Assert.Equal("6", e.ActiveDifficulty);
+        Assert.Equal(2, e.CursorSeconds);
+    }
+
+    [Fact]
+    public void SegmentEditChecksNextStartAndSharedTiming()
+    {
+        const string token = "1-3-5[4:1]*q8[8:1]";
+        var parts = SlideEditing.Steps(token);
+        Assert.Equal(3, parts.Count);
+        Assert.Equal(3, parts[1].Start);
+        Assert.Throws<ArgumentException>(() => SlideEditing.Edit(token, parts[0], "-", 4, 0, ""));
+        Assert.Equal("1-3-5[4:1]*p7[4:1]", SlideEditing.Edit(token, parts[2], "p", 7, 0, "[4:1]"));
+        Assert.Equal("1-3[4:1]", SlideEditing.Trim(SlideEditing.Trim(token)));
+        Assert.Throws<ArgumentException>(() => SlideEditing.Validate("1w5[4:1]-3[8:1]"));
+    }
+
+    [Fact]
+    public void ConnectedSlidesKeepFirstWaitAndSecondsAcrossTempoChanges()
+    {
+        var e = Open("1b-3[0.125##0.75],(240)3-5[4:1]b,E");
+        var chart = e.Document.Difficulties[0];
+        e.Change("5", chart.Notes, [SlideEditing.Connect(chart.Notes, chart.Tempo)], "连接");
+        var n = Assert.Single(e.Document.Difficulties[0].Notes);
+        Assert.Equal(1.245m, n.EndSeconds);
+        Assert.Equal(2, n.Branches[0].Segments.Count);
+        Assert.Equal(NoteFlags.Break | NoteFlags.SlideBreak, Notation.Flags(n.Token));
+        Assert.True(e.Undo());
+        Assert.Equal(2, e.Document.Difficulties[0].Notes.Count);
+    }
+
+    [Theory]
+    [InlineData("1h[4:1]", NoteFlags.Ex | NoteFlags.Break)]
+    [InlineData("A2", NoteFlags.Firework)]
+    [InlineData("Ch[4:1]", NoteFlags.Firework)]
+    [InlineData("1-5[8:3]*p3[4:1]", NoteFlags.Headless | NoteFlags.SlideBreak)]
+    [InlineData("1w5[8:1]", NoteFlags.Break | NoteFlags.Ex | NoteFlags.SlideBreak)]
+    [InlineData("2", NoteFlags.Star)]
+    public void MarkerRoundtrip(string token, NoteFlags flags)
+    {
+        string added = Notation.SetFlags(token, flags);
+        var n = Open(added + ",E").Document.FindNote("5:0");
+        Assert.Equal(flags, Notation.Flags(n.Token));
+        Assert.Equal(token, Notation.SetFlags(n.Token, 0, flags));
+    }
+
+    [Theory]
+    [InlineData(false, false, NoteFlags.None, "1")]
+    [InlineData(true, false, NoteFlags.None, "1b")]
+    [InlineData(false, true, NoteFlags.None, "1x")]
+    [InlineData(true, true, NoteFlags.None, "1bx")]
+    [InlineData(true, false, NoteFlags.Ex, "1bx")]
+    [InlineData(false, true, NoteFlags.Break, "1bx")]
+    public void ChordsAndLocks(bool shift, bool alt, NoteFlags locked, string result)
+    {
+        var e = Open();
+        e.Change("5", [], [new(default, Notation.SetFlags("1", Notation.Modifiers(shift, alt, locked)))], "放置");
+        Assert.Equal(result, e.Document.FindNote("5:0").Token);
+    }
+
+    [Theory]
+    [InlineData("E")]
+    [InlineData("")]
+    [InlineData(",,E")]
+    [InlineData(",,(160)4,E")]
+    [InlineData(",, ||保留注释\n4")]
+    public void AdjacentSlotsAndTerminal(string body)
+    {
+        var e = Open(body);
+        var before = e.Document.Text;
+        e.Change("5", [], [new(new Beat(1, 3), "2"), new(new Beat(1, 1), "7"), new(new Beat(7, 2), "A2")], "粘贴");
+        Assert.Equal(3, e.Selected.Count);
+        if (body.Contains("4")) Assert.Equal(new Beat(2, 1), e.Document.Difficulties[0].Notes.Single(n => n.Token == "4").Beat);
+        Assert.Contains("&inote_6=(200){16}8,E", e.Document.Text);
+        Assert.True(e.Undo());
+        Assert.Equal(before, e.Document.Text);
+        Assert.True(e.Redo());
+        Assert.Equal(3, e.Selected.Count);
+    }
+
+    [Fact]
+    public void BatchPreservesOrderAndOneUndo()
+    {
+        var e = new SimaiDocumentEditor(SimaiDocument.FromBytes(ChartFixture.Bytes));
+        var notes = e.Document.Difficulties[0].Notes;
+        SimaiNote[] selection = [notes[0], notes[2]];
+        e.SelectMany(selection.Select(n => n.Id));
+        e.Change("5", selection, NoteActions.Toggle(selection, NoteFlags.Break), "绝赞");
+        Assert.Contains("1bx/8,2hb[8:3], ||", e.Document.Text);
+        Assert.Equal(2, e.Selected.Count);
+        e.Undo();
+        Assert.False(e.CanUndo);
+        Assert.Equal(ChartFixture.Bytes, e.Document.GetEncodedBytes());
+        Assert.Equal(2, e.Selected.Count);
+    }
+
+    [Theory]
+    [InlineData("1>3[4:1]")]
+    [InlineData("1-3[4:1]-5[8:1]")]
+    [InlineData("1-3-5[8:1]")]
+    [InlineData("1pp5[4:1]*q6[4:1]")]
+    [InlineData("1V74[4:1]")]
+    [InlineData("D2")]
+    [InlineData("E8f")]
+    [InlineData("C1h[4:1]")]
+    public void MapsRoundTrip(string token)
+    {
+        SimaiNote Read(string t) => Open(t + ",E").Document.FindNote("5:0");
+        foreach (var op in new[] { Transform.MirrorHorizontal, Transform.MirrorVertical, Transform.Reverse })
+        {
+            if (op == Transform.Reverse && token.Contains('*')) continue;
+            Assert.Equal(token, Notation.Map(Read(Notation.Map(Read(token), op)), op));
+        }
+        Assert.Equal(token, Notation.Map(Read(Notation.Map(Read(token), Transform.Clockwise)), Transform.Counterclockwise));
+    }
+
+    [Fact]
+    public void StaggerAndJacks()
+    {
+        var e = Open("1/2/3,4h[4:1],E");
+        var notes = e.Document.Difficulties[0].Notes.Take(3).ToArray();
+        e.Change("5", notes, NoteActions.PseudoEach(notes), "伪双押");
+        Assert.Equal(new Beat(1, 16), e.Document.FindNote("5:2").Beat);
+        var hold = e.Document.FindNote("5:3");
+        e.Change("5", [hold], NoteActions.Jacks(hold, 16, e.Document.Difficulties[0].Tempo), "连打");
+        Assert.Equal(5, e.Selected.Count);
+        Assert.Equal(1.12m, e.Document.FindNote("5:7").TimeSeconds);
+    }
+
+    [Fact]
+    public void RemovingDifficultyKeepsFollowingBody()
+    {
+        var e = Open();
+        var doc = SimaiDocument.Parse(NoteActions.RemoveDifficulty(e.Document, e.Document.Difficulties[0]));
+        Assert.Equal("6", Assert.Single(doc.Difficulties).Id);
+        Assert.Equal("8", doc.FindNote("6:0").Token);
+    }
+}

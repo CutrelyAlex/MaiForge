@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
+using Avalonia.Utilities;
+using System.Text.RegularExpressions;
+
+namespace MaiForge.Desktop;
+
+/// <summary>Keep Avalonia's own composition, cursor, selection and wrapping, adding Simai colour spans.</summary>
+internal sealed partial class SimaiPresenter : TextPresenter
+{
+    private static readonly IBrush Muted = Brush.Parse("#8F9AAE"), Timing = Brush.Parse("#FFD46C"),
+        Duration = Brush.Parse("#C5A4FB"), Slide = Brush.Parse("#6EDDF1"), Accent = Brush.Parse("#FCA879");
+    [GeneratedRegex(@"\|\|[^\r\n]*|\([^\r\n)]*\)|\{[^\r\n}]*\}|\[[^\r\n\]]*\]|[bxf]+|(?:pp|qq|[-<>^vVpqszw])[1-8]{1,2}")]
+    private static partial Regex Tokens();
+
+    public int PlayingStart { get; private set; } = -1;
+    public int PlayingLength { get; private set; }
+
+    public void Track(int start = -1, int length = 0)
+    {
+        if (PlayingStart == start && PlayingLength == length) return;
+        PlayingStart = start;
+        PlayingLength = length;
+        if (this.GetVisualParent() is Grid panel) panel.Children[1].InvalidateVisual();
+        if (start < 0 || this.FindAncestorOfType<ScrollViewer>() is not { } scroll) return;
+        var bounds = TextLayout.HitTestTextRange(start, length).FirstOrDefault();
+        var y = bounds.Top + Bounds.Top;
+        if (y < scroll.Offset.Y + 18 || y + bounds.Height > scroll.Offset.Y + scroll.Viewport.Height - 18)
+            scroll.Offset = new Vector(0, Math.Max(0, y - scroll.Viewport.Height * .35));
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == TextProperty || change.Property == CaretIndexProperty || change.Property == BoundsProperty)
+            if (this.GetVisualParent() is Grid panel && panel.Children.Count == 2)
+                panel.Children[1].InvalidateVisual();
+    }
+
+    protected override TextLayout CreateTextLayout()
+    {
+        var original = base.CreateTextLayout();
+        if (!string.IsNullOrEmpty(PreeditText) || string.IsNullOrEmpty(Text) || Text.Length > 90000) return original;
+        var face = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
+        List<ValueSpan<TextRunProperties>> spans = [];
+        foreach (Match match in Tokens().Matches(Text))
+        {
+            var color = match.Value[0] switch
+            {
+                '|' => Muted, '(' or '{' => Timing, '[' => Duration, 'b' or 'x' or 'f' => Accent, _ => Slide
+            };
+            var properties = new GenericTextRunProperties(face, FontSize, foregroundBrush: color);
+            spans.Add(new ValueSpan<TextRunProperties>(match.Index, match.Length, properties));
+        }
+        if (spans.Count == 0) return original;
+        var result = new TextLayout(Text, face, FontSize, Foreground, TextAlignment, TextWrapping, TextTrimming.None, null,
+            FlowDirection, original.MaxWidth, original.MaxHeight, LineHeight, LetterSpacing, 0, FontFeatures, spans);
+        original.Dispose();
+        return result;
+    }
+
+}
+
+internal sealed class LineNumbers : Control
+{
+    private static readonly IBrush Playing = Brush.Parse("#5766EAC9");
+    private static readonly IBrush Muted = Brush.Parse("#858B9B"), Slide = Brush.Parse("#65E4CD");
+    public override void Render(DrawingContext context)
+    {
+        if (this.GetVisualParent() is not Grid panel || panel.Children[0] is not SimaiPresenter editor) return;
+        var Text = editor.Text;
+        if (string.IsNullOrEmpty(Text)) return;
+        var CaretIndex = editor.PlayingStart >= 0 ? editor.PlayingStart : editor.CaretIndex;
+        if (editor.PlayingStart >= 0 && editor.PlayingStart + editor.PlayingLength <= Text.Length)
+            foreach (var part in editor.TextLayout.HitTestTextRange(editor.PlayingStart, editor.PlayingLength))
+            {
+                var r = part.Translate(new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top));
+                context.FillRectangle(Playing, r.Inflate(1));
+                context.FillRectangle(Slide, new Rect(r.Left, r.Bottom - 1, r.Width, 1));
+            }
+        var TextLayout = editor.TextLayout;
+        int row = 1;
+        double y = 0;
+        foreach (var line in TextLayout.TextLines)
+        {
+            if (line.FirstTextSourceIndex == 0 || line.FirstTextSourceIndex <= Text.Length && Text[line.FirstTextSourceIndex - 1] == '\n')
+            {
+                bool current = CaretIndex >= line.FirstTextSourceIndex && CaretIndex < line.FirstTextSourceIndex + line.Length;
+                var text = new FormattedText(row.ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    new Typeface("Consolas"), 11, current ? Slide : Muted);
+                context.DrawText(text, new Point(28 - text.Width, y + (line.Height - text.Height) / 2));
+                row++;
+            }
+            y += line.Height;
+        }
+    }
+}

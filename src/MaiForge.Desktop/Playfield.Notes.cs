@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using static MaiForge.Desktop.FieldGeometry;
+
+namespace MaiForge.Desktop;
+
+internal static partial class Playfield
+{
+    private static readonly SKSamplingOptions Linear = new(SKFilterMode.Linear);
+    // Local texture centres for the eleven strips of a 1w5. The original strips are slightly off-axis.
+    private static readonly SKPoint[] FanCenters = [
+        new(157.8f,-389.4f), new(138.9f,-339.2f), new(115.62f,-281.1f), new(91.1f,-220.4f),
+        new(64.1f,-159.7f), new(32.9f,-84.1f), new(1.7f,-11.3f), new(-28,61), new(-57.7f,132.1f),
+        new(-86.4f,204.9f), new(-122.5f,286.8f)];
+    private static readonly SKColorFilter[] ExColors = new uint[] { 0xFFF2B0DB, 0xFFFFFF59, 0xFFFFB03B, 0xFF38B5EB }
+        .Select(c => SKColorFilter.CreateBlendMode(new SKColor(c), SKBlendMode.Modulate)).ToArray();
+    internal static SKColorFilter ExTint(VisualNote v) => ExColors[v.Flags.HasFlag(NoteFlags.Break) ? 2 : v.Each ? 1 :
+        v.Routes.Count > 0 || v.Flags.HasFlag(NoteFlags.Star) ? 3 : 0];
+    internal static string Variant(VisualNote v) =>
+        v.Flags.HasFlag(NoteFlags.Break) ? "_break" : v.Each ? "_each" : "";
+    internal static string PathVariant(VisualNote v, SlideRoute route) =>
+        route.IsBreak ? "_break" : v.SlideEach ? "_each" : "";
+
+    internal static bool Sprite(Ink d, Artwork art, string name, SKPoint p, float scale = 1, float rotation = 0,
+        float opacity = 1, bool mirror = false, SKColorFilter? tint = null)
+    {
+        if (!art.Skin.TryGetValue(name, out var bmp)) return false;
+        if (opacity <= 0 || scale <= 0) return true;
+        var c = d.C;
+        c.Save();
+        c.Translate(p);
+        c.RotateDegrees(rotation);
+        c.Scale(mirror ? -scale : scale, scale);
+        var paint = d.Color(0xffffff);
+        paint.Color = paint.Color.WithAlpha((byte)Math.Clamp(255 * opacity, 0, 255));
+        paint.ColorFilter = tint;
+        var pivot = name.StartsWith("star_double") ? new SKPoint(.5f, .487374f) :
+            name.StartsWith("star") ? new SKPoint(.486226f, .501148f) : new SKPoint(.5f, .5f);
+        c.DrawImage(bmp, -bmp.Width * pivot.X, -bmp.Height * pivot.Y, Linear, paint);
+        paint.ColorFilter = null;
+        c.Restore();
+        return true;
+    }
+
+    internal static void Hold(Ink d, Artwork art, VisualNote v, SKPoint a, SKPoint b, float width, float grow = 1, bool tail = false)
+    {
+        if (grow <= 0) return;
+        float length = (b - a).Length;
+        var c = d.C;
+        c.Save();
+        c.Translate(a);
+        c.RotateDegrees(length == 0 && width == 122 ? Angle(Notation.Key(v.Note)) + 90 :
+            (float)(Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI - 90));
+        float w = width * grow, cap = w * .57f;
+        if (art.Skin.TryGetValue("hold" + Variant(v), out var main))
+        {
+            Stamp(main);
+            if (v.Flags.HasFlag(NoteFlags.Ex) && art.Skin.TryGetValue("hold_ex", out var edge)) Stamp(edge, ExTint(v));
+            if (tail) Sprite(d, art, "hold" + Variant(v) + "_end", new(0, length), w / 122);
+        }
+        else
+        {
+            using var shape = new SKPath();
+            float x = w * .38f;
+            shape.AddPoly([new(0,-cap),new(x,-cap/2),new(x,length+cap/2),new(0,length+cap),
+                new(-x,length+cap/2),new(-x,-cap/2)], true);
+            c.DrawPath(shape, d.Color(0x252732));
+            c.DrawPath(shape, d.Color(Tint(v), w * .14f));
+        }
+        c.Restore();
+        void Stamp(SKImage bitmap, SKColorFilter? tint = null)
+        {
+            var paint = d.Color(0xFFFFFF);
+            paint.ColorFilter = tint;
+            // Unity's sliced Hold has a 61 px head and 56 px tail, centred 73 px above its origin.
+            float unit = w / 122;
+            c.Save();
+            c.Scale(1, -1);
+            void Slice(int from, int to, float top, float bottom) => c.DrawImage(bitmap,
+                new SKRect(0, from * bitmap.Height / 200f, bitmap.Width, to * bitmap.Height / 200f),
+                new SKRect(-w / 2, top, w / 2, bottom), Linear, paint);
+            Slice(0, 56, -length - 67 * unit, -length - 11 * unit);
+            Slice(56, 139, -length - 11 * unit, 12 * unit);
+            Slice(139, 200, 12 * unit, 73 * unit);
+            c.Restore();
+            paint.ColorFilter = null;
+        }
+    }
+
+    private static void Touch(Ink d, Artwork art, VisualNote v, SKPoint at, double lead, double duration, double remaining)
+    {
+        float alpha = (float)Math.Clamp((1 - lead / duration) * 5, 0, 1);
+        float gap = (float)Math.Clamp(42 - 100 * Math.Exp(-4 * lead / duration - .85), 0, 40);
+        bool hold = v.Note.Kind == SimaiNoteKind.TouchHold;
+        string suffix = v.Each ? "_each" : "";
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = 90 * i + (hold ? 45 : 0);
+            var p = at + Polar(angle - 90, gap + 22.434f);
+            if (!Sprite(d, art, hold ? "touchhold_" + i : "touch" + suffix, p, 1, angle + 180, alpha))
+            {
+                var tip = at + Polar(angle - 90, gap + 18);
+                d.Line(at + Polar(angle - 120, gap + 54), tip, Ice, 9);
+                d.Line(at + Polar(angle - 60, gap + 54), tip, Ice, 9);
+            }
+        }
+        if (!Sprite(d, art, "touch_point" + (hold ? "" : suffix), at, opacity: alpha)) d.Ring(at, 9, Ice);
+        if (hold && lead <= 0 && v.Note.HoldLength is { Seconds: > 0 } time)
+        {
+            float sweep = (float)Math.Clamp(360 * remaining / (double)time.Seconds, 0, 360);
+            using var clip = new SKPath();
+            clip.MoveTo(at);
+            clip.ArcTo(SKRect.Create(at.X - 155, at.Y - 155, 310, 310), -90, Math.Min(359.99f, sweep), false);
+            clip.Close();
+            d.C.Save(); d.C.ClipPath(clip);
+            if (!Sprite(d, art, "touchhold_border", at)) d.Ring(at, 84, Mint, 8);
+            d.C.Restore();
+        }
+    }
+
+    private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options)
+    {
+        var pts = route.Points;
+        bool wifi = route.Fan != 2;
+        double hit = (double)v.Note.TimeSeconds;
+        float progress = (float)Math.Clamp((seconds - route.Start) / Math.Max(1e-9, route.End - route.Start), 0, 1);
+        int head = (int)(progress * (pts.Length - 1));
+        string suffix = PathVariant(v, route);
+        uint color = suffix == "_break" ? Coral : v.SlideEach ? 0xffd540u : 0x1DE3EFu;
+        float fade = (float)Math.Clamp((seconds - hit + options.StarSeconds) / Math.Min(.2, options.StarSeconds), 0, 1);
+        float opacity = seconds >= hit ? 1 : (wifi ? 1 : .55f) * fade * fade * (3 - 2 * fade);
+        if (wifi && route.Fan == 0)
+        {
+            // One expanding fan. The two side heads only provide motion, never additional arrow tracks.
+            for (int i = (int)(progress * 11); i < FanCenters.Length; i++)
+            {
+                var p = FanCenters[i];
+                var at = Polar(45 * (route.StartKey - 1), p.X) + Polar(45 * (route.StartKey - 1) + 90, p.Y);
+                if (!Sprite(d, art, $"wifi{suffix}_{i}", at, 1, 45 * (route.StartKey - 1), opacity, true))
+                {
+                    var tip = at + Polar(Angle(route.StartKey) + 180, 10 + i * 12);
+                    foreach (var side in new[] { -1, 1 })
+                        d.Line(tip, tip + Polar(Angle(route.StartKey) + side * 67.5, 45 + i * 25), color, 18);
+                }
+            }
+        }
+        if (!wifi)
+        {
+            for (int j = 5; j < pts.Length - 3; j += 9)
+            {
+                if (j < head) continue;
+                var delta = pts[j + 1] - pts[j - 1];
+                float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
+                if (!Sprite(d, art, "slide" + suffix, pts[j], 1, degrees + 180, opacity))
+                    foreach (int side in new[] { -1, 1 })
+                        d.Line(pts[j] + Polar(degrees + side * 112, 34), pts[j] + Polar(degrees, 12), color, 16);
+            }
+        }
+        if (seconds < hit || !route.First && seconds < route.Start) return;
+        float appear = route.First && route.Start > hit ? (float)Math.Clamp((seconds - hit) / (route.Start - hit), 0, 1) : 1;
+        if (appear <= 0) return;
+        var dir = pts[Math.Min(head + 1, pts.Length - 1)] - pts[Math.Max(0, head - 1)];
+        float rotation = (float)(Math.Atan2(dir.Y, dir.X) * 180 / Math.PI - 90);
+        var next = pts[Math.Min(head + 1, pts.Length - 1)];
+        float t = progress * (pts.Length - 1) - head;
+        var pos = wifi ? Lerp(pts[0], pts[^1], progress) : Lerp(pts[head], next, t);
+        if (!Sprite(d, art, "star" + suffix, pos, 1.5f * (1 + 2 * appear) / 3, rotation, appear))
+            Star(d, pos, 49 * appear, color);
+        static SKPoint Lerp(SKPoint a, SKPoint b, float f) => new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y));
+    }
+
+    private static void Notes(Ink d, Scene scene, double seconds, Display options, Artwork art, ISet<string>? selected,
+        Func<SimaiNote, bool>? hidden)
+    {
+        var list = scene.Notes;
+        for (int i = list.Length - 1; i >= 0; i--)
+        {
+            var v = list[i];
+            var n = v.Note;
+            if (v.Routes.Count == 0 || seconds < (double)n.TimeSeconds - options.StarSeconds ||
+                seconds > (double)n.EndSeconds || hidden?.Invoke(n) == true) continue;
+            foreach (var route in v.Routes)
+                if (seconds <= route.End) Slide(d, art, v, route, seconds, options);
+        }
+        foreach (var v in list)
+        {
+            var n = v.Note;
+            if (Notation.Key(n) == 0 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
+            double until = (float)n.TimeSeconds - (float)seconds;
+            if (until > options.Approach || (float)seconds > (float)(n.HoldLength != null ? n.EndSeconds : n.TimeSeconds) ||
+                options.Growth(until) <= .3f) continue;
+            var suffix = Variant(v);
+            if (suffix == "" && (v.Flags.HasFlag(NoteFlags.Star) || v.Routes.Count > 0 && !n.Token.Contains('@'))) suffix = "_star";
+            Sprite(d, art, "beat_line" + suffix, default, options.Radius(until) / 480, 22.5f + 45 * (Notation.Key(n) - 1));
+        }
+        for (int i = list.Length - 1; i >= 0; i--)
+        {
+            var v = list[i];
+            var n = v.Note;
+            int key = Notation.Key(n);
+            double lead = (float)n.TimeSeconds - (float)seconds;
+            double remaining = n.HoldLength == null ? lead : (double)n.EndSeconds - seconds;
+            if (lead > (key == 0 ? options.TouchApproach : options.Approach) || remaining < -.12 ||
+                v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
+            var p = key == 0 ? Zone(Notation.Zone(n)) : Key(key, options.Radius(lead));
+            uint color = Tint(v);
+            if (remaining < 0)
+            {
+                float fraction = (float)(-remaining / .12);
+                if (v.Flags.HasFlag(NoteFlags.Firework))
+                    for (int k = 0; k < 16; k++) d.Ring(p + Polar(k * 22.5, 42 + fraction * 66), 7, k % 2 == 0 ? Mint : Coral);
+                continue;
+            }
+            if (selected?.Contains(n.Id) == true)
+                for (int k = 0; k < 4; k++)
+                {
+                    float x = (k % 2 == 0 ? 1 : -1), y = k < 2 ? 1 : -1;
+                    var q = p + new SKPoint(67 * x, 67 * y);
+                    d.Line(q, q - new SKPoint(0, 22 * y), Ice, 5);
+                    d.Line(q, q - new SKPoint(22 * x, 0), Ice, 5);
+                }
+            if (key == 0) { Touch(d, art, v, p, lead, options.TouchApproach, remaining); continue; }
+            float scale = options.Growth(lead);
+            if (n.Kind == SimaiNoteKind.Hold)
+            {
+                Hold(d, art, v, p, Key(key, options.Radius(remaining)), 122, scale, remaining * options.Velocity <= 3.5750003f);
+                continue;
+            }
+            bool star = (v.Routes.Count > 0 && !n.Token.Contains('@')) || v.Flags.HasFlag(NoteFlags.Star);
+            string kind = star ? n.Branches.Count > 1 ? "star_double" : "star" : "tap";
+            float rotate = star && n.Branches.Count > 0 ?
+                (float)(180 * seconds / Math.Max(.001, (double)n.Branches.Min(b => b.Segments[^1].EndSeconds - b.Segments[0].StartSeconds))) : 0;
+            if (star) rotate += 22.5f + (key - 1) * 45;
+            if (!Sprite(d, art, kind + Variant(v), p, scale, rotate))
+            {
+                if (star) Star(d, p, 50 * scale, color);
+                else d.Ring(p, 42 * scale, color, 13 * scale);
+            }
+            if (v.Flags.HasFlag(NoteFlags.Ex) && !Sprite(d, art, kind + "_ex", p, scale, rotate, tint: ExTint(v)))
+                d.Ring(p, 54 * scale, 0xFFE7BA, 6 * scale);
+        }
+    }
+}

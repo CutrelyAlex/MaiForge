@@ -1,0 +1,260 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MaiForge.Desktop"
+        x:Class="MaiForge.Desktop.MainWindow"
+        Icon="/Brand/MaiForge.ico"
+        Title="MaiForge" Width="1280" Height="760" MinWidth="920" MinHeight="580"
+        Background="#121317" Foreground="#EBEDF4" FontSize="13" WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.dim"><Setter Property="Foreground" Value="#A9AFBF"/></Style>
+    <Style Selector="TextBlock.mint"><Setter Property="Foreground" Value="#6BE0C4"/></Style>
+    <Style Selector="Button, ToggleButton, ComboBox, TextBox">
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Padding" Value="8,3"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="#393C45"/>
+      <Setter Property="Background" Value="#272930"/>
+
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button, ToggleButton">
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.flat, ToggleButton.flat">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#C4C9D4"/>
+    </Style>
+    <Style Selector="ToggleButton:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#294842"/>
+      <Setter Property="Foreground" Value="#76F3D4"/>
+      <Setter Property="BorderBrush" Value="#427A6E"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#67DFC3"/>
+      <Setter Property="Foreground" Value="#122923"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="#15171C"/>
+      <Setter Property="Padding" Value="7,3"/>
+      <Setter Property="SelectionBrush" Value="#245B6E"/>
+      <Setter Property="CaretBrush" Value="#66E0C6"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Padding" Value="7,2,0,2"/>
+    </Style>
+    <Style Selector="Border.pane">
+      <Setter Property="Background" Value="#1C1D22"/>
+      <Setter Property="BorderBrush" Value="#31343D"/>
+    </Style>
+    <Style Selector="StackPanel.bar">
+      <Setter Property="Orientation" Value="Horizontal"/>
+      <Setter Property="Spacing" Value="5"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+  </Window.Styles>
+  <Grid>
+  <Grid x:Name="Layout" RowDefinitions="36,36,*,4,38,245,23">
+    <Border x:Name="FileBar" Background="#18191D" Padding="12,0" BorderBrush="#30323A" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <StackPanel Classes="bar" Spacing="10">
+          <Image x:Name="BrandMark" Width="24" Height="24" Source="/Brand/Mark.png"
+                 VerticalAlignment="Center" AutomationProperties.Name="MaiForge" ToolTip.Tip="MaiForge"/>
+          <Menu x:Name="Commands" VerticalAlignment="Center" Background="Transparent"/>
+        </StackPanel>
+        <TextBlock x:Name="SongName" Grid.Column="1" HorizontalAlignment="Center" Classes="dim"/>
+        <StackPanel Grid.Column="2" Classes="bar">
+          <Button x:Name="ImportAudio" Content="＋ 导入音频" Classes="flat"/>
+          <Button x:Name="Save" Content="保存" Classes="flat" ToolTip.Tip="保存工程   Ctrl+S"/>
+          <Button x:Name="Export" Content="导出   ↗" Padding="13,3"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="#202126" Padding="8,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Classes="bar">
+          <Button x:Name="Undo" Content="↶" FontSize="18" Classes="flat" ToolTip.Tip="撤销   Ctrl+Z"/>
+          <Button x:Name="Redo" Content="↷" FontSize="18" Classes="flat" ToolTip.Tip="重做   Ctrl+Y"/>
+          <ComboBox x:Name="Levels" MinWidth="124" Foreground="#C6AFFD" ToolTip.Tip="切换难度"/>
+          <Grid Width="96">
+            <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"
+                    ToolTip.Tip="拖动调整当前 BPM，每格 1。双击键入。">
+              <TextBlock x:Name="Bpm" HorizontalAlignment="Center"/>
+            </Border>
+            <TextBox x:Name="BpmInput" IsVisible="False" HorizontalContentAlignment="Center" AutomationProperties.Name="编辑当前 BPM"/>
+          </Grid>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
+          <ToggleButton x:Name="EditMode" Classes="flat" Content="制谱" IsChecked="True"/>
+          <ToggleButton x:Name="ViewMode" Classes="flat" Content="预览"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Classes="bar">
+          <ToggleButton x:Name="BreakLock" Content="绝赞  ⇧" ToolTip.Tip="点击锁定绝赞，按住 Shift 可临时使用"/>
+          <ToggleButton x:Name="ExLock" Content="保护套  Alt" ToolTip.Tip="点击锁定 EX，按住 Alt 可临时使用"/>
+          <TextBlock Margin="8,0,0,0" Classes="dim" Text="吸附"/>
+          <ComboBox x:Name="GridSize" Width="77" ToolTip.Tip="网格细分"/>
+          <Button x:Name="ResetLayout" Content="◫" FontSize="16" Classes="flat" ToolTip.Tip="恢复默认布局"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="46,255,4,*,4,254" ClipToBounds="True">
+      <Border x:Name="ToolsPane" Classes="pane" Background="#202126" BorderThickness="0,0,1,0">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="Rail" Spacing="4" Margin="4,7"/>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" x:Name="CodePane" Classes="pane">
+        <Grid RowDefinitions="34,*,26">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,5,0">
+            <TextBlock Text="〈/〉  Simai" Classes="mint" FontWeight="Medium"/>
+            <ToggleButton Grid.Column="1" x:Name="FollowCode" Classes="flat" Content="追踪" IsChecked="True" HorizontalAlignment="Right"
+                          ToolTip.Tip="播放时跟随音符高亮 Simai 正文"/>
+            <Button Grid.Column="2" x:Name="Find" Content="查找" Classes="flat" ToolTip.Tip="查找   Ctrl+F"/>
+          </Grid>
+          <TextBox x:Name="Code" Grid.Row="1" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
+                   FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" LineHeight="20" IsInactiveSelectionHighlightEnabled="True"
+                   VerticalAlignment="Stretch" VerticalContentAlignment="Top" TextWrapping="Wrap"
+                   Padding="12,8" BorderThickness="0,1" CornerRadius="0" Background="#191B20"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Simai 谱面正文">
+            <TextBox.Template>
+              <ControlTemplate>
+                <Border BorderBrush="#323640" BorderThickness="0,1" Background="#191B20">
+                  <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid>
+                    <local:SimaiPresenter Name="PART_TextPresenter" Margin="36,8,11,8" Text="{TemplateBinding Text}"
+                      TextWrapping="{TemplateBinding TextWrapping}" LineHeight="{TemplateBinding LineHeight}"
+                      SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}"
+                      SelectionBrush="{TemplateBinding SelectionBrush}" CaretBrush="{TemplateBinding CaretBrush}"
+                      CaretIndex="{TemplateBinding CaretIndex}"/>
+                    <local:LineNumbers IsHitTestVisible="False" Margin="0,8,0,8"/>
+                    </Grid>
+                  </ScrollViewer>
+                </Border>
+              </ControlTemplate>
+            </TextBox.Template>
+          </TextBox>
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="10,0" ColumnSpacing="6">
+            <TextBlock x:Name="Syntax" Classes="mint" FontSize="12"/>
+            <TextBlock x:Name="Caret" Grid.Column="1" Classes="dim" FontSize="12"/>
+          </Grid>
+        </Grid>
+      </Border>
+      <GridSplitter x:Name="LeftSplit" Grid.Column="2" Background="#141519" ResizeDirection="Columns"/>
+      <Grid Grid.Column="3" ClipToBounds="True" Background="#131519">
+        <local:StudioCanvas x:Name="Field" AutomationProperties.Name="圆盘判定区"/>
+        <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">
+          <TextBlock x:Name="ToolLabel" Classes="mint"/>
+          <Grid Grid.Column="1" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" RowDefinitions="Auto,*" RowSpacing="6">
+            <StackPanel Classes="bar" Spacing="3" HorizontalAlignment="Right">
+              <ToggleButton x:Name="LayerDetails" Classes="flat" Content="图层  ▾" ToolTip.Tip="展开判定区与参考线设置"/>
+              <Button x:Name="Fullscreen" Content="⛶" Classes="flat" FontSize="16" ToolTip.Tip="全屏预览   F11"/>
+            </StackPanel>
+            <Border Grid.Row="1" VerticalAlignment="Top" Background="#EB191C22" BorderBrush="#373E48" BorderThickness="1" CornerRadius="6" Padding="4">
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="4">
+                  <ToggleButton Classes="flat" x:Name="Judgement" Content="判定区" IsChecked="True" HorizontalAlignment="Stretch"/>
+                  <StackPanel IsVisible="{Binding IsChecked, ElementName=LayerDetails}" Width="162" Spacing="1" Margin="7,0">
+                    <CheckBox x:Name="ZoneLabels" Content="显示判定区标志" FontSize="12"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="dim" Text="不透明度" FontSize="12"/>
+                      <TextBlock Grid.Column="1" Classes="mint" x:Name="ZonePercent" Text="50%" FontSize="12"/>
+                    </Grid>
+                    <local:VolumeBar x:Name="ZoneOpacity" Minimum="0" Maximum="100" Value="50" Height="23" AutomationProperties.Name="判定区不透明度"/>
+                  </StackPanel>
+                  <ToggleButton Classes="flat" x:Name="Guides" Content="参考线" HorizontalAlignment="Stretch"/>
+                  <StackPanel IsVisible="{Binding IsChecked, ElementName=LayerDetails}" Width="162" Spacing="0" Margin="7,0">
+                    <Grid ColumnDefinitions="*,*">
+                      <CheckBox x:Name="GuideRings" Content="同心圆" IsChecked="True" FontSize="12"/>
+                      <CheckBox x:Name="GuideRays" Content="径向线" IsChecked="True" Grid.Column="1" FontSize="12"/>
+                    </Grid>
+                    <Border Height="1" Background="#373E48" Margin="0,3"/>
+                    <CheckBox x:Name="HitEffects" Content="黄色命中特效" IsChecked="True" FontSize="12"/>
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+          <TextBlock Grid.Row="2" x:Name="MeasureText" Classes="dim" FontSize="12"/>
+          <StackPanel Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Classes="bar" Spacing="0">
+            <Button x:Name="ZoomOut" Content="−" Classes="flat"/>
+            <Button x:Name="ZoomReset" Content="100%" Classes="flat" FontSize="12"/>
+            <Button x:Name="ZoomIn" Content="＋" Classes="flat"/>
+          </StackPanel>
+        </Grid>
+      </Grid>
+      <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="#141519" ResizeDirection="Columns"/>
+      <Border Grid.Column="5" Classes="pane" x:Name="InspectorPane">
+        <Grid RowDefinitions="34,*">
+          <StackPanel Classes="bar" Margin="9,0">
+            <ToggleButton x:Name="Properties" Classes="flat" Content="属性" IsChecked="True"/>
+            <ToggleButton x:Name="Batch" Classes="flat" Content="批量"/>
+            <ToggleButton x:Name="Project" Classes="flat" Content="工程"/>
+          </StackPanel>
+          <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="12,7,12,14" Spacing="5" x:Name="Inspector"/>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border x:Name="BottomSplit" Grid.Row="3" Cursor="SizeNorthSouth" Background="#101115"/>
+    <Border Grid.Row="4" Background="#202126" Padding="9,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Classes="bar">
+          <TextBlock x:Name="AxisTitle" Text="时间轴" Margin="3,0,7,0"/>
+          <ToggleButton Classes="flat" x:Name="ByKey" Content="按键位" IsChecked="True"/>
+          <ToggleButton Classes="flat" x:Name="ByType" Content="按类型"/>
+          <TextBlock x:Name="Timecode" Margin="9,0,0,0" FontFamily="Consolas" Classes="mint" FontSize="16"/>
+          <TextBlock x:Name="Total" FontFamily="Consolas" Classes="dim"/>
+        </StackPanel>
+        <StackPanel Classes="bar" Grid.Column="1" HorizontalAlignment="Center" Spacing="3">
+          <ToggleButton x:Name="Record" Classes="flat" Content="●" ToolTip.Tip="实时录入   Ctrl+R    播放时按 1–8 或点击圆盘，暂停时一起写入"/>
+          <Button x:Name="MarkA" Classes="flat" Content="A" ToolTip.Tip="设循环起点   ["/>
+          <Button x:Name="MarkB" Classes="flat" Content="B" ToolTip.Tip="设循环终点   ]"/>
+          <ToggleButton x:Name="Repeat" Classes="flat" FontSize="16" Content="↻" ToolTip.Tip="循环播放 A–B，未标记时循环全曲"/>
+          <Button x:Name="Previous" Content="◀|" Classes="flat" ToolTip.Tip="上一个音符"/>
+          <Button x:Name="Play" Classes="primary" Width="30" Height="30" Padding="0" CornerRadius="15" Content="▶" ToolTip.Tip="播放 / 暂停   空格"/>
+          <Button x:Name="Next" Content="|▶" Classes="flat" ToolTip.Tip="下一个音符"/>
+          <ComboBox x:Name="Speed" Width="78" ToolTip.Tip="预览倍速"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Classes="bar">
+          <ToggleButton x:Name="Answer" Classes="flat" Content="正解音" IsChecked="True"/>
+          <ToggleButton x:Name="Tick" Classes="flat" Content="节拍"/>
+          <Border Padding="6,0,8,0" Background="#181A20" CornerRadius="5" Height="30" VerticalAlignment="Center">
+            <StackPanel Classes="bar" Spacing="5">
+              <Button x:Name="Mute" Classes="flat" Width="21" Padding="1" ToolTip.Tip="原曲静音 / 恢复" AutomationProperties.Name="切换原曲静音">
+                <Path x:Name="SpeakerIcon" Stroke="#B7BFCE" StrokeThickness="1.5" Width="17" Height="15" Stretch="Uniform" VerticalAlignment="Center"/>
+              </Button>
+              <local:VolumeBar x:Name="Volume" Width="84" Height="28" Value="78" Minimum="0" Maximum="100"
+                               ToolTip.Tip="原曲音量 · 单击或拖动" AutomationProperties.Name="原曲音量"/>
+              <TextBlock x:Name="VolumeText" Text="78%" Width="34" TextAlignment="Right" Classes="dim" FontSize="11"/>
+            </StackPanel>
+          </Border>
+          <Border Width="1" Height="18" Margin="6,0" Background="#464B55" VerticalAlignment="Center"/>
+          <StackPanel Classes="bar" Spacing="0">
+            <Button Classes="flat" Content="−" x:Name="Less" ToolTip.Tip="缩小时间轴"/>
+            <Path Data="M13 8A5 5 0 1 0 3 8A5 5 0 1 0 13 8M12 12L18 18" Stroke="#B7BFCE" StrokeThickness="1.6" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"/>
+            <Button Classes="flat" Content="＋" x:Name="More" ToolTip.Tip="放大时间轴"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <local:StudioCanvas Grid.Row="5" x:Name="Timeline" AutomationProperties.Name="时间轴与波形"/>
+    <Border Grid.Row="6" Background="#1A1B20" Padding="14,0" BorderBrush="#33353F" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="15">
+        <TextBlock x:Name="SelectionCount" Classes="mint" FontSize="12"/>
+        <TextBlock Grid.Column="1" x:Name="Status" Classes="dim" FontSize="12"/>
+        <TextBlock Grid.Column="2" x:Name="AudioInfo" Classes="dim" FontSize="12"/>
+      </Grid>
+    </Border>
+  </Grid>
+  <Grid x:Name="ModalLayer" IsVisible="False" Background="#AC06080C"/>
+  </Grid>
+</Window>

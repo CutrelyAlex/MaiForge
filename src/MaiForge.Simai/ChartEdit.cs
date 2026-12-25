@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+using MaiForge.Core;
+
+namespace MaiForge.Simai;
+
+public sealed record Placement(Beat Beat, string Token, int Stagger = 0);
+
+/// <summary>Rewrites only the comma slots touched by a gesture. Finer grids are scoped to a single slot.</summary>
+public static class ChartEdit
+{
+    private sealed record Patch(int Start, int Length, string Text, bool Restore = false);
+
+    public static Beat Snap(decimal beat, int division) =>
+        new Beat((long)Math.Round(Math.Max(0, beat) * division / 4, MidpointRounding.AwayFromZero) * 4, division);
+
+    public static bool Change(this SimaiDocumentEditor editor, string difficulty, IEnumerable<SimaiNote> remove,
+        IEnumerable<Placement> additions, string description)
+    {
+        var doc = editor.Document;
+        var chart = doc.Difficulties.First(d => d.Id == difficulty);
+        var removed = remove.ToHashSet();
+        var add = additions.ToList();
+        if (removed.Count > 0 && !removed.IsSubsetOf(chart.Notes))
+            throw new InvalidOperationException("选区已变化，请重新选择。");
+        var slots = chart.Slots;
+        int Slot(Beat beat)
+        {
+            if (beat.CompareTo(default) < 0) throw new ArgumentException("音符不能移到第 0 拍前。");
+            int lo = 0, hi = slots.Count;
+            while (hi - lo > 1)
+            {
+                int mid = (lo + hi) / 2;
+                if (slots[mid].Beat.CompareTo(beat) <= 0) lo = mid;
+                else hi = mid;
+            }
+            return lo;
+        }
+
+        var additionsBySlot = add.ToLookup(p => Slot(p.Beat));
+        var notesBySlot = chart.Notes.ToLookup(n => Slot(n.SlotBeat));
+        HashSet<int> affected = removed.Select(n => Slot(n.SlotBeat)).Concat(additionsBySlot.Select(g => g.Key)).ToHashSet();
+        var patches = new List<Patch>();
+        var selectedIndices = new HashSet<int>();
+        var inserted = new HashSet<Placement>(add, ReferenceEqualityComparer.Instance);
+        int offset = 0;
+        var originalsBefore = new int[slots.Count];
+        foreach (var group in notesBySlot) originalsBefore[group.Key] = group.Count();
+        for (int j = 0; j < originalsBefore.Length; ++j)
+        {
+            int count = originalsBefore[j];
+            originalsBefore[j] = offset;
+            offset += count;
+        }
+        offset = 0;
+        foreach (int i in affected.Order())
+        {
+            var slot = slots[i];
+            var originals = notesBySlot[i].ToList();
+            bool terminal = i == slots.Count - 1;
+            var replacements = new Queue<Placement>(additionsBySlot[i]);
+            var mixed = new List<Placement>();
+            foreach (var n in originals)
+                if (!removed.Contains(n)) mixed.Add(new Placement(n.SlotBeat, n.Token, n.Stagger));
+                else if (replacements.TryDequeue(out var p)) mixed.Add(p);
+            var entries = mixed.Concat(replacements).OrderBy(p => p.Beat).ThenBy(p => p.Stagger).ToList();
+            for (int j = 0; j < entries.Count; j++)
+                if (inserted.Contains(entries[j])) selectedIndices.Add(originalsBefore[i] + offset + j);
+            offset += entries.Count - originals.Count;
+            foreach (var p in entries)
+            {
+                if (!Regex.IsMatch(p.Token, @"^[1-8A-E][^\s,/&|`,(){}]*$"))
+                    throw new ArgumentException("属性只能填写单个音符。");
+            }
+
+            int start = originals.Count == 0 ? slot.End : originals[0].Span.Start;
+            int end = originals.Count == 0 ? start : originals[^1].Span.End;
+            if (doc.Text[start..end].Contains("||"))
+                throw new InvalidOperationException("同拍内部有行注释，请用文本编辑以保留注释。");
+            var output = new StringBuilder();
+            if (terminal && start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E'))
+            {
+                if (start > 0 && doc.Text[start - 1] is not ('\n' or '\r')) output.AppendLine();
+            }
+            if (terminal && chart.Notes.Count == 0 && slots.Count == 1 &&
+                !doc.Text[chart.BodySpan.Start..start].Contains('(') && !Regex.IsMatch(doc.Text, @"(?im)^\s*&wholebpm\s*="))
+                output.Append("(120)");
+            var step = slot.Step;
+            BigInteger multiplier = 1;
+            foreach (var p in entries)
+            {
+                Beat distance = p.Beat - slot.Beat;
+                var denominator = distance.Denominator * step.Numerator;
+                var divisor = denominator / BigInteger.GreatestCommonDivisor(distance.Numerator * step.Denominator, denominator);
+                multiplier = multiplier * divisor / BigInteger.GreatestCommonDivisor(multiplier, divisor);
+            }
+            bool finer = multiplier > 1;
+            if (finer)
+            {
+                var division = BigInteger.DivRem(4 * step.Denominator * multiplier, step.Numerator, out var remainder);
+                if (remainder != 0 || division > 100000 || multiplier > 100000)
+                    throw new ArgumentException("当前秒长细分无法安全拆分，请使用文本调整。");
+                output.Append('{').Append(division).Append('}');
+                step = new Beat(4, division);
+            }
+            var position = slot.Beat;
+            foreach (var group in entries.GroupBy(p => p.Beat))
+            {
+                Advance(group.Key);
+                int last = -1;
+                foreach (var p in group)
+                {
+                    if (p.Stagger > last + 1) throw new ArgumentException("伪双押不能单独移开，请整组选择。");
+                    if (last >= 0) output.Append(last == p.Stagger ? '/' : '`');
+                    output.Append(p.Token);
+                    last = p.Stagger;
+                }
+            }
+            if (terminal)
+            {
+                if (entries.Count > 0) output.Append(',');
+                if (start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E')) output.AppendLine();
+            }
+            else if (position != slot.Beat)
+            {
+                Advance(slot.Beat + slot.Step, true);
+                if (finer) patches.Add(new Patch(slot.End + 1, 0, slot.Division, true));
+            }
+            patches.Add(new Patch(start, end - start, output.ToString()));
+
+            void Advance(Beat target, bool reserveComma = false)
+            {
+                var distance = target - position;
+                if (distance == default) return;
+                BigInteger times = BigInteger.DivRem(distance.Numerator * step.Denominator, distance.Denominator * step.Numerator, out var rem);
+                if (rem != 0)
+                {
+                    // A subdivision change must precede the notes of its slot.
+                    throw new InvalidOperationException("当前细分无法表示这个位置。");
+                }
+                if (times > 250000) throw new ArgumentException("目标拍位过远，请检查 BPM 和细分。");
+                for (int j = 0; j < (int)times - (reserveComma ? 1 : 0); ++j)
+                {
+                    output.Append(',');
+                    if (j % 32 == 31) output.AppendLine();
+                }
+                position = target;
+            }
+        }
+        var result = new StringBuilder(doc.Text);
+        foreach (var p in patches.OrderByDescending(p => p.Start).ThenBy(p => p.Restore))
+            result.Remove(p.Start, p.Length).Insert(p.Start, p.Text);
+        var next = SimaiDocument.Parse(result.ToString(), doc.HasUtf8Bom);
+        var wanted = add.ToHashSet();
+        var updated = next.Difficulties.First(d => d.Id == difficulty);
+        if (!wanted.IsSubsetOf(updated.Notes.Select(n => new Placement(n.SlotBeat, n.Token, n.Stagger))))
+            throw new InvalidOperationException("无法保留目标拍位，修改已取消。");
+        if (updated.Notes.Count != chart.Notes.Count - removed.Count + add.Count)
+            throw new InvalidOperationException("音符数量发生意外变化，修改已取消。");
+        var selected = updated.Notes.Where((_, i) => selectedIndices.Contains(i)).Select(n => n.Id);
+        return editor.Apply(next, selected, description);
+    }
+
+    public static string Field(string text, string name, string value)
+    {
+        if (value.IndexOfAny(['\r', '\n']) >= 0) throw new ArgumentException("元信息不能换行。");
+        var pattern = new Regex(@"(?im)^([ \t]*&" + Regex.Escape(name) + @"[ \t]*=[ \t]*)[^\r\n]*");
+        return pattern.IsMatch(text) ? pattern.Replace(text, m => m.Groups[1].Value + value)
+            : $"&{name}={value}" + (text.Contains("\r\n") ? "\r\n" : "\n") + text;
+    }
+
+    public static string TempoAt(SimaiDocument doc, SimaiDifficulty chart, Beat beat, decimal bpm)
+    {
+        if (bpm <= 0 || bpm > 1000000) throw new ArgumentException("BPM 应为有效正数。");
+        // Preserve the original grid, comments, compact chords and staggered notes at existing slots.
+        string marker = $"({Notation.Decimal(bpm)})";
+        int prior = chart.BodySpan.Start;
+        foreach (var slot in chart.Slots)
+        {
+            if (slot.Beat == beat)
+            {
+                string section = doc.Text[prior..slot.End];
+                var match = Regex.Matches(section, @"\|\|[^\r\n]*|(?<tempo>\(\s*[0-9.]+\s*\))")
+                    .LastOrDefault(m => m.Groups["tempo"].Success);
+                if (match != null) return doc.Text.Remove(prior + match.Index, match.Length).Insert(prior + match.Index, marker);
+                return doc.Text.Insert(prior, marker);
+            }
+            if (slot.Beat.CompareTo(beat) > 0) break;
+            prior = slot.End + 1;
+        }
+        // Reuse the slot splitter in a scratch snapshot, including for a change past the last comma.
+        var scratch = new SimaiDocumentEditor(doc);
+        scratch.Change(chart.Id, [], [new(beat, "C")], "定位变速点");
+        var placeholder = scratch.Document.FindNote(scratch.Selection!);
+        return scratch.Document.Text.Remove(placeholder.Span.Start, placeholder.Span.Length).Insert(placeholder.Span.Start, marker);
+    }
+
+    public static string ReplaceBody(SimaiDocument doc, SimaiDifficulty chart, string body)
+    {
+        var span = chart.BodySpan;
+        if (Regex.IsMatch(body, @"(?m)^\s*&")) throw new FormatException("谱面正文中不能插入 & 字段，请在工程信息中修改。");
+        if (span.End < doc.Text.Length && !body.EndsWith('\n')) body += "\n";
+        return doc.Text[..span.Start] + body + doc.Text[span.End..];
+    }
+}

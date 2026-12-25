@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MaiForge.Core;
+
+/// <summary>Editor state belongs to .maiforge/project.json. The chart always stays in maidata.txt.</summary>
+public sealed record MaiForgeProjectFile
+{
+    public int SchemaVersion { get; init; } = 1;
+    public string? SelectedDifficulty { get; init; }
+    public string? AudioFile { get; init; }
+    public string? BackgroundFile { get; init; }
+    public string? VideoFile { get; init; }
+    public double[] Markers { get; init; } = [];
+    public double LoopStart { get; init; }
+    public double LoopEnd { get; init; }
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; init; }
+}

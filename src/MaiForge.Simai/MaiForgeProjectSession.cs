@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Text.Json;
+using MaiForge.Core;
+
+namespace MaiForge.Simai;
+
+/// <summary>One editing session per song folder. Opening and inspecting never write to disk.</summary>
+public sealed class MaiForgeProjectSession
+{
+    private sealed record Draft(int SchemaVersion, byte[] Original, byte[] Chart, byte[]? PreviousSidecar,
+        MaiForgeProjectFile Project, Dictionary<string, string>? TextDrafts = null);
+
+    private readonly SemaphoreSlim _writes = new(1, 1);
+    private readonly MaiForgeUserSettings _settings;
+    private byte[] _original;
+    private byte[]? _sidecar;
+    private byte[]? _draft;
+    private MaiForgeProjectFile _savedProject;
+    private string ProjectPath => Path.Combine(RootDirectory, ".maiforge", "project.json");
+    private string DraftPath => Path.Combine(RootDirectory, ".maiforge", "recovery.json");
+
+    public string RootDirectory { get; }
+    public string ChartPath => Path.Combine(RootDirectory, "maidata.txt");
+    public MaiForgeProjectFile ProjectFile { get; private set; }
+    public SimaiDocumentEditor Editor { get; private set; }
+    public bool IsDirty => Editor.IsDirty || ProjectFile != _savedProject;
+    public bool HasPendingRecovery { get; private set; }
+    public Dictionary<string, string> TextDrafts { get; } = [];
+
+    public void SetMedia(string? audio, string? background, string? video = null)
+    {
+        foreach (var name in new[] { audio, background, video })
+            if (name != null && (Path.GetFileName(name) != name || name is "" or "." or ".."))
+                throw new ArgumentException("工程素材需在工程目录内。");
+        ProjectFile = ProjectFile with { AudioFile = audio, BackgroundFile = background, VideoFile = video };
+    }
+
+    public void SetTimeline(IEnumerable<double> markers, double loopStart, double loopEnd)
+    {
+        var list = markers.Order().ToArray();
+        if (list.SequenceEqual(ProjectFile.Markers) && loopStart == ProjectFile.LoopStart && loopEnd == ProjectFile.LoopEnd) return;
+        ProjectFile = ProjectFile with { Markers = list, LoopStart = loopStart, LoopEnd = loopEnd };
+    }
+
+    private MaiForgeProjectSession(string root, byte[] bytes, MaiForgeUserSettings settings,
+        MaiForgeProjectFile project, byte[]? sidecar, byte[]? draft)
+    {
+        RootDirectory = root;
+        _original = bytes;
+        _sidecar = sidecar;
+        _draft = draft;
+        _settings = settings;
+        ProjectFile = _savedProject = project;
+        Editor = new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes), settings.UndoLimit);
+        HasPendingRecovery = draft is not null;
+    }
+
+    public static async Task<MaiForgeProjectSession> OpenAsync(string directory,
+        MaiForgeUserSettings? settings = null, CancellationToken token = default)
+    {
+        settings ??= new MaiForgeUserSettings();
+        settings.Validate();
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var chart = await File.ReadAllBytesAsync(Path.Combine(root, "maidata.txt"), token).ConfigureAwait(false);
+        string state = Path.Combine(root, ".maiforge");
+        var sidecar = await VerifiedFile.ReadOptionalAsync(Path.Combine(state, "project.json"), token).ConfigureAwait(false);
+        var draft = await VerifiedFile.ReadOptionalAsync(Path.Combine(state, "recovery.json"), token).ConfigureAwait(false);
+        var project = sidecar is null ? new MaiForgeProjectFile()
+            : JsonSerializer.Deserialize<MaiForgeProjectFile>(sidecar, VerifiedFile.Json)
+                ?? throw new FormatException("工程信息为空。");
+        if (project.SchemaVersion != 1)
+            throw new NotSupportedException("工程版本不受支持，已停止写入。");
+        return new MaiForgeProjectSession(root, chart, settings, project, sidecar, draft);
+    }
+
+    public void SelectDifficulty(string? id)
+    {
+        if (id is not null && Editor.Document.Difficulties.All(d => d.Id != id))
+            throw new ArgumentException($"谱面中不存在难度 {id}。", nameof(id));
+        ProjectFile = ProjectFile with { SelectedDifficulty = id };
+    }
+
+    public void AttachSavedEditor(SimaiDocumentEditor editor)
+    {
+        if (!_original.AsSpan().SequenceEqual(editor.Document.GetEncodedBytes()) || HasPendingRecovery)
+            throw new InvalidOperationException("另存时谱面已发生变化。");
+        Editor = editor;
+        Editor.MarkSaved(editor.Document);
+    }
+
+    /// <summary>Recovery is an explicit choice. Never overwrite a chart that changed after the draft.</summary>
+    public void RestoreDraft()
+    {
+        if (!HasPendingRecovery || _draft is null || IsDirty)
+            throw new InvalidOperationException("请在打开工程后、编辑之前恢复草稿。");
+        var draft = JsonSerializer.Deserialize<Draft>(_draft, VerifiedFile.Json);
+        if (draft is not { SchemaVersion: 1, Project.SchemaVersion: 1, Chart: not null, Original: not null })
+            throw new FormatException("恢复草稿损坏或版本不受支持。");
+        if (!_original.AsSpan().SequenceEqual(draft.Original) && !_original.AsSpan().SequenceEqual(draft.Chart))
+            throw new IOException("原谱面已变化，无法直接恢复。草稿已保留。");
+        if (!_sidecar.AsSpan().SequenceEqual(draft.PreviousSidecar) &&
+            !_sidecar.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(draft.Project, VerifiedFile.Json)))
+            throw new IOException("工程信息已变化，无法直接恢复。草稿已保留。");
+        var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart), _settings.UndoLimit);
+        recovered.MarkSaved(Editor.Document);
+        Editor = recovered;
+        ProjectFile = draft.Project;
+        foreach (var pair in draft.TextDrafts ?? []) TextDrafts[pair.Key] = pair.Value;
+        HasPendingRecovery = false;
+    }
+
+    public async Task DiscardDraftAsync(CancellationToken token = default)
+    {
+        await _writes.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            await ClearDraftAsync(token).ConfigureAwait(false);
+            HasPendingRecovery = false;
+        }
+        finally { _writes.Release(); }
+    }
+
+    public async Task RunAutoSaveAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(_settings.AutoSaveSeconds));
+        while (await timer.WaitForNextTickAsync(token))
+            if (!HasPendingRecovery)
+                await SaveDraftAsync(token);
+    }
+
+    public Task SaveDraftAsync(CancellationToken token = default) => WriteAsync(true, token);
+    public Task SaveAsync(CancellationToken token = default) => WriteAsync(false, token);
+
+    private async Task WriteAsync(bool draftOnly, CancellationToken token)
+    {
+        await _writes.WaitAsync(token);
+        try
+        {
+            if (HasPendingRecovery)
+                throw new InvalidOperationException("请先恢复或放弃上次的草稿。");
+            var document = Editor.Document;
+            var project = ProjectFile;
+            var bytes = document.GetEncodedBytes();
+            bool changed = !_original.AsSpan().SequenceEqual(bytes);
+            if (!draftOnly && TextDrafts.Count > 0)
+                throw new InvalidOperationException("请先修复未完成的文本草稿。");
+            if (changed || project != _savedProject || TextDrafts.Count > 0)
+            {
+                var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts), VerifiedFile.Json);
+                if (!draft.AsSpan().SequenceEqual(_draft))
+                {
+                    await VerifiedFile.WriteAsync(DraftPath, draft, _draft, token);
+                    _draft = draft;
+                }
+            }
+            else
+                await ClearDraftAsync(token);
+            if (draftOnly)
+                return;
+
+            await VerifiedFile.CheckAsync(ChartPath, _original, token);
+            await VerifiedFile.CheckAsync(ProjectPath, _sidecar, token);
+            if (_sidecar is null || project != _savedProject)
+            {
+                var metadata = JsonSerializer.SerializeToUtf8Bytes(project, VerifiedFile.Json);
+                await VerifiedFile.WriteAsync(ProjectPath, metadata, _sidecar, token, backup: true);
+                _sidecar = metadata;
+                _savedProject = project;
+            }
+            if (changed)
+            {
+                await VerifiedFile.WriteAsync(ChartPath, bytes, _original, token, chart: true, backup: true);
+                _original = bytes;
+            }
+            Editor.MarkSaved(document);
+            await ClearDraftAsync(CancellationToken.None);
+        }
+        finally { _writes.Release(); }
+    }
+
+    private async Task ClearDraftAsync(CancellationToken token)
+    {
+        if (_draft is null)
+            return;
+        await VerifiedFile.CheckAsync(DraftPath, _draft, token);
+        File.Delete(DraftPath);
+        _draft = null;
+    }
+
+    /// <summary>Only export the standard text file. Do not package private editor state or source media.</summary>
+    public async Task ExportAsync(string targetDirectory, CancellationToken token = default)
+    {
+        string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
+        if (Directory.Exists(target) || File.Exists(target))
+            throw new IOException("导出目标已存在，请指定一个新目录。");
+        var bytes = Editor.Document.GetEncodedBytes();
+        string staging = Path.Combine(Path.GetDirectoryName(target)!, $".export-{Guid.NewGuid():N}");
+        try
+        {
+            await VerifiedFile.WriteAsync(Path.Combine(staging, "maidata.txt"), bytes, null, token, chart: true)
+                .ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            Directory.Move(staging, target);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+            {
+                File.Delete(Path.Combine(staging, "maidata.txt"));
+                Directory.Delete(staging);
+            }
+        }
+    }
+}

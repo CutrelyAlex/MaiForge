@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia.Controls;
+using MaiForge.Simai;
+using System.IO.Compression;
+using System.Text;
+
+namespace MaiForge.Desktop;
+
+public sealed partial class MainWindow
+{
+    private static readonly string[] AudioExtensions = [".wav", ".ogg", ".mp3", ".flac", ".m4a", ".aac", ".opus"];
+    private static readonly string[] ImageExtensions = [".jpg", ".png", ".jpeg", ".webp"];
+    private static readonly string[] VideoExtensions = [".mp4", ".mkv", ".mov", ".webm", ".avi"];
+    private async Task<bool> CanLeave()
+    {
+        FlushText();
+        if (_take.Count > 0) Pause();
+        if (!Dirty) return true;
+        int choice = await Dialog("有未保存的修改", [Label("继续前是否保存当前工程？放弃会同时删除本次恢复草稿。")], "保存", "放弃修改", "取消");
+        if (choice == 1) return await SaveProject(false);
+        if (choice != 2) return false;
+        if (_session != null) await _session.DiscardDraftAsync();
+        return true;
+    }
+
+    private void ClosingEditor(object? sender, WindowClosingEventArgs e)
+    {
+        if (_closeAllowed) return;
+        if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
+        if (_take.Count > 0) Pause();
+        FlushText();
+        if (!_busy && !Dirty) return;
+        e.Cancel = true;
+        if (_busy) return;
+        Run(async () =>
+        {
+            await Task.Yield();
+            if (!await CanLeave()) return;
+            _closeAllowed = true;
+            Close();
+        });
+    }
+    private void ResetSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background)
+    {
+        Pause(); CancelGesture();
+        _looseDrafts.Clear();
+        _draftRedo = null;
+        _editor = editor; _session = session; _source = source;
+        _id = session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
+        _track = track; _background = background;
+        _mediaDirty = false;
+        _art.LoadBackground(null);
+        _art.SetVideo(null);
+        ReleaseArchive();
+        _hidden.Clear(); _locked.Clear(); _marks.Clear();
+        _loopA = session?.ProjectFile.LoopStart ?? 0; _loopB = session?.ProjectFile.LoopEnd ?? 0;
+        _marks.AddRange(session?.ProjectFile.Markers ?? []);
+        _seconds = 0; _origin = -.15;
+        BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
+        Reload();
+        SetTool(Tool.Select);
+        if (_background != null) Guard(() => _art.LoadBackground(_background));
+        Redraw();
+    }
+    private async Task NewSong()
+    {
+        if (!await CanLeave()) return;
+        ResetSong(new(SimaiDocument.Parse(Blank)), null, "新工程", null, null);
+        SelectTab(2);
+        Info("新工程   ·   导入音频后可调整 BPM 和首拍偏移");
+    }
+
+    private async Task Import()
+    {
+        string? path = await ChooseFile("导入音频", AudioExtensions);
+        if (path == null) return;
+        bool blank = _source == "内置练习" && !Dirty;
+        if (!blank && Chart.Notes.Count > 0)
+        {
+            int choice = await Dialog("导入音频", [Label(Path.GetFileName(path))], "用于当前谱面", "新建空谱", "取消");
+            if (choice is not (1 or 2)) return;
+            blank = choice == 2;
+        }
+        if (blank && !await CanLeave()) return;
+        Pause();
+        Layout.IsEnabled = false;
+        Info("解码音频并生成波形…");
+        var audio = await AudioTrack.Load(path);
+        if (blank || _session == null && !_editor.IsDirty && _source == "新工程")
+        {
+            var text = ChartEdit.Field(Blank, "title", Path.GetFileNameWithoutExtension(path));
+            ResetSong(new(SimaiDocument.Parse(text)), null, "新工程", audio, null);
+        }
+        _track = audio; _mediaDirty = true;
+        SelectTab(2);
+        RefreshHeader(); Redraw();
+        Info("音频已载入   ·   设置 BPM 和首拍后点击“应用工程信息”");
+    }
+    private async Task ChooseSkin()
+    {
+        var folder = await ChooseFolder("选择包含 tap.png 和 star.png 的皮肤目录");
+        if (folder == null) return;
+        ApplySkin(folder);
+    }
+    private void ApplySkin(string? folder)
+    {
+        if (folder == null) throw new IOException("皮肤尚未安装。请选择其他皮肤目录。");
+        _art.LoadSkin(folder);
+        Redraw();
+        LocalMedia.RememberSkin(folder);
+        Info("皮肤  ·  " + Path.GetFileName(folder) + "    " + _art.Skin.Count + " 张贴图");
+    }
+    private async Task BackgroundImage()
+    {
+        var file = await ChooseFile("导入背景图", ImageExtensions);
+        if (file == null) return;
+        _art.LoadBackground(file); _background = file; _mediaDirty = true;
+        Redraw(); RefreshHeader();
+    }
+    private void SetVideo(string? file)
+    {
+        _art.SetVideo(file == null ? null : new BackgroundPreview(file, Field.InvalidateVisual, Error));
+        _art.Video?.Seek(_seconds);
+    }
+    private void ReloadBackground()
+    {
+        _art.LoadBackground(_background);
+        SetVideo(_art.Video?.Path);
+        Redraw();
+    }
+    private async Task BackgroundVideo()
+    {
+        var file = await ChooseFile("导入背景视频（仅画面）", VideoExtensions);
+        if (file == null) return;
+        SetVideo(file); _mediaDirty = true;
+        Redraw(); RefreshHeader();
+        Info("已载入背景视频。关闭判定区可查看完整背景。");
+    }
+
+    private static string? ResolveMedia(string root, string? name, string[] extensions, params string[] stems)
+    {
+        if (name != null)
+        {
+            if (Path.GetFileName(name) != name || !extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase))
+                throw new FormatException("工程的素材路径或类型无效。");
+            var file = Path.Combine(root, name);
+            return File.Exists(file) ? file : null;
+        }
+        return stems.SelectMany(stem => extensions.Select(e => Path.Combine(root, stem + e))).FirstOrDefault(File.Exists);
+    }
+    private string? _archiveRoot;
+    private void ReleaseArchive()
+    {
+        var root = _archiveRoot;
+        _archiveRoot = null;
+        if (root == null) return;
+        try { Directory.Delete(root, true); }
+        catch (IOException) { _ = RetryCleanup(root); }
+        catch (UnauthorizedAccessException) { _ = RetryCleanup(root); }
+
+        static async Task RetryCleanup(string root)
+        {
+            // A closing preview decoder may still hold the extracted video on Windows.
+            for (int i = 0; i < 6; i++)
+            {
+                await Task.Delay(50 << i).ConfigureAwait(false);
+                if (!Directory.Exists(root)) break;
+                try { Directory.Delete(root, true); break; }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+    private async Task Open()
+    {
+        var file = await PickProjectPath(false, false);
+        if (file == null || !await CanLeave()) return;
+        await ImportProject(file);
+    }
+    private async Task OpenFolder()
+    {
+        var folder = await PickProjectPath(true, false);
+        if (folder == null || !await CanLeave()) return;
+        await ImportProject(folder);
+    }
+    private async Task ImportProject(string path)
+    {
+        if (Directory.Exists(path)) path = Path.Combine(path, "maidata.txt");
+        if (Path.GetExtension(path).ToLowerInvariant() is ".adx" or ".zip")
+        {
+            var temp = Directory.CreateTempSubdirectory("MaiForge-Import-");
+            try
+            {
+                Layout.IsEnabled = false;
+                Info("正在读取 " + Path.GetFileName(path));
+                var source = await ChartPackage.ExtractAsync(path, temp.FullName);
+                var previous = _editor;
+                await ReadSong(source, true);
+                if (previous == _editor) return;
+                _archiveRoot = temp.FullName;
+                _source = Path.GetFileName(path);
+                RefreshHeader();
+                if (Drafts.Count == 0 && _track != null) Info("压缩包已打开   ·   保存时选择工程目录，原压缩包保持不变");
+            }
+            finally
+            {
+                if (_archiveRoot != temp.FullName) temp.Delete(true);
+                Layout.IsEnabled = true;
+            }
+        }
+        else await OpenFile(path);
+    }
+    private Task OpenFile(string file) => ReadSong(file, false);
+    private async Task ReadSong(string file, bool detached)
+    {
+        Pause();
+        var root = Path.GetDirectoryName(file)!;
+        MaiForgeProjectSession? session = null;
+        SimaiDocumentEditor editor;
+        Dictionary<string, string> drafts = [];
+        try
+        {
+            if (!detached && Path.GetFileName(file).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase))
+            {
+                session = await MaiForgeProjectSession.OpenAsync(root);
+                if (session.HasPendingRecovery)
+                {
+                    int action = await Dialog("发现恢复草稿", [Label(file)], "恢复", "丢弃草稿", "取消");
+                    if (action == 1) session.RestoreDraft();
+                    else if (action == 2) await session.DiscardDraftAsync();
+                    else return;
+                }
+                editor = session.Editor;
+            }
+            else editor = new SimaiDocumentEditor(SimaiDocument.FromBytes(await File.ReadAllBytesAsync(file)));
+        }
+        catch (SimaiParseException error)
+        {
+            var (snapshot, broken) = SimaiDocument.OpenForRepair(await File.ReadAllBytesAsync(file));
+            if (broken.Count == 0) throw;
+            if (await Dialog("部分难度需要修正", [Label(error.Message), Label("问题难度会以原文草稿打开。修复后请另存新工程，原件不变。")],
+                "打开修复副本", "取消") != 1) return;
+            session = null;
+            editor = new SimaiDocumentEditor(snapshot);
+            drafts = broken;
+        }
+        var audio = ResolveMedia(root, session?.ProjectFile.AudioFile, AudioExtensions, "track", "music");
+        if (audio == null && session?.ProjectFile.AudioFile == null)
+        {
+            var choices = Directory.EnumerateFiles(root).Where(f => AudioExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                .OrderBy(f => f).ToArray();
+            if (choices.Length == 1) audio = choices[0];
+            else if (choices.Length > 1)
+            {
+                var box = Choice(choices.Select(f => Path.GetFileName(f)).ToArray());
+                if (await Dialog("选择工程音频", [box], "导入", "取消") != 1) return;
+                audio = choices[box.SelectedIndex];
+            }
+        }
+        var background = ResolveMedia(root, session?.ProjectFile.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
+        var video = ResolveMedia(root, session?.ProjectFile.VideoFile, VideoExtensions, "pv", "bg", "bga");
+        Layout.IsEnabled = false;
+        AudioTrack? decoded = null;
+        string? warning = null;
+        if (audio != null)
+        {
+            Info("正在载入音频…");
+            try { decoded = await AudioTrack.Load(audio); }
+            catch (Exception ex) { warning = ex.Message; }
+        }
+        else if (session?.ProjectFile.AudioFile != null) warning = "找不到工程音频，请重新导入。";
+        ResetSong(editor, session, Path.GetFileName(file), decoded, background);
+        if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
+            !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
+            session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
+        SetVideo(video);
+        if (drafts.Count > 0)
+        {
+            foreach (var pair in drafts) Drafts.Add(pair.Key, pair.Value);
+            _id = drafts.Keys.First(); Reload();
+            Error("修复副本    ·    待修正难度 " + string.Join("、", drafts.Keys.Select(Difficulty)));
+            return;
+        }
+        if (warning != null) Error(warning);
+        else Info("已打开 " + file);
+    }
+
+    private async Task<bool> SaveProject(bool copy)
+    {
+        CheckDrafts();
+        Pause();
+        string? target = null;
+        if (_session == null || copy)
+        {
+            target = await PickProjectPath(true, true);
+            if (target == null) return false;
+        }
+        string destination = target ?? _session!.RootDirectory;
+        if (await Dialog("确认保存工程", [Label("保存位置"), Label(Path.Combine(destination, "maidata.txt"), 14, "#71E2C7"),
+            Label(target == null ? "保存全部难度和工程信息，替换前备份旧谱面。" : "新工程会包含谱面、音频和背景素材。")], "保存", "取消") != 1) return false;
+        Layout.IsEnabled = false;
+        await WriteProject(target);
+        Info("已保存   ·   " + _session!.ChartPath);
+        return true;
+    }
+    private string SafeName() => string.Concat((Doc.Metadata.Title ?? "MaiForge").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+    private void CheckDrafts()
+    {
+        FlushText();
+        if (Drafts.Count > 0) throw new InvalidOperationException("请先修正以下难度的草稿 " + string.Join("、", Drafts.Keys.Select(Difficulty)));
+    }
+    private static async Task<string?> StageMedia(string? source, string directory, string stem)
+    {
+        if (source == null) return null;
+        if (string.Equals(Path.GetDirectoryName(source), directory, StringComparison.OrdinalIgnoreCase)) return Path.GetFileName(source);
+        string name = stem + Path.GetExtension(source).ToLowerInvariant();
+        if (File.Exists(Path.Combine(directory, name))) name = $"{stem}-{Guid.NewGuid():N}" + Path.GetExtension(source);
+        string target = Path.Combine(directory, name);
+        string temporary = target + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using (var input = File.OpenRead(source))
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await input.CopyToAsync(output);
+            File.Move(temporary, target);
+        }
+        finally { File.Delete(temporary); }
+        return name;
+    }
+    private async Task WriteProject(string? target)
+    {
+        CheckDrafts();
+        var session = _session;
+        if (target != null)
+        {
+            RequireEmpty(target);
+            var staging = Path.Combine(Path.GetDirectoryName(target)!, ".studio-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(staging);
+            try
+            {
+                await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), Doc.GetEncodedBytes());
+                var audio = await StageMedia(_track?.Path, staging, "track");
+                var bg = await StageMedia(_background, staging, "bg");
+                var video = await StageMedia(_art.Video?.Path, staging, "pv");
+                var next = await MaiForgeProjectSession.OpenAsync(staging);
+                next.SelectDifficulty(_id); next.SetMedia(audio, bg, video);
+                next.SetTimeline(_marks, _loopA, _loopB);
+                await next.SaveAsync();
+                PublishDirectory(staging, target);
+            }
+            finally
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            }
+            session = await MaiForgeProjectSession.OpenAsync(target);
+            session.AttachSavedEditor(_editor);
+        }
+        else if (session != null)
+        {
+            session.SelectDifficulty(_id);
+            session.SetTimeline(_marks, _loopA, _loopB);
+            if (_mediaDirty)
+            {
+                string? audio = _track == null ? session.ProjectFile.AudioFile : await StageMedia(_track.Path, session.RootDirectory, "track");
+                string? bg = _background == null ? session.ProjectFile.BackgroundFile : await StageMedia(_background, session.RootDirectory, "bg");
+                string? video = _art.Video == null ? session.ProjectFile.VideoFile : await StageMedia(_art.Video.Path, session.RootDirectory, "pv");
+                session.SetMedia(audio, bg, video);
+            }
+            await session.SaveAsync();
+        }
+        else throw new InvalidOperationException("请选择工程目录。");
+        _session = session;
+        if (_track != null && session.ProjectFile.AudioFile is { } name)
+            _track = _track with { Path = Path.Combine(session.RootDirectory, name) };
+        if (_background != null && session.ProjectFile.BackgroundFile is { } image)
+            _background = Path.Combine(session.RootDirectory, image);
+        if (_art.Video is { } previous && session.ProjectFile.VideoFile is { } clip)
+        {
+            SetVideo(Path.Combine(session.RootDirectory, clip));
+            if (_archiveRoot != null) await previous.Completion;
+        }
+        ReleaseArchive();
+        _source = "maidata.txt"; _mediaDirty = false;
+        RefreshHeader();
+    }
+
+    private static void RequireEmpty(string path)
+    {
+        if (File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
+            throw new IOException("目标目录非空，请选择空目录或新建目录。");
+    }
+    private static void PublishDirectory(string staging, string target)
+    {
+        RequireEmpty(target);
+        if (!Directory.Exists(target)) { Directory.Move(staging, target); return; }
+        foreach (string file in Directory.GetFiles(staging)) File.Move(file, Path.Combine(target, Path.GetFileName(file)));
+        foreach (string dir in Directory.GetDirectories(staging)) Directory.Move(dir, Path.Combine(target, Path.GetFileName(dir)));
+    }
+    private async Task ExportFolder(string target)
+    {
+        RequireEmpty(target);
+        var staging = Path.Combine(Path.GetDirectoryName(target)!, ".studio-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), Doc.GetEncodedBytes());
+            await StageMedia(_track?.Path, staging, "track");
+            await StageMedia(_background, staging, "bg");
+            await StageMedia(_art.Video?.Path, staging, "pv");
+            PublishDirectory(staging, target);
+        }
+        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+    }
+
+    private static async Task AddAudio(ZipArchive zip, AudioTrack track, bool adx)
+    {
+        string ext = Path.GetExtension(track.Path).ToLowerInvariant();
+        if (!adx || ext is ".mp3" or ".ogg")
+        {
+            await zip.CreateEntryFromFileAsync(track.Path, "track" + ext, CompressionLevel.NoCompression);
+            return;
+        }
+        // The ADX package reader looks for track.mp3, then track.ogg.
+        using var encoder = Ffmpeg.Start(["-v", "error", "-nostdin", "-i", track.Path, "-map", "0:a:0",
+            "-ac", "2", "-ar", "48000", "-c:a", "libvorbis", "-q:a", "8", "-f", "ogg", "pipe:1"]);
+        var log = encoder.StandardError.ReadToEndAsync();
+        try
+        {
+            await using var output = zip.CreateEntry("track.ogg", CompressionLevel.NoCompression).Open();
+            await encoder.StandardOutput.BaseStream.CopyToAsync(output);
+            await encoder.WaitForExitAsync();
+            if (encoder.ExitCode != 0) throw new IOException("ADX 音频转换失败  " + await log);
+        }
+        finally { Ffmpeg.Stop(encoder); }
+    }
+
+    private async Task WriteChart(string path, bool bundle)
+    {
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            if (bundle)
+            {
+                await using var zip = ZipFile.Open(temp, ZipArchiveMode.Create, Encoding.UTF8);
+                await using (var entry = zip.CreateEntry("maidata.txt").Open()) await entry.WriteAsync(Doc.GetEncodedBytes());
+                bool adx = Path.GetExtension(path).Equals(".adx", StringComparison.OrdinalIgnoreCase);
+                if (adx)
+                {
+                    await using var metadata = zip.CreateEntry("chart.json").Open();
+                    await metadata.WriteAsync(ChartPackage.AdxMetadata(Doc));
+                }
+                if (_track != null) await AddAudio(zip, _track, adx);
+                if (_background != null) await zip.CreateEntryFromFileAsync(_background, "bg" + Path.GetExtension(_background), CompressionLevel.NoCompression);
+                if (_art.Video != null) await zip.CreateEntryFromFileAsync(_art.Video.Path, "pv" + Path.GetExtension(_art.Video.Path), CompressionLevel.NoCompression);
+            }
+            else await File.WriteAllBytesAsync(temp, Doc.GetEncodedBytes());
+            File.Move(temp, path);
+        }
+        finally { File.Delete(temp); }
+    }
+}

@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Input;
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using static MaiForge.Desktop.FieldGeometry;
+
+namespace MaiForge.Desktop;
+
+public sealed partial class MainWindow
+{
+    private enum Drag { Audio, Marker, Scrub, Pan, Box, Place, Move, Stretch, Delete }
+    private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
+        double Origin, long Revision, IPointer Pointer, bool Right)
+    {
+        public Point To = From;
+        public int MarkerIndex = -1;
+        public double PixelsPerSecond;
+        public double AudioShift => Math.Round((To.X - From.X) / PixelsPerSecond, 6);
+        public double ToTime(double x) => Origin + (x - Gutter) / PixelsPerSecond;
+    }
+    private Gesture? _gesture;
+    private readonly Cursor _audioCursor = new(StandardCursorType.SizeWestEast);
+    private bool _overAudio;
+    private bool _paintRun = true;
+    private (int Key, Beat Beat, NoteFlags Flags)? _star;
+    private SKPoint Local(Point p)
+    {
+        var w = (float)Field.Bounds.Width; var h = (float)Field.Bounds.Height;
+        float scale = Playfield.Scale(w, h, _display.Zoom);
+        return new((float)(p.X - w / 2) / scale, (float)(p.Y - h / 2) / scale);
+    }
+    private void WireGestures()
+    {
+        Timeline.Draw = DrawTimeline;
+        Field.Draw = (d, w, h) =>
+        {
+            int active = _star?.Key ?? 0;
+            var g = _gesture;
+            if (g is { OnField: true }) active = KeyAt(Local(g.To));
+            Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
+                _preview ? null : _selected, active, Hidden);
+            if (g is { OnField: true } || _star.HasValue)
+            {
+                d.C.Save();
+                d.C.Translate(w / 2, h / 2);
+                d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
+                if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
+                if (g is { OnField: true })
+                {
+                    var to = Local(g.To);
+                    bool touch = _tool is Tool.Touch or Tool.TouchHold || g.Hit is { Note.Kind: SimaiNoteKind.Touch or SimaiNoteKind.TouchHold };
+                    var at = touch ? Zone(ZoneAt(to)) : Key(KeyAt(to));
+                    if (!touch) d.Line(Key(KeyAt(Local(g.From))), at, 0x8857EECC, 8);
+                    d.Ring(at, 49, Playfield.Mint, 6);
+                }
+                d.C.Restore();
+            }
+        };
+        foreach (var surface in new[] { Timeline, Field })
+        {
+            bool field = surface == Field;
+            surface.PointerPressed += (_, e) => Guard(() => Press(surface, field, e));
+            surface.PointerMoved += (_, e) =>
+            {
+                if (_gesture is not { } g || g.OnField != field)
+                {
+                    if (!field)
+                    {
+                        var pos = e.GetPosition(surface);
+                        bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < Top;
+                        surface.Cursor = overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
+                        if (overAudio && !_overAudio) Info("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐");
+                        _overAudio = overAudio;
+                    }
+                    return;
+                }
+                g.To = e.GetPosition(surface);
+                if (g.Mode == Drag.Audio)
+                    Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消");
+                else if (g.Mode == Drag.Marker)
+                {
+                    Info($"标记   {Clock(Math.Max(StartTime, g.ToTime(g.To.X)))}   ·   松手移动，双击删除");
+                }
+                else if (g.Mode == Drag.Scrub) Seek(g.ToTime(g.To.X), false);
+                else if (g.Mode == Drag.Pan) _origin = Math.Max(StartTime - 1, g.Origin - (g.To.X - g.From.X) / _pps);
+                else
+                {
+                    string target = field ? _tool is Tool.Touch or Tool.TouchHold ? ZoneAt(Local(g.To)) : $"{KeyAt(Local(g.To))} 号键"
+                        : $"拍位 {SnapAt(Time(g.To.X))}    轨道 {Row(g.To.Y)}";
+                    Info($"{target}     ·     松手提交     Esc 取消");
+                }
+                Redraw();
+            };
+            surface.PointerReleased += (_, e) =>
+            {
+                if (_gesture is not { } g || g.OnField != field) return;
+                g.To = e.GetPosition(surface);
+                _gesture = null;
+                e.Pointer.Capture(null);
+                Guard(() => Release(g));
+                Redraw();
+                e.Handled = true;
+            };
+            surface.PointerExited += (_, _) => { if (!field) _overAudio = false; };
+            surface.PointerCaptureLost += (_, _) => { surface.Cursor = null; _gesture = null; Redraw(); };
+            surface.PointerWheelChanged += (_, e) =>
+            {
+                if (_gesture != null) { e.Handled = true; return; }
+                if (field && e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomField(e.Delta.Y > 0 ? .1f : -.1f);
+                else if (field) StepCursor(e.Delta.Y > 0 ? -1 : 1);
+                else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomTimeline(e.Delta.Y > 0 ? 1.2 : 1 / 1.2, e.GetPosition(surface).X);
+                else { _origin = Math.Max(StartTime - 1, _origin - (e.Delta.Y + e.Delta.X) * 100 / _pps); Redraw(); }
+                e.Handled = true;
+            };
+        }
+    }
+    private Hit? Pick(Point point, bool field)
+    {
+        if (!field)
+            return _hits.Where(h => Math.Abs(h.X - point.X) < 10 && Math.Abs(h.Y - point.Y) < Math.Max(3, RowHeight * .5))
+                .OrderBy(h => Math.Abs(h.X - point.X) + Math.Abs(h.Y - point.Y)).Cast<Hit?>().FirstOrDefault();
+        var p = Local(point);
+        foreach (var v in _scene.Notes.OrderBy(n => Math.Abs((double)n.Note.TimeSeconds - _seconds)))
+        {
+            var n = v.Note;
+            if (Hidden(n)) continue;
+            int key = Notation.Key(n);
+            double lead = (double)n.TimeSeconds - _seconds;
+            double approach = key == 0 ? _display.TouchApproach : _display.Approach;
+            if (lead > approach || _seconds > (double)n.EndSeconds + .05) continue;
+            var center = key == 0 ? Zone(Notation.Zone(n)) : Key(key, _display.Radius(lead));
+            if ((center - p).Length < 64) return new Hit(n, center.X, center.Y, false);
+            int index = 0;
+            foreach (var segment in n.Branches.SelectMany(b => b.Segments))
+            {
+                if ((Key(segment.Path[^1] - '0') - p).Length < 55) return new Hit(n, 0, 0, true, index);
+                index++;
+            }
+        }
+        return null;
+    }
+
+    private void Press(StudioCanvas surface, bool field, PointerPressedEventArgs e)
+    {
+        var p = e.GetPosition(surface);
+        double origin = _origin;
+        int marker = -1;
+        var buttons = e.GetCurrentPoint(surface).Properties;
+        bool right = buttons.IsRightButtonPressed;
+        surface.Focus();
+        e.Handled = true;
+        if (field && Record.IsChecked == true && _transport.Running)
+        {
+            if (Local(p).Length <= 570)
+                CaptureKey(_tool == Tool.Touch ? ZoneAt(Local(p)) : KeyAt(Local(p)).ToString(), e.KeyModifiers);
+            return;
+        }
+        if (!field && p.X < Gutter)
+        {
+            if (p.Y < Ruler) return;
+            int row = Row(p.Y);
+            if (row == 0)
+            {
+                if (p.X > 100) ToggleMute();
+                else if (p.X > 73) _waveform = !_waveform;
+                else Run(Import);
+            }
+            else if (p.X > 73)
+            {
+                var list = p.X > 100 ? _locked : _hidden;
+                int lane = _rows[row - 1];
+                if (!list.Add(lane)) list.Remove(lane);
+                Info(list == _locked ? "切换轨道锁定   ·   仅限制可视化编辑" : "已切换轨道可见性");
+            }
+            else SelectNotes(Chart.Notes.Where(n => Lane(n) == row));
+            Redraw();
+            return;
+        }
+        Drag mode;
+        Hit? hit = null;
+        if (!field && p.Y >= Ruler && p.Y < Top && _track != null && buttons.IsLeftButtonPressed
+            && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            PauseAndUpdate(false);
+            BeforeEdit();
+            surface.Cursor = _audioCursor;
+            mode = Drag.Audio;
+        }
+        else if (buttons.IsMiddleButtonPressed || _tool == Tool.Pan) mode = Drag.Pan;
+        else if (!field && p.Y < Ruler && (marker = _marks.FindIndex(t => Math.Abs(X(t) - p.X) <= 8)) != -1)
+        {
+            if (e.ClickCount >= 2 || right)
+            {
+                _marks.RemoveAt(marker);
+                TimelineChanged(); Info("已清除标记"); return;
+            }
+            if (_transport.Running) PauseAndUpdate(false);
+            mode = Drag.Marker;
+        }
+        else if (!field && p.Y < Ruler && (e.ClickCount >= 2 || right))
+        {
+            _marks.Add(Math.Max(StartTime, origin + (p.X - Gutter) / _pps));
+            TimelineChanged(); Info("拖动标记移动，双击标记清除"); return;
+        }
+        else if (!field && (p.Y < Top || _preview))
+        {
+            if (p.Y >= Ruler && p.Y < Top && _track == null) { Run(Import); return; }
+            PauseAndUpdate(false); Seek(origin + (p.X - Gutter) / _pps, false); mode = Drag.Scrub;
+        }
+        else
+        {
+            if (_preview) { TogglePlay(); return; }
+            if (field && Local(p).Length > 578) return;
+            if (_transport.Running) PauseAndUpdate(false);
+            BeforeEdit();
+            hit = Pick(p, field);
+            if (right && _star != null) { CancelGesture(); return; }
+            if (_tool == Tool.Erase || right && !(field && _tool is Tool.Touch or Tool.TouchHold)) mode = Drag.Delete;
+            else if (_tool != Tool.Select) mode = Drag.Place;
+            else if (hit.HasValue)
+            {
+                var n = hit.Value.Note;
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                {
+                    SelectNotes(_selected.Contains(n.Id) ? Selection.Where(item => item != n) : Selection.Append(n));
+                    return;
+                }
+                if (!_selected.Contains(n.Id)) SelectNotes([n]);
+                mode = hit.Value.Tail && (_drawSlides || !Notation.IsSlide(n)) ? Drag.Stretch : Drag.Move;
+            }
+            else mode = Drag.Box;
+        }
+        _gesture = new Gesture(mode, field, p, e.KeyModifiers, Modifiers(e.KeyModifiers), hit, origin, _editor.Revision, e.Pointer, right) { MarkerIndex = marker, PixelsPerSecond = _pps };
+        e.Pointer.Capture(surface);
+        Redraw();
+    }
+
+    private void Release(Gesture g)
+    {
+        if (g.Revision != _editor.Revision) throw new InvalidOperationException("谱面已更新，请重新操作。");
+        var a = g.From; var b = g.To;
+        bool drag = Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 4;
+        var area = new Rect(a, b).Normalize();
+        int first = g.OnField ? KeyAt(Local(a)) : !Types && Row(a.Y) is >= 1 and <= 8 ? Row(a.Y) : _key;
+        int end = g.OnField ? KeyAt(Local(b)) : !Types && Row(b.Y) is >= 1 and <= 8 ? Row(b.Y) : _endKey;
+        var start = g.OnField ? CursorBeat : SnapAt(g.ToTime(a.X));
+        var finish = g.OnField ? CursorBeat : SnapAt(g.ToTime(b.X));
+        var note = g.Hit?.Note;
+        switch (g.Mode)
+        {
+            case Drag.Pan: return;
+            case Drag.Audio:
+                if (g.AudioShift == 0) return;
+                var adjusted = (Doc.Metadata.FirstBeatSeconds ?? 0) - (decimal)g.AudioShift;
+                var next = SimaiDocument.Parse(ChartEdit.Field(Doc.Text, "first", Num(adjusted)), Doc.HasUtf8Bom);
+                if (_editor.Apply(next, _editor.Selected, "校准原曲"))
+                {
+                    _draftRedo = null;
+                    _origin = g.Origin - g.AudioShift;
+                    _seconds = Math.Max(StartTime, _seconds - g.AudioShift);
+                    Reload(followCursor: false);
+                    Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {Num(adjusted)} 秒   ·   Ctrl+Z 撤销");
+                }
+                return;
+            case Drag.Scrub: Seek(g.ToTime(b.X), false); return;
+            case Drag.Marker:
+                if (g.MarkerIndex < 0 || g.MarkerIndex >= _marks.Count) return;
+                if (drag)
+                {
+                    _marks[g.MarkerIndex] = Math.Max(StartTime, g.ToTime(b.X));
+                    TimelineChanged();
+                    Info("已移动标记   ·   双击清除");
+                }
+                else Seek(_marks[g.MarkerIndex], false);
+                return;
+            case Drag.Box:
+            case Drag.Delete:
+                var notes = drag && !g.OnField ? _hits.Where(h => area.Contains(new Point(h.X, h.Y))).Select(h => h.Note).Distinct().ToArray()
+                    : note == null ? [] : new[] { note };
+                if (g.Mode == Drag.Delete)
+                {
+                    if (notes.Length > 0) Change(notes, [], "擦除音符");
+                }
+                else
+                {
+                    SelectNotes(g.Mods.HasFlag(KeyModifiers.Control) ? Selection.Concat(notes) : notes);
+                    if (!drag && !g.OnField) Seek(At(start), false);
+                    Info($"选中 {_selected.Count} 个音符   ·   B 绝赞   ·   X 保护套   ·   Delete 删除");
+                }
+                return;
+            case Drag.Place:
+                var tool = _tool;
+                if (!g.OnField && !Types)
+                {
+                    if (Row(a.Y) == 9) tool = Tool.Touch;
+                    else if (Row(a.Y) == 10) tool = Tool.TouchHold;
+                }
+                bool slide = tool is Tool.Slide or Tool.Wifi;
+                if (_paintRun && !g.OnField && drag && start != finish && tool is Tool.Tap or Tool.Touch)
+                {
+                    var run = new List<Placement>();
+                    int count = checked((int)Math.Round(Math.Abs((finish - start).ToDecimal()) / Step.ToDecimal()));
+                    if (count is < 1 or > 4096) throw new ArgumentException("笔刷范围过长，请缩小选区。");
+                    int finalKey = Types || Row(b.Y) is 0 or > 8 ? first : end;
+                    var at = start;
+                    for (int i = 0; i <= count; i++)
+                    {
+                        int key = (int)Math.Round(first + (finalKey - first) * (double)i / count);
+                        run.Add(new(at, Notation.SetFlags(tool == Tool.Touch ? _zone : key.ToString(), g.Flags)));
+                        at = finish.CompareTo(start) > 0 ? at + Step : at - Step;
+                    }
+                    Change([], run, $"连续放置 {run.Count} 个音符");
+                    Seek(At(finish));
+                    return;
+                }
+                if (g.OnField && slide)
+                {
+                    if (!drag && _star == null)
+                    {
+                        _star = (first, start, g.Flags);
+                        Info("星星起点 " + first + "    ·    单击终点，Esc 取消");
+                        return;
+                    }
+                    if (_star is { } head)
+                    {
+                        Place(tool, head.Beat, head.Key, _zone, head.Flags, end);
+                        _star = null;
+                        return;
+                    }
+                }
+                if (!drag && !g.OnField) end = tool == Tool.Wifi ? Notation.Wrap(first + 4) : _endKey;
+                decimal? length = null;
+                if (!g.OnField && drag && tool is Tool.Hold or Tool.TouchHold or Tool.Wifi or Tool.Slide)
+                {
+                    var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - (slide ? _wait : 0);
+                    if (diff > 0) length = Math.Round(diff, 6);
+                    else if (!slide) throw new ArgumentException("请向右拖出时长。");
+                }
+                Place(tool, start, first, g.OnField ? ZoneAt(Local(a)) : _zone, g.Flags, end, length, g.Right);
+                return;
+            case Drag.Move when note != null:
+                if (!drag) { Seek((double)note.TimeSeconds); return; }
+                var delta = finish - start;
+                int shift = (Types || Row(b.Y) is 0 or > 8) && !g.OnField || Notation.Key(note) == 0 ? 0 : end - (g.OnField ? Notation.Key(note) : first);
+                ApplyTo(n =>
+                {
+                    string text = n.Token;
+                    if (Notation.Key(n) == 0 && g.OnField) text = ZoneAt(Local(b)) + n.Token[Notation.HeadSize(n.Token)..];
+                    else if (shift != 0)
+                    {
+                        var temp = n;
+                        for (int k = 0; k < Math.Abs(shift); k++)
+                            temp = temp with { Token = Notation.Map(temp, shift > 0 ? Transform.Clockwise : Transform.Counterclockwise) };
+                        text = temp.Token;
+                    }
+                    return new Placement(n.SlotBeat + delta, text, n.Stagger);
+                }, "移动选区");
+                Seek(At(note.SlotBeat + delta));
+                return;
+            case Drag.Stretch when note != null:
+                string token = note.Token;
+                if (Notation.IsSlide(note))
+                {
+                    int index = g.Hit!.Value.Segment;
+                    var segment = note.Branches.SelectMany(b => b.Segments).ElementAt(index);
+                    if (!drag) { Seek((double)segment.EndSeconds); return; }
+                    var step = SlideEditing.Steps(token).Where(s => s.Suffix.Contains('[')).ElementAt(index);
+                    string time = step.Suffix;
+                    if (!g.OnField && Math.Abs(a.X - b.X) > 3)
+                    {
+                        decimal duration = Chart.Tempo.SecondsAt(finish) - segment.StartSeconds;
+                        if (duration <= 0) throw new ArgumentException("请将终点拖到等待或上段结束之后。");
+                        var branch = note.Branches[step.Branch];
+                        var bpm = Chart.Tempo.BpmAt(note.Beat);
+                        time = Notation.Length(Notation.Beats(duration * bpm / 60));
+                        if (branch.Segments[0] == segment && Math.Abs(branch.WaitSeconds * bpm - 60) > .000001m)
+                            time = "[" + Num(branch.WaitSeconds) + "##" + time[1..];
+                        if (step.Suffix.Contains('b')) time += "b";
+                    }
+                    int key = g.OnField || !Types && Row(b.Y) is >= 1 and <= 8 ? end : step.End;
+                    token = SlideEditing.Edit(token, step, step.Shape, key, step.Turn, time);
+                }
+                else if (!drag) { Seek((double)note.EndSeconds); return; }
+                else if (!g.OnField)
+                {
+                    decimal beats = (Chart.Tempo.SecondsAt(finish) - note.TimeSeconds) * Chart.Tempo.BpmAt(note.Beat) / 60;
+                    token = NoteActions.WithDuration(note, Math.Round(beats, 6));
+                }
+                Change([note], [note.At(token)], "调整终点");
+                return;
+        }
+    }
+    private void CancelGesture()
+    {
+        var active = _gesture;
+        _gesture = null; _star = null;
+        active?.Pointer.Capture(null);
+        Redraw();
+    }
+    private void StepCursor(int sign)
+    {
+        var beat = sign < 0 ? CursorBeat - Step : CursorBeat + Step;
+        Seek(At(beat.CompareTo(default) < 0 ? default : beat));
+    }
+}
