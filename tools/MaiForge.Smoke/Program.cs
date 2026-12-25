@@ -426,13 +426,26 @@ internal class Program
                     !inspector.GetVisualDescendants().OfType<ToggleButton>().Any(b => b.Content as string == "节奏"), "unified project sections");
                 await Task.Delay(90);
                 Snapshot("timing", scale);
-                Call("SelectNotes", doc.Document.Difficulties[0].Notes.Take(16).ToArray(), true);
+                Call("SelectNotes", doc.Document.Difficulties[0].Notes.Where(n => !Notation.IsSlide(n)).Take(16).ToArray(), true);
                 Call("SelectTab", 1);
                 await Task.Delay(90);
                 Snapshot("batch", scale);
+                Button Operation(string name) => inspector.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
+                Button MarkerAction(string name) => inspector.GetVisualDescendants().OfType<Button>()
+                    .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+                Assert(!MarkerAction("绝赞还原").IsEnabled && MarkerAction("绝赞标记").IsEnabled, "bulk marker availability");
+                Assert(!MarkerAction("无头星标记").IsEnabled, "non-slide selection");
                 Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "变换"));
                 await Task.Delay(90);
                 Snapshot("transform", scale);
+                Assert(!Operation("前移一格").IsEnabled && Operation("长按转连打").IsEnabled, "time and hold availability");
+                Click(Operation("星星"));
+                Call("SelectNotes", new[] { selected }, true);
+                Assert(!Operation("合成连续星星").IsEnabled && !Operation("拆分同头星").IsEnabled &&
+                    Operation("续接星星 / 添加分支").IsEnabled, "single slide availability");
+                await Task.Delay(90);
+                Snapshot("batch-slide", scale);
+                Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "标记"));
                 Call("SelectNotes", Array.Empty<SimaiNote>(), true);
                 Call("Seek", .47, true);
                 Switch("LayerDetails", true);

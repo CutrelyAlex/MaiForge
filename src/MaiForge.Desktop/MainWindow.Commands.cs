@@ -63,7 +63,7 @@ public sealed partial class MainWindow
             ("全选     Ctrl+A", SelectAll), ("复制     Ctrl+C", () => Copy(false)), ("剪切     Ctrl+X", () => Copy(true)),
             ("粘贴     Ctrl+V", Paste), ("删除     Del", DeleteNotes), ("查找     Ctrl+F", () => Run(Search)));
         MenuGroup("配置", ("#工作区", () => { }), ("保存为启动布局", SaveLayout), ("恢复默认布局", ResetLayoutNow),
-            ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); Redraw(); }
+            ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }
         ),
             ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)), ("全屏预览     F11", ToggleFull),
             ("#音符皮肤", () => { }), ("默认", () => ApplySkin(LocalMedia.Installed("默认"))),

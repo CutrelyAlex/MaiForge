@@ -9,18 +9,40 @@ public static class NoteActions
     public static Placement At(this SimaiNote n, string token) => new(n.SlotBeat, token, n.Stagger);
     public static Placement Position(this SimaiNote n) => n.At(n.Token);
 
+    public static bool Supports(SimaiNote n, NoteFlags flag) => flag switch
+    {
+        NoteFlags.SlideBreak or NoteFlags.Headless => Notation.IsSlide(n),
+        NoteFlags.Star => n.Kind == SimaiNoteKind.Tap,
+        NoteFlags.Firework => Notation.Key(n) == 0,
+        _ => true
+    };
+
+    public static bool FullyMarked(SimaiNote n, NoteFlags flag) =>
+        flag == NoteFlags.SlideBreak && n.Branches.Count > 1
+            ? n.Token[Notation.PathParts().Match(n.Token).Index..].Split('*').All(b => b.Contains('b'))
+            : Notation.Flags(n.Token).HasFlag(flag);
+
     public static IEnumerable<Placement> Toggle(IReadOnlyList<SimaiNote> notes, NoteFlags flag, bool? enable = null)
     {
-        var eligible = notes.Where(n => flag switch
+        var eligible = notes.Where(n => Supports(n, flag)).ToArray();
+        if (eligible.Length == 0) throw new ArgumentException("选区中没有适用的音符。");
+        bool add = enable ?? eligible.Any(n => !FullyMarked(n, flag));
+        return notes.Select(n => !Supports(n, flag) || (add ? FullyMarked(n, flag) : !Notation.Flags(n.Token).HasFlag(flag))
+            ? n.Position() : n.At(add ? Notation.SetFlags(n.Token, flag) : Notation.SetFlags(n.Token, 0, flag)));
+    }
+
+    // Unlike the B/X shortcuts, invert each applicable note (and each slide branch) independently.
+    public static Placement Invert(SimaiNote n, NoteFlags flag)
+    {
+        if (!Supports(n, flag)) return n.Position();
+        if (flag == NoteFlags.SlideBreak && n.Branches.Count > 1)
         {
-            NoteFlags.SlideBreak or NoteFlags.Headless => Notation.IsSlide(n),
-            NoteFlags.Star => n.Kind == SimaiNoteKind.Tap,
-            NoteFlags.Firework => Notation.Key(n) == 0,
-            _ => true
-        }).ToList();
-        if (eligible.Count == 0) throw new ArgumentException("选区中没有适用的音符。");
-        bool add = enable ?? eligible.Any(n => !Notation.Flags(n.Token).HasFlag(flag));
-        return notes.Select(n => n.At(add ? Notation.SetFlags(n.Token, flag) : Notation.SetFlags(n.Token, 0, flag)));
+            int start = Notation.PathParts().Match(n.Token).Index;
+            var branches = n.Token[start..].Split('*').Select(b => b.Contains('b') ? b.Replace("b", "") : b + "b");
+            return n.At(n.Token[..start] + string.Join("*", branches));
+        }
+        return n.At(Notation.Flags(n.Token).HasFlag(flag)
+            ? Notation.SetFlags(n.Token, 0, flag) : Notation.SetFlags(n.Token, flag));
     }
 
     public static IEnumerable<Placement> Jacks(SimaiNote note, int division, TempoMap tempo)

@@ -175,6 +175,7 @@ public sealed partial class MainWindow
                 var list = p.X > 100 ? _locked : _hidden;
                 int lane = _rows[row - 1];
                 if (!list.Add(lane)) list.Remove(lane);
+                if (list == _locked) RefreshBatch();
                 Info(list == _locked ? "切换轨道锁定   ·   仅限制可视化编辑" : "已切换轨道可见性");
             }
             else SelectNotes(Chart.Notes.Where(n => Lane(n) == row));

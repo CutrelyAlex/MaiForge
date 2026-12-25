@@ -239,7 +239,7 @@ public sealed partial class MainWindow : Window
         Volume.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) UpdateVolume(); };
         UpdateVolume();
         Answer.Click += (_, _) => _transport.SetVolume(PlaybackMix);
-        GridSize.SelectionChanged += (_, _) => UpdateCursor();
+        GridSize.SelectionChanged += (_, _) => { UpdateCursor(); RefreshBatch(); };
         MarkA.Click += (_, _) => SetLoop(true);
         MarkB.Click += (_, _) => SetLoop(false);
         More.Click += (_, _) => ZoomTimeline(1.25);

@@ -81,25 +81,37 @@ public static class SlideEditing
         return Validate(n.Token + path + Notation.Length(length));
     }
 
+    public static string? ConnectionIssue(IReadOnlyList<SimaiNote> selected)
+    {
+        if (selected.Count < 2 || selected.Any(n => n.Branches.Count != 1))
+            return "请选择至少两条没有分支的星星。";
+        int? end = null;
+        foreach (var note in selected.OrderBy(n => n.TimeSeconds))
+        {
+            if (end != null && Notation.Key(note) != end) return "相邻两条星星的终点和起点需要相同。";
+            foreach (var segment in note.Branches[0].Segments)
+            {
+                if (segment.Path.Contains('w')) return "Wifi 不能续接，请改用同头分支。";
+                if (Notation.PathParts().Count(segment.Path) > 1) return "请选择逐段计时的星星。";
+                end = segment.Path[^1] - '0';
+            }
+        }
+        return null;
+    }
+
     // Convert separate, sequential paths into one connected FESTiVAL slide. The first wait is kept.
     public static Placement Connect(IReadOnlyList<SimaiNote> selected, TempoMap tempo)
     {
+        if (ConnectionIssue(selected) is { } issue) throw new ArgumentException(issue);
         var notes = selected.OrderBy(n => n.TimeSeconds).ToArray();
-        if (notes.Length < 2 || notes.Any(n => n.Branches.Count != 1))
-            throw new ArgumentException("请选择至少两条首尾相接、没有分支的星星。");
         var first = notes[0];
-        int key = Notation.Key(first);
         var head = first.Token[..Notation.PathParts().Match(first.Token).Index];
         var output = new StringBuilder(head);
         bool firstSegment = true;
         foreach (var n in notes)
         {
-            if (Notation.Key(n) != key) throw new ArgumentException("相邻两条星星的终点和起点需要相同。");
             foreach (var s in n.Branches[0].Segments)
             {
-                if (Notation.PathParts().Matches(s.Path).Count > 1)
-                    throw new ArgumentException("请选择逐段计时的星星。");
-                key = s.Path[^1] - '0';
                 output.Append(s.Path);
                 if (firstSegment)
                 {

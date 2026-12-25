@@ -48,7 +48,7 @@ public sealed partial class MainWindow
         _tab = index;
         Properties.IsChecked = index == 0; Batch.IsChecked = index == 1; Project.IsChecked = index == 2;
         InspectorScroll.Offset = default;
-        RefreshInspector();
+        RefreshInspector(index == 1);
     }
     private void Add(params Control[] controls)
     {
@@ -62,12 +62,12 @@ public sealed partial class MainWindow
         Add(RowOf(label, box));
         return box;
     }
-    private void RefreshInspector()
+    private void RefreshInspector(bool explicitBatch = false)
     {
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
         InspectorFooter.IsVisible = false;
-        if (_selected.Count == 0 && _tool is Tool.Select or Tool.Pan or Tool.Erase)
+        if (!explicitBatch && _selected.Count == 0 && _tool is Tool.Select or Tool.Pan or Tool.Erase)
         {
             if (_tab != 2) InspectorScroll.Offset = default;
             _tab = 2;
@@ -79,8 +79,9 @@ public sealed partial class MainWindow
         var items = Selection;
         if (items.Length > 1)
         {
-            TitleRow($"选中 {items.Length} 个音符");
-            Add(Label($"{Clock((double)items.Min(n => n.TimeSeconds))}   —   {Clock((double)items.Max(n => n.EndSeconds))}"));
+            var summary = Label($"已选 {items.Length} 个音符", 14, "#F3F5FB");
+            ToolTip.SetTip(summary, $"{Clock((double)items.Min(n => n.TimeSeconds))}   —   {Clock((double)items.Max(n => n.EndSeconds))}");
+            Add(summary);
             BatchPanel();
             return;
         }
@@ -232,34 +233,33 @@ public sealed partial class MainWindow
     private static Grid Heading(string title) => Pair(Label(title, 12, "#79DDC7"),
         new Border { Background = Brush.Parse("#393D47"), Height = 1, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
 
-    private void GroupedTools(int selected, Action<int> remember, params (string Name, StackPanel Panel)[] groups)
+    private void BatchTabs(params (string Name, StackPanel Panel)[] groups)
     {
-        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 4, Margin = new Thickness(0, 0, 0, 6) };
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 5 };
         Add(tabs);
         void Activate(int index)
         {
-            remember(index);
+            _batchGroup = index;
             for (int i = 0; i < groups.Length; i++)
             {
                 ((ToggleButton)tabs.Children[i]).IsChecked = i == index;
                 groups[i].Panel.IsVisible = i == index;
             }
-            InspectorScroll.Offset = default;
         }
         for (int i = 0; i < groups.Length; i++)
         {
             int index = i;
             var tab = new ToggleButton
             {
-                Content = groups[i].Name, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(3, 5)
+                Content = groups[i].Name, HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12
             };
-            tab.Click += (_, _) => Activate(index);
+            tab.Classes.Add("category");
+            tab.Click += (_, _) => { Activate(index); InspectorScroll.Offset = default; };
             Grid.SetColumn(tab, i);
             tabs.Children.Add(tab);
             Add(groups[i].Panel);
         }
-        Activate(selected);
+        Activate(_batchGroup);
     }
     private static StackPanel Section(params Control[] children)
     {
@@ -267,36 +267,100 @@ public sealed partial class MainWindow
         foreach (var child in children) panel.Children.Add(child);
         return panel;
     }
+    private void RefreshBatch()
+    {
+        if (_tab == 1 || _tab == 0 && _selected.Count > 1) RefreshInspector(true);
+    }
+
     private void BatchPanel()
     {
         var notes = Selection;
-        if (_tab == 1) TitleRow($"已选 {notes.Length} 个音符");
+        bool locked = notes.Any(Locked);
+        if (_tab == 1) Add(Label($"已选 {notes.Length} 个音符", 14, "#F3F5FB"));
+        if (locked) Add(Label("选区含锁定轨道，请先解锁。", 12, "#FFB78F"));
+        Button Operation(string name, Action action, bool available = true, string? hint = null)
+        {
+            var button = Btn(name, action);
+            button.Classes.Add("operation");
+            button.Padding = new Thickness(2, 3);
+            button.IsEnabled = notes.Length > 0 && !locked && available;
+            string? tip = locked ? "请先解锁选中音符所在的轨道" : notes.Length == 0 ? "请先选择音符" : hint;
+            if (tip != null)
+            {
+                ToolTip.SetTip(button, tip);
+                ToolTip.SetShowOnDisabled(button, true);
+            }
+            return button;
+        }
+
         var markers = Section();
-        bool slides = notes.Any(Notation.IsSlide);
+        markers.Spacing = 4;
         foreach (var (flag, title) in new[] { (NoteFlags.Break, "绝赞"), (NoteFlags.Ex, "保护套"), (NoteFlags.SlideBreak, "星星绝赞"),
             (NoteFlags.Firework, "烟花"), (NoteFlags.Star, "星头"), (NoteFlags.Headless, "无头星") })
         {
-            if (flag is NoteFlags.SlideBreak or NoteFlags.Headless && !slides ||
-                flag == NoteFlags.Firework && !notes.Any(n => Notation.Key(n) == 0) ||
-                flag == NoteFlags.Star && !notes.Any(n => n.Kind == SimaiNoteKind.Tap)) continue;
-            markers.Children.Add(RowOf(title, Pair(Btn("添加", () => Flags(flag, true)), Btn("移除", () => Flags(flag, false)))));
+            var eligible = notes.Where(n => NoteActions.Supports(n, flag)).ToArray();
+            bool canAdd = eligible.Any(n => !NoteActions.FullyMarked(n, flag));
+            bool canRemove = eligible.Any(n => Notation.Flags(n.Token).HasFlag(flag));
+            string? reason = eligible.Length != 0 ? null : flag switch
+            {
+                NoteFlags.Star => "仅适用于 Tap",
+                NoteFlags.Firework => "仅适用于 Touch 和 Touch Hold",
+                _ => "请选择星星"
+            };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("54,*,*,*"), ColumnSpacing = 4 };
+            row.Children.Add(Label(title, 12, eligible.Length == 0 ? "#777E8D" : "#C7CDDA"));
+            void Mark(string verb, bool enabled, Action action, string tip)
+            {
+                var button = Operation(verb, action, enabled, reason ?? tip);
+                button.FontSize = 12;
+                Avalonia.Automation.AutomationProperties.SetName(button, title + verb);
+                Grid.SetColumn(button, row.Children.Count);
+                row.Children.Add(button);
+            }
+            Mark("标记", canAdd, () => Flags(flag, true), canAdd ? $"统一标记{title}" : "已全部标记");
+            Mark("还原", canRemove, () => Flags(flag, false), canRemove ? $"清除{title}标记" : "没有可还原的标记");
+            Mark("反向", eligible.Length != 0, () => ApplyTo(n => NoteActions.Invert(n, flag), $"反向标记 · {title}"),
+                $"逐个切换{title}，已标记的还原，未标记的加上");
+            markers.Children.Add(row);
         }
-        markers.Children.Add(Label("B 切换绝赞    X 切换保护套", 12));
+        markers.Children.Add(Label("反向会逐个切换选中音符的标记。", 11));
+
+        bool directional = notes.Any(n => n.Token[0] != 'C');
+        bool simultaneous = notes.Any(n => n.Stagger != 0) || notes.GroupBy(n => n.SlotBeat).Any(g => g.Count() > 1);
+        Button MapButton(string name, Transform op) => Operation(name, () => Map(op), directional, "中心触区不参与旋转和镜像");
         var position = Section(
-            Pair(Btn("↶ 45°", () => Map(Transform.Counterclockwise)), Btn("↷ 45°", () => Map(Transform.Clockwise))),
-            Pair(Btn("左右镜像", () => Map(Transform.MirrorHorizontal)), Btn("上下镜像", () => Map(Transform.MirrorVertical))),
-            Pair(Btn("前移一格", () => Move(-1)), Btn("后移一格", () => Move(1))),
-            Pair(Btn("吸附网格", () => ApplyTo(n => n.Position() with { Beat = ChartEdit.Snap(n.SlotBeat.ToDecimal(), Division) }, "吸附网格")),
-                Btn("对齐播放头", () => ApplyTo(n => n.Position() with { Beat = CursorBeat }, "对齐播放头"))),
-            Pair(Btn("长按转连打", Jacks), Btn("伪双押", Stagger)));
-        var paths = slides ? Section(
-            Pair(Btn("反转星星", () => Map(Transform.Reverse)), Btn("等待 ¼ 拍", Quarter)),
-            Pair(Btn("合并同头星", () => Merge(false)), Btn("拆分同头星", () => Merge(true))),
-            Btn("合成 FESTiVAL 连续星星", () => Run(ConnectSlides)),
-            Btn("续接星星 / 添加分支", () => Run(AppendSlide))) : Section(Label("选中星星后可编辑分支、合并或反转。"));
-        GroupedTools(_batchGroup, i => _batchGroup = i, ("标记", markers), ("变换", position), ("星星", paths));
-        Add(new Border { Height = 1, Background = Brush.Parse("#32353E"), Margin = new Thickness(0, 6) },
-            Btn("删除选区", DeleteNotes));
+            Heading("旋转与镜像"),
+            Pair(MapButton("逆时针 45°", Transform.Counterclockwise), MapButton("顺时针 45°", Transform.Clockwise)),
+            Pair(MapButton("左右镜像", Transform.MirrorHorizontal), MapButton("上下镜像", Transform.MirrorVertical)),
+            Heading("时间与对齐"),
+            Pair(Operation("前移一格", () => Move(-1), notes.All(n => n.SlotBeat.CompareTo(Step) >= 0), "不能移到第 0 拍前"),
+                Operation("后移一格", () => Move(1))),
+            Pair(Operation("吸附网格", () => ApplyTo(n => n.Position() with { Beat = ChartEdit.Snap(n.SlotBeat.ToDecimal(), Division) }, "吸附网格"),
+                    notes.Any(n => ChartEdit.Snap(n.SlotBeat.ToDecimal(), Division) != n.SlotBeat), "按当前细分对齐最近的网格"),
+                Operation("对齐播放头", () => ApplyTo(n => n.Position() with { Beat = CursorBeat }, "对齐播放头"))),
+            Heading("音符转换"),
+            Pair(Operation("长按转连打", Jacks, notes.Any(n => n.HoldLength != null), "选择 Hold 或 Touch Hold"),
+                Operation("伪双押", Stagger, simultaneous, "选择同拍音符，或还原已有伪双押")));
+        position.Spacing = 3;
+
+        var slides = notes.Where(Notation.IsSlide).ToArray();
+        bool onlySlides = slides.Length == notes.Length && slides.Length > 0;
+        bool merge = onlySlides && slides.GroupBy(n => (n.Beat, Key: Notation.Key(n))).Any(g => g.Count() > 1);
+        bool split = slides.Any(n => n.Branches.Count > 1);
+        bool singlePath = slides.Length > 0 && slides.All(n => n.Branches.Count == 1);
+        string? connectIssue = SlideEditing.ConnectionIssue(notes);
+        var paths = Section(
+            Heading("方向与等待"),
+            Pair(Operation("反转星星", () => Map(Transform.Reverse), singlePath, "同头星需要先拆分"),
+                Operation("等待 ¼ 拍", Quarter, singlePath && slides.All(n => n.Branches[0].Segments.Count == 1), "适用于只有一个时值的单分支星星")),
+            Heading("同头分支"),
+            Pair(Operation("合并同头星", () => Merge(false), merge, "选择同拍、同起点的多条星星"),
+                Operation("拆分同头星", () => Merge(true), split, "选择含多个分支的同头星")),
+            Heading("连续星星"),
+            Operation("合成连续星星", () => Run(ConnectSlides), connectIssue == null, connectIssue ?? "合成 FESTiVAL 连续星星"),
+            Operation("续接星星 / 添加分支", () => Run(AppendSlide), onlySlides && slides.Length == 1, "只选择一条星星"));
+        BatchTabs(("标记", markers), ("变换", position), ("星星", paths));
+        Add(new Border { Height = 1, Background = Brush.Parse("#32353E") }, Operation("删除选区", DeleteNotes));
     }
     private void SongPanel()
     {

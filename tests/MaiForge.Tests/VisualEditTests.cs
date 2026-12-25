@@ -173,6 +173,42 @@ public class VisualEditTests
     }
 
     [Fact]
+    public void InvertOnlyApplicableMarkersAndPreserveBranchesAndSelection()
+    {
+        var e = Open("1b/2,3-5[4:1]b*q6[4:1],A2f/Ch[8:1],E");
+        var notes = e.Document.Difficulties[0].Notes;
+        Assert.Equal(new[] { "1", "2b", "3b-5[4:1]b*q6[4:1]", "A2fb", "Chb[8:1]" },
+            notes.Select(n => NoteActions.Invert(n, NoteFlags.Break).Token));
+        Assert.Equal(new[] { "1b", "2", "3-5[4:1]b*q6[4:1]", "A2", "Chf[8:1]" },
+            notes.Select(n => NoteActions.Invert(n, NoteFlags.Firework).Token));
+        Assert.False(NoteActions.FullyMarked(notes[2], NoteFlags.SlideBreak));
+        Assert.Equal("3-5[4:1]b*q6[4:1]b", NoteActions.Toggle(notes, NoteFlags.SlideBreak, true).ElementAt(2).Token);
+        e.SelectMany(notes.Select(n => n.Id));
+        string before = e.Document.Text;
+        e.Change("5", notes, notes.Select(n => NoteActions.Invert(n, NoteFlags.SlideBreak)), "反向");
+        Assert.Equal("3-5[4:1]*q6[4:1]b", e.Document.FindNote("5:2").Token);
+        Assert.Equal(5, e.Selected.Count);
+        Assert.True(e.Undo());
+        Assert.Equal(before, e.Document.Text);
+        Assert.False(e.CanUndo);
+    }
+
+    [Theory]
+    [InlineData("1-3[4:1],E", false)]
+    [InlineData("1-3[4:1],3-6[4:1],E", true)]
+    [InlineData("1-3[4:1],4-6[4:1],E", false)]
+    [InlineData("1w5[4:1],5-8[4:1],E", false)]
+    [InlineData("1-3-5[4:1],5-8[4:1],E", false)]
+    [InlineData("1-3[4:1]*q5[8:1],3-6[4:1],E", false)]
+    public void ConnectionAvailabilityMatchesCommand(string body, bool available)
+    {
+        var chart = Open(body).Document.Difficulties[0];
+        Assert.Equal(available, SlideEditing.ConnectionIssue(chart.Notes) == null);
+        if (available) SlideEditing.Connect(chart.Notes, chart.Tempo);
+        else Assert.Throws<ArgumentException>(() => SlideEditing.Connect(chart.Notes, chart.Tempo));
+    }
+
+    [Fact]
     public void StaggerAndJacks()
     {
         var e = Open("1/2/3,4h[4:1],E");
