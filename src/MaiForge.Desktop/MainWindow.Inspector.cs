@@ -37,6 +37,8 @@ public sealed partial class MainWindow
         return row;
     }
     private static Grid RowOf(string label, Control content) => Pair(Label(label), content, "72,*");
+    private static readonly string[] ShapeNames = ["直线   −", "圆弧   >", "圆弧   <", "短弧   ^", "折线   v", "绕圈   p", "绕圈   q",
+            "大绕圈   pp", "大绕圈   qq", "闪电   s", "闪电   z", "扇形   w", "折返   V"];
     private static ComboBox Choice(string[] values, int selected = 0)
     {
         var box = new ComboBox { ItemsSource = values, SelectedIndex = Math.Max(0, selected), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -44,6 +46,7 @@ public sealed partial class MainWindow
     }
     private void SelectTab(int index)
     {
+        if (_chain != null && index != 0) CancelGesture();
         if (_preview) SetPreview(false);
         _tab = index;
         Properties.IsChecked = index == 0; Batch.IsChecked = index == 1; Project.IsChecked = index == 2;
@@ -64,9 +67,12 @@ public sealed partial class MainWindow
     }
     private void RefreshInspector(bool explicitBatch = false)
     {
+        // Keep the live drawing controls and their pending text when the active tab is reselected.
+        if (_chain?.Preview.Parent != null) return;
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
         InspectorFooter.IsVisible = false;
+        if (_chain != null) { ChainPanel(_chain); return; }
         if (!explicitBatch && _selected.Count == 0 && _tool is Tool.Select or Tool.Pan or Tool.Erase)
         {
             if (_tab != 2) InspectorScroll.Offset = default;
@@ -95,6 +101,7 @@ public sealed partial class MainWindow
         int last = n != null && slide ? n.Branches[0].Segments[^1].Path[^1] - '0' : _endKey;
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
         TitleRow(n == null ? "放置  " + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? "星星" : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}");
+        if (n == null && _tool == Tool.Slide) Add(Btn("连续绘制    C", StartChain));
         if (n != null)
         {
             var token = new TextBox { Text = n.Token, FontFamily = new FontFamily("Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
@@ -105,8 +112,7 @@ public sealed partial class MainWindow
         }
         var origin = Choice(keys, first - 1);
         var end = Choice(keys, last - 1);
-        var path = Choice(["直线   −", "圆弧   >", "圆弧   <", "短弧   ^", "折线   v", "绕圈   p", "绕圈   q",
-            "大绕圈   pp", "大绕圈   qq", "闪电   s", "闪电   z", "扇形   w", "折返   V"], Array.IndexOf(Notation.Shapes, shape));
+        var path = Choice(ShapeNames, Array.IndexOf(Notation.Shapes, shape));
         var zone = Choice(FieldGeometry.Zones, Array.IndexOf(FieldGeometry.Zones, n != null ? Notation.Zone(n) : _zone));
         if (touch) Add(RowOf("触区", zone));
         else if (slide && simple) Add(RowOf("起点 / 终点", Pair(origin, end)), RowOf("形状", path));

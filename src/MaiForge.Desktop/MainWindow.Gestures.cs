@@ -36,18 +36,19 @@ public sealed partial class MainWindow
         Timeline.Draw = DrawTimeline;
         Field.Draw = (d, w, h) =>
         {
-            int active = _star?.Key ?? 0;
+            int active = _chain?.LastKey ?? _star?.Key ?? 0;
             var g = _gesture;
             if (g is { OnField: true }) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
-                _preview ? null : _selected, active, Hidden);
-            if (g is { OnField: true } || _star.HasValue)
+                _preview ? null : _selected, active, _chain == null ? Hidden : static _ => true);
+            if (g is { OnField: true } || _star.HasValue || _chain != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
                 d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
-                if (g is { OnField: true })
+                if (_chain != null) DrawChain(d, _chain);
+                else if (g is { OnField: true })
                 {
                     var to = Local(g.To);
                     bool touch = _tool is Tool.Touch or Tool.TouchHold || g.Hit is { Note.Kind: SimaiNoteKind.Touch or SimaiNoteKind.TouchHold };
@@ -64,6 +65,12 @@ public sealed partial class MainWindow
             surface.PointerPressed += (_, e) => Guard(() => Press(surface, field, e));
             surface.PointerMoved += (_, e) =>
             {
+                if (field && _chain != null)
+                {
+                    var at = Local(e.GetPosition(surface));
+                    int hover = at.Length is >= 320 and <= 578 ? KeyAt(at) : 0;
+                    if (_chain.Hover != hover) { _chain.Hover = hover; Field.InvalidateVisual(); }
+                }
                 if (_gesture is not { } g || g.OnField != field)
                 {
                     if (!field)
@@ -95,6 +102,12 @@ public sealed partial class MainWindow
             };
             surface.PointerReleased += (_, e) =>
             {
+                if (field && _chain != null)
+                {
+                    var at = Local(e.GetPosition(surface));
+                    int hover = at.Length is >= 320 and <= 578 ? KeyAt(at) : 0;
+                    if (_chain.Hover != hover) { _chain.Hover = hover; Field.InvalidateVisual(); }
+                }
                 if (_gesture is not { } g || g.OnField != field) return;
                 g.To = e.GetPosition(surface);
                 _gesture = null;
@@ -103,7 +116,11 @@ public sealed partial class MainWindow
                 Redraw();
                 e.Handled = true;
             };
-            surface.PointerExited += (_, _) => { if (!field) _overAudio = false; };
+            surface.PointerExited += (_, _) =>
+            {
+                if (!field) _overAudio = false;
+                else if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
+            };
             surface.PointerCaptureLost += (_, _) => { surface.Cursor = null; _gesture = null; Redraw(); };
             surface.PointerWheelChanged += (_, e) =>
             {
@@ -154,6 +171,12 @@ public sealed partial class MainWindow
         bool right = buttons.IsRightButtonPressed;
         surface.Focus();
         e.Handled = true;
+        if (_chain != null)
+        {
+            if (right && field) { UndoChain(); return; }
+            if (!field) { Info("正在绘制连续星星，Enter 确认，Esc 取消"); return; }
+            if (Local(p).Length is < 320 or > 578 || !buttons.IsLeftButtonPressed) return;
+        }
         if (field && Record.IsChecked == true && _transport.Running)
         {
             if (Local(p).Length <= 570)
@@ -219,7 +242,7 @@ public sealed partial class MainWindow
             if (field && Local(p).Length > 578) return;
             if (_transport.Running) PauseAndUpdate(false);
             BeforeEdit();
-            hit = Pick(p, field);
+            hit = _chain == null ? Pick(p, field) : null;
             if (right && _star != null) { CancelGesture(); return; }
             if (_tool == Tool.Erase || right && !(field && _tool is Tool.Touch or Tool.TouchHold)) mode = Drag.Delete;
             else if (_tool != Tool.Select) mode = Drag.Place;
@@ -298,6 +321,11 @@ public sealed partial class MainWindow
                 }
                 return;
             case Drag.Place:
+                if (_chain != null)
+                {
+                    if (Local(b).Length is >= 320 and <= 578) AddChainStep(_chain, first, end, drag, g.Flags);
+                    return;
+                }
                 var tool = _tool;
                 if (!g.OnField && !Types)
                 {
@@ -416,6 +444,12 @@ public sealed partial class MainWindow
     {
         var active = _gesture;
         _gesture = null; _star = null;
+        if (_chain != null)
+        {
+            _chain = null;
+            ToolLabel.Text = "◎   " + _names[(int)_tool];
+            RefreshInspector();
+        }
         active?.Pointer.Capture(null);
         Redraw();
     }

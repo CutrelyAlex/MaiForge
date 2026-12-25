@@ -112,15 +112,17 @@ internal class Program
                 var editor = Get<SimaiDocumentEditor>("_editor");
                 void Assert(bool ok, string reason) { if (!ok) throw new Exception(reason + " " + status.Text); }
                 void Send(Key key, KeyModifiers mods = 0) => w.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = mods });
-                void Gesture(Control c, Point from, Point to, KeyModifiers mods = 0, int clicks = 1, bool cancel = false)
+                void Gesture(Control c, Point from, Point to, KeyModifiers mods = 0, int clicks = 1, bool cancel = false, bool right = false)
                 {
                     var ptr = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
                     Point P(Point p) => c.TranslatePoint(p, w)!.Value;
-                    var press = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                    var press = new PointerPointProperties(right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton,
+                        right ? PointerUpdateKind.RightButtonPressed : PointerUpdateKind.LeftButtonPressed);
                     c.RaiseEvent(new PointerPressedEventArgs(c, ptr, w, P(from), 0, press, mods, clicks));
                     c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, w, P(to), 1, press, mods));
                     if (cancel) Send(Key.Escape);
-                    c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, PointerUpdateKind.LeftButtonReleased), mods, MouseButton.Left));
+                    c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
+                        mods, right ? MouseButton.Right : MouseButton.Left));
                 }
                 var origin = Get<double>("_origin");
                 double X(double s) => 127 + (s - origin) * 175;
@@ -294,6 +296,41 @@ internal class Program
                 Gesture(field, Pad(2), Pad(6), KeyModifiers.Alt | KeyModifiers.Shift);
                 Assert(editor.Document.FindNote(editor.Selection!).Token == "2bx-6[4:1]", "slide");
                 Send(Key.Z, KeyModifiers.Control);
+                Send(Key.C);
+                Call("SelectTab", 0);
+                Gesture(field, Pad(1), Pad(4), KeyModifiers.Shift | KeyModifiers.Alt);
+                Gesture(field, Pad(7), Pad(7));
+                Gesture(field, Pad(2), Pad(2));
+                Gesture(field, Pad(7), Pad(7), right: true);
+                Assert(editor.Document.Text == old, "drawing and right-click do not touch source");
+                await Task.Delay(110);
+                Snapshot("chain-draft", scale);
+                Send(Key.Enter);
+                Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "1bx-4[4:1]-7[4:1]", "commit draft");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "undo entire continuous slide");
+                Send(Key.C);
+                Gesture(field, Pad(1), Pad(1));
+                Gesture(field, Pad(2), Pad(2));
+                Assert(editor.Document.Text == old, "invalid end rejects only that step");
+                Gesture(field, Pad(3), Pad(3));
+                Send(Key.Back);
+                Send(Key.Escape);
+                Assert(editor.Document.Text == old, "cancel continuous slide");
+                Send(Key.C);
+                var chainControls = Find<StackPanel>("Inspector");
+                var chainTiming = chainControls.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemCount == 2);
+                chainTiming.SelectedIndex = 1;
+                var chainShape = chainControls.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemCount == 12);
+                Gesture(field, Pad(2), Pad(6));
+                chainShape.SelectedIndex = 5;
+                Gesture(field, Pad(3), Pad(3));
+                await Task.Delay(120);
+                Snapshot("chain-shared", scale);
+                Send(Key.Enter);
+                Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "2-6p3[4:1]", "shared timing");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "shared slide undo");
                 Send(Key.T);
                 Gesture(field, new Point(field.Bounds.Width / 2, field.Bounds.Height / 2), new Point(field.Bounds.Width / 2, field.Bounds.Height / 2));
                 Assert(editor.Document.FindNote(editor.Selection!).Token == "C", "touch");

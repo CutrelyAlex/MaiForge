@@ -18,7 +18,11 @@ public sealed partial class MainWindow
         PrevError.Click += (_, _) => JumpError(-1);
         NextError.Click += (_, _) => JumpError(1);
         ErrorJump.Click += (_, _) => JumpError(0);
-        Code.GotFocus += (_, _) => { if (_transport.Running && _take.Count > 0) Pause(); };
+        Code.GotFocus += (_, _) =>
+        {
+            if (_chain != null) CancelGesture();
+            if (_transport.Running && _take.Count > 0) Pause();
+        };
         Levels.SelectionChanged += (_, _) =>
         {
             if (_sync || Levels.SelectedIndex < 0) return;
@@ -164,6 +168,7 @@ public sealed partial class MainWindow
     }
     private void History(bool redo)
     {
+        if (_chain != null) { if (!redo) UndoChain(); return; }
         FlushText();
         if (redo && _draftRedo is { } saved && saved.Id == _id)
         {

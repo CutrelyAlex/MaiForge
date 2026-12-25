@@ -73,7 +73,7 @@ public sealed partial class MainWindow
             ("#曲目与时间", () => { }), ("曲目信息与 BPM", () => SelectTab(2)), ("在播放头插入变速点", () => Run(TempoDialog)), ("音符统计", () => Run(Statistics)),
             ("#背景素材", () => { }), ("导入背景图", () => Run(BackgroundImage)), ("导入背景视频", () => Run(BackgroundVideo)),
             ("重新载入背景", ReloadBackground));
-        MenuGroup("工具", ("切换星星端点编辑     L", ToggleEndpoints),
+        MenuGroup("工具", ("连续绘制星星     C", StartChain), ("切换星星端点编辑     L", ToggleEndpoints),
             ("添加 / 删除标记     P", Marker), ("上个标记", () => JumpMarker(-1)), ("下个标记", () => JumpMarker(1)),
             ("清除所有标记", () => { _marks.Clear(); TimelineChanged(); }
         ),
@@ -228,6 +228,22 @@ public sealed partial class MainWindow
         }
         var focused = FocusManager?.GetFocusedElement();
         bool input = focused is TextBox || focused is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
+        if (_chain != null && (e.Key is Key.Escape or Key.Enter || !input) &&
+            focused is not ComboBox { IsDropDownOpen: true })
+        {
+            if (e.Key == Key.Escape) { CancelGesture(); Info("已取消连续绘制"); }
+            else if (e.Key == Key.Enter) Guard(FinishChain);
+            else if (e.Key == Key.Back || ctrl && e.Key == Key.Z) UndoChain();
+            else if (!ctrl && e.Key is >= Key.D1 and <= Key.D8)
+            {
+                int key = e.Key - Key.D0 + 1;
+                Guard(() => AddChainStep(_chain, key, key, false, Modifiers(e.KeyModifiers)));
+            }
+            else if (e.Key is Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.Tab) return;
+            else Info("连续绘制中　·　Enter 确认　·　Esc 取消");
+            e.Handled = true;
+            return;
+        }
         if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsFocused && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;
         if (Record.IsChecked == true && _transport.Running && !ctrl)
         {
@@ -265,6 +281,7 @@ public sealed partial class MainWindow
         } : e.Key switch
         {
             Key.Space => TogglePlay,
+            Key.C => StartChain,
             Key.F11 => ToggleFull,
             Key.Home => () => Seek(StartTime),
             Key.End => () => Seek(Duration),

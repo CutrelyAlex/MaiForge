@@ -33,6 +33,32 @@ public static class SlideEditing
         return steps;
     }
 
+    // A single wait belongs to the head even when all following paths have their own lengths.
+    public static string Compose(int key, NoteFlags flags, IReadOnlyList<(string Path, Beat Length)> steps,
+        decimal? waitSeconds = null, Beat? total = null)
+    {
+        if (steps.Count == 0) throw new ArgumentException("请至少绘制一段。");
+        if (key is < 1 or > 8 || waitSeconds < 0) throw new ArgumentException("请检查起点和等待时间。");
+        var text = new StringBuilder().Append(key);
+        for (int i = 0; i < steps.Count; i++)
+        {
+            string path = steps[i].Path;
+            var match = Notation.PathParts().Match(path);
+            if (!match.Success || match.Value != path || path.Contains('w') ||
+                path.Length != match.Groups[1].Length + (path[0] == 'V' ? 2 : 1))
+                throw new ArgumentException("请选择可续接的星星路径。");
+            text.Append(path);
+            if (total != null && i < steps.Count - 1) continue;
+            var length = total ?? steps[i].Length;
+            if (length.CompareTo(default) <= 0) throw new ArgumentException("时长必须大于零。");
+            var suffix = Notation.Length(length);
+            if (waitSeconds.HasValue && (total != null || i == 0))
+                suffix = "[" + Notation.Decimal(waitSeconds.Value) + "##" + suffix[1..];
+            text.Append(suffix);
+        }
+        return Validate(Notation.SetFlags(text.ToString(), flags));
+    }
+
     public static string Validate(string token)
     {
         foreach (var branch in Steps(token).GroupBy(s => s.Branch))

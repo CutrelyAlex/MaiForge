@@ -145,6 +145,7 @@ public sealed partial class MainWindow : Window
     private void Error(string message) => Info(message, true);
     private void Reload(bool keepCode = false, bool followCursor = true)
     {
+        if (_chain != null) CancelGesture();
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
         var draft = Drafts.GetValueOrDefault(_id);
@@ -312,6 +313,7 @@ public sealed partial class MainWindow : Window
     private void Arm(bool enabled)
     {
         Record.IsChecked = false;
+        if (_chain != null) { Info("请先完成连续绘制"); return; }
         if (_transport.Running) Pause();
         if (enabled)
         {
@@ -350,6 +352,7 @@ public sealed partial class MainWindow : Window
     private void Restart() { if (_transport.Running) { Pause(); Start(); } }
     private void TogglePlay()
     {
+        if (_chain != null) { Info("请先完成连续绘制"); return; }
         FlushText();
         if (_transport.Running) Pause();
         else

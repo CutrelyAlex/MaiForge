@@ -74,6 +74,23 @@ public class VisualEditTests
     }
 
     [Fact]
+    public void ComposeChainSupportsSharedAndIndividualTimesWithOneWait()
+    {
+        (string Path, Beat Length)[] steps = [("-4", new(1, 2)), ("q7", new(1, 1)), ("V15", new(3, 2))];
+        var token = SlideEditing.Compose(1, NoteFlags.Ex | NoteFlags.Break, steps, .25m);
+        Assert.Equal("1bx-4[0.25##8:1]q7[4:1]V15[8:3]", token);
+        var branch = Assert.Single(Open(token + ",E").Document.FindNote("5:0").Branches);
+        Assert.Equal(.25m, branch.WaitSeconds);
+        Assert.Equal(3, branch.Segments.Count);
+        string shared = SlideEditing.Compose(1, NoteFlags.None, steps, .125m, new Beat(2, 1));
+        Assert.Equal("1-4q7V15[0.125##4:2]", shared);
+        Assert.Single(Open(shared + ",E").Document.FindNote("5:0").Branches[0].Segments);
+        Assert.Throws<ArgumentException>(() => SlideEditing.Compose(1, 0, [("w5", new Beat(1, 1))]));
+        Assert.Throws<ArgumentException>(() => SlideEditing.Compose(1, 0, [("-3", default)]));
+        Assert.Throws<ArgumentException>(() => SlideEditing.Compose(1, 0, [("-3", new Beat(1, 1)), ("-4", new Beat(1, 1))]));
+    }
+
+    [Fact]
     public void ConnectedSlidesKeepFirstWaitAndSecondsAcrossTempoChanges()
     {
         var e = Open("1b-3[0.125##0.75],(240)3-5[4:1]b,E");
