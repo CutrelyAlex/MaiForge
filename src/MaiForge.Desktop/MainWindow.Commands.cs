@@ -20,16 +20,6 @@ public sealed partial class MainWindow
     private bool _beforeFull;
     private void WireCommands()
     {
-        string[] icons = [
-            "M4 2L20 13L12 14L8 21Z", "M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2 M12 7A5 5 0 1 0 12 17A5 5 0 1 0 12 7",
-            "M4 11L12 3A6 6 0 0 1 21 12L13 20A6 6 0 0 1 4 11Z M6 14A3 3 0 1 0 12 14A3 3 0 1 0 6 14",
-            "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z",
-            "M1 7Q12 -2 23 7L12 22Z M5 12Q12 6 19 12 M9 17Q12 14 15 17",
-            "M12 1L16 5L12 9L8 5Z M12 15L16 19L12 23L8 19Z M1 12L5 8L9 12L5 16Z M15 12L19 8L23 12L19 16Z",
-            "M12 1L23 12L12 23L1 12Z M12 7L17 12L12 17L7 12Z",
-            "M2 14L14 2L22 10L11 21L8 21Z M8 8L16 16 M10 21H23",
-            "M12 1V23 M1 12H23 M8 5L12 1L16 5 M8 19L12 23L16 19 M5 8L1 12L5 16 M19 8L23 12L19 16"
-        ];
         foreach (var tool in Enum.GetValues<Tool>())
         {
             int i = (int)tool;
@@ -37,17 +27,8 @@ public sealed partial class MainWindow
             {
                 Width = 36,
                 Height = 33,
-                Padding = new Thickness(6),
-                Content =
-                new Avalonia.Controls.Shapes.Path
-                {
-                    Data = Geometry.Parse(icons[i]),
-                    Width = 18,
-                    Height = 18,
-                    Stretch = Stretch.Uniform,
-                    StrokeThickness = 1.5,
-                    Stroke = Brush.Parse("#CAD0DD")
-                }
+                Padding = new Thickness(4),
+                Content = ToolIcons.Create(tool)
             };
             button.Classes.Add("flat");
             ToolTip.SetTip(button, $"{_names[i]}    {KeysByTool[i]}");
