@@ -30,9 +30,14 @@ internal class Program
         Check(MuriAnalysis.Run(Parse("1-5[4:1],,,,,,,,5"), true, false).Issues.Any(i => i.Kind == MuriKind.撞尾), "tail");
         Check(MuriAnalysis.Run(Parse("1/3/5"), false, true).Issues is [{ Hands: 3 }], "multi");
         Check(MuriAnalysis.Run(Parse("1/3"), true, true).Issues.Length == 0, "pair");
-        var jumps = MuriAnalysis.Run(Parse("5>8[8:1]/8-5[8:1],,,,8-3[8:1]/5-8[8:1]"), false, true);
+        var parallel = Parse("5>8[8:1]/8-5[8:1],,,,8-3[8:1]/5-8[8:1]");
+        var jumps = MuriAnalysis.Run(parallel, false, true);
         Check(jumps.Issues.Any(i => i.Kind == MuriKind.内屏 && i.Detail.Contains("B6(跳过)")), "early judgement");
         Check(jumps.Progress.Values.Any(t => t.Any(a => a.Skipped) && t[^1].Fraction == 1), "progress");
+        var star = parallel.Notes.Single(x => x.Note.Token == "5-8[8:1]");
+        var route = star.Routes.Single();
+        Check(jumps.Cleared(star, route, .6) == 1 && route.Start == .8 && jumps.Cleared(star, route, .4) == 0,
+            "arrows can clear before departure and reset on rewind");
         var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
         using var cancelled = new CancellationTokenSource();

@@ -99,7 +99,7 @@ internal static partial class Playfield
         };
 
     public static void Draw(Ink d, float width, float height, Scene scene, double seconds, Display options,
-        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null)
+        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null)
     {
         int target = 0;
         if (selected != null)
@@ -112,7 +112,7 @@ internal static partial class Playfield
             }
         }
         DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target);
-        DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden);
+        DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden, judgement);
     }
 
     private static void Center(SKCanvas c, float width, float height, Display options)
@@ -141,10 +141,10 @@ internal static partial class Playfield
     }
 
     internal static void DrawNotes(Ink d, float width, float height, Scene scene, double seconds, Display options,
-        Artwork art, ISet<string>? selected = null, Func<SimaiNote, bool>? hidden = null)
+        Artwork art, ISet<string>? selected = null, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null)
     {
         Center(d.C, width, height, options);
-        Notes(d, scene, seconds, options, art, selected, hidden);
+        Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
         d.C.Restore();
     }

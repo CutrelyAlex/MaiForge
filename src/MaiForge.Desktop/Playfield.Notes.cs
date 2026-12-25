@@ -132,13 +132,14 @@ internal static partial class Playfield
         }
     }
 
-    private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options)
+    private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options, float cleared)
     {
         var pts = route.Points;
         bool wifi = route.Fan != 2;
         double hit = (double)v.Note.TimeSeconds;
         float progress = (float)Math.Clamp((seconds - route.Start) / Math.Max(1e-9, route.End - route.Start), 0, 1);
         int head = (int)(progress * (pts.Length - 1));
+        float arrows = Math.Max(progress, cleared);
         string suffix = PathVariant(v, route);
         uint color = suffix == "_break" ? Coral : v.SlideEach ? 0xffd540u : 0x1DE3EFu;
         // A delayed path enters at the current progress. Only early paths have a pre-hit fade.
@@ -151,7 +152,7 @@ internal static partial class Playfield
         if (wifi && route.Fan == 0)
         {
             // One expanding fan. The two side heads only provide motion, never additional arrow tracks.
-            for (int i = (int)(progress * 11); i < FanCenters.Length; i++)
+            for (int i = (int)(arrows * 11); i < FanCenters.Length; i++)
             {
                 var p = FanCenters[i];
                 var at = Polar(45 * (route.StartKey - 1), p.X) + Polar(45 * (route.StartKey - 1) + 90, p.Y);
@@ -167,7 +168,7 @@ internal static partial class Playfield
         {
             for (int j = 5; j < pts.Length - 3; j += 9)
             {
-                if (j < head) continue;
+                if (j < (int)(arrows * (pts.Length - 1))) continue;
                 var delta = pts[j + 1] - pts[j - 1];
                 float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
                 if (!Sprite(d, art, "slide" + suffix, pts[j], 1, degrees + 180, opacity))
@@ -189,7 +190,7 @@ internal static partial class Playfield
     }
 
     private static void Notes(Ink d, Scene scene, double seconds, Display options, Artwork art, ISet<string>? selected,
-        Func<SimaiNote, bool>? hidden)
+        Func<SimaiNote, bool>? hidden, MuriReport? judgement)
     {
         var list = scene.Notes;
         for (int i = list.Length - 1; i >= 0; i--)
@@ -199,7 +200,7 @@ internal static partial class Playfield
             if (v.Routes.Count == 0 || !options.ShowSlide((double)n.TimeSeconds, seconds) ||
                 seconds > (double)n.EndSeconds || hidden?.Invoke(n) == true) continue;
             foreach (var route in v.Routes)
-                if (seconds <= route.End) Slide(d, art, v, route, seconds, options);
+                if (seconds <= route.End) Slide(d, art, v, route, seconds, options, judgement?.Cleared(v, route, seconds) ?? 0);
         }
         foreach (var v in list)
         {

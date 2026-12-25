@@ -137,7 +137,7 @@ internal sealed partial class MuriAnalysis
                 if (touch == null) break;
                 next++;
                 held = area.Pad;
-                trace.Add(new(area.Pad, time, next == areas.Length ? 1 : area.Closest, false, touch.Source.Id));
+                trace.Add(new(area.Pad, time, next == 1 ? 0 : next == areas.Length ? 1 : area.Closest, false, touch.Source.Id));
                 if (next != areas.Length || !stroke.Last || touch.Source == stroke.Note) continue;
                 double expected = stroke.At(area.Enter);
                 double tolerance = Math.Max(42 * Tick + (r.End - expected) / 4, 51 * Tick);

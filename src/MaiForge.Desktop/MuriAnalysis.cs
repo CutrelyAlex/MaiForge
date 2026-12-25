@@ -26,7 +26,26 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
 }
 
 internal readonly record struct AreaHit(string Pad, double Time, double Fraction, bool Skipped, string? Source);
-internal sealed record MuriReport(MuriIssue[] Issues, Dictionary<SlideRoute, AreaHit[]> Progress);
+internal sealed record MuriReport(MuriIssue[] Issues, Dictionary<SlideRoute, AreaHit[]> Progress)
+{
+    // Only arrow removal follows judgement. The guiding star always follows musical time.
+    internal float Cleared(VisualNote note, SlideRoute route, double time)
+    {
+        float Fraction(SlideRoute lane)
+        {
+            if (Progress.TryGetValue(lane, out var hits))
+                for (int i = hits.Length - 1; i >= 0; i--)
+                    if (hits[i].Time <= time) return (float)hits[i].Fraction;
+            return 0;
+        }
+        float cleared = Fraction(route);
+        if (route.Fan == 0)
+            foreach (var lane in note.Routes)
+                if (lane.Fan is -1 or 1 && lane.Start == route.Start && lane.End == route.End)
+                    cleared = Math.Min(cleared, Fraction(lane));
+        return cleared;
+    }
+}
 
 // All simulation times are seconds on the chart clock. Contacts and releases are quantized
 // separately at 180 Hz. The path samples are shared with the editor, never copied from a skin.

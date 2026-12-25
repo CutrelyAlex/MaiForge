@@ -64,7 +64,8 @@ public sealed partial class MainWindow
             if (g is { OnField: true }) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain != null ? static _ => true :
-                _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id));
+                _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
+                _pendingText ? null : _dynamicCheck.Report);
             if (g is { OnField: true } || _star.HasValue || _chain != null || _hold != null || _shapePreview != null)
             {
                 d.C.Save();
