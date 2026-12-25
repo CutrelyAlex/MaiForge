@@ -169,7 +169,24 @@ internal class Program
                 var inspectorPane = Find<Control>("InspectorPane");
                 var initialSize = (codePane.Bounds.Width, inspectorPane.Bounds.Width, timeline.Bounds.Height);
                 Assert(switches.Length == 3 && switches.All(item => item.StaysOpenOnClick), "three layout switches");
+                bool SwitchOn(MenuItem item) => ((Grid)item.Header!).Children.OfType<ToggleSwitch>().Single().IsChecked == true;
+                Assert(switches.All(SwitchOn), "default layout switches");
+                viewMenu.IsSubMenuOpen = true;
+                await Task.Delay(90);
+                layoutMenu.IsSubMenuOpen = true;
+                await Task.Delay(130);
+                if (TopLevel.GetTopLevel(switches[0]) is { } popup && popup != w && popup.Bounds.Width > 0)
+                {
+                    using var image = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(popup.Bounds.Width * scale),
+                        (int)Math.Ceiling(popup.Bounds.Height * scale)), new Vector(96 * scale, 96 * scale));
+                    image.Render(popup);
+                    image.Save(Output("layout-menu.png"), new PngBitmapEncoderOptions());
+                }
                 await Flip(0);
+                Assert(!SwitchOn(switches[0]) && SwitchOn(switches[1]) && SwitchOn(switches[2]), "menu mirrors hidden code pane");
+                layoutMenu.IsSubMenuOpen = false;
+                viewMenu.IsSubMenuOpen = false;
+                menuBar.Close();
                 Assert(!codePane.IsVisible && workspace.ColumnDefinitions[1].ActualWidth == 0 &&
                     workspace.ColumnDefinitions[2].ActualWidth == 0 && inspectorPane.IsVisible, "collapse Simai and splitter");
                 await Flip(1);
@@ -285,7 +302,10 @@ internal class Program
                 Console.WriteLine($"Repair preview {analysis.Preview.Notes.Count} notes, {analysis.Errors.Count} errors, first {firstError.Location}");
                 Assert(Find<TextBlock>("Caret").Text == $"行 {firstError.Location.Line}   列 {firstError.Location.Column}", "body coordinates");
                 Snapshot("errors", scale);
+                await Flip(0);
+                Assert(!codePane.IsVisible, "hide code with errors");
                 Send(Key.F8);
+                Assert(codePane.IsVisible && SwitchOn(switches[0]), "F8 reopens code and restores toggle");
                 await Task.Delay(110);
                 Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[1].Span.Start, "jump to next issue");
                 Snapshot("errors-next", scale);
