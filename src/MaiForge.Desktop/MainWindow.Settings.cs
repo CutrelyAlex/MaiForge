@@ -12,9 +12,9 @@ namespace MaiForge.Desktop;
 internal enum CheckTiming { Manual, Save, PlayOrPreview, Edit }
 
 internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, CheckTiming Dynamic = CheckTiming.PlayOrPreview,
-    decimal MoveDelay = .8m)
+    decimal MoveDelay = StudioSettings.DefaultMoveDelay)
 {
-    internal const decimal MinDelay = .1m, MaxDelay = 5m;
+    internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
     internal static StudioSettings Load()
@@ -23,7 +23,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
         var value = JsonSerializer.Deserialize<StudioSettings>(File.ReadAllText(SettingsPath)) ?? new();
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
-            value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : .8m);
+            value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay);
     }
 
     internal void Save()
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
         delay.TextChanging += (_, _) => Valid();
         Valid();
         var editing = Section(Heading("鼠标操作"), Pair(Label("长按转移动时间（秒）", 14, "#EDF2F8"), delay, "*,116"),
-            hint, Label("默认 0.8 秒。选择工具与长条、星星的尾端均可直接拖动。", 12));
+            hint, Label($"默认 {Num(StudioSettings.DefaultMoveDelay)} 秒。选择工具与长条、星星的尾端均可直接拖动。", 12));
         editing.Spacing = 14;
         TabItem Page(string name, Control child) => new()
         {

@@ -865,7 +865,8 @@ internal class Program
                     timeline.RaiseEvent(new PointerReleasedEventArgs(timeline, pointer, w, end, 3,
                         new PointerPointProperties(0, PointerUpdateKind.LeftButtonReleased), 0, MouseButton.Left));
                 }
-                await LongPressTap(.95, false);
+                Assert(Get<StudioSettings>("_settings").MoveDelay == .4m, "default move delay 400 ms");
+                await LongPressTap(.50, false);
                 var movedTap = editor.Document.FindNote(editor.Selection!);
                 Assert(movedTap.Token == "7" && movedTap.TimeSeconds == 2.35m &&
                     editor.Document.Difficulties[0].Notes.Count == baseDoc.Difficulties[0].Notes.Count + 1, "held same note moves");
@@ -1401,6 +1402,7 @@ internal class Program
                 tabs.SelectedIndex = 1;
                 await Task.Delay(100);
                 var delay = modal.GetVisualDescendants().OfType<TextBox>().Single();
+                Assert(delay.Text == "0.4", "400 ms setting in editor");
                 Snapshot("settings-edit", scale);
                 delay.Text = "0";
                 Get<Action>("_acceptSheet")();
@@ -1420,7 +1422,10 @@ internal class Program
                 Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值"));
                 Get<Action>("_acceptSheet")();
                 await settings;
-                Assert(StudioSettings.Load() == new StudioSettings(), "restore defaults");
+                Assert(StudioSettings.Load() == new StudioSettings() && StudioSettings.Load().MoveDelay == .4m, "restore defaults");
+                new StudioSettings(MoveDelay: 0m).Save();
+                Assert(StudioSettings.Load().MoveDelay == .4m, "bad delay falls back to 400 ms");
+                new StudioSettings().Save();
                 var preferences = (Task)Call("Preferences")!;
                 await Task.Delay(150);
                 Assert(modal.IsVisible && !panel.IsEnabled, "sheet focus");
