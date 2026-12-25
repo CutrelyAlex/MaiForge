@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         Label("1–8 落键后前进。左右移动播放头，Ctrl + 左右移动选区。圆盘拖动或点两次画星星。Ctrl + 单击增选，时间轴拖框，拖尾端改时长。"),
         Label("按住 D 在圆盘手绘，松手识别标准路径。C 连续绘制星星，依次点击起点和终点。右键或退格撤回末段，Enter 确认，Esc 取消。F8 / Shift+F8 跳转下一个 / 上一个 Simai 错误。"),
         Label("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Tap 工具在时间轴上拖动可连续落键。"),
-        Label("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，双击标尺添加或清除，拖动旗标移动。时间轴滚轮平移，Ctrl + 滚轮缩放。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。")
+        Label("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。时间轴滚轮平移，Ctrl + 滚轮缩放。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。")
     ], "关闭");
 
     private async Task Preferences()

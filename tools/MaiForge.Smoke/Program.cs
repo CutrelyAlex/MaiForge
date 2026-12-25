@@ -264,7 +264,13 @@ internal class Program
                 Gesture(timeline, new(214.5, 9), new(302, 9));
                 Assert(Math.Abs(marks.Single() - 11) < .001, "drag flag");
                 Gesture(timeline, new(302, 9), new(302, 9), clicks: 2);
-                Assert(marks.Count == 0, "remove flag");
+                Assert(marks.Count == 1 && Math.Abs(Get<double>("_seconds") - 11) < .001, "double-click keeps and seeks flag");
+                Gesture(timeline, new(302, 9), new(302, 9), right: true);
+                Assert(marks.Count == 0, "right-click removes flag");
+                Gesture(timeline, new(302, 9), new(302, 9), right: true);
+                Assert(marks.Count == 1 && status.Text!.Contains("再次右键移除"), "right-click adds flag with removal hint");
+                Gesture(timeline, new(302, 9), new(302, 9), right: true);
+                Assert(marks.Count == 0, "right-click toggles flag");
                 Set("_origin", origin);
                 Call("Seek", 1.75, true);
                 var bpmHandle = Find<Control>("BpmHandle");
@@ -567,7 +573,7 @@ internal class Program
                 Gesture(timeline, new(X(2.9), 10), new(X(2.9), 10), clicks: 2);
                 await Task.Delay(100);
                 Snapshot("editor-1920", scale);
-                Gesture(timeline, new(X(2.9), 10), new(X(2.9), 10), clicks: 2);
+                Gesture(timeline, new(X(2.9), 10), new(X(2.9), 10), right: true);
                 var inspector = Find<StackPanel>("Inspector");
                 Button[] Markers() => inspector.GetVisualDescendants().OfType<Button>().Where(b => b.Content is StackPanel).ToArray();
                 Assert(Markers().Length == 3, "slide property columns");

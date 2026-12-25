@@ -97,7 +97,7 @@ public sealed partial class MainWindow
                     Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消");
                 else if (g.Mode == Drag.Marker)
                 {
-                    Info($"标记   {Clock(Math.Max(StartTime, g.ToTime(g.To.X)))}   ·   松手移动，双击删除");
+                    Info($"标记   {Clock(Math.Max(StartTime, g.ToTime(g.To.X)))}   ·   松手移动，再次右键移除");
                 }
                 else if (g.Mode == Drag.Scrub) Seek(g.ToTime(g.To.X), false);
                 else if (g.Mode == Drag.Pan) _origin = Math.Max(StartTime - 1, g.Origin - (g.To.X - g.From.X) / _pps);
@@ -242,10 +242,10 @@ public sealed partial class MainWindow
         else if (buttons.IsMiddleButtonPressed || _tool == Tool.Pan) mode = Drag.Pan;
         else if (!field && p.Y < Ruler && (marker = _marks.FindIndex(t => Math.Abs(X(t) - p.X) <= 8)) != -1)
         {
-            if (e.ClickCount >= 2 || right)
+            if (right)
             {
                 _marks.RemoveAt(marker);
-                TimelineChanged(); Info("已清除标记"); return;
+                TimelineChanged(); Info("已移除标记"); return;
             }
             if (_transport.Running) PauseAndUpdate(false);
             mode = Drag.Marker;
@@ -253,7 +253,7 @@ public sealed partial class MainWindow
         else if (!field && p.Y < Ruler && (e.ClickCount >= 2 || right))
         {
             _marks.Add(Math.Max(StartTime, origin + (p.X - Gutter) / _pps));
-            TimelineChanged(); Info("拖动标记移动，双击标记清除"); return;
+            TimelineChanged(); Info("拖动标记移动，再次右键移除"); return;
         }
         else if (!field && (p.Y < Top || _preview))
         {
@@ -325,7 +325,7 @@ public sealed partial class MainWindow
                 {
                     _marks[g.MarkerIndex] = Math.Max(StartTime, g.ToTime(b.X));
                     TimelineChanged();
-                    Info("已移动标记   ·   双击清除");
+                    Info("已移动标记   ·   再次右键移除");
                 }
                 else Seek(_marks[g.MarkerIndex], false);
                 return;
