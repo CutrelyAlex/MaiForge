@@ -234,8 +234,8 @@ public sealed partial class MainWindow
             Grid.SetColumn(btn, grid.Children.Count);
             grid.Children.Add(btn);
         }
-        Icon(NoteFlags.Break, "绝赞", "M12 1L14 8L21 6L17 12L22 17L15 16L12 23L9 16L2 17L7 12L3 6L10 8Z", "B", "#FF9558");
-        Icon(NoteFlags.Ex, "保护套", "M12 1L21 5V12Q20 18 12 23Q4 18 3 12V5Z M12 6L7 8V12L12 18L17 12V8Z", "X", "#7BDADC");
+        Icon(NoteFlags.Break, "绝赞", ToolIcons.Break, "B", "#FF9558");
+        Icon(NoteFlags.Ex, "保护套", ToolIcons.Ex, "X", "#7BDADC");
         if (slide) Icon(NoteFlags.SlideBreak, "星星绝赞", "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z", "S", "#FFB760");
         return grid;
     }

@@ -23,19 +23,6 @@ public sealed partial class MainWindow
             if (_chain != null) CancelGesture();
             if (_transport.Running && _take.Count > 0) Pause();
         };
-        Levels.SelectionChanged += (_, _) =>
-        {
-            if (_sync || Levels.SelectedIndex < 0) return;
-            string id = Doc.Difficulties[Levels.SelectedIndex].Id;
-            if (id == _id) return;
-            FlushText(); Pause();
-            _id = id;
-            _session?.SelectDifficulty(id);
-            _editor.Select(null);
-            CancelGesture();
-            Reload();
-            Info($"已切换到 {Difficulty(id)}" + (Drafts.ContainsKey(id) ? "   ·   有待修正的文本" : ""));
-        };
         _debounce.Tick += (_, _) => FlushText();
         Code.TextChanging += (_, _) =>
         {

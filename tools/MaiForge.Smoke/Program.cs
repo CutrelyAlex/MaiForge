@@ -227,6 +227,31 @@ internal class Program
                     return new Point(field.Bounds.Width / 2 + radius * Math.Cos(a), field.Bounds.Height / 2 + radius * Math.Sin(a));
                 }
                 void Set(string name, object? val) => w.GetType().GetField(name, flags)!.SetValue(w, val);
+                var difficultyButtons = Find<StackPanel>("Levels");
+                string difficultySet = string.Join("\n", Enumerable.Range(2, 6).Reverse()
+                    .Select(i => $"&lv_{i}={i + 4}+\n&inote_{i}=(120){{4}}1,E"));
+                Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(difficultySet)), null, "多难度", null, null);
+                await Task.Delay(100);
+                Assert(difficultyButtons.Children.Select(c => c.Tag as string).SequenceEqual(["2", "3", "4", "5", "6", "7"]),
+                    "difficulty buttons sorted by Simai slot");
+                Click((Button)difficultyButtons.Children[3]);
+                Send(Key.B, KeyModifiers.Control);
+                Send(Key.E, KeyModifiers.Control);
+                await Task.Delay(120);
+                Assert(Find<ToggleButton>("BreakLock").IsChecked == true && Find<ToggleButton>("ExLock").IsChecked == true,
+                    "rail locks reflect shortcuts");
+                Snapshot("difficulty-colors", scale);
+                string manyLevels = string.Join("\n", Enumerable.Range(1, 20).Select(i => $"&inote_{i}=(120){{4}}1,E"));
+                Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(manyLevels)), null, "扩展难度", null, null);
+                await Task.Delay(100);
+                CheckModeBar();
+                Assert(Find<Button>("LaterLevels").IsEffectivelyVisible, "overflow navigation");
+                Click(Find<Button>("LaterLevels"));
+                await Task.Delay(100);
+                Assert(Find<ScrollViewer>("LevelScroll").Offset.X > 0, "browse more difficulties");
+                Call("ResetSong", editor, null, "测试", null, null);
+                await Task.Delay(90);
+                Assert(!Find<Button>("LaterLevels").IsVisible && Find<ToggleButton>("BreakLock").IsChecked == false, "reset locks and overflow");
                 var grid = Find<ComboBox>("GridSize");
                 void ApplyMeter(int numerator, int denominator)
                 {
@@ -756,14 +781,16 @@ internal class Program
                 Assert(doc.Document.Metadata.FirstBeatSeconds == -.2m, "redo audio");
                 Send(Key.Z, KeyModifiers.Control);
                 Assert(doc.Document.Text == beforeShift, "undo audio again");
-                Assert(Find<ComboBox>("Levels").ItemCount == 2, "levels");
+                Assert(Find<StackPanel>("Levels").Children.Count == 2, "levels");
                 code.Focus();
                 code.SelectAll();
                 code.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "(150){16}1h[" });
                 await Task.Delay(490);
                 Assert(doc.Document.Difficulties[0].Notes.Count == 0 && Find<TextBlock>("Syntax").Text!.Contains("草稿"), "protect invalid draft");
-                var levels = Find<ComboBox>("Levels");
-                levels.SelectedIndex = 1; await Task.Delay(100); levels.SelectedIndex = 0; await Task.Delay(140);
+                var levels = Find<StackPanel>("Levels");
+                Click((Button)levels.Children[1]); await Task.Delay(100);
+                Assert(Get<string>("_id") == "6", "level button changes active difficulty");
+                Click((Button)levels.Children[0]); await Task.Delay(140);
                 Assert(code.Text!.EndsWith("1h["), "draft lost");
                 string text = "|| 八键\n(150){16}\n1,2,3,4,5,6,7,8,\n4h[4:1],,,A2,,7,2,8,\n\n|| 星星与触区\n2-6[8:3],,E8,,7,4,,,\n1/5,,2,,3,,4,,\nCh[4:1],,8,,A2,,5,,\n\n|| 绝赞和保护套\n1bx,,2x,,3b,,4,,\n5,,6,,7,,8,,\n1w5[4:1],,,,,,,,\nE\n";
                 code.Focus();

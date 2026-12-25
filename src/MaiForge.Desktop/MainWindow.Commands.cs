@@ -25,8 +25,8 @@ public sealed partial class MainWindow
             var button = new ToggleButton
             {
                 Width = 36,
-                Height = 33,
-                Padding = new Thickness(4),
+                Height = 28,
+                Padding = new Thickness(0),
                 Content = ToolIcons.Create(tool)
             };
             button.Classes.Add("flat");
@@ -83,8 +83,9 @@ public sealed partial class MainWindow
         MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));
         WireCaption();
         Export.Click += (_, _) => Run(ExportDialog);
-        Undo.Click += (_, _) => Guard(() => History(false));
-        Redo.Click += (_, _) => Guard(() => History(true));
+        BreakLock.Content = ToolIcons.Lock(ToolIcons.Break, "#FF9955");
+        ExLock.Content = ToolIcons.Lock(ToolIcons.Ex, "#6CDEEE");
+        WireDifficultyBar();
         WireBpm();
         Find.Click += (_, _) => Run(Search);
         Properties.Click += (_, _) => SelectTab(0);

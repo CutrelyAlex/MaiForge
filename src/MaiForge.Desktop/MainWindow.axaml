@@ -52,6 +52,20 @@
       <Setter Property="Foreground" Value="#DABFFF"/>
       <Setter Property="BorderBrush" Value="#7859A1"/>
     </Style>
+    <Style Selector="ToggleButton.lock">
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="29"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+    </Style>
+    <Style Selector="ToggleButton#BreakLock:checked /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="#FF9955"/>
+      <Setter Property="Background" Value="#482E22"/>
+    </Style>
+    <Style Selector="ToggleButton#ExLock:checked /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="#6CDEEE"/>
+      <Setter Property="Background" Value="#193C48"/>
+    </Style>
     <Style Selector="Button.caption">
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="35"/>
@@ -143,27 +157,37 @@
     </Border>
     <Border Grid.Row="1" Background="#202126" Padding="8,0">
       <Grid ColumnDefinitions="*,Auto,*">
-        <StackPanel Classes="bar">
-          <Button x:Name="Undo" Content="↶" FontSize="18" Classes="flat" ToolTip.Tip="撤销   Ctrl+Z"/>
-          <Button x:Name="Redo" Content="↷" FontSize="18" Classes="flat" ToolTip.Tip="重做   Ctrl+Y"/>
-          <ComboBox x:Name="Levels" MinWidth="124" Foreground="#C6AFFD" ToolTip.Tip="切换难度"/>
-          <Grid Width="96">
-            <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"
-                    ToolTip.Tip="拖动调整当前 BPM，每格 1。双击键入。">
-              <TextBlock x:Name="Bpm" HorizontalAlignment="Center"/>
-            </Border>
-            <TextBox x:Name="BpmInput" IsVisible="False" HorizontalContentAlignment="Center" AutomationProperties.Name="编辑当前 BPM"/>
+        <Grid x:Name="LevelArea" Margin="0,0,8,0">
+          <Grid ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <Button x:Name="EarlierLevels" Classes="flat" Width="21" Padding="0" Content="‹" IsVisible="False"
+                    AutomationProperties.Name="向左浏览难度"/>
+            <ScrollViewer x:Name="LevelScroll" Grid.Column="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="Levels" Classes="bar" Spacing="4" AutomationProperties.Name="谱面难度"/>
+            </ScrollViewer>
+            <StackPanel Grid.Column="2" Classes="bar" Spacing="2">
+              <Button x:Name="LaterLevels" Classes="flat" Width="21" Padding="0" Content="›" IsVisible="False"
+                      AutomationProperties.Name="向右浏览难度"/>
+              <Button x:Name="NewLevel" Classes="flat" Width="28" Padding="0" ToolTip.Tip="新增难度" AutomationProperties.Name="新增难度">
+                <PathIcon Width="12" Height="12" Data="M5.25 0H6.75V5.25H12V6.75H6.75V12H5.25V6.75H0V5.25H5.25Z"/>
+              </Button>
+            </StackPanel>
           </Grid>
-        </StackPanel>
+        </Grid>
         <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
           <ToggleButton x:Name="EditMode" Classes="flat" Width="52" Content="制谱" IsChecked="True"/>
           <ToggleButton x:Name="ViewMode" Classes="flat" Width="52" Content="预览"/>
           <Button x:Name="Export" Classes="flat" Width="52" Content="导出" ToolTip.Tip="导出谱面或视频"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
-          <ToggleButton x:Name="BreakLock" Content="绝赞  ⇧" ToolTip.Tip="点击锁定绝赞，按住 Shift 可临时使用"/>
-          <ToggleButton x:Name="ExLock" Content="保护套  Alt" ToolTip.Tip="点击锁定 EX，按住 Alt 可临时使用"/>
-          <TextBlock Margin="8,0,0,0" Classes="dim" Text="吸附"/>
+          <Grid Width="108">
+            <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"
+                    ToolTip.Tip="拖动调整当前 BPM，每格 1。双击键入。">
+              <TextBlock x:Name="Bpm" HorizontalAlignment="Center"/>
+            </Border>
+            <TextBox x:Name="BpmInput" IsVisible="False" HorizontalContentAlignment="Center" AutomationProperties.Name="编辑当前 BPM"/>
+          </Grid>
+          <Border Width="1" Height="15" Background="#414550"/>
+          <TextBlock Margin="5,0,0,0" Classes="dim" Text="吸附"/>
           <ComboBox x:Name="GridSize" Width="77" ToolTip.Tip="网格细分"/>
           <Button x:Name="ResetLayout" Content="◫" FontSize="16" Classes="flat" ToolTip.Tip="恢复默认布局"/>
         </StackPanel>
@@ -171,9 +195,18 @@
     </Border>
     <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="46,255,4,*,4,254" ClipToBounds="True">
       <Border x:Name="ToolsPane" Classes="pane" Background="#202126" BorderThickness="0,0,1,0">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel x:Name="Rail" Spacing="4" Margin="4,7"/>
-        </ScrollViewer>
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer x:Name="ToolScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Rail" Spacing="1" Margin="4,3"/>
+          </ScrollViewer>
+          <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="2" Margin="0,2,0,4">
+            <Border Height="1" Width="28" Background="#454953" Margin="0,0,0,2"/>
+            <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="锁定绝赞   Ctrl+B    ·    按住 Shift 临时使用"
+                          AutomationProperties.Name="锁定绝赞"/>
+            <ToggleButton x:Name="ExLock" Classes="flat lock" ToolTip.Tip="锁定保护套   Ctrl+E    ·    按住 Alt 临时使用"
+                          AutomationProperties.Name="锁定保护套"/>
+          </StackPanel>
+        </Grid>
       </Border>
       <Border Grid.Column="1" x:Name="CodePane" Classes="pane">
         <Grid RowDefinitions="34,Auto,*,26">

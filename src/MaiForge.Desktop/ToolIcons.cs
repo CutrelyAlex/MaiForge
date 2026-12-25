@@ -7,6 +7,16 @@ namespace MaiForge.Desktop;
 
 internal static class ToolIcons
 {
+    public const string Break = "M12 1L14 8L21 6L17 12L22 17L15 16L12 23L9 16L2 17L7 12L3 6L10 8Z";
+    public const string Ex = "M12 1L21 5V12Q20 18 12 23Q4 18 3 12V5Z M12 6L7 8V12L12 18L17 12V8Z";
+
+    public static SvgPath Lock(string path, string accent) => new()
+    {
+        Data = Geometry.Parse(path), Width = 19, Height = 19, Stretch = Stretch.Uniform,
+        Fill = Brush.Parse("#242A33"), Stroke = Brush.Parse(accent), StrokeThickness = 1.6,
+        StrokeJoin = PenLineJoin.Round, IsHitTestVisible = false
+    };
+
     public static Canvas Create(Tool tool)
     {
         var canvas = new Canvas { Width = 24, Height = 24, IsHitTestVisible = false };
