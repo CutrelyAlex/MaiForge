@@ -37,6 +37,11 @@
       <Setter Property="Foreground" Value="#76F3D4"/>
       <Setter Property="BorderBrush" Value="#427A6E"/>
     </Style>
+    <Style Selector="ToggleButton.magnet:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#433654"/>
+      <Setter Property="Foreground" Value="#DABFFF"/>
+      <Setter Property="BorderBrush" Value="#7859A1"/>
+    </Style>
     <Style Selector="ToggleButton.category">
       <Setter Property="Padding" Value="2,3"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -258,6 +263,10 @@
         </StackPanel>
         <StackPanel Classes="bar" Grid.Column="1" HorizontalAlignment="Center" Spacing="3">
           <ToggleButton x:Name="Record" Classes="flat" Content="●" ToolTip.Tip="实时录入   Ctrl+R    播放时按 1–8 或点击圆盘，暂停时一起写入"/>
+          <ToggleButton x:Name="MarkerSnap" Classes="flat magnet" IsChecked="True" Width="29" Padding="4"
+                        AutomationProperties.Name="紫色标记吸附" ToolTip.Tip="紫色标记吸附 · 开启后，新增和拖动标记时对齐最近的网格">
+            <PathIcon Width="15" Height="15" Data="M2 2 H8 V7 H2 Z M12 2 H18 V7 H12 Z M2 8 H8 V12 A2 2 0 0 0 12 12 V8 H18 V12 A8 8 0 0 1 2 12 Z"/>
+          </ToggleButton>
           <Button x:Name="MarkA" Classes="flat" Content="A" ToolTip.Tip="设循环起点   ["/>
           <Button x:Name="MarkB" Classes="flat" Content="B" ToolTip.Tip="设循环终点   ]"/>
           <ToggleButton x:Name="Repeat" Classes="flat" FontSize="16" Content="↻" ToolTip.Tip="循环播放 A–B，未标记时循环全曲"/>

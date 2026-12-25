@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     private sealed record WorkspaceSettings(double Left, double Right, double Bottom, Display Display, bool Types,
         int Division, double Scale, double Volume, double ClickLevel, double Offset, bool Advance, double AnswerDelay = 0,
-        bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true);
+        bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true, bool SnapMarkers = true);
 
     private bool _showCode = true, _showInspector = true, _showTimeline = true;
 
@@ -81,6 +81,7 @@ public sealed partial class MainWindow
         if (_full) ToggleFull();
         if (_preview) SetPreview(false);
         _showCode = _showInspector = _showTimeline = true;
+        MarkerSnap.IsChecked = true;
         Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(Bounds.Width * .205, 196, 390));
         Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .203, 237, 360));
         Workspace.ColumnDefinitions[3].MinWidth = 210;
@@ -126,7 +127,7 @@ public sealed partial class MainWindow
         var cols = Workspace.ColumnDefinitions;
         var state = new WorkspaceSettings(cols[1].Width.Value, cols[5].Width.Value, Layout.RowDefinitions[5].Height.Value,
             _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs,
-            _showCode, _showInspector, _showTimeline);
+            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true);
         Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
         string temp = LayoutPath + "." + Guid.NewGuid().ToString("N");
         try
@@ -146,6 +147,7 @@ public sealed partial class MainWindow
         Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(state.Left, 150, Bounds.Width * .3));
         Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(state.Right, 218, Bounds.Width * .3));
         Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(state.Bottom, 170, Bounds.Height * .45));
+        MarkerSnap.IsChecked = state.SnapMarkers;
         (_showCode, _showInspector, _showTimeline) = (state.ShowCode, state.ShowInspector, state.ShowTimeline);
         ApplyPanels();
         SetDisplay(state.Display with

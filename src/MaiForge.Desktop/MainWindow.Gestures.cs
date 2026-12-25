@@ -38,7 +38,7 @@ public sealed partial class MainWindow
     }
 
     private double MovingMarkerTime(Gesture g) => !g.MarkerMoved ? g.MarkerStart :
-        Math.Max(StartTime, g.MarkerStart + (g.To.X - g.From.X) / g.PixelsPerSecond);
+        MarkerTime(g.MarkerStart + (g.To.X - g.From.X) / g.PixelsPerSecond);
 
     private Gesture? _gesture;
     private readonly Cursor _audioCursor = new(StandardCursorType.SizeWestEast);
@@ -271,7 +271,9 @@ public sealed partial class MainWindow
         }
         else if (!field && p.Y < Ruler && (e.ClickCount >= 2 || right))
         {
-            _marks.Add(Math.Max(StartTime, origin + (p.X - Gutter) / _pps));
+            double time = MarkerTime(origin + (p.X - Gutter) / _pps);
+            if (MarkerAt(time) >= 0) { Info("该位置已有标记"); return; }
+            _marks.Add(time);
             TimelineChanged(); Info("拖动标记移动，再次右键移除"); return;
         }
         else if (!field && (p.Y < Top || _preview))
@@ -350,7 +352,7 @@ public sealed partial class MainWindow
                 }
                 var target = MovingMarkerTime(g);
                 if (target == g.MarkerStart) return;
-                if (_marks.Any(t => Math.Abs(t - target) < .000001))
+                if (MarkerAt(target) >= 0)
                 {
                     Info("该位置已有标记，已保留原位置");
                     return;

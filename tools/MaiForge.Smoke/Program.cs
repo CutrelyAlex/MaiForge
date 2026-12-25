@@ -353,6 +353,14 @@ internal class Program
                 Gesture(timeline, new(111, 35), new(111, 35));
                 Assert(volume.Value == 50, "restore");
                 volume.Value = 78;
+                var magnet = Find<ToggleButton>("MarkerSnap");
+                Assert(magnet.IsChecked == true && magnet.Bounds.Left > Find<ToggleButton>("Record").Bounds.Left &&
+                    magnet.Bounds.Right <= Find<Button>("MarkA").Bounds.Left, "marker magnet default and location");
+                magnet.IsChecked = false;
+                Call("SaveLayout");
+                magnet.IsChecked = true;
+                Call("LoadLayout");
+                Assert(magnet.IsChecked == false, "saved magnet setting");
                 Set("_origin", 10d);
                 Gesture(timeline, new(214.5, 9), new(214.5, 9));
                 Assert(Math.Abs(Get<double>("_seconds") - 10.5) < .001, "off-screen seek");
@@ -377,6 +385,24 @@ internal class Program
                 Assert(marks.Count == 1 && status.Text!.Contains("再次右键移除"), "right-click adds flag with removal hint");
                 Gesture(timeline, new(302, 9), new(302, 9), right: true);
                 Assert(marks.Count == 0, "right-click toggles flag");
+                magnet.IsChecked = true;
+                Gesture(timeline, new(216.25, 9), new(216.25, 9), right: true);
+                Assert(Math.Abs(marks.Single() - 10.55) < .00001, "snap flag after tempo change while scrolled");
+                Gesture(timeline, new(229.25, 9), new(253.25, 9));
+                Assert(Math.Abs(marks.Single() - 10.65) < .00001, "snap from original flag, not edge");
+                Call("Seek", 10.81, false);
+                Send(Key.P);
+                Assert(marks.Count == 2 && Math.Abs(marks[1] - 10.85) < .00001, "P snaps to nearest cell");
+                Gesture(timeline, new(240.75, 9), new(275.75, 9));
+                Assert(marks.Count == 2 && Math.Abs(marks[0] - 10.65) < .00001, "reject duplicate destination");
+                Send(Key.P);
+                Assert(marks.Count == 1, "P removes only snapped target");
+                magnet.IsChecked = false;
+                Gesture(timeline, new(240.75, 9), new(248.75, 9));
+                magnet.IsChecked = true;
+                Assert(Math.Abs(marks.Single() - (10.65 + 8d / 175)) < .00001, "enabling magnet keeps previous free placement");
+                Gesture(timeline, new(248.75, 9), new(248.75, 9), right: true);
+                Assert(marks.Count == 0, "remove unsnapped flag");
                 Set("_origin", origin);
                 Call("Seek", 1.75, true);
                 var bpmHandle = Find<Control>("BpmHandle");
@@ -558,6 +584,8 @@ internal class Program
                 w.Width = 940; w.Height = 600;
                 await Task.Delay(250);
                 CheckModeBar();
+                Assert(magnet.IsEffectivelyVisible && Find<ToggleButton>("Record").IsEffectivelyVisible &&
+                    magnet.Bounds.Right <= Find<Button>("MarkA").Bounds.Left, "compact marker control");
                 Snapshot("compact2");
                 Find<ToggleButton>("LayerDetails").IsChecked = true;
                 await Task.Delay(90);

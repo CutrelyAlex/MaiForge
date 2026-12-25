@@ -280,6 +280,8 @@ public sealed partial class MainWindow : Window
         UpdateVolume();
         Answer.Click += (_, _) => _transport.SetVolume(PlaybackMix);
         GridSize.SelectionChanged += (_, _) => { UpdateCursor(); RefreshBatch(); };
+        MarkerSnap.Click += (_, _) => Info(MarkerSnap.IsChecked == true
+            ? "紫色标记吸附已开启   ·   新增或移动时对齐最近的网格" : "紫色标记吸附已关闭   ·   可自由定位");
         MarkA.Click += (_, _) => SetLoop(true);
         MarkB.Click += (_, _) => SetLoop(false);
         More.Click += (_, _) => ZoomTimeline(1.25);

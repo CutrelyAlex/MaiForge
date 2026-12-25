@@ -106,7 +106,6 @@ public sealed partial class MainWindow
             SongName.MaxWidth = Math.Max(96, Bounds.Width - 820);
             AxisTitle.IsVisible = Timeline.IsVisible && Bounds.Width >= 1100;
             Answer.IsVisible = Tick.IsVisible = Bounds.Width >= 1120;
-            Record.IsVisible = Bounds.Width >= 1020;
             if (CodePane.IsVisible && Bounds.Width < 1200 && Workspace.ColumnDefinitions[1].ActualWidth > 225)
                 Workspace.ColumnDefinitions[1].Width = new GridLength(208);
         };
@@ -135,10 +134,25 @@ public sealed partial class MainWindow
     }
     private void ToggleEndpoints() { _drawSlides = !_drawSlides; Info("拖动星星终点编辑" + (_drawSlides ? "已开启" : "已关闭")); }
     private void SelectAll() => SelectNotes(Chart.Notes.Where(n => !Hidden(n)));
+    private double MarkerTime(double seconds)
+    {
+        seconds = Math.Max(StartTime, seconds);
+        if (MarkerSnap.IsChecked != true) return seconds;
+        return At(Chart.Tempo.NearestGridBeat((decimal)seconds, Step, allowPickup: true));
+    }
+
+    private int MarkerAt(double time) => _marks.FindIndex(t => Math.Abs(t - time) < .000001);
+
     private void Marker()
     {
-        if (_marks.RemoveAll(x => Math.Abs(x - _seconds) < .01) == 0) _marks.Add(_seconds);
+        if (_gesture is { Mode: Drag.Marker }) return;
+        double target = MarkerTime(_seconds);
+        int index = MarkerAt(_seconds);
+        if (index < 0) index = MarkerAt(target);
+        if (index >= 0) _marks.RemoveAt(index);
+        else _marks.Add(target);
         TimelineChanged();
+        Info(index >= 0 ? "已移除标记" : $"已添加标记   {Clock(target)}   ·   再次右键移除");
     }
     private void TimelineChanged()
     {
