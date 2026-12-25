@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         ErrorJump.Click += (_, _) => JumpError(0);
         Code.GotFocus += (_, _) =>
         {
-            if (_chain != null) CancelGesture();
+            if (_chain != null || _hold != null) CancelGesture();
             if (_transport.Running && _take.Count > 0) Pause();
         };
         _debounce.Tick += (_, _) => FlushText();

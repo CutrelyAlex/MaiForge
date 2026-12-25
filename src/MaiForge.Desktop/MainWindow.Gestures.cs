@@ -64,11 +64,12 @@ public sealed partial class MainWindow
             if (g is { OnField: true }) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain == null ? Hidden : static _ => true);
-            if (g is { OnField: true } || _star.HasValue || _chain != null)
+            if (g is { OnField: true } || _star.HasValue || _chain != null || _hold != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
                 d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
+                if (_hold != null) DrawFieldHold(d, _hold);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
                 if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
@@ -89,6 +90,16 @@ public sealed partial class MainWindow
             surface.PointerPressed += (_, e) => Guard(() => Press(surface, field, e));
             surface.PointerMoved += (_, e) =>
             {
+                if (_hold is { } draft)
+                {
+                    var pointer = e.GetPosition(surface);
+                    if (field && draft.FieldX != null || !field && pointer.Y >= Top && pointer.X >= Gutter)
+                    {
+                        var next = HoldAt(draft, field, pointer);
+                        if (next != draft) PreviewHold(next);
+                    }
+                    return;
+                }
                 if (field && _chain != null)
                 {
                     var at = Local(e.GetPosition(surface));
@@ -130,7 +141,9 @@ public sealed partial class MainWindow
                 {
                     string target = field ? _tool is Tool.Touch or Tool.TouchHold ? ZoneAt(Local(g.To)) : $"{KeyAt(Local(g.To))} 号键"
                         : $"拍位 {SnapAt(Time(g.To.X))}    轨道 {Row(g.To.Y)}";
-                    Info($"{target}     ·     松手提交     Esc 取消");
+                    if (_pressDelay == null)
+                        Info(g.Mode == Drag.Place && PlacementTool(field, g.From.Y) is Tool.Hold or Tool.TouchHold
+                            ? "预览长条   ·   松手后再单击确定尾端   ·   Esc 取消" : $"{target}     ·     松手提交     Esc 取消");
                 }
                 Redraw();
             };
@@ -161,6 +174,13 @@ public sealed partial class MainWindow
             surface.PointerWheelChanged += (_, e) =>
             {
                 if (_gesture != null) { e.Handled = true; return; }
+                if (_hold is { } pending && field)
+                {
+                    var end = e.Delta.Y > 0 ? pending.End + Step : pending.End - Step;
+                    if (end.CompareTo(pending.Start) > 0) PreviewHold(pending with { End = end });
+                    e.Handled = true;
+                    return;
+                }
                 if (field && e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomField(e.Delta.Y > 0 ? .1f : -.1f);
                 else if (field) StepCursor(e.Delta.Y > 0 ? -1 : 1);
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
@@ -226,6 +246,13 @@ public sealed partial class MainWindow
         bool right = buttons.IsRightButtonPressed;
         surface.Focus();
         e.Handled = true;
+        if (_hold is { } draft)
+        {
+            if (right) { CancelGesture(); Info("已取消长条"); return; }
+            if (buttons.IsLeftButtonPressed && (field && draft.FieldX != null || !field && p.Y >= Top && p.X >= Gutter))
+                CommitHold(HoldAt(draft, field, p));
+            return;
+        }
         if (_gesture is { Mode: Drag.Draw })
         {
             if (right) CancelStroke();
@@ -444,6 +471,11 @@ public sealed partial class MainWindow
                     return;
                 }
                 var tool = PlacementTool(g.OnField, a.Y);
+                if (tool is Tool.Hold or Tool.TouchHold)
+                {
+                    PreviewHold(BeginHold(g, tool));
+                    return;
+                }
                 bool slide = tool is Tool.Slide or Tool.Wifi;
                 if (g.OnField && tool == Tool.Tap)
                 {
@@ -485,11 +517,10 @@ public sealed partial class MainWindow
                 }
                 if (!drag && !g.OnField) end = tool == Tool.Wifi ? Notation.Wrap(first + 4) : _endKey;
                 decimal? length = null;
-                if (!g.OnField && drag && tool is Tool.Hold or Tool.TouchHold or Tool.Wifi or Tool.Slide)
+                if (!g.OnField && drag && slide)
                 {
-                    var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - (slide ? _wait : 0);
+                    var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - _wait;
                     if (diff > 0) length = Math.Round(diff, 6);
-                    else if (!slide) throw new ArgumentException("请向右拖出时长。");
                 }
                 Place(tool, start, first, g.OnField ? ZoneAt(Local(a)) : _zone, g.Flags, end, length, g.Right);
                 return;
@@ -562,7 +593,7 @@ public sealed partial class MainWindow
     {
         StopPressDelay();
         var active = _gesture;
-        _gesture = null; _star = null;
+        _gesture = null; _star = null; _hold = null;
         if (_chain != null)
         {
             _chain = null;

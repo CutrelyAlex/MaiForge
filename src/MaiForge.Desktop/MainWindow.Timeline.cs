@@ -313,6 +313,7 @@ public sealed partial class MainWindow
         }
         if (_gesture is { Mode: Drag.Place, OnField: false } tap && PlacementTool(false, tap.From.Y) == Tool.Tap)
             DrawTapPreview(d, tap, radius);
+        DrawHoldDraft(d, radius);
         c.Restore();
         float firstVisible = Top;
         _hits.RemoveAll(h => h.Y < firstVisible || h.Y >= height);

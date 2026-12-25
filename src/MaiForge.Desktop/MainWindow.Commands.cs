@@ -124,7 +124,7 @@ public sealed partial class MainWindow
         Info(tool switch
         {
             Tool.Select => "单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除",
-            Tool.Hold or Tool.TouchHold => "时间轴向右拖出时长，或在属性中设定拍数后点击圆盘",
+            Tool.Hold or Tool.TouchHold => "单击起点，移动预览，再单击定尾   ·   圆盘上也可滚轮调时长   ·   右键或 Esc 取消",
             Tool.Slide => "拖动或点击起终点   ·   按住 D 手绘形状   ·   C 连续绘制",
             Tool.Wifi => "圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消",
             Tool.Touch => "点击触区放置   ·   右键放置并前进一格",
@@ -178,6 +178,13 @@ public sealed partial class MainWindow
         if (_busy || e.Handled || e.Source == BpmInput ||
             e.Source == Volume && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (_hold != null && e.Key is Key.Escape or Key.Enter)
+        {
+            e.Handled = true;
+            if (e.Key == Key.Escape) { CancelGesture(); Info("已取消长条"); }
+            else Guard(() => CommitHold(_hold));
+            return;
+        }
         if (e.Key == Key.Escape && CloseLayerMenus()) { e.Handled = true; return; }
         if (e.Key == Key.F8 && ErrorPanel.IsVisible)
         {
