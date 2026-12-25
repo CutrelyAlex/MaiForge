@@ -4,7 +4,8 @@ using MaiForge.Core;
 
 namespace MaiForge.Simai;
 
-internal sealed class DifficultyParser(SourceText source, SourceSpan span, string id, decimal offset, decimal? initialBpm)
+internal sealed class DifficultyParser(SourceText source, SourceSpan span, string id, decimal offset, decimal? initialBpm,
+    List<SimaiDiagnostic>? issues = null)
 {
     private readonly List<TempoChange> _changes = [];
     private readonly List<(Beat Beat, SourceSpan Span, int Stagger)> _tokens = [];
@@ -21,7 +22,15 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             SetTempo(bpm);
 
         bool hasNote = false, needsNote = false, ended = false;
-        int stagger = 0;
+        int stagger = 0, lastEnd = span.Start;
+        void Advance(int at)
+        {
+            EnsureTempo();
+            _slots.Add(new BeatSlot(_beat, _step, at, _division));
+            _beat += _step;
+            stagger = 0;
+            hasNote = needsNote = false;
+        }
         while (_position < span.End)
         {
             char ch = _text[_position];
@@ -37,32 +46,39 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
                 continue;
             }
             if (ended)
-                throw source.Error(_position, "结束符 E 后仍有谱面内容。");
+            {
+                Report(_position, "结束符 E 后仍有谱面内容。");
+                break;
+            }
 
             if (ch is '/' or '`')
             {
-                if (ch == '`') stagger++;
                 if (!hasNote || needsNote)
-                    throw source.Error(_position, "同押分隔符 / 前缺少音符。");
-                needsNote = true;
+                    Report(_position, "同押分隔符前缺少音符。");
+                else
+                {
+                    if (ch == '`') stagger++;
+                    needsNote = true;
+                }
                 _position++;
             }
             else if (ch == ',')
             {
-                if (needsNote)
-                    throw source.Error(_position, "同押分隔符 / 后缺少音符。");
-                EnsureTempo();
-                _slots.Add(new BeatSlot(_beat, _step, _position, _division));
-                _beat += _step;
-                stagger = 0;
-                hasNote = false;
-                _position++;
+                if (needsNote) Report(_position, "同押分隔符后缺少音符。", 0);
+                Advance(_position++);
             }
             else if (ch is '(' or '{')
             {
                 if (hasNote)
-                    throw source.Error(_position, "请先用逗号结束当前拍。");
-                ParseMarker(ch);
+                {
+                    Report(issues == null ? _position : lastEnd, "请先用逗号结束当前拍。", 0);
+                    Advance(lastEnd);
+                }
+                try { ParseMarker(ch); }
+                catch (SimaiParseException e) when (issues != null)
+                {
+                    Report(e.Offset, e.Reason);
+                }
             }
             else
             {
@@ -71,14 +87,18 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
                        !char.IsWhiteSpace(_text[_position]) && !IsComment())
                     _position++;
                 var token = _text.AsSpan(start, _position - start);
+                if (hasNote && !needsNote)
+                {
+                    Report(issues == null ? start : lastEnd, "两个音符之间缺少逗号或同押分隔符 /。", 0);
+                    Advance(lastEnd);
+                }
                 if (token.SequenceEqual("E") && !hasNote)
                 {
                     _slots.Add(new BeatSlot(_beat, _step, start, _division));
                     ended = true;
                     continue;
                 }
-                if (hasNote && !needsNote)
-                    throw source.Error(start, "两个音符之间缺少逗号或同押分隔符 /。");
+                lastEnd = _position;
                 EnsureTempo();
                 if (token.Length > 1 && token.IndexOfAnyExceptInRange('1', '8') < 0)
                 {
@@ -92,7 +112,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             }
         }
         if (needsNote)
-            throw source.Error(_position, "同押分隔符 / 后缺少音符。");
+            Report(_position, "同押分隔符后缺少音符。", 0);
 
         if (!ended)
             _slots.Add(new BeatSlot(_beat, _step, span.End, _division));
@@ -105,17 +125,28 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
         {
             var beat = slot + new Beat(delay, 32);
             var parser = new SimaiTokenParser(source, tokenSpan, tempo.BpmAt(beat), tempo.SecondsAt(beat));
-            notes.Add(parser.Parse(id, notes.Count, beat) with { Stagger = delay });
+            try { notes.Add(parser.Parse(id, notes.Count, beat) with { Stagger = delay }); }
+            catch (SimaiParseException e) when (issues != null)
+            {
+                Report(e.Offset, e.Reason, e.Offset == tokenSpan.End ? 0 : 1);
+            }
         }
         return new SimaiDifficulty(id, level, designer, span, tempo, notes.AsReadOnly()) { Slots = _slots.AsReadOnly() };
     }
 
     private bool IsComment() => _position + 1 < span.End && _text[_position] == '|' && _text[_position + 1] == '|';
 
+    private void Report(int at, string reason, int length = 1)
+    {
+        if (issues == null) throw source.Error(at, reason);
+        issues.Add(new SimaiDiagnostic(new(at, Math.Min(length, span.End - at)), source.Locate(at), reason));
+    }
+
     private void EnsureTempo()
     {
-        if (_changes.Count == 0)
-            throw source.Error(span.Start, "请在第一拍前指定 (BPM) 或 &wholebpm。");
+        if (_changes.Count > 0) return;
+        Report(span.Start, "请在第一拍前指定 (BPM) 或 &wholebpm。", 0);
+        SetTempo(120);
     }
 
     private void SetTempo(decimal bpm)

@@ -8,6 +8,34 @@ namespace MaiForge.Tests;
 
 public sealed class DocumentTests
 {
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void DraftDiagnosticsUseBodyLinesAndResumeAfterInvalidTokens(string newline)
+    {
+        var doc = SimaiDocument.Parse("&title=Example\n&wholebpm=120\n&inote_5=E\n");
+        var before = doc.GetEncodedBytes();
+        var body = string.Join(newline, "", "1,2 || 草稿", "{8}9,1h[4:1],", "A9,3,E");
+        var draft = doc.AnalyzeBody("5", body);
+        Assert.Equal(new[] { new SourceLocation(2, 4), new(3, 4), new(4, 2) }, draft.Errors.Select(e => e.Location));
+        Assert.Equal(body.IndexOf(" ||", StringComparison.Ordinal), draft.Errors[0].Span.Start);
+        Assert.Equal(0, draft.Errors[0].Span.Length);
+        Assert.Equal(new[] { "1", "2", "1h[4:1]", "3" }, draft.Preview.Notes.Select(n => n.Token));
+        Assert.Equal(before, doc.GetEncodedBytes());
+        Assert.Throws<SimaiParseException>(() => SimaiDocument.Parse(ChartEdit.ReplaceBody(doc, doc.Difficulties[0], body)));
+    }
+
+    [Fact]
+    public void RecoverAfterBadTimingMarkersAndMissingTempo()
+    {
+        var doc = SimaiDocument.Parse("&inote_5=E");
+        var draft = doc.AnalyzeBody("5", "(bad){0}1,/2,3h[,4,E");
+        Assert.Equal(5, draft.Errors.Count);
+        Assert.Equal(new[] { "1", "2", "4" }, draft.Preview.Notes.Select(n => n.Token));
+        Assert.Empty(doc.AnalyzeBody("5", "(120){4}1,2,3h[4:1],4,E").Errors);
+    }
+
     [Fact]
     public void PreservesSourceAndMapsEachHeadBackToItsOwnRange()
     {

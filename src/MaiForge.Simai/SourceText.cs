@@ -29,7 +29,7 @@ internal sealed class SourceText
         return new SourceLocation(index + 1, offset - _lines[index] + 1);
     }
 
-    public SimaiParseException Error(int offset, string reason) => new(reason, Locate(offset));
+    public SimaiParseException Error(int offset, string reason) => new(reason, Locate(offset), offset);
 
     public IEnumerable<(int Start, string Content)> Lines()
     {

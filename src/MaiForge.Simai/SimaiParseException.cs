@@ -5,11 +5,15 @@ namespace MaiForge.Simai;
 
 public sealed class SimaiParseException : FormatException
 {
-    public SimaiParseException(string message, SourceLocation location)
+    public SimaiParseException(string message, SourceLocation location, int offset = 0)
         : base($"第 {location.Line} 行第 {location.Column} 列：{message}")
     {
         Location = location;
+        Reason = message;
+        Offset = offset;
     }
 
     public SourceLocation Location { get; }
+    public string Reason { get; }
+    public int Offset { get; }
 }

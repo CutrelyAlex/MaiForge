@@ -5,6 +5,11 @@ using MaiForge.Core;
 
 namespace MaiForge.Simai;
 
+/// <summary>Offsets and line numbers are relative to the editable difficulty body.</summary>
+public sealed record SimaiDiagnostic(SourceSpan Span, SourceLocation Location, string Message);
+
+public sealed record DraftAnalysis(SimaiDifficulty Preview, IReadOnlyList<SimaiDiagnostic> Errors);
+
 /// <summary>An immutable source snapshot. Only the selected key's original character is rewritten.</summary>
 public sealed class SimaiDocument
 {
@@ -14,10 +19,12 @@ public sealed class SimaiDocument
     public ChartMetadata Metadata { get; }
     public IReadOnlyList<SimaiDifficulty> Difficulties { get; }
 
+    private readonly decimal? _wholeBpm;
     private sealed record Header(string Name, int Start, int ValueStart, string Value);
 
-    private SimaiDocument(string text, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties)
+    private SimaiDocument(string text, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties, decimal? wholeBpm)
     {
+        _wholeBpm = wholeBpm;
         Text = text;
         HasUtf8Bom = hasBom;
         Metadata = metadata;
@@ -126,7 +133,21 @@ public sealed class SimaiDocument
         if (seen.Count == 0)
             throw source.Error(0, "未找到 &inote_ 难度字段，请选择完整的 maidata.txt。");
 
-        return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties);
+        return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties, bpm);
+    }
+
+    public static SourceLocation LocateInBody(string body, int offset) =>
+        new SourceText(body).Locate(Math.Clamp(offset, 0, body.Length));
+
+    /// <summary>Best-effort preview for the editor only. Saving and exporting still require a strict parse.</summary>
+    public DraftAnalysis AnalyzeBody(string id, string body)
+    {
+        var source = new SourceText(body);
+        var original = Difficulties.First(d => d.Id == id);
+        var issues = new List<SimaiDiagnostic>();
+        var parser = new DifficultyParser(source, new(0, body.Length), id, Metadata.FirstBeatSeconds ?? 0, _wholeBpm, issues);
+        var preview = parser.Parse(original.Level, original.Designer);
+        return new(preview, issues.OrderBy(e => e.Span.Start).ToArray());
     }
 
     public SimaiNote FindNote(string noteId) =>
