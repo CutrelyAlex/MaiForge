@@ -178,7 +178,7 @@ public sealed partial class MainWindow
                 if (list == _locked) RefreshBatch();
                 Info(list == _locked ? "切换轨道锁定   ·   仅限制可视化编辑" : "已切换轨道可见性");
             }
-            else SelectNotes(Chart.Notes.Where(n => Lane(n) == row));
+            else SelectNotes(Chart.Notes.Where(n => Occupies(n, row)));
             Redraw();
             return;
         }
@@ -370,6 +370,19 @@ public sealed partial class MainWindow
                 string token = note.Token;
                 if (Notation.IsSlide(note))
                 {
+                    if (g.Hit is { SharedStep: >= 0 } join)
+                    {
+                        if (!drag) Seek(join.JoinTime);
+                        if (!drag || Types || Row(b.Y) is < 1 or > 8 || Row(a.Y) == Row(b.Y))
+                        {
+                            Info("空心节点共用总时长，按路径长度定位。在按键位视图上下拖动可换键。");
+                            return;
+                        }
+                        var part = SlideEditing.Steps(token)[join.SharedStep];
+                        token = SlideEditing.Edit(token, part, part.Shape, end, part.Turn, part.Suffix);
+                        Change([note], [note.At(token)], "调整连续星星中间键位");
+                        return;
+                    }
                     int index = g.Hit!.Value.Segment;
                     var segment = note.Branches.SelectMany(b => b.Segments).ElementAt(index);
                     if (!drag) { Seek((double)segment.EndSeconds); return; }

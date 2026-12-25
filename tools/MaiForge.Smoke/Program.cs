@@ -152,6 +152,25 @@ internal class Program
                     Snapshot(byType ? "touch-type" : "touch-key", scale);
                 }
                 Call("GroupTracks", false);
+                var pathChart = new SimaiDocumentEditor(SimaiDocument.Parse(
+                    "&inote_5=(120){4}1-3-7[4:3],,,,8-4[4:1]q2[4:1]*-5[4:2],,,E"));
+                Call("ResetSong", pathChart, null, "连续星星", null, null);
+                Call("SelectNotes", new[] { pathChart.Document.FindNote("5:0") }, true);
+                await Task.Delay(125);
+                Snapshot("chain-key", scale);
+                double joinTime = .5 + 1.5 / (1 + Math.Sqrt(2));
+                var middle = new Point((float)Call("X", joinTime)!, (float)Call("Y", 3)!);
+                Gesture(timeline, middle, middle);
+                Assert(Math.Abs(Get<double>("_seconds") - joinTime) < .00001, "shared path length proportion");
+                Gesture(timeline, middle, new Point(middle.X + 10, (float)Call("Y", 4)!));
+                Assert(pathChart.Document.FindNote("5:0").Token == "1-4-7[4:3]", "move shared join without changing total");
+                Send(Key.Z, KeyModifiers.Control);
+                Call("GroupTracks", true);
+                Call("SelectNotes", new[] { pathChart.Document.FindNote("5:1") }, true);
+                await Task.Delay(125);
+                Assert(Get<List<int>>("_rows").Count(row => row == 13) == 2, "separate simultaneous slide paths");
+                Snapshot("chain-type", scale);
+                Call("GroupTracks", false);
                 Call("ResetSong", editor, null, "测试", null, null);
                 Call("Seek", 1.75, true);
                 await Task.Delay(120);

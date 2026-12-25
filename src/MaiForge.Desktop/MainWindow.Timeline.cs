@@ -10,7 +10,7 @@ public sealed partial class MainWindow
 {
     private const float Gutter = 127;
     private const float Ruler = 21;
-    private readonly record struct Hit(SimaiNote Note, float X, float Y, bool Tail, int Segment = -1);
+    private readonly record struct Hit(SimaiNote Note, float X, float Y, bool Tail, int Segment = -1, int SharedStep = -1, double JoinTime = 0);
     private readonly List<Hit> _hits = [];
     private bool Types => ByType.IsChecked == true;
     private readonly List<int> _rows = [];
@@ -29,7 +29,27 @@ public sealed partial class MainWindow
         {
             int first = _rows.Count + 1;
             _rows.Add(lane);
-            var groups = Chart.Notes.Where(n => (Types ? TypeLane(n) : KeyLane(n)) == lane).GroupBy(n => n.TimeSeconds);
+            var notes = Chart.Notes.Where(n => (Types ? TypeLane(n) : KeyLane(n)) == lane);
+            if (lane == 13)
+            {
+                // A type lane has no key axis. Reserve a row per concurrent path so branches remain readable.
+                var freeAt = new List<decimal>();
+                foreach (var n in notes.OrderBy(n => n.TimeSeconds))
+                {
+                    int row = 0;
+                    for (int i = 0; i < n.Branches.Count && row + i < freeAt.Count; i++)
+                        if (freeAt[row + i] > n.TimeSeconds) { row += i + 1; i = -1; }
+                    _assigned[n.Id] = first + row;
+                    foreach (var branch in n.Branches)
+                    {
+                        if (row == freeAt.Count) freeAt.Add(0);
+                        freeAt[row++] = branch.Segments[^1].EndSeconds;
+                    }
+                }
+                while (_rows.Count < first + freeAt.Count - 1) _rows.Add(lane);
+                continue;
+            }
+            var groups = notes.GroupBy(n => n.TimeSeconds);
             foreach (var group in groups)
             {
                 int i = 0, total = group.Count();
@@ -77,6 +97,8 @@ public sealed partial class MainWindow
         _ => 15
     };
     private int Lane(SimaiNote n) => _assigned.GetValueOrDefault(n.Id, 1);
+    private bool Occupies(SimaiNote n, int row) => Lane(n) == row ||
+        Types && row > Lane(n) && row < Lane(n) + n.Branches.Count;
     private bool Locked(SimaiNote n) => _locked.Contains(KeyLane(n)) || _locked.Contains(TypeLane(n));
     private bool Hidden(SimaiNote n) => _hidden.Contains(KeyLane(n)) || _hidden.Contains(TypeLane(n));
     private bool IsLockedToken(string token)
@@ -111,7 +133,7 @@ public sealed partial class MainWindow
             int lane = row == 0 ? 0 : _rows[row - 1];
             float h = row == 0 ? AudioHeight : rh;
             float y = row == 0 ? Ruler + h / 2 : Y(row);
-            bool focus = row != 0 && active.Any(n => Lane(n) == row);
+            bool focus = row != 0 && active.Any(n => Occupies(n, row));
             d.Box(0, y - h / 2, width, h, focus ? 0x20333Bu : row % 2 == 0 ? 0x1D1F25u : 0x191B20u);
             d.Line(new(0, y - h / 2), new(width, y - h / 2), 0x33353E, .8f);
             if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? 0x355866u : 0x30343E, 3);
@@ -183,41 +205,9 @@ public sealed partial class MainWindow
             if (n.HoldLength != null)
             {
                 Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
-                Tail(end, y, col);
+                _hits.Add(new(n, end, y, true));
             }
-            int segmentIndex = 0, routeIndex = 0;
-            foreach (var branch in n.Branches)
-            {
-                float sx = X((double)branch.Segments[0].StartSeconds), sy = y;
-                string variant = Playfield.PathVariant(v, v.Routes[routeIndex]);
-                uint path = variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice;
-                if (n.Branches.Count == 1 && !_stack.ContainsKey(n.Id))
-                    for (float t = Math.Max(x, Gutter); t < Math.Min(width, sx); t += 5)
-                        d.Ring(new(t, y), 1, path);
-                foreach (var segment in branch.Segments)
-                {
-                    routeIndex += segment.Path.Contains('w') ? 3 : 1;
-                    float ex = X((double)segment.EndSeconds);
-                    int key = segment.Path[^1] - '0';
-                    float ey = Types ? y : Y(key);
-                    d.Line(new(sx, sy), new(ex, ey), 0x104557, r * 1.7f);
-                    float length = Math.Max(.1f, MathF.Sqrt(MathF.Pow(ex - sx, 2) + MathF.Pow(ey - sy, 2)));
-                    float dx = (ex - sx) / length, dy = (ey - sy) / length;
-                    for (float t = Math.Max(4, Gutter - sx - 5); t < Math.Min(length, width - sx + height); t += 11)
-                    {
-                        float px = sx + t * dx, py = sy + t * dy;
-                        if (!Playfield.Sprite(d, _art, "slide" + variant, new(px, py), r * .02f,
-                            (float)(Math.Atan2(dy, dx) * 180 / Math.PI) + 180))
-                        {
-                            d.Line(new(px - dx * 3 + dy * 3, py - dy * 3 - dx * 3), new(px, py), path, 2.4f);
-                            d.Line(new(px - dx * 3 - dy * 3, py - dy * 3 + dx * 3), new(px, py), path, 2.4f);
-                        }
-                    }
-                    Tail(ex, ey, path, segmentIndex++);
-                    if (Types) d.Label(key.ToString(), new(ex + r + 4, ey), font, 0xB4E6F9, SKTextAlign.Left);
-                    (sx, sy) = (ex, ey);
-                }
-            }
+            if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);
             var center = new SKPoint(x, y);
             if (selected) d.Ring(center, r + 4, 0xC0F6FF, 1.4f);
             if (n.HoldLength == null || Notation.Key(n) == 0)
@@ -251,11 +241,6 @@ public sealed partial class MainWindow
                 else if (v.Routes.Count > 0) d.Label(Notation.Zone(n), new(x + r + 5, y - r * .7f), font * .8f, 0xBAD7E9, SKTextAlign.Left);
             }
             _hits.Add(new(n, x, y, false));
-            void Tail(float tx, float ty, uint color, int segment = -1)
-            {
-                if (n.HoldLength == null) d.Box(tx - 2, ty - r * .75f, 4, r * 1.5f, color);
-                _hits.Add(new(n, tx, ty, true, segment));
-            }
         }
 
         foreach (var take in _take)

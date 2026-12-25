@@ -111,7 +111,12 @@ public sealed partial class MainWindow
         if (touch) Add(RowOf("触区", zone));
         else if (slide && simple) Add(RowOf("起点 / 终点", Pair(origin, end)), RowOf("形状", path));
         else if (!slide) Add(RowOf("键位", origin));
-        if (!simple) Add(Btn("编辑分段与分支", () => Run(EditSegment)));
+        if (!simple)
+        {
+            Add(Btn("编辑分段与分支", () => Run(EditSegment)));
+            if (n!.Branches.Any(b => b.Segments.Count > 1 || Notation.PathParts().Count(b.Segments[0].Path) > 1))
+                Add(Label("◆ 独立时值，可拖动调时　◇ 共用时值，按路径长度定位", 11));
+        }
         int turnKey = shape == "V" && n != null ? Notation.PathParts().Match(n.Token).Value[1] - '0' : _turn;
         var turn = Choice(["自动", .. keys], turnKey);
         var turnRow = RowOf("V 折点", turn);

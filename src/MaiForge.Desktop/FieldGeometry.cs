@@ -58,14 +58,16 @@ internal static class FieldGeometry
     }
 
     // Construct paths in a 480-unit field. Uniform distance sampling prevents acceleration at joins.
-    public static SKPoint[] Route(int first, string path, int fan = 0)
+    public static SKPoint[] Route(int first, string path, int fan = 0, List<RoutePart>? parts = null)
     {
         var points = new List<SKPoint> { Key(first) };
         int key = first;
+        double length = 0;
         foreach (System.Text.RegularExpressions.Match part in Notation.PathParts().Matches(path))
         {
             string shape = part.Groups[1].Value;
             int end = part.Value[^1] - '0';
+            int from = points.Count;
             var a = Key(key);
             var b = Key(end + (shape == "w" ? fan : 0));
             switch (shape)
@@ -99,8 +101,17 @@ internal static class FieldGeometry
                     break;
             }
             points.Add(b);
+            if (parts != null)
+            {
+                // Use the same pre-resampling polyline as the moving star, including turns and loops.
+                for (int i = from; i < points.Count; i++) length += (points[i] - points[i - 1]).Length;
+                parts.Add(new(part.Value, end, length));
+            }
             key = end;
         }
+        if (parts != null)
+            for (int i = 0; i < parts.Count; i++)
+                parts[i] = parts[i] with { Fraction = length > 0 ? parts[i].Fraction / length : (i + 1d) / parts.Count };
         var result = new List<SKPoint> { points[0] };
         float remaining = 5;
         for (int i = 1; i < points.Count; ++i)
@@ -126,7 +137,9 @@ internal static class FieldGeometry
     }
 }
 
-internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak);
+internal readonly record struct RoutePart(string Path, int Key, double Fraction);
+internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
+    IReadOnlyList<RoutePart> Parts);
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes);
 internal sealed class Scene(SimaiDifficulty chart)
 {
@@ -153,7 +166,12 @@ internal sealed class Scene(SimaiDifficulty chart)
                 {
                     int spread = segment.Path.Contains('w') ? 1 : 0;
                     for (int f = -spread; f <= spread; f++)
-                        routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, FieldGeometry.Route(first, segment.Path, f), first, spread == 0 ? 2 : f, segment == branch.Segments[0], broken));
+                    {
+                        List<RoutePart> parts = [];
+                        var points = FieldGeometry.Route(first, segment.Path, f, parts);
+                        routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, points, first,
+                            spread == 0 ? 2 : f, segment == branch.Segments[0], broken, parts));
+                    }
                     first = segment.Path[^1] - '0';
                 }
             }
