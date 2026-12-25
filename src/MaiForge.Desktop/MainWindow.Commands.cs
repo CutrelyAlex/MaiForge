@@ -81,11 +81,11 @@ public sealed partial class MainWindow
         ),
             ("清除循环区间", () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
         ));
-        MenuGroup("无理", ("#当前难度", () => { }),
+        var warningsMenu = MenuGroup("无理", ("#当前难度", () => { }),
             ("静态无理检测", () => ManualCheck(_staticCheck)), ("动态无理检测", () => ManualCheck(_dynamicCheck)),
             ("#查看提示", () => { }), ("问题列表…", () => Run(WarningList)),
-            ("上一个问题", () => JumpWarning(-1)), ("下一个问题", () => JumpWarning(1)),
-            ("显示 / 隐藏提示", () => { _showWarnings = !_showWarnings; _hoverWarning = null; Redraw(); }));
+            ("上一个问题", () => JumpWarning(-1)), ("下一个问题", () => JumpWarning(1)));
+        WireWarningControls(warningsMenu);
         MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));
         WireCaption();
         Export.Click += (_, _) => Run(ExportDialog);
@@ -108,7 +108,7 @@ public sealed partial class MainWindow
         BottomSplit.PointerReleased += (_, e) => e.Pointer.Capture(null);
         SizeChanged += (_, _) =>
         {
-            Total.IsVisible = Bounds.Width >= 1240;
+            FitWarningNav();
             SongName.MaxWidth = Math.Max(96, Bounds.Width - 820);
             AxisTitle.IsVisible = Timeline.IsVisible && Bounds.Width >= 1100;
             Answer.IsVisible = Tick.IsVisible = Bounds.Width >= 1120;
@@ -201,6 +201,12 @@ public sealed partial class MainWindow
         {
             e.Handled = true;
             Guard(() => JumpError(shift ? -1 : 1));
+            return;
+        }
+        if (e.Key == Key.F8 && WarningNav.IsVisible)
+        {
+            e.Handled = true;
+            Guard(() => JumpWarning(shift ? -1 : 1));
             return;
         }
         var focused = FocusManager?.GetFocusedElement();

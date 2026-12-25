@@ -262,6 +262,21 @@
               </Button>
             </StackPanel>
           </Border>
+          <Border Grid.Row="1" x:Name="WarningPanel" IsVisible="False" Padding="7,3,7,5">
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
+                <TextBlock x:Name="WarningCount" FontSize="12"/>
+                <Button Grid.Column="1" x:Name="PrevWarning" Classes="flat" Content="上一个" Padding="3,1" FontSize="12"
+                        AutomationProperties.Name="上一个无理" ToolTip.Tip="上一个无理   Shift+F8"/>
+                <Button Grid.Column="2" x:Name="NextWarning" Classes="flat" Content="下一个" Padding="3,1" FontSize="12"
+                        AutomationProperties.Name="下一个无理" ToolTip.Tip="下一个无理   F8"/>
+              </Grid>
+              <Button x:Name="WarningJump" Classes="flat" Padding="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      AutomationProperties.Name="定位当前无理" ToolTip.Tip="定位当前无理">
+                <TextBlock x:Name="WarningDetail" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3" FontSize="12"/>
+              </Button>
+            </StackPanel>
+          </Border>
           <TextBox x:Name="Code" Grid.Row="2" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
                    FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" LineHeight="20" IsInactiveSelectionHighlightEnabled="True"
                    VerticalAlignment="Stretch" VerticalContentAlignment="Top" TextWrapping="Wrap"
@@ -404,6 +419,17 @@
           <ComboBox x:Name="Speed" Width="78" ToolTip.Tip="预览倍速"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Classes="bar">
+          <Border x:Name="WarningNav" IsVisible="False" Background="#181A20" CornerRadius="5" Padding="1,0">
+            <StackPanel Classes="bar" Spacing="0">
+              <Button x:Name="EarlierWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="上一个无理" ToolTip.Tip="上一个无理   Shift+F8">
+                <PathIcon Width="6" Height="10" Data="M6 0L0 5L6 10V7.5L3 5L6 2.5Z"/>
+              </Button>
+              <Button x:Name="OpenWarnings" Classes="flat" Padding="2,0" FontSize="12" ToolTip.Tip="打开无理问题列表" AutomationProperties.Name="无理问题列表"/>
+              <Button x:Name="LaterWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="下一个无理" ToolTip.Tip="下一个无理   F8">
+                <PathIcon Width="6" Height="10" Data="M0 0L6 5L0 10V7.5L3 5L0 2.5Z"/>
+              </Button>
+            </StackPanel>
+          </Border>
           <ToggleButton x:Name="Answer" Classes="flat" Content="正解音" IsChecked="True"/>
           <ToggleButton x:Name="Tick" Classes="flat" Content="节拍"/>
           <Border Padding="6,0,8,0" Background="#181A20" CornerRadius="5" Height="30" VerticalAlignment="Center">

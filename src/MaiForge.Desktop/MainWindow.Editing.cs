@@ -33,11 +33,13 @@ public sealed partial class MainWindow
                 Redraw();
                 _debounce.Stop();
                 ShowError();
+                RefreshWarnings();
                 RefreshHeader();
                 return;
             }
             if (_transport.Running) Pause();
             _pendingText = true;
+            RefreshWarnings();
             HoverWarning(null);
             Redraw();
             _presenter?.SetErrors([], -1);

@@ -541,6 +541,18 @@ internal class Program
                 Call("ResetSong", checkChart, null, "检测练习", null, null);
                 await Task.Delay(290);
                 Assert(Warnings() is [{ Kind: MuriKind.外键, Actual: null }], "edit triggers only static by default");
+                var warningPanel = Find<Border>("WarningPanel");
+                var warningNav = Find<Border>("WarningNav");
+                var warningPresenter = Get<SimaiPresenter>("_presenter");
+                var warningToggle = checkMenu.Items.OfType<MenuItem>().Last();
+                void ToggleHints() => warningToggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Assert(warningPanel.IsVisible && warningNav.IsVisible && warningPresenter.Warnings.Length == 2 &&
+                    Find<TextBlock>("WarningCount").Text == "警告  1/1", "candidate has orange text and both source spans");
+                ToggleHints();
+                Assert(!warningPanel.IsVisible && !warningNav.IsVisible && warningPresenter.Warnings.Length == 0 &&
+                    !Get<TextBlock>("_warningCheck").IsVisible, "hide warnings everywhere");
+                ToggleHints();
+                Assert(Get<TextBlock>("_warningCheck").IsVisible, "menu state reflects visible warnings");
                 Call("SetPreview", true);
                 await Task.Delay(140);
                 Assert(Warnings() is [{ Kind: MuriKind.外键, Actual: not null, Candidate: not null }, { Hands: 3 }], "preview adds dynamic evidence");
@@ -553,8 +565,14 @@ internal class Program
                 Snapshot("warning-hover", scale);
                 Gesture(timeline, new(wx, wy), new(wx, wy));
                 Assert(Get<double>("_seconds") == .5 && code.SelectedText == "2", "warning links note and source");
-                Call("JumpWarning", 1);
+                Assert(Find<TextBlock>("WarningCount").Text == "高风险  1/2" && warningPresenter.Warnings.Length == 5,
+                    "merged risk and all participants underlined");
+                Click(Find<Button>("LaterWarning"));
                 Assert(Get<double>("_seconds") == 1.2 && !checkChart.CanUndo, "next warning");
+                Click(Find<Button>("EarlierWarning"));
+                Assert(code.SelectedText == "2", "timeline previous warning");
+                Send(Key.F8);
+                Assert(code.SelectedText == "5", "Simai next warning shortcut");
                 var warningsDialog = (Task)Call("WarningList")!;
                 await Task.Delay(140);
                 Snapshot("warnings", scale);
@@ -576,7 +594,17 @@ internal class Program
                 Call("ResetSong", checkChart, null, "旧检测", null, null);
                 Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4}1,E")), null, "切换工程", null, null);
                 await Task.Delay(250);
-                Assert(Warnings().Length == 0, "cancel stale analysis");
+                Assert(Warnings().Length == 0 && !warningNav.IsVisible && !warningPanel.IsVisible && warningPresenter.Warnings.Length == 0,
+                    "cancel stale analysis");
+                Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(
+                    "&title=触区练习\r\n&inote_5=(150){4}1,2,3,4,\r\nCh[#3.2861]/B3/B6,,,,E")), null, "触区练习", null, null);
+                await Task.Delay(290);
+                Click(Find<Button>("WarningJump"));
+                await Task.Delay(90);
+                Assert(code.SelectedText == "B6" && Find<TextBlock>("WarningDetail").Text!.StartsWith("第 2 行") &&
+                    Warnings() is [{ Caution: true, HandHint: not null }] && warningPresenter.Warnings.Length == 3,
+                    "CRLF body coordinates and shared hold hint");
+                Snapshot("shared-touch", scale);
                 Set("_settings", new StudioSettings());
                 Console.WriteLine("Timing hierarchy, warning hover, navigation, issue list and stale cancellation OK");
                 var touchChart = new SimaiDocumentEditor(SimaiDocument.Parse(

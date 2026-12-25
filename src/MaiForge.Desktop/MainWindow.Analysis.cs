@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
+using MaiForge.Simai;
 using Avalonia.Threading;
 using SkiaSharp;
 
@@ -31,6 +33,7 @@ public sealed partial class MainWindow
         _dynamicCheck.Clear();
         _warnings = [];
         _hoverWarning = _locatedWarning = null;
+        RefreshWarnings();
     }
 
     private void AnalyzeOn(CheckTiming trigger)
@@ -45,7 +48,6 @@ public sealed partial class MainWindow
     {
         FlushText();
         if (Drafts.ContainsKey(_id)) { Error("请先修正当前难度的 Simai 错误"); return; }
-        _showWarnings = true;
         _ = CheckChart(slot, true, false);
     }
 
@@ -86,12 +88,73 @@ public sealed partial class MainWindow
         _hoverWarning = null;
         if (_locatedWarning is { } previous)
             _locatedWarning = _warnings.FirstOrDefault(x => x.Target == previous.Target && x.Kind == previous.Kind && x.Time == previous.Time);
+        RefreshWarnings();
+    }
+
+    private readonly TextBlock _warningCheck = Label("✓", 15, "#74DDC5");
+    private static readonly IBrush RiskBrush = Brush.Parse("#FF8596"), CautionBrush = Brush.Parse("#FFB65E");
+
+    private void WireWarningControls(MenuItem menu)
+    {
+        var toggle = new MenuItem { Header = Pair(Label("显示 / 隐藏提示", 13, "#EBEDF4"), _warningCheck, "140,20"), StaysOpenOnClick = true };
+        Avalonia.Automation.AutomationProperties.SetName(toggle, "显示 / 隐藏提示");
+        toggle.Click += (_, _) =>
+        {
+            _showWarnings = !_showWarnings;
+            _hoverWarning = null;
+            RefreshWarnings();
+            Redraw();
+        };
+        menu.Items.Add(toggle);
+        CodePane.SizeChanged += (_, _) => FitWarningNav();
+        PrevWarning.Click += (_, _) => JumpWarning(-1);
+        NextWarning.Click += (_, _) => JumpWarning(1);
+        WarningJump.Click += (_, _) => { if (_warnings.Length > 0) LocateWarning(_locatedWarning ?? _warnings[0]); };
+        EarlierWarning.Click += (_, _) => JumpWarning(-1);
+        LaterWarning.Click += (_, _) => JumpWarning(1);
+        OpenWarnings.Click += (_, _) => Run(WarningList);
+    }
+
+    private void FitWarningNav()
+    {
+        bool compact = WarningNav.IsVisible && Bounds.Width < 1250;
+        Total.IsVisible = Bounds.Width >= (WarningNav.IsVisible ? 1340 : 1240);
+        Volume.Width = compact ? 55 : 84;
+        VolumeText.IsVisible = !compact;
+        OpenWarnings.Content = compact ? "无理" : $"无理 {_warnings.Length}";
+        PrevWarning.Content = CodePane.Bounds.Width is > 0 and < 208 ? "‹" : "上一个";
+        NextWarning.Content = CodePane.Bounds.Width is > 0 and < 208 ? "›" : "下一个";
+    }
+
+    private void RefreshWarnings()
+    {
+        _warningCheck.IsVisible = _showWarnings;
+        bool show = _showWarnings && !_pendingText && _draftAnalysis == null && _warnings.Length > 0;
+        WarningNav.IsVisible = WarningPanel.IsVisible = show;
+        FitWarningNav();
+        if (!show)
+        {
+            _presenter?.SetWarnings([]);
+            return;
+        }
+        var item = _locatedWarning ?? _warnings[0];
+        int offset = Chart.BodySpan.Start;
+        var loc = SimaiDocument.LocateInBody(Code.Text ?? "", item.Target.Span.Start - offset);
+        OpenWarnings.Foreground = _warnings.Any(w => !w.Caution) ? RiskBrush : CautionBrush;
+        WarningPanel.Background = Brush.Parse(item.Caution ? "#342B21" : "#35212A");
+        WarningCount.Foreground = WarningDetail.Foreground = item.Caution ? CautionBrush : RiskBrush;
+        WarningCount.Text = $"{item.Severity}  {Array.IndexOf(_warnings, item) + 1}/{_warnings.Length}";
+        WarningDetail.Text = $"第 {loc.Line} 行 · 第 {loc.Column} 列　{item.Kind} {item.Pad}　{item.Delta}\n{item.HandHint ?? item.Reason}";
+        ToolTip.SetTip(WarningJump, $"{WarningDetail.Text}\n{item.Detail}\n{EvidenceText(item)}");
+        _presenter?.SetWarnings(_warnings.OrderByDescending(w => w.Caution).SelectMany(w =>
+            (w.Participants.Length > 0 ? w.Participants : new[] { w.Target, w.Source }).Distinct()
+            .Select(n => new WarningSpan(n.Span.Start - offset, n.Span.Length, w.Caution, w == item))).ToArray());
     }
 
     private static string WarningTitle(MuriIssue x) => $"{x.Kind}   {x.Pad}    {x.Delta}";
     private static string EvidenceText(MuriIssue x)
     {
-        if (x.Kind == MuriKind.多押) return $"同时占用 {x.Hands} 只手　·　模拟时间 {Clock(x.Time)}";
+        if (x.Kind == MuriKind.多押) return $"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Time)}";
         var text = $"期望 {Clock(x.Expected)}";
         if (x.Candidate is double estimate) text += $"　静态 {(estimate - x.Expected) * 1000:+0;-0;0} ms";
         if (x.Actual is double actual) text += $"　模拟 {Clock(actual)}（{x.Delta}）";
@@ -147,17 +210,20 @@ public sealed partial class MainWindow
     private void LocateWarning(MuriIssue item)
     {
         if (_pendingText || Drafts.ContainsKey(_id) || _scene.Chart != Chart) return;
-        _showWarnings = true;
         if (_transport.Running) Pause();
         _showCode = true;
         SetPreview(false);
         _locatedWarning = item;
+        RefreshWarnings();
         _hoverWarning = null;
         SelectNotes([item.Target]);
         Seek(item.Time);
         if (_assigned.TryGetValue(item.Target.Id, out int row) && (Y(row) < Top || Y(row) > Timeline.Bounds.Height))
             LaneScroll.Value += Y(row) - (Top + Timeline.Bounds.Height) / 2;
-        _presenter?.Reveal(item.Target.Span.Start - Chart.BodySpan.Start);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_pendingText && _locatedWarning == item) _presenter?.Reveal(item.Target.Span.Start - Chart.BodySpan.Start);
+        }, DispatcherPriority.Loaded);
         Info($"{WarningTitle(item)}   ·   {item.Reason}   ·   {item.Detail}", true);
     }
 
@@ -182,14 +248,14 @@ public sealed partial class MainWindow
         {
             float x = X(issue.Time);
             if (x < Gutter || x > width) continue;
-            d.Ring(new(x, Top - 8), 7, 0x43151E);
-            d.Ring(new(x, Top - 8), 6, 0xEB495B);
+            d.Ring(new(x, Top - 8), 7, issue.Caution ? 0x50391Du : 0x43151Eu);
+            d.Ring(new(x, Top - 8), 6, issue.Caution ? 0xF2A039u : 0xEB495Bu);
             d.Label("!", new(x, Top - 8), 11, 0xFFFFFF);
         }
         if (_hoverWarning is not { } item || width < Gutter + 265) return;
         float left = Math.Clamp(X(item.Time) - 130, Gutter + 2, width - 262);
         d.Box(left, Top + 3, 260, 60, 0xFC211B24, 5);
-        d.Label(WarningTitle(item) + "   ·   " + item.Evidence, new(left + 12, Top + 15), 12, 0xFF9199, SKTextAlign.Left);
+        d.Label(item.Severity + "   " + WarningTitle(item) + "   ·   " + item.Evidence, new(left + 12, Top + 15), 12, item.Caution ? 0xFFB65Eu : 0xFF9199u, SKTextAlign.Left);
         var detail = item.Detail.Length > 29 ? item.Detail[..28] + "…" : item.Detail;
         d.Label(detail, new(left + 12, Top + 33), 11, 0xF6E8E9, SKTextAlign.Left);
         d.Label($"{Clock(item.Time)}   ·   单击定位音符", new(left + 12, Top + 50), 11, 0xC9BED0, SKTextAlign.Left);
@@ -210,12 +276,13 @@ public sealed partial class MainWindow
         float y = Math.Clamp(anchor.Y - height / 2, left ? 10 : Math.Min(86, h - height - 10), h - height - 10);
         if (anchor.X > x - 8 && anchor.X < x + width + 8) y = anchor.Y > h / 2 ? (left ? 10 : 82) : h - height - 10;
         var edge = new SKPoint(left ? x + width : x, y + height / 2);
-        d.Line(anchor, edge, 0xFF7E8A, 1.4f);
+        uint accent = item.Caution ? 0xFFB65Eu : 0xFF7E8Au;
+        d.Line(anchor, edge, accent, 1.4f);
         d.Ring(anchor, 6, 0x3F1924);
-        d.Ring(anchor, 4, 0xFF7886);
-        d.Box(x, y, width, height, 0xF1261B25, 6);
-        d.Box(x, y + 7, 3, height - 14, 0xFF6375, 1);
-        d.Label(WarningTitle(item), new(x + 11, y + 16), 12, 0xFF94A0, SKTextAlign.Left);
-        d.Label(item.Reason, new(x + 11, y + 37), 12, 0xFFEAF0, SKTextAlign.Left);
+        d.Ring(anchor, 4, accent);
+        d.Box(x, y, width, height, item.Caution ? 0xF12E251Au : 0xF1261B25u, 6);
+        d.Box(x, y + 7, 3, height - 14, accent, 1);
+        d.Label($"{item.Severity}  {item.Kind}  {item.Delta}", new(x + 10, y + 16), 11, accent, SKTextAlign.Left);
+        d.Label(item.Pad + " · " + item.Reason, new(x + 10, y + 37), 11, 0xFFEAF0, SKTextAlign.Left);
     }
 }

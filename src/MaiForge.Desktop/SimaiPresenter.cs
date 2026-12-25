@@ -11,6 +11,8 @@ using MaiForge.Simai;
 
 namespace MaiForge.Desktop;
 
+internal readonly record struct WarningSpan(int Start, int Length, bool Caution, bool Current);
+
 /// <summary>Keep Avalonia's own composition, cursor, selection and wrapping, adding Simai colour spans.</summary>
 internal sealed partial class SimaiPresenter : TextPresenter
 {
@@ -21,6 +23,13 @@ internal sealed partial class SimaiPresenter : TextPresenter
 
     public IReadOnlyList<SimaiDiagnostic> Errors { get; private set; } = [];
     public int CurrentError { get; private set; }
+
+    public WarningSpan[] Warnings { get; private set; } = [];
+    public void SetWarnings(WarningSpan[] spans)
+    {
+        Warnings = spans;
+        if (this.GetVisualParent() is Grid panel && panel.Children.Count > 1) panel.Children[1].InvalidateVisual();
+    }
 
     public void SetErrors(IReadOnlyList<SimaiDiagnostic> errors, int current)
     {
@@ -87,6 +96,8 @@ internal sealed partial class SimaiPresenter : TextPresenter
 internal sealed class LineNumbers : Control
 {
     private static readonly IBrush Error = Brush.Parse("#FF897B"), ErrorBand = Brush.Parse("#36FF695A");
+    private static readonly IBrush Caution = Brush.Parse("#FFB65E"), Risk = Brush.Parse("#FF7387");
+    private static readonly IBrush CautionBand = Brush.Parse("#36FFA737"), RiskBand = Brush.Parse("#40FF456C");
     private static readonly Pen Underline = new(Error, 2);
     private static readonly IBrush Playing = Brush.Parse("#5766EAC9");
     private static readonly IBrush Muted = Brush.Parse("#858B9B"), Slide = Brush.Parse("#65E4CD");
@@ -105,6 +116,18 @@ internal sealed class LineNumbers : Control
             }
         var TextLayout = editor.TextLayout;
         var origin = new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top);
+        foreach (var span in editor.Warnings)
+        {
+            if (span.Start < 0 || span.Start + span.Length > Text.Length) continue;
+            var color = span.Caution ? Caution : Risk;
+            foreach (var part in TextLayout.HitTestTextRange(span.Start, span.Length))
+            {
+                var rect = part.Translate(origin);
+                if (span.Current) context.FillRectangle(span.Caution ? CautionBand : RiskBand, rect);
+                context.FillRectangle(color, new Rect(rect.Left, rect.Bottom - 2, Math.Max(rect.Width, 4), 2));
+                context.FillRectangle(color, new Rect(2, rect.Top + 3, 3, Math.Max(1, rect.Height - 6)));
+            }
+        }
         for (int i = 0; i < editor.Errors.Count; i++)
         {
             var span = editor.Errors[i].Span;
