@@ -11,6 +11,10 @@ internal enum MuriKind { 外键, 撞尾, 叠键, 内屏, 多押 }
 internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Source, string Pad, double Expected,
     double? Candidate, double? Actual, string Detail, int Hands = 0)
 {
+    public SimaiNote[] Participants { get; init; } = [];
+    public string? HandHint { get; init; }
+    public bool Caution => Actual == null || HandHint != null;
+    public string Severity => Caution ? "警告" : "高风险";
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
     public string Evidence => Candidate.HasValue ? Actual.HasValue ? "静态 + 动态" : "静态候选" : "动态模拟";
     public string Delta => Kind == MuriKind.多押 ? $"{Hands} 押" :
@@ -21,7 +25,8 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
         MuriKind.撞尾 => "滑动途经按键",
         MuriKind.叠键 => "同区按键间隔过短",
         MuriKind.内屏 => "其他动作提前完成星星",
-        _ => "同时需要超过两只手"
+        _ when HandHint != null => "大手或可合并触区",
+        _ => "模拟占手超过两只"
     };
 }
 

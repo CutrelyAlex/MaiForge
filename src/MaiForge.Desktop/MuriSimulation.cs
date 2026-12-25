@@ -196,6 +196,31 @@ internal sealed partial class MuriAnalysis
         return false;
     }
 
+    // Keep the conservative count. A simultaneous touch might be reached by the
+    // hand starting a hold, but spanning both pads does not guarantee a clean release.
+    private static string? SharedHoldHint(List<Hand> actions, int hands)
+    {
+        if (hands != 3) return null;
+        var touches = actions.Where(h => h.Touch && h.Source.HoldLength == null).ToArray();
+        foreach (var hold in actions.Where(h => h.Touch && h.Source.HoldLength != null))
+        {
+            if (touches.Length == 0 || touches.Any(h => h.Start != hold.Start)) continue;
+            int free = 2 - (actions.Count - touches.Length);
+            if (free is < 0 or > 1) continue;
+            if (FitsOneHand([Zone(hold.Pad), .. touches.Select(h => Zone(h.Pad))]))
+                return $"可尝试同手覆盖 {hold.Pad} 和 {string.Join("、", touches.Select(h => h.Pad))}，保持 {hold.Pad} 长按";
+            if (free == 0) continue;
+            foreach (var touch in touches)
+            {
+                if (!FitsOneHand([Zone(hold.Pad), Zone(touch.Pad)])) continue;
+                var rest = touches.Where(h => h != touch).ToArray();
+                if (FitsOneHand(rest.Select(h => Zone(h.Pad)).ToArray()))
+                    return $"可尝试同手覆盖 {hold.Pad} 和 {touch.Pad}，另一手负责 {string.Join("、", rest.Select(h => h.Pad))}，保持 {hold.Pad} 长按";
+            }
+        }
+        return null;
+    }
+
     private void CountHands()
     {
         var active = new List<Hand>();
@@ -219,7 +244,11 @@ internal sealed partial class MuriAnalysis
             if (count <= 2 || !seen.Add(string.Join(",", distinct.Select(h => h.Source.Id)))) continue;
             var target = group.Last();
             string detail = string.Join(" + ", distinct.Select(h => h.Source.Token));
-            _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, time, null, time, detail, count));
+            _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, time, null, time, detail, count)
+            {
+                Participants = distinct.Select(h => h.Source).Distinct().ToArray(),
+                HandHint = SharedHoldHint(distinct, count)
+            });
         }
     }
 }
