@@ -18,11 +18,20 @@ public sealed partial class MainWindow
             float sy = Types ? Y(Lane(n) + branchIndex) : y;
             string variant = Playfield.PathVariant(v, v.Routes[routeIndex]);
             uint color = variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice;
-            if (n.Branches.Count == 1 && !_stack.ContainsKey(n.Id))
-                for (float t = Math.Max(x, Gutter); t < Math.Min(width, sx); t += 5)
-                    d.Ring(new(t, y), 1, color);
+            // Wait guides belong to their own paths, never to other simultaneous heads.
+            // Use one guide for coincident branches on a key lane and one per row in type view.
+            if (Types || branchIndex == 0)
+            {
+                float guideEnd = sx;
+                if (!Types && n.Branches.Count > 1)
+                    guideEnd = X((double)n.Branches.Max(b => b.Segments[0].StartSeconds));
+                float left = x + radius + (Types ? 15 : 3);
+                float first = left + Math.Max(0, MathF.Ceiling((Gutter - left) / 5)) * 5;
+                for (float t = first; t < Math.Min(width, guideEnd - 1); t += 5)
+                    d.Ring(new(t, sy), 1, color);
+            }
             if (Types && branchIndex > 0)
-                d.Label(n.Token[..1], new(sx - 8, sy), 10, color);
+                d.Label(n.Token[..1], new(x + radius + 5, sy), 10, color, SKTextAlign.Left);
 
             int firstHit = _hits.Count;
             foreach (var segment in branch.Segments)

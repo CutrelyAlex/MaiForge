@@ -185,6 +185,40 @@ internal class Program
                     Snapshot(byType ? "touch-type" : "touch-key", scale);
                 }
                 Call("GroupTracks", false);
+                var sameHead = new SimaiDocumentEditor(SimaiDocument.Parse(
+                    "&inote_5=(120){4}1-4[4:1]/1-6[4:1],,,,2-5[4:1]*q6[0.75##0.5],E"));
+                Call("ResetSong", sameHead, null, "等待提示", null, null);
+                foreach (bool byType in new[] { false, true })
+                {
+                    Call("GroupTracks", byType);
+                    await Task.Delay(120);
+                    string shot = byType ? "wait-type" : "wait-key";
+                    Snapshot(shot, scale);
+                    Assert(Get<System.Collections.ICollection>("_hits").Count == 7, "wait guides add no hit targets");
+                    using var image = SkiaSharp.SKBitmap.Decode(Output(shot + ".png"));
+                    int CountDots(double seconds, double y)
+                    {
+                        var pos = timeline.TranslatePoint(new Point((float)Call("X", seconds)!, y), w)!.Value;
+                        int dots = 0;
+                        bool lit = false;
+                        for (int x = (int)(pos.X * scale); x < (int)((pos.X + 40) * scale); x++)
+                        {
+                            int row = (int)(pos.Y * scale);
+                            bool bright = Enumerable.Range(row - 1, 3).Any(r => image.GetPixel(x, r).Green > 135);
+                            if (bright && !lit) dots++;
+                            lit = bright;
+                        }
+                        return dots;
+                    }
+                    double YAt(int row) => (float)Call("Y", row)!;
+                    double offset = (YAt(2) - YAt(1)) / 4;
+                    double upper = byType ? YAt(3) : YAt(1) - offset;
+                    double lower = byType ? YAt(4) : YAt(1) + offset;
+                    Assert(CountDots(.2, upper) >= 6 && CountDots(.2, lower) >= 6, "both waiting paths visible");
+                    Assert(CountDots(2.2, byType ? lower : YAt(2)) >= 6, "shared head wait");
+                    if (byType) Assert(CountDots(2.2, upper) >= 6, "each branch has its own wait");
+                }
+                Call("GroupTracks", false);
                 var pathChart = new SimaiDocumentEditor(SimaiDocument.Parse(
                     "&inote_5=(120){4}1-3-7[4:3],,,,8-4[4:1]q2[4:1]*-5[4:2],,,E"));
                 Call("ResetSong", pathChart, null, "连续星星", null, null);
