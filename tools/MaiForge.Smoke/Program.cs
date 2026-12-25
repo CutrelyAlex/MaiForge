@@ -89,8 +89,15 @@ internal class Program
                     if (classic == null || installed == null || classic.Equals(installed)) throw new Exception("Both skins required");
                     foreach (var (folderName, screenshot) in new[] { (classic, "classic"), (installed, "default") })
                     {
-                        art.GetType().GetMethod("LoadSkin")!.Invoke(art, [folderName]);
+                        Call("ApplySkin", folderName);
                         var sprites = (System.Collections.IDictionary)art.GetType().GetProperty("Skin")!.GetValue(art)!;
+                        AssertSkin("BreakIcon", "tap_break");
+                        AssertSkin("ExIcon", "tap_ex");
+                        void AssertSkin(string icon, string asset)
+                        {
+                            if (!sprites.Contains(asset) || !Find<Control>(icon).IsEffectivelyVisible)
+                                throw new Exception($"Missing skin lock icon {asset}");
+                        }
                         if (sprites.Count < 68 || !sprites.Contains("wifi_10") || !sprites.Contains("star_double_ex")) throw new Exception("Missing sprites");
                         Call("Redraw"); await Task.Delay(100);
                         Snapshot(screenshot, scale);

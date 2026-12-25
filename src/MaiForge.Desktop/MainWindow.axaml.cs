@@ -148,6 +148,8 @@ public sealed partial class MainWindow : Window
             Guard(LoadPreviewSettings);
             Guard(LoadSoundSettings);
             Guard(() => _art.LoadSkin(LocalMedia.StartupSkin()));
+            BreakIcon.InvalidateVisual();
+            ExIcon.InvalidateVisual();
             Reload();
             SetTool(Tool.Select);
             if (Chart.Notes.FirstOrDefault(Notation.IsSlide) is { } example)

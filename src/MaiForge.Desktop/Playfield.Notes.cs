@@ -18,6 +18,17 @@ internal static partial class Playfield
         .Select(c => SKColorFilter.CreateBlendMode(new SKColor(c), SKBlendMode.Modulate)).ToArray();
     internal static SKColorFilter ExTint(VisualNote v) => ExColors[v.Flags.HasFlag(NoteFlags.Break) ? 2 : v.Each ? 1 :
         v.Routes.Count > 0 || v.Flags.HasFlag(NoteFlags.Star) ? 3 : 0];
+    internal static void LockIcon(Ink d, Artwork art, float width, float height, bool ex)
+    {
+        d.C.Clear(SKColors.Transparent);
+        var center = new SKPoint(width / 2, height / 2);
+        float scale = Math.Min(width, height) / 122;
+        if (!Sprite(d, art, ex ? "tap" : "tap_break", center, scale))
+            d.Ring(center, 41 * scale, ex ? 0xFF437Fu : Coral, 15 * scale);
+        if (ex && !Sprite(d, art, "tap_ex", center, scale, tint: ExColors[0]))
+            d.Ring(center, 54 * scale, 0xFFE3A1, 6 * scale);
+    }
+
     internal static string Variant(VisualNote v) =>
         v.Flags.HasFlag(NoteFlags.Break) ? "_break" : v.Each ? "_each" : "";
     internal static string PathVariant(VisualNote v, SlideRoute route) =>

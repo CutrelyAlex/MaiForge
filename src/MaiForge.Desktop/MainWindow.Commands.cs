@@ -83,8 +83,8 @@ public sealed partial class MainWindow
         MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));
         WireCaption();
         Export.Click += (_, _) => Run(ExportDialog);
-        BreakLock.Content = ToolIcons.Lock(ToolIcons.Break, "#FF9955");
-        ExLock.Content = ToolIcons.Lock(ToolIcons.Ex, "#6CDEEE");
+        BreakIcon.Draw = (d, w, h) => Playfield.LockIcon(d, _art, w, h, false);
+        ExIcon.Draw = (d, w, h) => Playfield.LockIcon(d, _art, w, h, true);
         WireDifficultyBar();
         WireBpm();
         Find.Click += (_, _) => Run(Search);

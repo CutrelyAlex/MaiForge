@@ -213,9 +213,13 @@
           <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="2" Margin="0,2,0,4">
             <Border Height="1" Width="28" Background="#454953" Margin="0,0,0,2"/>
             <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="锁定绝赞   Ctrl+B    ·    按住 Shift 临时使用"
-                          AutomationProperties.Name="锁定绝赞"/>
+                          AutomationProperties.Name="锁定绝赞">
+              <local:StudioCanvas x:Name="BreakIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
+            </ToggleButton>
             <ToggleButton x:Name="ExLock" Classes="flat lock" ToolTip.Tip="锁定保护套   Ctrl+E    ·    按住 Alt 临时使用"
-                          AutomationProperties.Name="锁定保护套"/>
+                          AutomationProperties.Name="锁定保护套">
+              <local:StudioCanvas x:Name="ExIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
+            </ToggleButton>
           </StackPanel>
         </Grid>
       </Border>

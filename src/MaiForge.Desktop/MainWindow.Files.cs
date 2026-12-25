@@ -108,6 +108,8 @@ public sealed partial class MainWindow
     {
         if (folder == null) throw new IOException("皮肤尚未安装。请选择其他皮肤目录。");
         _art.LoadSkin(folder);
+        BreakIcon.InvalidateVisual();
+        ExIcon.InvalidateVisual();
         Redraw();
         LocalMedia.RememberSkin(folder);
         Info("皮肤  ·  " + Path.GetFileName(folder) + "    " + _art.Skin.Count + " 张贴图");
