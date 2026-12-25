@@ -283,7 +283,7 @@ public sealed partial class MainWindow
         var code = Notation.Length(Notation.Beats(beats));
         return slide && _wait != 1 ? $"[{Num(_wait * 60 / Chart.Tempo.BpmAt(start))}##" + code[1..] : code;
     }
-    private void Place(Tool tool, Beat start, int key, string zone, NoteFlags flags, int end, decimal? length = null, bool next = false)
+    private void Place(Tool tool, Beat start, int key, string zone, NoteFlags flags, int end, decimal? length = null, bool next = false, string? drawnPath = null)
     {
         BeforeEdit();
         var token = tool switch
@@ -291,7 +291,7 @@ public sealed partial class MainWindow
             Tool.Hold => key + "h" + DurationCode(length ?? _length, start, false),
             Tool.Touch => zone,
             Tool.TouchHold => zone + "h" + DurationCode(length ?? _length, start, false),
-            Tool.Slide or Tool.Wifi => key + Notation.Path(key, tool == Tool.Wifi ? "w" : _shape, end, _turn)
+            Tool.Slide or Tool.Wifi => key + (drawnPath ?? Notation.Path(key, tool == Tool.Wifi ? "w" : _shape, end, _turn))
                 + DurationCode(length ?? _length, start, true),
             _ => key.ToString()
         };

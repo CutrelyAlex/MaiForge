@@ -101,7 +101,7 @@ public sealed partial class MainWindow
         int last = n != null && slide ? n.Branches[0].Segments[^1].Path[^1] - '0' : _endKey;
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
         TitleRow(n == null ? "放置  " + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? "星星" : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}");
-        if (n == null && _tool == Tool.Slide) Add(Btn("连续绘制    C", StartChain));
+        if (n == null && _tool == Tool.Slide) Add(Btn("连续绘制    C", StartChain), Label("按住 D 在圆盘手绘形状。", 11));
         if (n != null)
         {
             var token = new TextBox { Text = n.Token, FontFamily = new FontFamily("Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };

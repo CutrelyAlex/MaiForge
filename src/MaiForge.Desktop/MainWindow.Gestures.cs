@@ -10,13 +10,14 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { Audio, Marker, Scrub, Pan, Box, Place, Move, Stretch, Delete }
+    private enum Drag { Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
         public Point To = From;
         public int MarkerIndex = -1;
         public double PixelsPerSecond;
+        public List<SKPoint> Stroke { get; } = [];
         public double AudioShift => Math.Round((To.X - From.X) / PixelsPerSecond, 6);
         public double ToTime(double x) => Origin + (x - Gutter) / PixelsPerSecond;
     }
@@ -48,7 +49,8 @@ public sealed partial class MainWindow
                 d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
-                else if (g is { OnField: true })
+                if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
+                else if (_chain == null && g is { OnField: true })
                 {
                     var to = Local(g.To);
                     bool touch = _tool is Tool.Touch or Tool.TouchHold || g.Hit is { Note.Kind: SimaiNoteKind.Touch or SimaiNoteKind.TouchHold };
@@ -68,7 +70,8 @@ public sealed partial class MainWindow
                 if (field && _chain != null)
                 {
                     var at = Local(e.GetPosition(surface));
-                    int hover = at.Length is >= 320 and <= 578 ? KeyAt(at) : 0;
+                    int hover = !_held.Contains(Avalonia.Input.Key.D) && _gesture?.Mode != Drag.Draw &&
+                        at.Length is >= 320 and <= 578 ? KeyAt(at) : 0;
                     if (_chain.Hover != hover) { _chain.Hover = hover; Field.InvalidateVisual(); }
                 }
                 if (_gesture is not { } g || g.OnField != field)
@@ -84,6 +87,12 @@ public sealed partial class MainWindow
                     return;
                 }
                 g.To = e.GetPosition(surface);
+                if (g.Mode == Drag.Draw)
+                {
+                    AddStrokePoint(g, Local(g.To));
+                    Field.InvalidateVisual();
+                    return;
+                }
                 if (g.Mode == Drag.Audio)
                     Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消");
                 else if (g.Mode == Drag.Marker)
@@ -102,12 +111,6 @@ public sealed partial class MainWindow
             };
             surface.PointerReleased += (_, e) =>
             {
-                if (field && _chain != null)
-                {
-                    var at = Local(e.GetPosition(surface));
-                    int hover = at.Length is >= 320 and <= 578 ? KeyAt(at) : 0;
-                    if (_chain.Hover != hover) { _chain.Hover = hover; Field.InvalidateVisual(); }
-                }
                 if (_gesture is not { } g || g.OnField != field) return;
                 g.To = e.GetPosition(surface);
                 _gesture = null;
@@ -121,7 +124,13 @@ public sealed partial class MainWindow
                 if (!field) _overAudio = false;
                 else if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
             };
-            surface.PointerCaptureLost += (_, _) => { surface.Cursor = null; _gesture = null; Redraw(); };
+            surface.PointerCaptureLost += (_, _) =>
+            {
+                surface.Cursor = null;
+                if (_gesture is { Mode: Drag.Draw } && field) { CancelStroke(); return; }
+                if (_gesture?.OnField == field) _gesture = null;
+                Redraw();
+            };
             surface.PointerWheelChanged += (_, e) =>
             {
                 if (_gesture != null) { e.Handled = true; return; }
@@ -171,11 +180,26 @@ public sealed partial class MainWindow
         bool right = buttons.IsRightButtonPressed;
         surface.Focus();
         e.Handled = true;
+        if (_gesture is { Mode: Drag.Draw })
+        {
+            if (right) CancelStroke();
+            return;
+        }
         if (_chain != null)
         {
             if (right && field) { UndoChain(); return; }
             if (!field) { Info("正在绘制连续星星，Enter 确认，Esc 取消"); return; }
             if (Local(p).Length is < 320 or > 578 || !buttons.IsLeftButtonPressed) return;
+        }
+        if (field && !_preview && _held.Contains(Avalonia.Input.Key.D) && Record.IsChecked != true && buttons.IsLeftButtonPressed)
+        {
+            if (Local(p).Length is < 320 or > 578) { Error("请从外圈键位起笔。"); return; }
+            BeforeEdit();
+            _gesture = NewDrawGesture(p, e, origin);
+            if (_chain != null) _chain.Hover = 0;
+            e.Pointer.Capture(surface);
+            Redraw();
+            return;
         }
         if (field && Record.IsChecked == true && _transport.Running)
         {
@@ -319,6 +343,10 @@ public sealed partial class MainWindow
                     if (!drag && !g.OnField) Seek(At(start), false);
                     Info($"选中 {_selected.Count} 个音符   ·   B 绝赞   ·   X 保护套   ·   Delete 删除");
                 }
+                return;
+            case Drag.Draw:
+                AddStrokePoint(g, Local(b));
+                ReleaseFreehand(g);
                 return;
             case Drag.Place:
                 if (_chain != null)

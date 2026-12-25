@@ -93,8 +93,16 @@ public sealed partial class MainWindow : Window
         WireTransport();
         WireCode();
         AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, (_, e) => _held.Remove(e.Key), RoutingStrategies.Tunnel);
-        Deactivated += (_, _) => _held.Clear();
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (_held.Remove(e.Key) && e.Key == Key.D) ClearFreehandHint();
+        }, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) =>
+        {
+            _held.Clear();
+            ClearFreehandHint();
+            if (_gesture is { Mode: Drag.Draw }) CancelStroke();
+        };
         _timer.Tick += (_, _) => PlaybackTick();
         _autosave.Tick += async (_, _) =>
         {

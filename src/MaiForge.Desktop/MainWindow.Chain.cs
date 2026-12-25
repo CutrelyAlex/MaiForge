@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         chain.Undo = Btn("撤回末段", UndoChain);
         Add(Heading("连续星星"), RowOf("下一段", path), turnRow, RowOf("计时", mode),
             RowOf("等待 / 拍", chain.Wait), Pair(caption, chain.Length, "72,*"),
-            chain.Preview, Label("右键撤回末段，Esc 取消。", 12),
+            chain.Preview, Label("按住 D 手绘，右键撤回末段。", 12),
             Pair(chain.Undo, Btn("取消", CancelGesture)), chain.Done);
         UpdateChain(chain);
     }
@@ -100,7 +100,7 @@ public sealed partial class MainWindow
             chain.Shared ? Notation.Beats(Number(chain.Length.Text)) : null);
     }
 
-    private void AddChainStep(Chain chain, int from, int to, bool drag, NoteFlags flags)
+    private void AddChainStep(Chain chain, int from, int to, bool drag, NoteFlags flags, string? drawnPath = null)
     {
         if (chain.Head == 0)
         {
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
         }
         if (drag && from != chain.LastKey)
             throw new ArgumentException($"请从 {chain.LastKey} 号键拖出，或直接点击下一个终点。");
-        string path = Notation.Path(chain.LastKey, chain.Shape, to, chain.Turn);
+        string path = drawnPath ?? Notation.Path(chain.LastKey, chain.Shape, to, chain.Turn);
         var length = Notation.Beats(Number(chain.Length.Text));
         if (length.CompareTo(default) <= 0) throw new ArgumentException("时长必须大于零。");
         chain.Routes.Add(Route(chain.LastKey, path));
@@ -163,7 +163,7 @@ public sealed partial class MainWindow
         if (start == 0 && _gesture is { OnField: true } g) start = KeyAt(Local(g.From));
         if (start == 0) return;
         foreach (var route in chain.Routes) Paint(route, 0x258CB5);
-        if (chain.Hover != 0)
+        if (chain.Hover != 0 && _gesture is not { Mode: Drag.Draw })
         {
             try
             {

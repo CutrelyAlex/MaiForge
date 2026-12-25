@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 {
     private readonly List<ToggleButton> _buttons = [];
     private readonly string[] _names = ["选择", "Tap", "Hold", "星星", "Wifi", "Touch", "Touch Hold", "橡皮擦", "平移"];
-    private const string KeysByTool = "VAHDWTREG";
+    private const string KeysByTool = "VAHQWTREG";
     private double _leftWidth, _rightWidth, _bottomHeight;
     private bool _beforeFull;
     private void WireCommands()
@@ -123,7 +123,8 @@ public sealed partial class MainWindow
         {
             Tool.Select => "单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除",
             Tool.Hold or Tool.TouchHold => "时间轴向右拖出时长，或在属性中设定拍数后点击圆盘",
-            Tool.Slide or Tool.Wifi => "圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消",
+            Tool.Slide => "拖动或点击起终点   ·   按住 D 手绘形状   ·   C 连续绘制",
+            Tool.Wifi => "圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消",
             Tool.Touch => "点击触区放置   ·   右键放置并前进一格",
             Tool.Erase => "单击或框选删除   ·   Ctrl+Z 撤销",
             Tool.Pan => "拖动平移时间轴   ·   Ctrl + 滚轮缩放",
@@ -228,6 +229,22 @@ public sealed partial class MainWindow
         }
         var focused = FocusManager?.GetFocusedElement();
         bool input = focused is TextBox || focused is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
+        if (e.Key == Key.D && !ctrl && !input && !_preview && Record.IsChecked != true)
+        {
+            if (_held.Add(Key.D))
+            {
+                if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
+                Info(FreehandHint);
+            }
+            e.Handled = true;
+            return;
+        }
+        if (_gesture is { Mode: Drag.Draw })
+        {
+            if (e.Key == Key.Escape) CancelStroke();
+            e.Handled = e.Key is not (Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LeftCtrl or Key.RightCtrl);
+            return;
+        }
         if (_chain != null && focused is ComboBox choice && (choice.IsDropDownOpen ||
             e.Key is Key.Up or Key.Down or Key.Space or Key.F4)) return;
         if (_chain != null && (e.Key is Key.Escape or Key.Enter || !input))

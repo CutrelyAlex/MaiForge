@@ -112,14 +112,19 @@ internal class Program
                 var editor = Get<SimaiDocumentEditor>("_editor");
                 void Assert(bool ok, string reason) { if (!ok) throw new Exception(reason + " " + status.Text); }
                 void Send(Key key, KeyModifiers mods = 0) => w.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = mods });
-                void Gesture(Control c, Point from, Point to, KeyModifiers mods = 0, int clicks = 1, bool cancel = false, bool right = false)
+                void KeyUp(Key key) => w.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key });
+                void Gesture(Control c, Point from, Point to, KeyModifiers mods = 0, int clicks = 1, bool cancel = false,
+                    bool right = false, Point[]? via = null, string? capture = null)
                 {
                     var ptr = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
                     Point P(Point p) => c.TranslatePoint(p, w)!.Value;
                     var press = new PointerPointProperties(right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton,
                         right ? PointerUpdateKind.RightButtonPressed : PointerUpdateKind.LeftButtonPressed);
                     c.RaiseEvent(new PointerPressedEventArgs(c, ptr, w, P(from), 0, press, mods, clicks));
+                    foreach (var point in via ?? [])
+                        c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, w, P(point), 1, press, mods));
                     c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, w, P(to), 1, press, mods));
+                    if (capture != null) Snapshot(capture, scale);
                     if (cancel) Send(Key.Escape);
                     c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
                         mods, right ? MouseButton.Right : MouseButton.Left));
@@ -326,10 +331,70 @@ internal class Program
                 Assert(editor.Document.FindNote(editor.Selection!).HoldLength?.Seconds == 1.2m, "resize");
                 Send(Key.Z, KeyModifiers.Control); Send(Key.Z, KeyModifiers.Control);
                 Assert(editor.Document.Text == old, "resize undo");
-                Send(Key.D); Call("Seek", 1.75, true);
+                Send(Key.Q); Call("Seek", 1.75, true);
                 Gesture(field, Pad(2), Pad(6), KeyModifiers.Alt | KeyModifiers.Shift);
                 Assert(editor.Document.FindNote(editor.Selection!).Token == "2bx-6[4:1]", "slide");
                 Send(Key.Z, KeyModifiers.Control);
+                Send(Key.V);
+                code.Focus();
+                Send(Key.D);
+                Assert(!Get<HashSet<Key>>("_held").Contains(Key.D), "typing D must not arm drawing");
+                field.Focus();
+                Send(Key.D);
+                var center = new Point(field.Bounds.Width / 2, field.Bounds.Height / 2);
+                Gesture(field, center, Pad(1));
+                Gesture(field, Pad(1), center);
+                Gesture(field, Pad(1), Pad(1));
+                Assert(editor.Document.Text == old, "reject invalid freehand strokes");
+                Gesture(field, Pad(1), Pad(3), KeyModifiers.Alt | KeyModifiers.Shift, via: [center]);
+                KeyUp(Key.D);
+                Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "1bxv3[4:1]", "freehand V through center");
+                Assert(Get<object>("_tool").ToString() == "Select" && !Get<HashSet<Key>>("_held").Contains(Key.D), "D is temporary");
+                Send(Key.Z, KeyModifiers.Control);
+                Send(Key.W);
+                Send(Key.D);
+                Gesture(field, Pad(2), Pad(6));
+                KeyUp(Key.D);
+                Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "2w6[4:1]", "explicit Wifi");
+                Send(Key.Z, KeyModifiers.Control);
+                Send(Key.Q);
+                Gesture(field, Pad(1), Pad(1), KeyModifiers.Shift);
+                Send(Key.D);
+                Gesture(field, Pad(1), Pad(1), via: [Pad(2), Pad(3), Pad(4), Pad(5), Pad(6), Pad(7), Pad(8)]);
+                KeyUp(Key.D);
+                Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "1b>1[4:1]", "closed arc with existing head");
+                Send(Key.Z, KeyModifiers.Control);
+                Send(Key.C);
+                Send(Key.D);
+                Gesture(field, Pad(1), Pad(4));
+                await Task.Delay(110);
+                Gesture(field, Pad(3), Pad(6));
+                Gesture(field, Pad(4), Pad(6), via: [center + new Point(7, 4)], capture: "freehand-live");
+                Gesture(field, Pad(6), Pad(1), cancel: true);
+                KeyUp(Key.D);
+                var draftChain = Get<object>("_chain");
+                Assert(editor.Document.Text == old && (int)draftChain.GetType().GetField("Hover")!.GetValue(draftChain)! == 0,
+                    "cancel just one stroke without leaving a ghost segment");
+                await Task.Delay(110);
+                Snapshot("freehand-chain", scale);
+                Send(Key.Enter);
+                Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == "1-4[4:1]v6[4:1]", "freehand chain");
+                Send(Key.Z, KeyModifiers.Control);
+                Assert(editor.Document.Text == old, "undo whole freehand chain");
+                // Sparse, slightly uneven strokes exercise turns and loops in addition to straight drags.
+                var routeMethod = AppType("FieldGeometry").GetMethod("Route")!;
+                Send(Key.D);
+                foreach (var path in new[] { "-5", "p4", "q6", "pp4", "qq6", "s5", "z5", "V74", "V36" })
+                {
+                    var route = (SkiaSharp.SKPoint[])routeMethod.Invoke(null, [1, path, 0, null])!;
+                    var points = route.Where((_, i) => i % 14 == 0).Select((p, i) => center +
+                        new Point(p.X + 9 * Math.Sin(i), p.Y + 7 * Math.Cos(i)) * (field.Bounds.Height / 1140)).ToArray();
+                    Gesture(field, Pad(1), Pad(path[^1] - '0'), via: points);
+                    Assert(editor.Selection != null && editor.Document.FindNote(editor.Selection).Token == $"1{path}[4:1]", "freehand " + path);
+                    Send(Key.Z, KeyModifiers.Control);
+                }
+                KeyUp(Key.D);
+                Console.WriteLine("Q selects stars, D draws single and continuous paths, invalid strokes, cancel and undo OK");
                 Send(Key.C);
                 Call("SelectTab", 0);
                 Gesture(field, Pad(1), Pad(4), KeyModifiers.Shift | KeyModifiers.Alt);
