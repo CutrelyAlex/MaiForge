@@ -359,8 +359,16 @@ internal class Program
                 Gesture(timeline, new(214.5, 9), new(214.5, 9), clicks: 2);
                 var marks = Get<List<double>>("_marks");
                 Assert(marks.Count == 1 && Math.Abs(marks[0] - 10.5) < .001, "create flag");
-                Gesture(timeline, new(214.5, 9), new(302, 9));
-                Assert(Math.Abs(marks.Single() - 11) < .001, "drag flag");
+                Gesture(timeline, new(220.5, 9), new(221, 34));
+                Assert(Math.Abs(marks.Single() - 10.5) < .00001, "vertical jitter must not drag");
+                Gesture(timeline, new(220.5, 9), new(308, 9), cancel: true);
+                Assert(Math.Abs(marks.Single() - 10.5) < .00001, "cancel edge drag");
+                Gesture(timeline, new(220.5, 9), new(308, 9));
+                Assert(Math.Abs(marks.Single() - 11) < .00001 && Get<double>("_seconds") == 10.5, "retain grab offset and playhead");
+                Gesture(timeline, new(312, 9), new(312, 9), right: true);
+                Gesture(timeline, new(309, 9), new(344, 9));
+                Assert(marks.Count == 2 && Math.Abs(marks[0] - 11) < .00001 && Math.Abs(marks[1] - (11 + 45d / 175)) < .00001, "move nearest flag");
+                Gesture(timeline, new(347, 9), new(347, 9), right: true);
                 Gesture(timeline, new(302, 9), new(302, 9), clicks: 2);
                 Assert(marks.Count == 1 && Math.Abs(Get<double>("_seconds") - 11) < .001, "double-click keeps and seeks flag");
                 Gesture(timeline, new(302, 9), new(302, 9), right: true);

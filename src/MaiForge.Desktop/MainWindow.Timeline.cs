@@ -263,7 +263,7 @@ public sealed partial class MainWindow
         d.Box(cursor - 5, 0, 10, 12, Playfield.Mint, 2);
         for (int i = 0; i < _marks.Count; i++)
         {
-            float mx = _gesture is { Mode: Drag.Marker } moving && moving.MarkerIndex == i ? (float)moving.To.X : X(_marks[i]);
+            float mx = _gesture is { Mode: Drag.Marker } moving && moving.MarkerIndex == i ? X(MovingMarkerTime(moving)) : X(_marks[i]);
             d.Line(new(mx, Ruler), new(mx, height), 0x889D84DE, 1);
             using var flag = new SKPath();
             flag.AddPoly([new(mx - 6, 2), new(mx + 6, 2), new(mx + 6, 12), new(mx, 18), new(mx - 6, 12)], true);

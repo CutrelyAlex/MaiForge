@@ -16,11 +16,30 @@ public sealed partial class MainWindow
     {
         public Point To = From;
         public int MarkerIndex = -1;
+        public double MarkerStart;
+        public bool MarkerMoved => Math.Abs(To.X - From.X) > 2;
         public double PixelsPerSecond;
         public List<SKPoint> Stroke { get; } = [];
         public double AudioShift => Math.Round((To.X - From.X) / PixelsPerSecond, 6);
         public double ToTime(double x) => Origin + (x - Gutter) / PixelsPerSecond;
     }
+    private int ClosestMarker(double x)
+    {
+        int result = -1;
+        double closest = 8;
+        for (int i = 0; i < _marks.Count; i++)
+        {
+            double distance = Math.Abs(X(_marks[i]) - x);
+            if (distance > closest) continue;
+            result = i;
+            closest = distance;
+        }
+        return result;
+    }
+
+    private double MovingMarkerTime(Gesture g) => !g.MarkerMoved ? g.MarkerStart :
+        Math.Max(StartTime, g.MarkerStart + (g.To.X - g.From.X) / g.PixelsPerSecond);
+
     private Gesture? _gesture;
     private readonly Cursor _audioCursor = new(StandardCursorType.SizeWestEast);
     private bool _overAudio;
@@ -97,7 +116,7 @@ public sealed partial class MainWindow
                     Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消");
                 else if (g.Mode == Drag.Marker)
                 {
-                    Info($"标记   {Clock(Math.Max(StartTime, g.ToTime(g.To.X)))}   ·   松手移动，再次右键移除");
+                    Info($"标记   {Clock(MovingMarkerTime(g))}   ·   松手移动，再次右键移除");
                 }
                 else if (g.Mode == Drag.Scrub) Seek(g.ToTime(g.To.X), false);
                 else if (g.Mode == Drag.Pan) _origin = Math.Max(StartTime - 1, g.Origin - (g.To.X - g.From.X) / _pps);
@@ -240,7 +259,7 @@ public sealed partial class MainWindow
             mode = Drag.Audio;
         }
         else if (buttons.IsMiddleButtonPressed || _tool == Tool.Pan) mode = Drag.Pan;
-        else if (!field && p.Y < Ruler && (marker = _marks.FindIndex(t => Math.Abs(X(t) - p.X) <= 8)) != -1)
+        else if (!field && p.Y < Ruler && (marker = ClosestMarker(p.X)) != -1)
         {
             if (right)
             {
@@ -286,7 +305,10 @@ public sealed partial class MainWindow
             }
             else mode = Drag.Box;
         }
-        _gesture = new Gesture(mode, field, p, e.KeyModifiers, Modifiers(e.KeyModifiers), hit, origin, _editor.Revision, e.Pointer, right) { MarkerIndex = marker, PixelsPerSecond = _pps };
+        _gesture = new Gesture(mode, field, p, e.KeyModifiers, Modifiers(e.KeyModifiers), hit, origin, _editor.Revision, e.Pointer, right)
+        {
+            MarkerIndex = marker, MarkerStart = marker < 0 ? 0 : _marks[marker], PixelsPerSecond = _pps
+        };
         e.Pointer.Capture(surface);
         Redraw();
     }
@@ -320,14 +342,22 @@ public sealed partial class MainWindow
                 return;
             case Drag.Scrub: Seek(g.ToTime(b.X), false); return;
             case Drag.Marker:
-                if (g.MarkerIndex < 0 || g.MarkerIndex >= _marks.Count) return;
-                if (drag)
+                if (g.MarkerIndex < 0 || g.MarkerIndex >= _marks.Count || _marks[g.MarkerIndex] != g.MarkerStart) return;
+                if (!g.MarkerMoved)
                 {
-                    _marks[g.MarkerIndex] = Math.Max(StartTime, g.ToTime(b.X));
-                    TimelineChanged();
-                    Info("已移动标记   ·   再次右键移除");
+                    if (!drag) Seek(g.MarkerStart, false);
+                    return;
                 }
-                else Seek(_marks[g.MarkerIndex], false);
+                var target = MovingMarkerTime(g);
+                if (target == g.MarkerStart) return;
+                if (_marks.Any(t => Math.Abs(t - target) < .000001))
+                {
+                    Info("该位置已有标记，已保留原位置");
+                    return;
+                }
+                _marks[g.MarkerIndex] = target;
+                TimelineChanged();
+                Info($"标记   {Clock(target)}   ·   再次右键移除");
                 return;
             case Drag.Box:
             case Drag.Delete:
