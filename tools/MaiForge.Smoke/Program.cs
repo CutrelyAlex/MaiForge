@@ -508,6 +508,22 @@ internal class Program
                     Console.WriteLine("11 samples loaded, isolated note and master gain checks passed");
                 }
                 var track = await LoadAudio(wave);
+                {
+                    var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
+                    var loop = Activator.CreateInstance(stream, track, baseDoc.Difficulties[0], .25, 1d, Mix(1, 1, 0, 0), false, 0d, .25, .5)!;
+                    var firstPass = new byte[12000 * 4];
+                    var pass = new byte[firstPass.Length];
+                    var read = stream.GetMethod("Read")!;
+                    read.Invoke(loop, [firstPass, 0, firstPass.Length]);
+                    Assert(firstPass.Any(x => x != 0), "loop test needs audible samples");
+                    for (int i = 0; i < 200; i++)
+                    {
+                        read.Invoke(loop, [pass, 0, 4096]);
+                        read.Invoke(loop, [pass, 4096, pass.Length - 4096]);
+                        Assert(firstPass.AsSpan().SequenceEqual(pass), "PCM loop drift");
+                    }
+                    Console.WriteLine("200 PCM loops matched sample for sample");
+                }
                 Console.WriteLine("Decoded " + track.GetType().GetProperty("Duration")!.GetValue(track) + "s");
                 var doc = new SimaiDocumentEditor(SimaiDocument.Parse("&title=折光练习\n&first=0\n&lv_5=13+\n&inote_5=(150){16}\nE\n&inote_6=(120){8}1,2,E\n"));
                 Call("ResetSong", doc, null, "新工程", track, null);
