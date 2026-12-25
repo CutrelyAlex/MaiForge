@@ -206,7 +206,7 @@ public sealed partial class MainWindow
         if (e.Key == Key.F8 && WarningNav.IsVisible)
         {
             e.Handled = true;
-            Guard(() => JumpWarning(shift ? -1 : 1));
+            Guard(() => StepWarningPanel(shift ? -1 : 1));
             return;
         }
         var focused = FocusManager?.GetFocusedElement();

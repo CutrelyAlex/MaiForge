@@ -111,8 +111,8 @@ public sealed partial class MainWindow
         };
         menu.Items.Add(toggle);
         CodePane.SizeChanged += (_, _) => FitWarningNav();
-        PrevWarning.Click += (_, _) => JumpWarning(-1);
-        NextWarning.Click += (_, _) => JumpWarning(1);
+        PrevWarning.Click += (_, _) => StepWarningPanel(-1);
+        NextWarning.Click += (_, _) => StepWarningPanel(1);
         WarningJump.Click += (_, _) => { if (_warnings.Length > 0) LocateWarning(_locatedWarning ?? _warnings[0]); };
         EarlierWarning.Click += (_, _) => JumpWarning(-1);
         LaterWarning.Click += (_, _) => JumpWarning(1);
@@ -159,7 +159,7 @@ public sealed partial class MainWindow
     private static string WarningTitle(MuriIssue x) => $"{x.Kind}   {x.Pad}    {x.Delta}";
     internal static string EvidenceText(MuriIssue x)
     {
-        if (x.Kind == MuriKind.多押) return $"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Time)}";
+        if (x.Kind == MuriKind.多押) return $"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Actual ?? x.Time)}";
         var text = $"期望 {Clock(x.Expected)}";
         if (x.Candidate is double estimate) text += $"　静态 {(estimate - x.Expected) * 1000:+0;-0;0} ms";
         if (x.Actual is double actual) text += $"　模拟 {Clock(actual)}（{x.Delta}）";
@@ -203,6 +203,13 @@ public sealed partial class MainWindow
         _warningWindow.Refresh(Difficulty(_id), ready ? _warnings : [], ready ? _locatedWarning : null, status, ready);
     }
 
+    private void StepWarningPanel(int direction)
+    {
+        if (_warnings.Length == 0) return;
+        int index = Math.Max(0, Array.IndexOf(_warnings, _locatedWarning));
+        LocateWarning(_warnings[(index + direction + _warnings.Length) % _warnings.Length]);
+    }
+
     private void JumpWarning(int direction)
     {
         FlushText();
@@ -219,18 +226,23 @@ public sealed partial class MainWindow
     {
         if (_pendingText || Drafts.ContainsKey(_id) || _scene.Chart != Chart) return;
         if (_transport.Running) Pause();
-        _showCode = true;
+        if (_full) ToggleFull();
+        TempoPopup.IsVisible = false;
+        _showCode = _showTimeline = true;
         SetPreview(false);
         _locatedWarning = item;
         RefreshWarnings();
         _hoverWarning = null;
+        Field.Focus();
         SelectNotes([item.Target]);
         Seek(item.Time);
-        if (_assigned.TryGetValue(item.Target.Id, out int row) && (Y(row) < Top || Y(row) > Timeline.Bounds.Height))
-            LaneScroll.Value += Y(row) - (Top + Timeline.Bounds.Height) / 2;
+
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_pendingText && _locatedWarning == item) _presenter?.Reveal(item.Target.Span.Start - Chart.BodySpan.Start);
+            if (_pendingText || _locatedWarning != item) return;
+            if (_assigned.TryGetValue(item.Target.Id, out int row) && (Y(row) < Top || Y(row) > Timeline.Bounds.Height))
+                LaneScroll.Value += Y(row) - (Top + Timeline.Bounds.Height) / 2;
+            _presenter?.Reveal(item.Target.Span.Start - Chart.BodySpan.Start);
         }, DispatcherPriority.Loaded);
         Info($"{WarningTitle(item)}   ·   {item.Reason}   ·   {item.Detail}", true);
     }

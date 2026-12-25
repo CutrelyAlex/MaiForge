@@ -567,7 +567,7 @@ internal class Program
                 Assert(Get<double>("_seconds") == .5 && code.SelectedText == "2", "warning links note and source");
                 Assert(Find<TextBlock>("WarningCount").Text == "高风险  1/2" && warningPresenter.Warnings.Length == 5,
                     "merged risk and all participants underlined");
-                Click(Find<Button>("LaterWarning"));
+                Click(Find<Button>("NextWarning"));
                 Assert(Get<double>("_seconds") == 1.2 && !checkChart.CanUndo, "next warning");
                 Click(Find<Button>("EarlierWarning"));
                 Assert(code.SelectedText == "2", "timeline previous warning");
@@ -620,6 +620,32 @@ internal class Program
                     bitmap.Render(warningWindow);
                     bitmap.Save(Output("warning-window.png"), new PngBitmapEncoderOptions());
                 }
+                int checkAt = Array.IndexOf(args, "--touch-chart");
+                if (checkAt >= 0)
+                {
+                    var sample = SimaiDocument.FromBytes(await File.ReadAllBytesAsync(args[checkAt + 1]));
+                    Call("ResetSong", new SimaiDocumentEditor(sample), null, "只读对照", null, null);
+                    await Task.Delay(400);
+                    Assert(Warnings() is [{ Kind: MuriKind.多押, Hands: 3, HandHint: not null, Caution: true } sampleIssue]
+                        && sampleIssue.Time == (double)sampleIssue.Target.TimeSeconds && Math.Abs(sampleIssue.Actual!.Value - 43.78333) < .001, "fixture touch-hold classification and timing");
+                    problemList.SelectedIndex = 0;
+                    await Task.Delay(150);
+                    Assert(code.SelectedText == "B6" && warningPresenter.Warnings.Count(x => x.Current) == 3, "all three touch spans");
+                    Snapshot("touch-chart", scale);
+                }
+                double savedWidth = w.Width;
+                foreach (var width in new[] { 920, 1120, 1250 })
+                {
+                    w.Width = width;
+                    await Task.Delay(120);
+                    var speedBox = Find<ComboBox>("Speed");
+                    double right = speedBox.TranslatePoint(new Point(speedBox.Bounds.Width, 0), w)!.Value.X;
+                    Assert(right <= warningNav.TranslatePoint(default, w)!.Value.X &&
+                        Find<Button>("More").TranslatePoint(new Point(30, 0), w)!.Value.X <= w.Bounds.Width, "warning controls fit " + width);
+                    if (width == 920) Snapshot("warning-compact", scale);
+                }
+                w.Width = savedWidth;
+                await Task.Delay(100);
                 warningWindow.Close();
                 Assert(Get<WarningWindow?>("_warningWindow") == null, "release list on close");
                 Set("_settings", new StudioSettings());

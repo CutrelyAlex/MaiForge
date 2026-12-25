@@ -244,7 +244,10 @@ internal sealed partial class MuriAnalysis
             if (count <= 2 || !seen.Add(string.Join(",", distinct.Select(h => h.Source.Id)))) continue;
             var target = group.Last();
             string detail = string.Join(" + ", distinct.Select(h => h.Source.Token));
-            _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, time, null, time, detail, count)
+            // Seek to the actual onset so a short Touch is still visible. Preserve the
+            // quantized simulation tick as separate evidence.
+            double onset = target.Slide?.Route.Start ?? (double)target.Source.TimeSeconds;
+            _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, onset, null, time, detail, count)
             {
                 Participants = distinct.Select(h => h.Source).Distinct().ToArray(),
                 HandHint = SharedHoldHint(distinct, count)
