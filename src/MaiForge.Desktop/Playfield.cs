@@ -97,22 +97,8 @@ internal static partial class Playfield
         };
 
     public static void Draw(Ink d, float width, float height, Scene scene, double seconds, Display options,
-        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null,
-        SKBitmap? videoFrame = null)
+        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null)
     {
-        var c = d.C;
-        c.Clear(new SKColor(0xff131519));
-        var background = videoFrame ?? art.Video?.Current ?? art.Background;
-        if (background != null)
-        {
-            float ratio = Math.Max(width / background.Width, height / background.Height);
-            float w = background.Width * ratio, h = background.Height * ratio;
-            c.DrawBitmap(background, SKRect.Create((width - w) / 2, (height - h) / 2, w, h));
-            c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
-        }
-        c.Save();
-        c.Translate(width / 2, height / 2);
-        c.Scale(Scale(width, height, options.Zoom));
         int target = 0;
         if (selected != null)
         {
@@ -123,10 +109,42 @@ internal static partial class Playfield
                 if (focus.Note.Branches.Count > 0) target = focus.Note.Branches[0].Segments[^1].Path[^1] - '0';
             }
         }
-        Board(d, options, active, target, background != null);
+        DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target);
+        DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden);
+    }
+
+    private static void Center(SKCanvas c, float width, float height, Display options)
+    {
+        c.Save();
+        c.Translate(width / 2, height / 2);
+        c.Scale(Scale(width, height, options.Zoom));
+    }
+
+    internal static void DrawBase(Ink d, float width, float height, Display options, SKBitmap? background,
+        int active = 0, int target = 0, bool videoReady = false)
+    {
+        var c = d.C;
+        if (!videoReady) c.Clear(new SKColor(0xff131519));
+        if (background != null)
+        {
+            float ratio = Math.Max(width / background.Width, height / background.Height);
+            float w = background.Width * ratio, h = background.Height * ratio;
+            c.DrawBitmap(background, SKRect.Create((width - w) / 2, (height - h) / 2, w, h));
+        }
+        if (videoReady || background != null)
+            c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
+        Center(c, width, height, options);
+        Board(d, options, active, target, videoReady || background != null);
+        c.Restore();
+    }
+
+    internal static void DrawNotes(Ink d, float width, float height, Scene scene, double seconds, Display options,
+        Artwork art, ISet<string>? selected = null, Func<SimaiNote, bool>? hidden = null)
+    {
+        Center(d.C, width, height, options);
         Notes(d, scene, seconds, options, art, selected, hidden);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
-        c.Restore();
+        d.C.Restore();
     }
 
     public static void Star(Ink ink, SKPoint p, float radius, uint color)

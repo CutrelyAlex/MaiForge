@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-using MaiForge.Simai;
 using SkiaSharp;
 
 namespace MaiForge.Desktop;
@@ -13,8 +12,10 @@ internal static class VideoExporter
         string temp = Path.Combine(Path.GetDirectoryName(file)!, $".render-{Guid.NewGuid():N}.mp4");
         double seconds = Math.Max(track?.Duration ?? 0, scene.End + 1);
         int frames = checked((int)Math.Ceiling(seconds * fps));
+        // Limit automatic colour-conversion workers on high-core machines. x264 keeps its own threads.
+        int filterThreads = Math.Min(4, Environment.ProcessorCount);
         List<string> args = ["-v", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{height}",
-            "-framerate", fps.ToString(), "-i", "pipe:0"];
+            "-framerate", fps.ToString(), "-filter_threads", filterThreads.ToString(), "-i", "pipe:0"];
         string? mix = levels != null ? Path.ChangeExtension(temp, ".wav") : null;
         if ((mix ?? track?.Path) is { } audio) args.AddRange(["-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-af", "apad", "-shortest"]);
         args.AddRange(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", temp]);
@@ -27,25 +28,8 @@ internal static class VideoExporter
             var log = p.StandardError.ReadToEndAsync();
             try
             {
-                using var bmp = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-                using var canvas = new SKCanvas(bmp);
-                using var brush = new Ink(canvas);
-                using var decoder = art.Video == null ? null : new BackgroundReader(art.Video.Path, width, height, fps);
-                using var frame = decoder == null ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque);
                 using (var pipe = p.StandardInput.BaseStream)
-                {
-                    int last = -1;
-                    for (int i = 0; i < frames; ++i)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        decoder?.Read(i, frame!, token);
-                        Playfield.Draw(brush, width, height, scene, (double)i / fps, display, art, videoFrame: frame);
-                        canvas.Flush();
-                        pipe.Write(bmp.GetPixelSpan());
-                        int percent = (i + 1) * 100 / frames;
-                        if (percent != last) progress.Report(last = percent);
-                    }
-                }
+                    await RenderFrames(pipe, scene, display, art, width, height, fps, frames, progress, token);
                 await p.WaitForExitAsync(token);
                 if (p.ExitCode != 0) throw new IOException(await log);
             }
@@ -64,5 +48,64 @@ internal static class VideoExporter
             File.Delete(temp);
             if (mix != null) File.Delete(mix);
         }
+    }
+
+    private sealed class Frame : IDisposable
+    {
+        public SKBitmap Bitmap { get; }
+        public Ink Ink { get; }
+
+        public Frame(int width, int height)
+        {
+            Bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            Ink = new Ink(new SKCanvas(Bitmap));
+        }
+
+        public void Dispose()
+        {
+            Ink.Dispose();
+            Ink.C.Dispose();
+            Bitmap.Dispose();
+        }
+    }
+
+    private static async Task RenderFrames(Stream pipe, Scene scene, Display display, Artwork art, int width,
+        int height, int fps, int count, IProgress<int> progress, CancellationToken token)
+    {
+        using var decoder = art.Video == null ? null : new BackgroundReader(art.Video.Path, width, height, fps);
+        using var backdrop = decoder == null ? new Frame(width, height) : null;
+        if (backdrop != null)
+        {
+            Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background);
+            backdrop.Ink.C.Flush();
+        }
+        using var first = new Frame(width, height);
+        using var second = new Frame(width, height);
+        int last = -1;
+        Task pending = Task.CompletedTask;
+        try
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                token.ThrowIfCancellationRequested();
+                var frame = (i & 1) == 0 ? first : second;
+                if (decoder != null)
+                {
+                    // Decoder already outputs full-size BGRA. Composite directly onto this frame.
+                    decoder.Read(i, frame.Bitmap, token);
+                    Playfield.DrawBase(frame.Ink, width, height, display, null, videoReady: true);
+                }
+                else backdrop!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
+                Playfield.DrawNotes(frame.Ink, width, height, scene, (double)i / fps, display, art);
+                frame.Ink.C.Flush();
+
+                // One writer at a time. While it sends this frame, render into the other buffer.
+                await pending;
+                pending = Task.Run(() => pipe.Write(frame.Bitmap.GetPixelSpan()), token);
+                int percent = (i + 1) * 100 / count;
+                if (percent != last) progress.Report(last = percent);
+            }
+        }
+        finally { await pending; }
     }
 }

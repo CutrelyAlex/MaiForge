@@ -826,11 +826,30 @@ internal class Program
                 Console.WriteLine("Folder binding, ZIP, ADX, archive save as and source preservation OK");
                 string video = Path.Combine(folder, "preview.mp4");
                 var export = AppType("VideoExporter").GetMethod("Export")!;
-                Task Encode(string file, CancellationToken token) => (Task)export.Invoke(null, [file, Get<object>("_scene"), Get<object>("_display"), Get<object>("_art"), Get<object>("_track"), 1920, 1080, 30, new Progress<int>(), token, null])!;
+                Task Encode(string file, CancellationToken token, IProgress<int>? meter = null) =>
+                    (Task)export.Invoke(null, [file, Get<object>("_scene"), Get<object>("_display"), Get<object>("_art"),
+                        Get<object>("_track"), 1920, 1080, 30, meter ?? new Progress<int>(), token, Mix(1, .78f, .45f, .30f)])!;
                 using var cancel = new CancellationTokenSource(); cancel.Cancel();
                 try { await Task.Run(() => Encode(video, cancel.Token)); throw new Exception("cancel failed"); } catch (OperationCanceledException) { }
                 Assert(!File.Exists(video) && !Directory.GetFiles(folder, ".render-*.mp4").Any(), "partial output");
-                await (Task)Call("RenderMovie", video, 1920, 1080, testBackground ? 30 : 60, testBackground ? null : Mix(1, .78f, .45f, .30f))!;
+                using var midExport = new CancellationTokenSource();
+                var meter = new Progress<int>(value => { if (value >= 5 && !midExport.IsCancellationRequested) midExport.Cancel(); });
+                try
+                {
+                    await Task.Run(() => Encode(video, midExport.Token, meter)).WaitAsync(TimeSpan.FromSeconds(15));
+                    throw new Exception("mid-export cancellation ignored");
+                }
+                catch (OperationCanceledException) when (midExport.IsCancellationRequested) { }
+                Assert(!File.Exists(video) && !Directory.GetFiles(folder, ".render-*").Any(), "mid-export cleanup");
+                int iterations = args.Contains("--bench-export") ? 3 : 1;
+                for (int run = 0; run < iterations; run++)
+                {
+                    string moviePath = run == 0 ? video : Path.Combine(folder, $"preview-{run}.mp4");
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    await (Task)Call("RenderMovie", moviePath, 1920, 1080, testBackground ? 30 : 60,
+                        testBackground ? null : Mix(1, .78f, .45f, .30f))!;
+                    Console.WriteLine($"Export time {watch.Elapsed.TotalSeconds:F3}s  {moviePath}");
+                }
                 Assert(!modal.IsVisible && !Directory.GetFiles(folder, ".render-*").Any(), "export cleanup");
                 Console.WriteLine("Exported " + video + " " + new FileInfo(video).Length);
                 Assert(new FileInfo(video).Length > 5000, "video");
