@@ -573,15 +573,22 @@ internal class Program
                 Assert(code.SelectedText == "2", "timeline previous warning");
                 Send(Key.F8);
                 Assert(code.SelectedText == "5", "Simai next warning shortcut");
-                var warningsDialog = (Task)Call("WarningList")!;
+                Click(Find<Button>("OpenWarnings"));
                 await Task.Delay(140);
+                var warningWindow = Get<WarningWindow>("_warningWindow");
+                var problemList = warningWindow.FindControl<ListBox>("Problems")!;
+                Assert(warningWindow.IsVisible && !Find<Grid>("ModalLayer").IsVisible && Find<Grid>("Layout").IsEnabled &&
+                    !Get<bool>("_busy") && problemList.ItemCount == 2, "modeless list");
+                problemList.SelectedIndex = 0;
+                Assert(code.SelectedText == "2" && Get<double>("_seconds") == .5 && warningWindow.IsVisible, "selection keeps list open");
+                Click(Find<Button>("LaterWarning"));
+                Assert(problemList.SelectedIndex == 1 && code.SelectedText == "5", "list follows editor");
                 Snapshot("warnings", scale);
-                Get<Action>("_dismiss")(); await warningsDialog;
                 Set("_settings", new StudioSettings(CheckTiming.Manual, CheckTiming.Save));
                 Call("ResetSong", checkChart, null, "手动检测", null, null);
                 Call("SetPreview", true);
                 await Task.Delay(210);
-                Assert(Warnings().Length == 0, "manual and save-only skip preview");
+                Assert(Warnings().Length == 0 && problemList.ItemCount == 0 && warningWindow.IsVisible, "list clears across changes");
                 Call("SetPreview", false);
                 checkMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "静态无理检测")
                     .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
@@ -605,6 +612,16 @@ internal class Program
                     Warnings() is [{ Caution: true, HandHint: not null }] && warningPresenter.Warnings.Length == 3,
                     "CRLF body coordinates and shared hold hint");
                 Snapshot("shared-touch", scale);
+                Assert(problemList.ItemCount == 1 && warningWindow.FindControl<TextBlock>("Reason")!.Text!.Contains("同手"),
+                    "modeless list refreshes and explains large hands");
+                using (var bitmap = new RenderTargetBitmap(new PixelSize((int)(warningWindow.Bounds.Width * scale),
+                    (int)(warningWindow.Bounds.Height * scale)), new Vector(96 * scale, 96 * scale)))
+                {
+                    bitmap.Render(warningWindow);
+                    bitmap.Save(Output("warning-window.png"), new PngBitmapEncoderOptions());
+                }
+                warningWindow.Close();
+                Assert(Get<WarningWindow?>("_warningWindow") == null, "release list on close");
                 Set("_settings", new StudioSettings());
                 Console.WriteLine("Timing hierarchy, warning hover, navigation, issue list and stale cancellation OK");
                 var touchChart = new SimaiDocumentEditor(SimaiDocument.Parse(

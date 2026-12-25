@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace MaiForge.Desktop;
+
+internal sealed partial class WarningWindow : Window
+{
+    private bool _sync;
+    private MuriIssue[] _items = [];
+    public event Action<MuriIssue>? Locate;
+    public event Action<bool>? Check;
+
+    public WarningWindow()
+    {
+        InitializeComponent();
+        CloseList.Click += (_, _) => Close();
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; Close(); }
+            else if (e.Key == Key.Enter && Problems.SelectedItem is MuriIssue item)
+            {
+                e.Handled = true;
+                Locate?.Invoke(item);
+            }
+        };
+        Scan.Click += (_, _) => Check?.Invoke(false);
+        Simulate.Click += (_, _) => Check?.Invoke(true);
+        Problems.ItemTemplate = new FuncDataTemplate<MuriIssue>((item, _) =>
+        {
+            if (item == null) return null; // A virtualized row may lose its data while being recycled.
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("54,82,*,Auto"), ColumnSpacing = 5 };
+            void Cell(string text, string color, int column)
+            {
+                var label = new TextBlock
+                {
+                    Text = text, Foreground = Brush.Parse(color), VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                Grid.SetColumn(label, column);
+                grid.Children.Add(label);
+            }
+            Cell(item.Severity, item.Caution ? "#FFB65E" : "#FF8596", 0);
+            Cell(MainWindow.Clock(item.Time), "#C5CDDD", 1);
+            Cell($"{item.Kind}    {item.Pad}", "#E9ECF4", 2);
+            Cell(item.Delta, "#C5CDDD", 3);
+            return grid;
+        });
+        Problems.SelectionChanged += (_, _) =>
+        {
+            if (!_sync && Problems.SelectedItem is MuriIssue item) Locate?.Invoke(item);
+        };
+        Problems.DoubleTapped += (_, _) =>
+        {
+            if (Problems.SelectedItem is MuriIssue item) Locate?.Invoke(item);
+        };
+    }
+
+    internal void Refresh(string difficulty, MuriIssue[] issues, MuriIssue? selected, string status, bool allowCheck)
+    {
+        _sync = true;
+        try
+        {
+            Heading.Text = $"无理问题列表    ·    {difficulty}";
+            Summary.Text = issues.Length == 0 ? "当前难度" :
+                $"高风险 {issues.Count(x => !x.Caution)}     警告 {issues.Count(x => x.Caution)}";
+            Empty.Text = status;
+            Empty.IsVisible = issues.Length == 0;
+            Scan.IsEnabled = Simulate.IsEnabled = allowCheck;
+            if (_items != issues)
+            {
+                _items = issues;
+                Problems.ItemsSource = issues;
+            }
+            Problems.SelectedItem = selected;
+            if (selected != null)
+            {
+                Problems.ScrollIntoView(selected);
+                var loc = selected.Target.Location;
+                Reason.Text = selected.HandHint ?? selected.Reason;
+                Reason.Foreground = Brush.Parse(selected.Caution ? "#FFB65E" : "#FF8596");
+                Involved.Text = selected.Detail;
+                Evidence.Text = $"原谱 {loc.Line} 行 {loc.Column} 列   ·   {selected.Evidence}\n{MainWindow.EvidenceText(selected)}";
+            }
+            else
+            {
+                Reason.Foreground = Brush.Parse("#C0C9D6");
+                Reason.Text = issues.Length == 0 ? "检测结果随当前难度更新" : "点选问题可同步查看 Simai、圆盘和时间轴";
+                Involved.Text = "";
+                Evidence.Text = "按双手操作估算，负值表示提前触发。";
+            }
+            Involved.IsVisible = selected != null;
+        }
+        finally { _sync = false; }
+    }
+}

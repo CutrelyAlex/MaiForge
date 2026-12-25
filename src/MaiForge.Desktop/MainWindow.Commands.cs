@@ -83,7 +83,7 @@ public sealed partial class MainWindow
         ));
         var warningsMenu = MenuGroup("无理", ("#当前难度", () => { }),
             ("静态无理检测", () => ManualCheck(_staticCheck)), ("动态无理检测", () => ManualCheck(_dynamicCheck)),
-            ("#查看提示", () => { }), ("问题列表…", () => Run(WarningList)),
+            ("#查看提示", () => { }), ("问题列表…", WarningList),
             ("上一个问题", () => JumpWarning(-1)), ("下一个问题", () => JumpWarning(1)));
         WireWarningControls(warningsMenu);
         MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));

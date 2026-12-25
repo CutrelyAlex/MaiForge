@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
     private double At(Beat b) => (double)Chart.Tempo.SecondsAt(b);
     private string Body => Doc.Text[SourceChart.BodySpan.Start..SourceChart.BodySpan.End];
     private static string Num(decimal v) => Notation.Decimal(v);
-    private static string Clock(double s) => $"{(s < 0 ? "−" : "")}{(int)(Math.Abs(s) / 60):00}:{Math.Abs(s) % 60:00.000}";
+    internal static string Clock(double s) => $"{(s < 0 ? "−" : "")}{(int)(Math.Abs(s) / 60):00}:{Math.Abs(s) % 60:00.000}";
     private static bool TryNumber(string? text, out decimal value) => decimal.TryParse(text?.Replace('−', '-'),
         NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value);
     private static decimal Number(string? text) => TryNumber(text, out var v) ? v :

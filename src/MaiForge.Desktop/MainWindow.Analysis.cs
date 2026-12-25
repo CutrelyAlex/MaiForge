@@ -56,6 +56,7 @@ public sealed partial class MainWindow
         var scene = _scene;
         slot.Pending?.Cancel();
         using var job = slot.Pending = new CancellationTokenSource();
+        RefreshWarningList();
         string name = slot.Dynamic ? "动态" : "静态";
         try
         {
@@ -70,7 +71,10 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException) when (job.IsCancellationRequested) { }
         catch (Exception e) { if (scene == _scene) Error($"{name}无理检测失败：{e.Message}"); }
-        finally { if (slot.Pending == job) slot.Pending = null; }
+        finally
+        {
+            if (slot.Pending == job) { slot.Pending = null; RefreshWarningList(); }
+        }
     }
 
     private void MergeWarnings()
@@ -112,7 +116,7 @@ public sealed partial class MainWindow
         WarningJump.Click += (_, _) => { if (_warnings.Length > 0) LocateWarning(_locatedWarning ?? _warnings[0]); };
         EarlierWarning.Click += (_, _) => JumpWarning(-1);
         LaterWarning.Click += (_, _) => JumpWarning(1);
-        OpenWarnings.Click += (_, _) => Run(WarningList);
+        OpenWarnings.Click += (_, _) => Guard(WarningList);
     }
 
     private void FitWarningNav()
@@ -128,6 +132,7 @@ public sealed partial class MainWindow
 
     private void RefreshWarnings()
     {
+        RefreshWarningList();
         _warningCheck.IsVisible = _showWarnings;
         bool show = _showWarnings && !_pendingText && _draftAnalysis == null && _warnings.Length > 0;
         WarningNav.IsVisible = WarningPanel.IsVisible = show;
@@ -152,7 +157,7 @@ public sealed partial class MainWindow
     }
 
     private static string WarningTitle(MuriIssue x) => $"{x.Kind}   {x.Pad}    {x.Delta}";
-    private static string EvidenceText(MuriIssue x)
+    internal static string EvidenceText(MuriIssue x)
     {
         if (x.Kind == MuriKind.多押) return $"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Time)}";
         var text = $"期望 {Clock(x.Expected)}";
@@ -161,38 +166,41 @@ public sealed partial class MainWindow
         return text;
     }
 
-    private async Task WarningList()
+    private WarningWindow? _warningWindow;
+
+    private void WarningList()
     {
         FlushText();
-        if (Drafts.ContainsKey(_id)) { Error("请先修正当前难度的 Simai 错误"); return; }
-        if (_warnings.Length == 0)
+        if (_warningWindow == null)
         {
-            string message = _staticCheck.Pending != null || _dynamicCheck.Pending != null ? "检测中，请稍后查看。" :
-                _staticCheck.Report == null && _dynamicCheck.Report == null ? "当前难度尚未检测。" : "已完成的检测没有发现风险。";
-            await Dialog("无理检测", [Label(message), Label("可从「无理」菜单手动运行静态或动态检测。")], "关闭");
-            return;
+            var window = _warningWindow = new WarningWindow { ShowActivated = ShowActivated };
+            window.Locate += item =>
+            {
+                if (!_busy && !_pendingText && _warnings.Contains(item)) Guard(() => LocateWarning(item));
+            };
+            window.Check += dynamicCheck =>
+            {
+                if (!_busy) Guard(() => ManualCheck(dynamicCheck ? _dynamicCheck : _staticCheck));
+            };
+            window.Closed += (_, _) => _warningWindow = null;
+            // Keep the centre of the judgement ring visible and let the user move the list to another display.
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Position = this.PointToScreen(new Point(Math.Max(0, Bounds.Width - window.Width - 14), 78));
+            window.Show(this);
         }
-        var scene = _scene;
-        var items = _warnings;
-        var list = new ListBox
-        {
-            ItemsSource = items.Select(x => $"{Clock(x.Time)}      {WarningTitle(x)}      {x.Evidence}").ToArray(),
-            MaxHeight = 240, SelectedIndex = Math.Max(0, Array.IndexOf(items, _locatedWarning))
-        };
-        var detail = Label("", 13);
-        void Update()
-        {
-            if (list.SelectedIndex < 0) return;
-            var x = items[list.SelectedIndex];
-            var loc = x.Target.Location;
-            detail.Text = $"{x.Reason}　·　原谱第 {loc.Line} 行第 {loc.Column} 列\n{x.Detail}\n{EvidenceText(x)}";
-        }
-        list.SelectionChanged += (_, _) => Update();
-        Update();
-        int choice = await Sheet($"无理提示   ·   {items.Length} 处", Section(list, detail,
-            Label("时间差为触发时间减去期望时间。模拟按双手操作估算，请结合实际手顺复核。", 12)),
-            ["定位音符", "关闭"], 550);
-        if (choice == 1 && list.SelectedIndex >= 0 && _scene == scene) LocateWarning(items[list.SelectedIndex]);
+        else _warningWindow.Activate();
+        RefreshWarningList();
+    }
+
+    private void RefreshWarningList()
+    {
+        if (_warningWindow == null) return;
+        bool ready = !_pendingText && _draftAnalysis == null && !Drafts.ContainsKey(_id);
+        string status = _pendingText ? "正在解析 Simai…" :
+            !ready ? "请先修正当前难度的 Simai 错误" :
+            _staticCheck.Pending != null || _dynamicCheck.Pending != null ? "检测中…" :
+            _staticCheck.Report == null && _dynamicCheck.Report == null ? "当前难度尚未检测" : "已完成的检测没有发现风险";
+        _warningWindow.Refresh(Difficulty(_id), ready ? _warnings : [], ready ? _locatedWarning : null, status, ready);
     }
 
     private void JumpWarning(int direction)

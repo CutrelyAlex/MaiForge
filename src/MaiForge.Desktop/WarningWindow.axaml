@@ -1,0 +1,59 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MaiForge.Desktop.WarningWindow"
+        Title="无理问题列表" Icon="/Brand/MaiForge.ico"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        Background="#191B20" Foreground="#EBEDF4" FontSize="13"
+        Width="442" Height="405" MinWidth="374" MinHeight="295" ShowInTaskbar="False">
+  <Window.WindowDecorationsTheme>
+    <ControlTheme TargetType="WindowDrawnDecorations">
+      <Setter Property="Template">
+        <WindowDrawnDecorationsTemplate><WindowDrawnDecorationsContent/></WindowDrawnDecorationsTemplate>
+      </Setter>
+    </ControlTheme>
+  </Window.WindowDecorationsTheme>
+  <Window.Styles>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#293F46"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Foreground" Value="#D4DBE6"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="9,5"/>
+    </Style>
+  </Window.Styles>
+  <Border BorderBrush="#41454E" BorderThickness="1">
+    <Grid RowDefinitions="40,Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto" Background="#202329" WindowDecorationProperties.ElementRole="TitleBar">
+        <TextBlock x:Name="Heading" Margin="14,0" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Button Grid.Column="1" x:Name="CloseList" WindowDecorationProperties.ElementRole="User" Width="42" Height="38"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="关闭列表" ToolTip.Tip="关闭列表   Esc">
+          <PathIcon Width="11" Height="11" Data="M0 1L1 0L6 5L11 0L12 1L7 6L12 11L11 12L6 7L1 12L0 11L5 6Z"/>
+        </Button>
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="14,6,8,6">
+        <TextBlock VerticalAlignment="Center" x:Name="Summary" TextWrapping="Wrap" Foreground="#B5BBC8"/>
+        <Button x:Name="Scan" Grid.Column="1" Content="静态检测"/>
+        <Button x:Name="Simulate" Grid.Column="2" Content="动态检测"/>
+      </Grid>
+      <ListBox Grid.Row="2" x:Name="Problems" Margin="5,0" Background="Transparent" BorderThickness="0"
+               AutomationProperties.Name="无理检测结果" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <TextBlock Grid.Row="2" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#929DAE"/>
+      <Border Grid.Row="3" Background="#20232A" Padding="14,10">
+        <ScrollViewer MaxHeight="122" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="5">
+            <TextBlock x:Name="Reason" TextWrapping="Wrap" FontWeight="Medium"/>
+            <TextBlock x:Name="Involved" TextWrapping="Wrap" Foreground="#D8DEEA"/>
+            <TextBlock x:Name="Evidence" TextWrapping="Wrap" Foreground="#AAB6C7" FontSize="12"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Border>
+</Window>
