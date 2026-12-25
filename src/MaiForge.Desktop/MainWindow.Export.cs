@@ -75,24 +75,38 @@ public sealed partial class MainWindow
         settings.Children.Add(videoPane);
         var location = new TextBox { IsReadOnly = true, Text = "", PlaceholderText = "请先选择输出位置", TextWrapping = TextWrapping.Wrap };
         string? destination = null;
+        var pathError = Label("", 12, "#FFB78F");
+        pathError.IsVisible = false;
         async Task PickDestination()
         {
-            var path = video.IsChecked == true ? await ChooseOutput(SafeName() + ".mp4") : format.SelectedIndex switch
+            pathError.IsVisible = false;
+            try
             {
-                0 => await Browse("导出谱面到文件夹", BrowseMode.SaveFolder, [], SafeName()),
-                1 => await ChooseOutput(SafeName() + ".zip"),
-                2 => await ChooseOutput(SafeName() + ".adx"),
-                _ => await ChooseOutput("maidata.txt")
-            };
-            if (path != null) destination = location.Text = path;
+                var path = video.IsChecked == true ? await ChooseOutput(SafeName() + ".mp4") : format.SelectedIndex switch
+                {
+                    0 => await ChooseDestinationFolder("导出谱面到文件夹"),
+                    1 => await ChooseOutput(SafeName() + ".zip"),
+                    2 => await ChooseOutput(SafeName() + ".adx"),
+                    _ => await ChooseOutput("maidata.txt")
+                };
+                if (path != null) destination = location.Text = path;
+            }
+            catch (Exception ex)
+            {
+                destination = location.Text = null;
+                pathError.Text = ex.Message;
+                pathError.IsVisible = true;
+            }
         }
-        var browse = Btn("选择位置", () => { });
-        browse.Click += async (_, _) => await PickDestination();
-        settings.Children.Add(Pair(location, browse, "*,88"));
+        var choose = new Button { Content = "选择位置", HorizontalAlignment = HorizontalAlignment.Stretch };
+        choose.Click += async (_, _) => await PickDestination();
+        settings.Children.Add(Pair(location, choose, "*,88"));
+        settings.Children.Add(pathError);
         void SetMode(bool render)
         {
             video.IsChecked = videoPane.IsVisible = render;
             chart.IsChecked = chartPane.IsVisible = !render;
+            pathError.IsVisible = false;
             destination = location.Text = null;
             description.Text = format.SelectedIndex switch
             {
@@ -111,9 +125,11 @@ public sealed partial class MainWindow
         left.Children.Add(Label(track + "     ·     " + Doc.Difficulties.Count + " 个难度"));
         var content = Pair(left, settings, "*,380");
         content.Margin = new Thickness(24, 8);
-        if (await Sheet("导出", content, ["开始导出", "返回制谱"], page: true) != 1) return;
-        if (destination == null) await PickDestination();
-        if (destination == null) return;
+        do
+        {
+            if (await Sheet("导出", content, ["开始导出", "返回制谱"], page: true) != 1) return;
+            if (destination == null) await PickDestination();
+        } while (destination == null);
         if (video.IsChecked == true)
         {
             var (width, height) = new[] { (1920, 1080), (1280, 720), (1080, 1080), (720, 720) }[size.SelectedIndex];

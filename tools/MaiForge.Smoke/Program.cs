@@ -2,6 +2,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
@@ -25,8 +26,20 @@ internal class Program
             {
                 Directory.CreateDirectory("artifacts/ui-check");
                 Environment.SetEnvironmentVariable("MAIFORGE_SETTINGS", Path.GetFullPath("artifacts/ui-check/settings-" + Guid.NewGuid().ToString("N")));
-                var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000), ShowInTaskbar = false, ShowActivated = false };
-                w.GetType().GetProperty("UseNativePickers", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(w, false);
+                PickerOptions? lastRequest = null;
+                string? nextPath = null;
+                Task<string?> SelectPath(PickerOptions options)
+                {
+                    lastRequest = options;
+                    var path = nextPath;
+                    nextPath = null;
+                    return Task.FromResult(path);
+                }
+                var w = new MainWindow(SelectPath)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),
+                    ShowInTaskbar = false, ShowActivated = false
+                };
                 w.Show();
                 double scale = w.RenderScaling;
                 w.Width = 1920 / scale; w.Height = 1080 / scale;
@@ -473,11 +486,6 @@ internal class Program
                     }
                 }
                 Type AppType(string name) => typeof(MainWindow).Assembly.GetType("MaiForge.Desktop." + name)!;
-                async Task<object> LoadAudio(string path)
-                {
-                    var task = (Task)AppType("AudioTrack").GetMethod("Load")!.Invoke(null, [path, CancellationToken.None])!;
-                    await task; return task.GetType().GetProperty("Result")!.GetValue(task)!;
-                }
                 object Mix(float master, float music, float notes, float answer) => Activator.CreateInstance(
                     AppType("SoundMix"), master, music, notes, answer, Enumerable.Repeat(1f, 11).ToArray())!;
                 if (cue.Length > 0)
@@ -513,7 +521,25 @@ internal class Program
                     Assert(Simulate(Mix(1, 1, 0, 0)).All(x => x == 0), "mute effects and answer");
                     Console.WriteLine("11 samples loaded, isolated note and master gain checks passed");
                 }
-                var track = await LoadAudio(wave);
+                if (OperatingSystem.IsWindows())
+                {
+                    Assert(w.StorageProvider.CanOpen && w.StorageProvider.CanSave && w.StorageProvider.CanPickFolder,
+                        "system file dialogs available");
+                    Console.WriteLine("System picker provider " + w.StorageProvider.GetType().FullName);
+                }
+                var blank = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4}E"));
+                Call("ResetSong", blank, null, "新工程", null, null);
+                Click(Find<Button>("ImportAudio"));
+                await Task.Delay(70);
+                Assert(lastRequest is FilePickerOpenOptions { AllowMultiple: false } request &&
+                    request.FileTypeFilter!.Single().Patterns!.SequenceEqual(new[] { "*.wav", "*.ogg", "*.mp3", "*.flac", "*.m4a", "*.aac", "*.opus" }) &&
+                    Get<object?>("_track") == null && !Find<Grid>("ModalLayer").IsVisible && !Get<bool>("_busy"), "cancel audio picker");
+                nextPath = wave;
+                await (Task)Call("Import")!;
+                Find<Grid>("Layout").IsEnabled = true;
+                var track = Get<object>("_track");
+                Assert(Get<SimaiDocumentEditor>("_editor").Document.Metadata.Title == "pulse", "picked audio decoded");
+                Console.WriteLine("Import button, cancellation, audio filter and selected file OK");
                 {
                     var stream = AppType("Transport").GetNestedType("PreviewStream", flags)!;
                     var loop = Activator.CreateInstance(stream, track, baseDoc.Difficulties[0], .25, 1d, Mix(1, 1, 0, 0), false, 0d, .25, .5)!;
@@ -797,7 +823,9 @@ internal class Program
                 Directory.CreateDirectory(exported);
                 await (Task)Call("ExportFolder", exported)!;
                 Assert(File.Exists(Path.Combine(exported, "maidata.txt")) && File.Exists(Path.Combine(exported, "track.wav")), "folder export");
-                await (Task)Call("ImportProject", exported)!;
+                nextPath = exported;
+                await (Task)Call("OpenFolder")!;
+                Assert(lastRequest is FolderPickerOpenOptions { AllowMultiple: false }, "project folder picker");
                 panel.IsEnabled = true;
                 Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == exported, "bind original folder");
                 var confirm = (Task<bool>)Call("SaveProject", false)!;
@@ -808,20 +836,27 @@ internal class Program
                 foreach (string path in new[] { Path.Combine(folder, "export.zip"), adx })
                 {
                     var bytes = await File.ReadAllBytesAsync(path);
-                    await (Task)Call("ImportProject", path)!;
+                    nextPath = path;
+                    await (Task)Call("Open")!;
+                    Assert(lastRequest is FilePickerOpenOptions projectRequest &&
+                        projectRequest.FileTypeFilter!.Single().Patterns!.SequenceEqual(new[] { "*.txt", "*.zip", "*.adx" }), "project filter");
                     var temp = Get<string>("_archiveRoot");
                     Assert(Get<object?>("_session") == null && Directory.Exists(temp), "detached");
                     Assert(Get<SimaiDocumentEditor>("_editor").Document.Text == doc.Document.Text && Get<object>("_track") != null, "import package");
-                    Set("_lastDirectory", folder);
-                    var save = (Task<bool>)Call("SaveProject", false)!;
-                    await Task.Delay(150);
+                    Assert(!await (Task<bool>)Call("SaveProject", false)! && Directory.Exists(temp), "cancel detached save as");
                     string target = Path.GetExtension(path).TrimStart('.') + "-saved";
-                    var inputs = modal.GetVisualDescendants().OfType<TextBox>().ToArray();
-                    Assert(inputs.Length == 2, "internal browser");
-                    inputs[1].Text = target;
-                    if (path == adx) Snapshot("save-as", scale);
-                    Get<Action>("_acceptSheet")();
-                    await Task.Delay(140);
+                    nextPath = path == adx ? Directory.CreateDirectory(Path.Combine(folder, target)).FullName : folder;
+                    var save = (Task<bool>)Call("SaveProject", false)!;
+                    await Task.Delay(130);
+                    Assert(lastRequest is FolderPickerOpenOptions, "save as folder picker");
+                    if (path != adx)
+                    {
+                        var name = modal.GetVisualDescendants().OfType<TextBox>().Single();
+                        name.Text = target;
+                        Get<Action>("_acceptSheet")();
+                        await Task.Delay(110);
+                    }
+                    Assert(modal.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text?.Contains(target) == true), "confirm target");
                     if (path == adx) Snapshot("confirm", scale);
                     Get<Action>("_acceptSheet")();
                     Assert(await save.WaitAsync(TimeSpan.FromSeconds(10)), "package save as");
@@ -830,31 +865,35 @@ internal class Program
                     var original = await File.ReadAllBytesAsync(path);
                     Assert(bytes.SequenceEqual(original), "archive changed");
                 }
-                var open = (Task)Call("Open")!;
-                await Task.Delay(120);
-                var openInputs = modal.GetVisualDescendants().OfType<TextBox>().ToArray();
-                Assert(openInputs.Length == 2, "internal open project dialog");
-                openInputs[1].Text = "adx-saved";
-                Get<Action>("_acceptSheet")();
-                await open.WaitAsync(TimeSpan.FromSeconds(10));
+                nextPath = Path.Combine(folder, "adx-saved");
+                await ((Task)Call("OpenFolder")!).WaitAsync(TimeSpan.FromSeconds(10));
                 panel.IsEnabled = true;
-                Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == Path.Combine(folder, "adx-saved"), "open folder via browser");
+                Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == Path.Combine(folder, "adx-saved"), "reopen project folder");
                 var page = (Task)Call("ExportDialog")!;
                 await Task.Delay(80);
                 var outputFormat = modal.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemCount == 4 && c.IsEffectivelyVisible);
                 outputFormat.SelectedIndex = 2;
                 var pick = modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
-                pick.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Click(pick);
+                await Task.Delay(100);
+                Assert(modal.Children.Count == 1 && lastRequest is FilePickerSaveOptions { DefaultExtension: "adx" } saveOptions &&
+                    saveOptions.SuggestedFileName == "折光练习.adx" && saveOptions.FileTypeChoices!.Single().Patterns!.Single() == "*.adx",
+                    "cancel keeps export page, suggested file name and type");
+                nextPath = adx;
+                Click(pick);
+                await Task.Delay(100);
+                Assert(modal.GetVisualDescendants().OfType<TextBlock>().Any(b => b.IsEffectivelyVisible && b.Text?.Contains("目标已存在") == true),
+                    "existing file protected");
+                string chosen = Path.Combine(folder, "自选输出");
+                nextPath = chosen;
+                Click(pick);
                 await Task.Delay(110);
-                Assert(modal.Children.Count == 2, "browser overlay");
-                var picker = modal.Children.Last().GetVisualDescendants().OfType<TextBox>().ToArray();
-                picker[1].Text = Path.Combine(folder, "browser-export");
-                Get<Action>("_acceptSheet")(); await Task.Delay(150);
-                Assert(modal.Children.Count == 1 && File.Exists(Path.Combine(folder, "browser-export.adx")) == false, "nested picker");
+                Assert(modal.Children.Count == 1 && modal.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text == chosen + ".adx") &&
+                    !File.Exists(chosen + ".adx"), "extension added before export");
                 Snapshot("adx", scale);
                 Get<Action>("_acceptSheet")(); await page.WaitAsync(TimeSpan.FromSeconds(10));
                 panel.IsEnabled = true;
-                Assert(File.Exists(Path.Combine(folder, "browser-export.adx")), "export through UI");
+                Assert(File.Exists(chosen + ".adx"), "export through UI");
                 Console.WriteLine("Folder binding, ZIP, ADX, archive save as and source preservation OK");
                 string video = Path.Combine(folder, "preview.mp4");
                 var export = AppType("VideoExporter").GetMethod("Export")!;

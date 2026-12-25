@@ -173,14 +173,17 @@ public sealed partial class MainWindow
     }
     private async Task Open()
     {
-        var file = await PickProjectPath(false, false);
+        var file = await ChooseFile("打开谱面或压缩包", [".txt", ".zip", ".adx"]);
         if (file == null || !await CanLeave()) return;
         await ImportProject(file);
     }
     private async Task OpenFolder()
     {
-        var folder = await PickProjectPath(true, false);
-        if (folder == null || !await CanLeave()) return;
+        var folder = await ChooseFolder("打开包含 maidata.txt 的工程文件夹");
+        if (folder == null) return;
+        if (!File.Exists(Path.Combine(folder, "maidata.txt")))
+            throw new IOException("所选目录中找不到 maidata.txt。");
+        if (!await CanLeave()) return;
         await ImportProject(folder);
     }
     private async Task ImportProject(string path)
@@ -295,7 +298,7 @@ public sealed partial class MainWindow
         string? target = null;
         if (_session == null || copy)
         {
-            target = await PickProjectPath(true, true);
+            target = await ChooseDestinationFolder("选择新建或空的工程文件夹");
             if (target == null) return false;
         }
         string destination = target ?? _session!.RootDirectory;

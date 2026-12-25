@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
@@ -79,8 +80,11 @@ public sealed partial class MainWindow : Window
         _ => "难度 " + id
     };
 
-    public MainWindow()
+    public MainWindow() : this(null) { }
+
+    internal MainWindow(Func<PickerOptions, Task<string?>>? showPicker)
     {
+        _showPicker = showPicker ?? ShowNativePicker;
         InitializeComponent();
         Speed.ItemsSource = _rates.Select(x => x.ToString("0.##", CultureInfo.InvariantCulture) + "×").ToArray();
         Speed.SelectedIndex = 4;

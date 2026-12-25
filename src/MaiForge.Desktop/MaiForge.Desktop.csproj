@@ -8,6 +8,7 @@
     <AssemblyTitle>MaiForge</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MaiForge.Smoke" />
     <AvaloniaResource Include="Brand/Mark.png" />
     <AvaloniaResource Include="Brand/MaiForge.ico" />
     <Content Include="../../assets/**/*" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
