@@ -177,6 +177,7 @@ public sealed partial class MainWindow
         if (_busy || e.Handled || e.Source == BpmInput ||
             e.Source == Volume && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (e.Key == Key.Escape && CloseLayerMenus()) { e.Handled = true; return; }
         if (e.Key == Key.F8 && ErrorPanel.IsVisible)
         {
             e.Handled = true;

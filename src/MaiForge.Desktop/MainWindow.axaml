@@ -47,6 +47,13 @@
       <Setter Property="Foreground" Value="#76F3D4"/>
       <Setter Property="BorderBrush" Value="#427A6E"/>
     </Style>
+    <Style Selector="Border#LayerMenus CheckBox">
+      <Setter Property="MinHeight" Value="25"/>
+      <Setter Property="Padding" Value="7,1,0,1"/>
+    </Style>
+    <Style Selector="ToggleButton#ZoneMenu:checked PathIcon, ToggleButton#GuideMenu:checked PathIcon">
+      <Setter Property="RenderTransform" Value="rotate(180deg)"/>
+    </Style>
     <Style Selector="Button.transport, ToggleButton.transport">
       <Setter Property="Width" Value="30"/>
       <Setter Property="Height" Value="30"/>
@@ -279,41 +286,58 @@
         <local:StudioCanvas x:Name="Field" AutomationProperties.Name="圆盘判定区"/>
         <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">
           <TextBlock x:Name="ToolLabel" Classes="mint"/>
-          <Grid Grid.Column="1" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" RowDefinitions="Auto,*" RowSpacing="6">
-            <StackPanel Classes="bar" Spacing="3" HorizontalAlignment="Right">
-              <ToggleButton x:Name="LayerDetails" Classes="flat" Content="图层  ▾" ToolTip.Tip="展开判定区与参考线设置"/>
-              <Button x:Name="Fullscreen" Content="⛶" Classes="flat" FontSize="16" ToolTip.Tip="全屏预览   F11"/>
-            </StackPanel>
-            <Border Grid.Row="1" VerticalAlignment="Top" Background="#EB191C22" BorderBrush="#373E48" BorderThickness="1" CornerRadius="6" Padding="4">
-              <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Spacing="4">
-                  <ToggleButton Classes="flat" x:Name="Judgement" Content="判定区" IsChecked="True" HorizontalAlignment="Stretch"/>
-                  <StackPanel IsVisible="{Binding IsChecked, ElementName=LayerDetails}" Width="162" Spacing="1" Margin="7,0">
+          <Border Grid.Column="1" Grid.RowSpan="2" x:Name="LayerMenus" HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Background="#F2191C22" BorderBrush="#373E48" BorderThickness="1" CornerRadius="6" Padding="3">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="2">
+                <ToggleButton Classes="flat" x:Name="ZoneMenu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              AutomationProperties.Name="判定区设置">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Ellipse Width="6" Height="6" x:Name="ZoneLight"/>
+                    <TextBlock Grid.Column="1" Text="判定区" FontSize="12"/>
+                    <PathIcon Grid.Column="2" Width="9" Height="6" Data="M0 0L5 5L10 0H8L5 3L2 0Z"/>
+                  </Grid>
+                </ToggleButton>
+                <StackPanel IsVisible="{Binding IsChecked, ElementName=ZoneMenu}" Width="162" Spacing="1" Margin="7,0,7,3">
+                  <CheckBox x:Name="Judgement" Content="启用判定区" IsChecked="True" FontSize="12"/>
+                  <StackPanel IsEnabled="{Binding IsChecked, ElementName=Judgement}">
                     <CheckBox x:Name="ZoneLabels" Content="显示判定区标志" FontSize="12"/>
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid ColumnDefinitions="Auto,*,32" ColumnSpacing="5">
                       <TextBlock Classes="dim" Text="不透明度" FontSize="12"/>
-                      <TextBlock Grid.Column="1" Classes="mint" x:Name="ZonePercent" Text="50%" FontSize="12"/>
+                      <local:VolumeBar Grid.Column="1" x:Name="ZoneOpacity" Minimum="0" Maximum="100" Value="50" Height="25" AutomationProperties.Name="判定区不透明度"/>
+                      <TextBlock Grid.Column="2" Classes="mint" x:Name="ZonePercent" Text="50%" FontSize="12" HorizontalAlignment="Right"/>
                     </Grid>
-                    <local:VolumeBar x:Name="ZoneOpacity" Minimum="0" Maximum="100" Value="50" Height="23" AutomationProperties.Name="判定区不透明度"/>
                   </StackPanel>
-                  <ToggleButton Classes="flat" x:Name="Guides" Content="参考线" HorizontalAlignment="Stretch"/>
-                  <StackPanel IsVisible="{Binding IsChecked, ElementName=LayerDetails}" Width="162" Spacing="0" Margin="7,0">
-                    <Grid ColumnDefinitions="*,*">
-                      <CheckBox x:Name="GuideRings" Content="同心圆" IsChecked="True" FontSize="12"/>
-                      <CheckBox x:Name="GuideRays" Content="径向线" IsChecked="True" Grid.Column="1" FontSize="12"/>
-                    </Grid>
-                    <Border Height="1" Background="#373E48" Margin="0,3"/>
-                    <CheckBox x:Name="HitEffects" Content="黄色命中特效" IsChecked="True" FontSize="12"/>
-                  </StackPanel>
+                  <Border Height="1" Background="#373E48" Margin="0,2"/>
+                  <CheckBox x:Name="HitEffects" Content="黄色命中特效" IsChecked="True" FontSize="12"/>
                 </StackPanel>
-              </ScrollViewer>
-            </Border>
-          </Grid>
+                <Border Height="1" Background="#373E48" Margin="5,0"/>
+                <ToggleButton Classes="flat" x:Name="GuideMenu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              AutomationProperties.Name="参考线设置">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Ellipse Width="6" Height="6" x:Name="GuideLight"/>
+                    <TextBlock Grid.Column="1" Text="参考线" FontSize="12"/>
+                    <PathIcon Grid.Column="2" Width="9" Height="6" Data="M0 0L5 5L10 0H8L5 3L2 0Z"/>
+                  </Grid>
+                </ToggleButton>
+                <StackPanel IsVisible="{Binding IsChecked, ElementName=GuideMenu}" Width="162" Margin="7,0,7,3">
+                  <CheckBox x:Name="Guides" Content="启用参考线" FontSize="12"/>
+                  <Grid ColumnDefinitions="*,*" IsEnabled="{Binding IsChecked, ElementName=Guides}">
+                    <CheckBox x:Name="GuideRings" Content="同心圆" IsChecked="True" FontSize="12"/>
+                    <CheckBox x:Name="GuideRays" Content="径向线" IsChecked="True" Grid.Column="1" FontSize="12"/>
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
           <TextBlock Grid.Row="2" x:Name="MeasureText" Classes="dim" FontSize="12"/>
           <StackPanel Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Classes="bar" Spacing="0">
             <Button x:Name="ZoomOut" Content="−" Classes="flat"/>
             <Button x:Name="ZoomReset" Content="100%" Classes="flat" FontSize="12"/>
             <Button x:Name="ZoomIn" Content="＋" Classes="flat"/>
+            <Button x:Name="Fullscreen" Classes="flat" ToolTip.Tip="全屏预览   F11" AutomationProperties.Name="全屏预览">
+              <PathIcon Width="14" Height="14" Data="M0 0H6V1.6H1.6V6H0Z M16 0H10V1.6H14.4V6H16Z M0 16H6V14.4H1.6V10H0Z M16 16H10V14.4H14.4V10H16Z"/>
+            </Button>
           </StackPanel>
         </Grid>
       </Grid>

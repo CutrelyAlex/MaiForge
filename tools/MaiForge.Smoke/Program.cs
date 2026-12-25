@@ -686,10 +686,10 @@ internal class Program
                     magnet.Bounds.Right <= Find<Button>("MarkA").Bounds.Left, "compact marker control");
                 CheckTransport();
                 Snapshot("compact2");
-                Find<ToggleButton>("LayerDetails").IsChecked = true;
+                Find<ToggleButton>("ZoneMenu").IsChecked = true;
                 await Task.Delay(90);
                 Snapshot("compact-layers");
-                Find<ToggleButton>("LayerDetails").IsChecked = false;
+                Find<ToggleButton>("ZoneMenu").IsChecked = false;
                 w.Width = 1920 / scale; w.Height = 1080 / scale;
                 await Task.Delay(200);
                 string folder = Output("run-" + DateTime.Now.ToString("MMdd-HHmmss"));
@@ -919,16 +919,28 @@ internal class Program
                 Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "标记"));
                 Call("SelectNotes", Array.Empty<SimaiNote>(), true);
                 Call("Seek", .47, true);
-                Switch("LayerDetails", true);
+                Switch("ZoneMenu", true);
                 var opacity = Find<RangeBase>("ZoneOpacity");
                 await Task.Delay(130);
                 Assert(opacity.IsEffectivelyVisible && opacity.Value == 50 && Find<ToggleButton>("ZoneLabels").IsChecked == false, "layer defaults");
+                Switch("Judgement", false);
+                Assert(!opacity.IsEffectivelyEnabled && Find<ToggleButton>("HitEffects").IsEffectivelyEnabled, "effects independent");
+                Switch("Judgement", true);
                 Switch("ZoneLabels", true);
-                Switch("Guides", true);
                 opacity.Value = 74;
+                Switch("GuideMenu", true);
+                Assert(!opacity.IsEffectivelyVisible && Find<ToggleButton>("Guides").IsEffectivelyVisible &&
+                    !Find<ToggleButton>("GuideRings").IsEffectivelyEnabled, "only guide details open");
+                Switch("Guides", true);
+                await Task.Delay(290);
+                Call("LoadPreviewSettings");
+                Assert(Find<ToggleButton>("GuideRings").IsEffectivelyEnabled && Get<Display>("_display").Guides &&
+                    opacity.Value == 74, "independent layers persist");
+                Snapshot("guides", scale);
+                Switch("ZoneMenu", true);
                 await Task.Delay(310);
                 Snapshot("layers", scale);
-                Switch("LayerDetails", false);
+                Assert((bool)Call("CloseLayerMenus")! && !opacity.IsEffectivelyVisible, "close layer details");
                 Switch("Guides", false);
                 Switch("ZoneLabels", false);
                 opacity.Value = 50;
