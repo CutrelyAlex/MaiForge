@@ -204,7 +204,14 @@ public sealed partial class MainWindow
             }
             if (n.HoldLength != null)
             {
-                Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
+                if (n.Kind == SimaiNoteKind.TouchHold)
+                {
+                    float weight = Math.Clamp(r, 2.5f, 7);
+                    uint bar = selected ? 0x8FF6E5u : Playfield.Mint;
+                    if (end > x + r) d.Line(new(x + r, y), new(end, y), bar, weight);
+                    d.Line(new(end, y - weight * .86f), new(end, y + weight * .86f), bar, 2.5f);
+                }
+                else Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
                 _hits.Add(new(n, end, y, true));
             }
             if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);
@@ -220,7 +227,8 @@ public sealed partial class MainWindow
                     for (int j = 0; j < 4; j++)
                     {
                         string touch = n.HoldLength == null ? v.Each ? "touch_each" : "touch" : "touchhold_" + j;
-                        if (!Playfield.Sprite(d, _art, touch, center + FieldGeometry.Polar(j * 90 - 90, r * .7), r * .012f, 180 + 90 * j))
+                        float angle = j * 90 + (n.HoldLength == null ? 0 : 45);
+                        if (!Playfield.Sprite(d, _art, touch, center + FieldGeometry.Polar(angle - 90, r * .7), r * .012f, 180 + angle))
                             d.Line(center + FieldGeometry.Polar(45 + j * 90, r), center + FieldGeometry.Polar(45 + j * 90, r * .5), col, 2.9f);
                     }
                 }
