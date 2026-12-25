@@ -27,6 +27,13 @@ public sealed partial class MainWindow
                 try { box.Text = Num(next); }
                 finally { _stepping = false; }
             });
+            void Enable()
+            {
+                bool valid = TryNumber(box.Text, out var value);
+                button.IsEnabled = valid && (direction < 0 ? (label.Contains("时长") ? value > 1 : value >= 1) : value < 10000);
+            }
+            box.TextChanging += (_, _) => Enable();
+            Enable();
             button.Padding = default;
             button.Focusable = false;
             button.FontSize = 16;

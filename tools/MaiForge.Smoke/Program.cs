@@ -1124,6 +1124,18 @@ internal class Program
                 shapeList.SelectedIndex = 5;
                 Assert(CurrentNote().Token == "2p6[8:3]", "choice updates immediately");
                 UndoProperty();
+                await Task.Delay(80);
+                var positionInput = Property<TextBox>("起拍");
+                positionInput.Focus();
+                positionInput.Text = "4.25";
+                positionInput.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                Assert(CurrentNote().SlotBeat == new Beat(17, 4), "instant snapped beat");
+                var keyBoxes = inspector.GetVisualDescendants().OfType<ComboBox>().Where(b => b.ItemCount == 8).ToArray();
+                keyBoxes[1].SelectedIndex = 4;
+                Assert(CurrentNote().Token == "2-5[8:3]", "end key after moving beat");
+                UndoProperty();
+                UndoProperty();
+                Assert(CurrentNote().Token == selected.Token && CurrentNote().SlotBeat == selected.SlotBeat, "undo key and start beat");
                 foreach (string touchToken in new[] { "Ch[4:1]", "A2" })
                 {
                     var touchNote = doc.Document.Difficulties[0].Notes.First(n => n.Token == touchToken);
