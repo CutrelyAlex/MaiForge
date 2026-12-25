@@ -47,6 +47,17 @@
       <Setter Property="Foreground" Value="#76F3D4"/>
       <Setter Property="BorderBrush" Value="#427A6E"/>
     </Style>
+    <Style Selector="Button.transport, ToggleButton.transport">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="ToggleButton#Record:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#492B35"/>
+      <Setter Property="BorderBrush" Value="#AF5465"/>
+      <Setter Property="Foreground" Value="#FF7C85"/>
+    </Style>
     <Style Selector="ToggleButton.magnet:checked /template/ ContentPresenter">
       <Setter Property="Background" Value="#433654"/>
       <Setter Property="Foreground" Value="#DABFFF"/>
@@ -328,17 +339,31 @@
           <TextBlock x:Name="Total" FontFamily="Consolas" Classes="dim"/>
         </StackPanel>
         <StackPanel Classes="bar" Grid.Column="1" HorizontalAlignment="Center" Spacing="3">
-          <ToggleButton x:Name="Record" Classes="flat" Content="●" ToolTip.Tip="实时录入   Ctrl+R    播放时按 1–8 或点击圆盘，暂停时一起写入"/>
-          <ToggleButton x:Name="MarkerSnap" Classes="flat magnet" IsChecked="True" Width="29" Padding="4"
+          <ToggleButton x:Name="Record" Classes="flat transport" AutomationProperties.Name="实时录入"
+                        ToolTip.Tip="实时录入   Ctrl+R    播放时按 1–8 或点击圆盘，暂停时一起写入">
+            <PathIcon Width="11" Height="11" Data="M6 0A6 6 0 1 0 6 12A6 6 0 1 0 6 0Z"/>
+          </ToggleButton>
+          <ToggleButton x:Name="MarkerSnap" Classes="flat transport magnet" IsChecked="True"
                         AutomationProperties.Name="紫色标记吸附" ToolTip.Tip="紫色标记吸附 · 开启后，新增和拖动标记时对齐最近的网格">
             <PathIcon Width="15" Height="15" Data="M2 2 H8 V7 H2 Z M12 2 H18 V7 H12 Z M2 8 H8 V12 A2 2 0 0 0 12 12 V8 H18 V12 A8 8 0 0 1 2 12 Z"/>
           </ToggleButton>
-          <Button x:Name="MarkA" Classes="flat" Content="A" ToolTip.Tip="设循环起点   ["/>
-          <Button x:Name="MarkB" Classes="flat" Content="B" ToolTip.Tip="设循环终点   ]"/>
-          <ToggleButton x:Name="Repeat" Classes="flat" FontSize="16" Content="↻" ToolTip.Tip="循环播放 A–B，未标记时循环全曲"/>
-          <Button x:Name="Previous" Content="◀|" Classes="flat" ToolTip.Tip="上一个音符"/>
-          <Button x:Name="Play" Classes="primary" Width="30" Height="30" Padding="0" CornerRadius="15" Content="▶" ToolTip.Tip="播放 / 暂停   空格"/>
-          <Button x:Name="Next" Content="|▶" Classes="flat" ToolTip.Tip="下一个音符"/>
+          <Button x:Name="MarkA" Classes="flat transport" Content="A" ToolTip.Tip="设循环起点   ["/>
+          <Button x:Name="MarkB" Classes="flat transport" Content="B" ToolTip.Tip="设循环终点   ]"/>
+          <ToggleButton x:Name="Repeat" Classes="flat transport" AutomationProperties.Name="循环播放" ToolTip.Tip="循环播放 A–B，未标记时循环全曲">
+            <PathIcon Width="17" Height="16" Data="M0 10V8Q0 3 5 3H13V0L18 4L13 8V5H5Q2 5 2 8V10Z M18 6V8Q18 13 13 13H5V16L0 12L5 8V11H13Q16 11 16 8V6Z"/>
+          </ToggleButton>
+          <Button x:Name="Previous" Classes="flat transport" AutomationProperties.Name="上一个音符" ToolTip.Tip="上一个音符">
+            <PathIcon Width="14" Height="14" Data="M0 0H2V14H0Z M14 0L3 7L14 14Z"/>
+          </Button>
+          <Button x:Name="Play" Classes="primary transport" CornerRadius="15" AutomationProperties.Name="播放或暂停" ToolTip.Tip="播放 / 暂停   空格">
+            <Grid>
+              <PathIcon x:Name="PlaySymbol" Width="13" Height="15" Margin="2,0,0,0" Data="M0 0L13 7.5L0 15Z"/>
+              <PathIcon x:Name="PauseSymbol" Width="12" Height="14" IsVisible="False" Data="M0 0H4V14H0Z M8 0H12V14H8Z"/>
+            </Grid>
+          </Button>
+          <Button x:Name="Next" Classes="flat transport" AutomationProperties.Name="下一个音符" ToolTip.Tip="下一个音符">
+            <PathIcon Width="14" Height="14" Data="M0 0L11 7L0 14Z M12 0H14V14H12Z"/>
+          </Button>
           <ComboBox x:Name="Speed" Width="78" ToolTip.Tip="预览倍速"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Classes="bar">

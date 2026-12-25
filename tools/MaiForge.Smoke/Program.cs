@@ -155,6 +155,16 @@ internal class Program
                 }
                 Assert(w.ExtendClientAreaToDecorationsHint && w.IsExtendedIntoWindowDecorations, "custom window caption");
                 Assert(w.FindControl<Button>("ImportAudio") == null && w.FindControl<Button>("Save") == null, "file commands live in menu");
+                void CheckTransport()
+                {
+                    var controls = new[] { "Record", "MarkerSnap", "MarkA", "MarkB", "Repeat", "Previous", "Play", "Next" }
+                        .Select(Find<Button>).ToArray();
+                    var centers = controls.Select(b => b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value).ToArray();
+                    Assert(controls.All(b => Math.Abs(b.Bounds.Width - 30) < 1 && Math.Abs(b.Bounds.Height - 30) < 1) &&
+                        centers.All(p => Math.Abs(p.Y - centers[0].Y) <= 1) &&
+                        centers.Zip(centers.Skip(1)).All(pair => Math.Abs(pair.Second.X - pair.First.X - 33) <= 1), "transport hit areas and alignment");
+                }
+                CheckTransport();
                 var caption = new[] { Find<Button>("MinimizeWindow"), Find<Button>("MaximizeWindow"), Find<Button>("CloseWindow") };
                 Assert(caption.All(b => b.IsEffectivelyVisible && b.Bounds.Width >= 44), "caption buttons visible");
                 var menuBar = Find<Menu>("Commands");
@@ -667,6 +677,7 @@ internal class Program
                 CheckModeBar();
                 Assert(magnet.IsEffectivelyVisible && Find<ToggleButton>("Record").IsEffectivelyVisible &&
                     magnet.Bounds.Right <= Find<Button>("MarkA").Bounds.Left, "compact marker control");
+                CheckTransport();
                 Snapshot("compact2");
                 Find<ToggleButton>("LayerDetails").IsChecked = true;
                 await Task.Delay(90);
@@ -991,6 +1002,7 @@ internal class Program
                 Call("TogglePlay");
                 Call("Seek", .2, true); Call("TogglePlay"); await Task.Delay(475);
                 var transport = Get<object>("_transport");
+                Assert(Find<PathIcon>("PauseSymbol").IsEffectivelyVisible && !Find<PathIcon>("PlaySymbol").IsVisible, "playing icon");
                 Console.WriteLine("Playback at " + Get<double>("_seconds") + "s Silent=" + transport.GetType().GetProperty("Silent")!.GetValue(transport));
                 Assert(Get<double>("_seconds") > .35, "transport");
                 Call("TogglePlay");

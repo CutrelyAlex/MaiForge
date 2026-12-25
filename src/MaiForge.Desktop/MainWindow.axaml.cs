@@ -333,7 +333,8 @@ public sealed partial class MainWindow : Window
     {
         if (_transport.Running) _seconds = _transport.Position;
         _transport.Dispose(); _timer.Stop();
-        Play.Content = "▶";
+        PlaySymbol.IsVisible = true;
+        PauseSymbol.IsVisible = false;
         if (_take.Count > 0)
         {
             var captured = _take.ToArray();
@@ -379,7 +380,8 @@ public sealed partial class MainWindow : Window
             PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0, _meter);
         if (warning != null) Error(warning);
         _timer.Start();
-        Play.Content = "Ⅱ";
+        PlaySymbol.IsVisible = false;
+        PauseSymbol.IsVisible = true;
         TrackPlayback();
     }
     private void Restart() { if (_transport.Running) { Pause(); Start(); } }
