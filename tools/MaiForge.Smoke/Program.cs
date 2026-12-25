@@ -949,6 +949,44 @@ internal class Program
                 Snapshot("preferences", scale);
                 Get<Action>("_dismiss")(); await preferences;
                 Assert(!modal.IsVisible && panel.IsEnabled, "sheet close");
+                foreach (var lead in new[] { -3d, 3d, -.375, 0d })
+                {
+                    var task = (Task)Call("Preferences")!;
+                    await Task.Delay(80);
+                    var leadBox = modal.GetVisualDescendants().OfType<TextBox>().Single(b =>
+                        Avalonia.Automation.AutomationProperties.GetName(b) == "星星提前显示秒数");
+                    if (lead == -3)
+                    {
+                        leadBox.Text = "-3.01";
+                        Get<Action>("_acceptSheet")();
+                        Assert(!task.IsCompleted && modal.IsVisible, "reject invalid star delay");
+                    }
+                    leadBox.Text = lead.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    Get<Action>("_acceptSheet")();
+                    await task.WaitAsync(TimeSpan.FromSeconds(2));
+                    Call("LoadPreviewSettings");
+                    var loaded = Get<Display>("_display");
+                    Assert(loaded.StarLead == lead && (lead != 0 || loaded.StarSeconds > 0), "signed star time persists");
+                    var threshold = 4 - loaded.StarSeconds;
+                    Assert(!loaded.ShowSlide(4, threshold - .001) && loaded.ShowSlide(4, threshold), "slide visibility boundary");
+                }
+                var delayedScene = new Scene(SimaiDocument.Parse("&inote_5=(120){4}1-5[4:3],E").Difficulties[0]);
+                using (var bitmap = new SkiaSharp.SKBitmap(320, 320))
+                using (var canvas = new SkiaSharp.SKCanvas(bitmap))
+                using (var ink = new Ink(canvas))
+                {
+                    byte[] DrawAt(double at, double lead)
+                    {
+                        canvas.Clear(SkiaSharp.SKColors.Transparent);
+                        var style = new Display(StarLead: lead) { Layers = new LayerOptions(Effects: false) };
+                        Playfield.DrawNotes(ink, 320, 320, delayedScene, at, style, (Artwork)art);
+                        return bitmap.Bytes;
+                    }
+                    Assert(DrawAt(.74, -.75).All(b => b == 0), "no arrows or moving star before delay");
+                    var visible = DrawAt(.76, -.75);
+                    Assert(visible.Any(b => b != 0) && visible.SequenceEqual(DrawAt(.76, 0)), "delayed star at real progress");
+                }
+                Console.WriteLine("Signed slide visibility, preferences and range OK");
                 var destination = new TextBox();
                 var measure = (Task)Call("TapTempo", destination)!;
                 await Task.Delay(100);

@@ -91,8 +91,10 @@ public sealed partial class MainWindow : Window
     private string Body => Doc.Text[SourceChart.BodySpan.Start..SourceChart.BodySpan.End];
     private static string Num(decimal v) => Notation.Decimal(v);
     private static string Clock(double s) => $"{(s < 0 ? "−" : "")}{(int)(Math.Abs(s) / 60):00}:{Math.Abs(s) % 60:00.000}";
-    private static decimal Number(string? text) => decimal.TryParse(text, NumberStyles.Number & ~NumberStyles.AllowThousands,
-        CultureInfo.InvariantCulture, out var v) ? v : throw new FormatException("请填写有效数字，小数使用 . 分隔。");
+    private static bool TryNumber(string? text, out decimal value) => decimal.TryParse(text?.Replace('−', '-'),
+        NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value);
+    private static decimal Number(string? text) => TryNumber(text, out var v) ? v :
+        throw new FormatException("请填写有效数字，小数使用 . 分隔。");
     private static string Difficulty(string id) => id switch
     {
         "1" => "EASY",

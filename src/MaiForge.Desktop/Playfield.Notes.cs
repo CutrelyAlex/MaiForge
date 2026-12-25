@@ -140,8 +140,13 @@ internal static partial class Playfield
         int head = (int)(progress * (pts.Length - 1));
         string suffix = PathVariant(v, route);
         uint color = suffix == "_break" ? Coral : v.SlideEach ? 0xffd540u : 0x1DE3EFu;
-        float fade = (float)Math.Clamp((seconds - hit + options.StarSeconds) / Math.Min(.2, options.StarSeconds), 0, 1);
-        float opacity = seconds >= hit ? 1 : (wifi ? 1 : .55f) * fade * fade * (3 - 2 * fade);
+        // A delayed path enters at the current progress. Only early paths have a pre-hit fade.
+        float opacity = 1;
+        if (seconds < hit)
+        {
+            float fade = (float)Math.Clamp((seconds - hit + options.StarSeconds) / Math.Min(.2, options.StarSeconds), 0, 1);
+            opacity = (wifi ? 1 : .55f) * fade * fade * (3 - 2 * fade);
+        }
         if (wifi && route.Fan == 0)
         {
             // One expanding fan. The two side heads only provide motion, never additional arrow tracks.
@@ -190,7 +195,7 @@ internal static partial class Playfield
         {
             var v = list[i];
             var n = v.Note;
-            if (v.Routes.Count == 0 || seconds < (double)n.TimeSeconds - options.StarSeconds ||
+            if (v.Routes.Count == 0 || !options.ShowSlide((double)n.TimeSeconds, seconds) ||
                 seconds > (double)n.EndSeconds || hidden?.Invoke(n) == true) continue;
             foreach (var route in v.Routes)
                 if (seconds <= route.End) Slide(d, art, v, route, seconds, options);

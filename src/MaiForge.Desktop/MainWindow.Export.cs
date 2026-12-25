@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         {
             Speed = Math.Clamp(p.Speed, 1, 20),
             TouchSpeed = Math.Clamp(p.TouchSpeed, 1, 20),
-            StarLead = Math.Clamp(p.Lead, 0, 5),
+            StarLead = Math.Clamp(p.Lead, Display.MinStarLead, Display.MaxStarLead),
             Zones = p.Layers?.Zones ?? _display.Zones, Guides = p.Layers?.Guides ?? _display.Guides,
             Brightness = Math.Clamp(p.Brightness, 0, 95), Layers = p.Layers ?? new()
         });

@@ -74,7 +74,9 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
     public float Velocity => 107.25f / (71.41845f * MathF.Pow((float)Speed + .9975f, -.9855586f));
     public double Approach => 6.0750003f / Velocity;
     public double TouchApproach => 3.2093856f * MathF.Pow((float)TouchSpeed, -.9549622f);
-    public double StarSeconds => StarLead > 0 ? StarLead : 3.926913f / Velocity;
+    public const double MinStarLead = -3, MaxStarLead = 3;
+    public double StarSeconds => StarLead == 0 ? 3.926913f / Velocity : StarLead;
+    public bool ShowSlide(double hit, double seconds) => seconds >= hit - StarSeconds;
     public float Radius(double lead) => 100 * (Ring - Math.Clamp((float)lead * Velocity, 0, Travel));
     public float Growth(double lead)
     {

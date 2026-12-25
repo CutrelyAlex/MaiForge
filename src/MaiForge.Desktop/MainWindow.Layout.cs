@@ -176,7 +176,7 @@ public sealed partial class MainWindow
             Zoom = Math.Clamp(state.Display.Zoom, .4f, 1.8f),
             Speed = Math.Clamp(state.Display.Speed, 1, 20),
             TouchSpeed = Math.Clamp(state.Display.TouchSpeed, 1, 20),
-            StarLead = Math.Clamp(state.Display.StarLead, 0, 5),
+            StarLead = Math.Clamp(state.Display.StarLead, Display.MinStarLead, Display.MaxStarLead),
             Brightness = Math.Clamp(state.Display.Brightness, 0, 95), Layers = state.Display.Layers ?? new()
         });
         GroupTracks(state.Types);

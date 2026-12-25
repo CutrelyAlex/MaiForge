@@ -108,6 +108,17 @@ public sealed partial class MainWindow
         var speed = Box(_display.Speed);
         var touch = Box(_display.TouchSpeed);
         var star = Box(_display.StarLead);
+        Avalonia.Automation.AutomationProperties.SetName(star, "星星提前显示秒数");
+        var starHint = Label("−3 到 3 秒，支持小数。正数提前，负数延后，0 随流速自动计算。", 12);
+        bool ValidStar()
+        {
+            bool ok = TryNumber(star.Text, out var value)
+                && value >= (decimal)Display.MinStarLead && value <= (decimal)Display.MaxStarLead;
+            starHint.Foreground = Brush.Parse(ok ? "#BBC0CB" : "#FF9A76");
+            star.BorderBrush = Brush.Parse(ok ? "#393C45" : "#FF9A76");
+            return ok;
+        }
+        star.TextChanging += (_, _) => ValidStar();
         var picture = Box(-_offsetMs);
         var sound = Box(_answerDelayMs);
         var brightness = new VolumeBar { Minimum = 0, Maximum = 95, Value = _display.Brightness, Height = 28 };
@@ -118,20 +129,28 @@ public sealed partial class MainWindow
             return Pair(bar, percent, "*,42");
         }
         Grid Item(string label, Control c) => Pair(Label(label), c, "155,*");
-        if (await Dialog("预览设置", [
+        var options = Section(
             Item("按键流速  ·  1–20", speed), Item("触摸流速  ·  1–20", touch),
-            Item("星星提前显示 / 秒", star), Label("设为 0 时随按键流速自动计算，范围 0–5 秒。", 12),
+            Item("星星提前显示 / 秒", star), starHint,
             Item("画面延迟 / ms", picture), Item("正解音延迟 / ms", sound),
             Label("以原曲为基准，正数延后、负数提前。两项均仅影响实时预览。", 12),
             Item("背景亮度", Level(brightness)),
             Label(_art.SkinFolder == null ? "当前使用内置矢量皮肤" : "当前皮肤  ·  " + Path.GetFileName(_art.SkinFolder), 12)
-        ], "应用", "取消") != 1) return;
+        );
+        options.Spacing = 12;
+        if (await Sheet("预览设置", options, ["应用", "取消"], accept: result =>
+            {
+                if (result != 1 || ValidStar()) return true;
+                star.Focus();
+                star.SelectAll();
+                return false;
+            }) != 1) return;
         double Read(TextBox box, double min, double max) => Math.Clamp((double)Number(box.Text), min, max);
         var next = _display with
         {
             Speed = Read(speed, 1, 20),
             TouchSpeed = Read(touch, 1, 20),
-            StarLead = Read(star, 0, 5),
+            StarLead = Read(star, Display.MinStarLead, Display.MaxStarLead),
             Brightness = (int)brightness.Value
         };
         (_offsetMs, _answerDelayMs) = (-Read(picture, -1000, 1000), Read(sound, -1000, 1000));
