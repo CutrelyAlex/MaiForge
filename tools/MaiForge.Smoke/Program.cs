@@ -14,10 +14,56 @@ using System.Reflection;
 
 internal class Program
 {
+    private static void CheckAnalysis()
+    {
+        static Scene Parse(string body) => new(SimaiDocument.Parse("&inote_5=(150){16}" + body + ",E\n").Difficulties[0]);
+        static void Check(bool value, string name)
+        {
+            if (!value) throw new InvalidOperationException("Analysis: " + name);
+        }
+        var head = Parse("2-5[8:1],,,,,2");
+        var scan = MuriAnalysis.Run(head, true, false);
+        Check(scan.Issues is [{ Kind: MuriKind.外键, Pad: "A2", Actual: null }], "static head");
+        var both = MuriAnalysis.Run(head, true, true);
+        Check(both.Issues is [{ Actual: not null, Candidate: not null }], "two sources, one issue");
+        Check(MuriAnalysis.Run(Parse("4h[4:2],,4"), true, false).Issues is [{ Kind: MuriKind.叠键 }], "overlap");
+        Check(MuriAnalysis.Run(Parse("1-5[4:1],,,,,,,,5"), true, false).Issues.Any(i => i.Kind == MuriKind.撞尾), "tail");
+        Check(MuriAnalysis.Run(Parse("1/3/5"), false, true).Issues is [{ Hands: 3 }], "multi");
+        Check(MuriAnalysis.Run(Parse("1/3"), true, true).Issues.Length == 0, "pair");
+        var jumps = MuriAnalysis.Run(Parse("5>8[8:1]/8-5[8:1],,,,8-3[8:1]/5-8[8:1]"), false, true);
+        Check(jumps.Issues.Any(i => i.Kind == MuriKind.内屏 && i.Detail.Contains("B6(跳过)")), "early judgement");
+        Check(jumps.Progress.Values.Any(t => t.Any(a => a.Skipped) && t[^1].Fraction == 1), "progress");
+        var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
+        Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        try { MuriAnalysis.Run(head, true, true, cancelled.Token); throw new Exception("Ignored cancellation"); }
+        catch (OperationCanceledException) { }
+        Console.WriteLine("Five analysis rules, evidence merging, skips, fan and cancellation OK");
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        CheckAnalysis();
+        if (args is ["--analysis", .. var sources])
+        {
+            foreach (var source in sources)
+            {
+                var doc = SimaiDocument.FromBytes(File.ReadAllBytes(source), (id, ex) => Console.WriteLine($"Draft {id}: {ex.Message}"));
+                foreach (var chart in doc.Difficulties.Where(x => x.Notes.Count > 0))
+                {
+                    var scene = new Scene(chart);
+                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    var result = MuriAnalysis.Run(scene, true, true);
+                    Console.WriteLine($"{Path.GetFileName(Path.GetDirectoryName(source))} {chart.Id}   {chart.Notes.Count} notes   {timer.Elapsed.TotalMilliseconds:F1} ms   {result.Issues.Length} warnings");
+                    foreach (var issue in result.Issues.Take(15))
+                        Console.WriteLine($"  {issue.Time:F4} {issue.Kind} {issue.Pad} {issue.Detail} {issue.Delta} {issue.Evidence}");
+                }
+            }
+            return;
+        }
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         Environment.ExitCode = 1;
         Dispatcher.UIThread.Post(async () =>

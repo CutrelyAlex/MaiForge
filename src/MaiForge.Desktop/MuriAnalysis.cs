@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using static MaiForge.Desktop.FieldGeometry;
+
+namespace MaiForge.Desktop;
+
+internal enum MuriKind { 外键, 撞尾, 叠键, 内屏, 多押 }
+
+internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Source, string Pad, double Expected,
+    double? Candidate, double? Actual, string Detail, int Hands = 0)
+{
+    public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
+    public string Evidence => Candidate.HasValue ? Actual.HasValue ? "静态 + 动态" : "静态候选" : "动态模拟";
+    public string Delta => Kind == MuriKind.多押 ? $"{Hands} 押" :
+        $"{((Actual ?? Candidate) - Expected) * 1000:+0;-0;0} ms";
+    public string Reason => Kind switch
+    {
+        MuriKind.外键 => "起滑可能误触按键",
+        MuriKind.撞尾 => "滑动途经按键",
+        MuriKind.叠键 => "同区按键间隔过短",
+        MuriKind.内屏 => "其他动作提前完成星星",
+        _ => "同时需要超过两只手"
+    };
+}
+
+internal readonly record struct AreaHit(string Pad, double Time, double Fraction, bool Skipped, string? Source);
+internal sealed record MuriReport(MuriIssue[] Issues, Dictionary<SlideRoute, AreaHit[]> Progress);
+
+// All simulation times are seconds on the chart clock. Contacts and releases are quantized
+// separately at 180 Hz. The path samples are shared with the editor, never copied from a skin.
+internal sealed partial class MuriAnalysis(CancellationToken cancel)
+{
+    private const double Tick = 1d / 180, Overlap = 6 * Tick, Window = .2, Available = .15;
+    private const double Epsilon = 1e-7;
+    private static double Frame(double time) => Math.Ceiling((time - Epsilon) / Tick) * Tick;
+    private sealed record Press(SimaiNote Note, string Pad, double Start, double End, bool Touch);
+    private sealed record Region(string Pad, SKPoint Center, float Radius);
+    private sealed record Visit(string Pad, double Enter, double Leave, double Closest, float Distance);
+    private sealed record Stroke(SimaiNote Note, SlideRoute Route, Visit[] Visits, Visit[] Areas, bool Last)
+    {
+        public double At(double fraction) => Route.Start + fraction * (Route.End - Route.Start);
+    }
+    private readonly Dictionary<string, List<Press>> _keys = [];
+    private readonly List<Stroke> _strokes = [];
+    private readonly List<MuriIssue> _issues = [];
+    private readonly Dictionary<SlideRoute, AreaHit[]> _progress = [];
+    private static readonly Region[] Pads = Zones.Select(z => new Region(z, z[0] switch
+    {
+        'A' => Key(z[1] - '0', 410),
+        'B' => Key(z[1] - '0', 220),
+        'D' => Polar(Angle(z[1] - '0') - 22.5, 440),
+        _ => Zone(z)
+    }, z[0] switch { 'A' => 100, 'B' => 75, 'C' => 105, 'D' => 65, _ => 60 })).ToArray();
+
+    internal static MuriReport Run(Scene scene, bool scan, bool simulate, CancellationToken cancel = default)
+    {
+        var job = new MuriAnalysis(cancel);
+        job.Index(scene);
+        job.CheckPresses(scan, simulate);
+        if (simulate) job.Simulate();
+        return new(job._issues.OrderBy(x => x.Time).ThenBy(x => x.Kind).ToArray(), job._progress);
+    }
+
+    private void Index(Scene scene)
+    {
+        var cache = new Dictionary<(int, string, int), (Visit[] Visits, Visit[] Areas)>();
+        foreach (var v in scene.Notes.OrderBy(v => v.Note.TimeSeconds))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var n = v.Note;
+            if (!v.Flags.HasFlag(NoteFlags.Headless))
+            {
+                int key = Notation.Key(n);
+                string pad = key != 0 ? "A" + key : n.Token[0] == 'C' ? "C" : Notation.Zone(n);
+                if (!_keys.TryGetValue(pad, out var list)) _keys.Add(pad, list = []);
+                list.Add(new(n, pad, (double)n.TimeSeconds, (double)(n.HoldLength == null ? n.TimeSeconds : n.EndSeconds), key == 0));
+            }
+            for (int i = 0; i < v.Routes.Count; ++i)
+            {
+                var route = v.Routes[i];
+                var key = (route.StartKey, string.Concat(route.Parts.Select(p => p.Path)), route.Fan);
+                if (!cache.TryGetValue(key, out var data)) cache[key] = data = Sample(route);
+                bool last = i == v.Routes.Count - 1 || v.Routes[i + 1].First || route.Fan != 2;
+                _strokes.Add(new(n, route, data.Visits, data.Areas, last));
+            }
+        }
+    }
+
+    // Keep repeated visits on loops separate. D/E are physical contacts, but the
+    // ordered judgement sequence uses A/B/C. At a short diagonal A and B are alternatives.
+    private static (Visit[], Visit[]) Sample(SlideRoute route)
+    {
+        var pts = route.Points;
+        var visits = new List<Visit>();
+        foreach (var pad in Pads)
+        {
+            float radius = pad.Radius + (route.Fan == 2 ? 60 : 100);
+            int start = -1, nearest = 0;
+            float min = float.MaxValue;
+            for (int i = 0; i <= pts.Length; i++)
+            {
+                float distance = i < pts.Length ? (pts[i] - pad.Center).Length : float.MaxValue;
+                if (distance <= radius)
+                {
+                    if (start < 0) start = i;
+                    if (distance < min) { min = distance; nearest = i; }
+                }
+                else if (start >= 0)
+                {
+                    double scale = 1d / (pts.Length - 1);
+                    visits.Add(new(pad.Pad, start * scale, (i - 1) * scale, nearest * scale, min));
+                    start = -1;
+                    min = float.MaxValue;
+                }
+            }
+        }
+        var areas = new List<Visit>();
+        bool diagonal = route.Parts.Count == 1 && route.Parts[0].Path.StartsWith('-') &&
+            Math.Abs(route.Parts[0].Key - route.StartKey) is 3 or 5;
+        foreach (var v in visits.Where(x => x.Pad[0] is 'A' or 'B' or 'C').OrderBy(x => x.Closest))
+        {
+            if (diagonal && v.Pad[0] == 'B' && (v.Pad[1] - '0' == route.StartKey ||
+                v.Pad[1] - '0' == route.Parts[0].Key)) continue;
+            if (v.Distance > 124 && v.Enter > 0 && v.Leave < 1) continue;
+            if (areas.Count > 0 && Math.Abs(areas[^1].Closest - v.Closest) * pts.Length < 2)
+            {
+                if (v.Distance < areas[^1].Distance) areas[^1] = v;
+            }
+            else areas.Add(v);
+        }
+        return (visits.ToArray(), areas.ToArray());
+    }
+
+    private IEnumerable<Press> Range(string pad, double from, double to)
+    {
+        if (!_keys.TryGetValue(pad, out var keys)) yield break;
+        int lo = 0, hi = keys.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (keys[mid].Start < from - Epsilon) lo = mid + 1;
+            else hi = mid;
+        }
+        for (; lo < keys.Count && keys[lo].Start <= to + Epsilon; lo++) yield return keys[lo];
+    }
+
+    private void CheckPresses(bool scan, bool simulate)
+    {
+        foreach (var keys in _keys.Values)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var a = keys[i];
+                for (int j = i + 1; j < keys.Count && keys[j].Start <= a.End + Overlap + Epsilon; j++)
+                {
+                    var b = keys[j];
+                    var stillDown = Frame(b.Start) < Frame(a.End) + 3 * Tick - Epsilon;
+                    if (!scan && !stillDown) continue;
+                    _issues.Add(new(MuriKind.叠键, b.Note, a.Note, a.Pad, b.Start, scan ? a.End : null,
+                        simulate && stillDown ? Frame(a.End) : null, $"{a.Note.Token} → {b.Note.Token}"));
+                }
+            }
+        }
+        var seen = new HashSet<(string, string, long)>();
+        foreach (var s in _strokes)
+        {
+            cancel.ThrowIfCancellationRequested();
+            foreach (var v in s.Visits.Where(x => x.Pad[0] == 'A'))
+            {
+                bool head = v.Enter == 0 && s.Route.First;
+                double enter = s.At(v.Enter);
+                double begin = Math.Max(s.Route.Start + Tick, enter - .05);
+                double end = Math.Max(enter + Window, v.Leave == 1 && s.Last ? s.Route.End + .05 : enter);
+                foreach (var key in Range(v.Pad, begin, end))
+                {
+                    if (key.Touch || key.Note == s.Note || !seen.Add((s.Note.Id, key.Note.Id, (long)Math.Round(enter / Tick)))) continue;
+                    double down = Frame(enter);
+                    bool hit = simulate && down >= key.Start - Available - Epsilon && down < key.Start - 3 * Tick - Epsilon;
+                    if (!scan && !hit) continue;
+                    _issues.Add(new(head ? MuriKind.外键 : MuriKind.撞尾, key.Note, s.Note, v.Pad, key.Start,
+                        scan ? enter : null, hit ? down : null, $"{s.Note.Token} → {key.Note.Token}"));
+                }
+            }
+        }
+    }
+}

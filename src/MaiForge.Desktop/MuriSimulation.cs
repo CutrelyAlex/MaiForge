@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using static MaiForge.Desktop.FieldGeometry;
+
+namespace MaiForge.Desktop;
+
+internal sealed partial class MuriAnalysis
+{
+    private sealed record Contact(SimaiNote Source, double Down, double Up);
+    private sealed record Hand(SimaiNote Source, double Start, double End, string Pad, Stroke? Slide, bool Touch);
+    private readonly Dictionary<string, List<Contact>> _contacts = [];
+    private readonly List<Hand> _hands = [];
+
+    private void Simulate()
+    {
+        foreach (var stroke in _strokes)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var r = stroke.Route;
+            foreach (var visit in stroke.Visits)
+            {
+                double extra = visit.Leave == 1 && stroke.Last ? 3 * Tick : 0;
+                AddContact(visit.Pad, stroke.Note, stroke.At(visit.Enter), stroke.At(visit.Leave) + extra);
+            }
+            // The centre of a fan is judged, but only the two outside strokes occupy hands.
+            if (r.Fan != 0)
+                _hands.Add(new(stroke.Note, Frame(r.Start), Frame(r.End), $"A{r.StartKey}", stroke, false));
+        }
+        foreach (var keys in _keys.Values)
+        {
+            foreach (var k in keys)
+            {
+                cancel.ThrowIfCancellationRequested();
+                bool covered = _contacts.TryGetValue(k.Pad, out var contacts) &&
+                    contacts.Any(c => c.Source.Branches.Count > 0 && c.Source != k.Note &&
+                        Math.Abs(c.Down - k.Start) <= (k.Touch ? 24 : 1) * Tick + Epsilon);
+                // A hold ending exactly on a slide start continues as one motion.
+                bool handoff = k.End > k.Start && contacts?.Any(c => c.Source.Branches.Count > 0 &&
+                    Math.Abs(c.Down - k.End) <= Tick + Epsilon) == true;
+                double release = k.End + (handoff ? 0 : 3 * Tick);
+                AddContact(k.Pad, k.Note, k.Start, release);
+                if (!covered || k.End > k.Start)
+                    _hands.Add(new(k.Note, Frame(k.Start), Frame(release), k.Pad, null, k.Touch));
+            }
+        }
+        foreach (var contacts in _contacts.Values) contacts.Sort((a,b) => a.Down.CompareTo(b.Down));
+        foreach (var stroke in _strokes)
+        {
+            cancel.ThrowIfCancellationRequested();
+            Judge(stroke);
+        }
+        foreach (var fan in _strokes.Where(s => s.Route.Fan == 0))
+        {
+            var lanes = _strokes.Where(s => s.Note == fan.Note && s.Route.Fan != 2 &&
+                s.Route.Start == fan.Route.Start && s.Route.End == fan.Route.End).ToArray();
+            if (lanes.Length != 3 || lanes.Any(s => !_progress.TryGetValue(s.Route, out var trace) ||
+                    trace.Length == 0 || trace[^1].Fraction < 1)) continue;
+            var last = lanes.MaxBy(s => _progress[s.Route][^1].Time)!;
+            var hit = _progress[last.Route][^1];
+            double expected = lanes.Max(s => s.At(s.Areas[^1].Enter));
+            if (hit.Time >= expected - 42 * Tick - (last.Route.End - expected) / 4 || hit.Source == last.Note.Id) continue;
+            var source = _contacts[hit.Pad].First(c => c.Source.Id == hit.Source).Source;
+            _issues.Add(new(MuriKind.内屏, last.Note, source, hit.Pad, expected, null, hit.Time, "扇形三路提前完成"));
+        }
+        CountHands();
+    }
+
+    private void AddContact(string pad, SimaiNote source, double start, double end)
+    {
+        if (!_contacts.TryGetValue(pad, out var list)) _contacts[pad] = list = [];
+        var down = Frame(start);
+        list.Add(new(source, down, Math.Max(Frame(end), down + Tick)));
+    }
+
+    // A release and a new press may share a frame. Evaluate transitions, not the
+    // empty time between them. This also bounds the work for charts with long rests.
+    private void Judge(Stroke stroke)
+    {
+        var r = stroke.Route;
+        var areas = stroke.Areas;
+        if (areas.Length < 2) return;
+        double from = Frame(r.First ? (double)stroke.Note.TimeSeconds - 15 * Tick : r.Start);
+        double until = Frame(r.End + 3 * Tick);
+        var states = new Dictionary<string, Contact[]>();
+        var times = new SortedSet<double> { from };
+        foreach (string pad in areas.Select(v => v.Pad).Distinct())
+        {
+            var matches = _contacts[pad].Where(c => c.Down <= until && c.Up >= from).ToArray();
+            states[pad] = matches;
+            foreach (var c in matches)
+            {
+                if (c.Down >= from) times.Add(c.Down);
+                if (c.Up <= until) times.Add(c.Up);
+            }
+        }
+        List<AreaHit> trace = [];
+        int next = 0;
+        string? held = null;
+        string shape = r.Parts.Count == 1 ? r.Parts[0].Path : "";
+        bool CanSkip(int i) => i < areas.Length - 1 && (areas.Length >= 4 || i != areas.Length - 2) &&
+            !(shape.StartsWith('V') && i is 1 or 3) && !(shape.StartsWith('v') && i == 1);
+        foreach (double time in times)
+        {
+            HashSet<string>? used = null;
+            Contact? Down(string pad, bool release)
+            {
+                var list = states[pad];
+                for (int i = list.Length - 1; i >= 0; --i)
+                {
+                    var c = list[i];
+                    if (c.Down > time + Epsilon) continue;
+                    if (c.Up > time + Epsilon) return c;
+                    if (release && Math.Abs(c.Up - time) < Epsilon && (used == null || used.Add(pad))) return c;
+                }
+                return null;
+            }
+            while (next < areas.Length)
+            {
+                if (held != null && Down(held, false) == null)
+                {
+                    (used ??= []).Add(held);
+                    held = null;
+                }
+                var area = areas[next];
+                Contact? touch = Down(area.Pad, held != null);
+                if (touch == null && held == null && CanSkip(next))
+                {
+                    touch = Down(areas[next + 1].Pad, true);
+                    if (touch != null)
+                    {
+                        trace.Add(new(area.Pad, time, area.Closest, true, null));
+                        area = areas[++next];
+                    }
+                }
+                if (touch == null) break;
+                next++;
+                held = area.Pad;
+                trace.Add(new(area.Pad, time, next == areas.Length ? 1 : area.Closest, false, touch.Source.Id));
+                if (next != areas.Length || !stroke.Last || touch.Source == stroke.Note) continue;
+                double expected = stroke.At(area.Enter);
+                double tolerance = Math.Max(42 * Tick + (r.End - expected) / 4, 51 * Tick);
+                if (time < expected - tolerance && r.Fan == 2)
+                {
+                    string path = string.Join(" → ", trace.Select(a => a.Pad + (a.Skipped ? "(跳过)" : "")));
+                    _issues.Add(new(MuriKind.内屏, stroke.Note, touch.Source, area.Pad, expected, null, time, path));
+                }
+            }
+            if (next == areas.Length) break;
+        }
+        _progress[r] = trace.ToArray();
+    }
+
+    private static SKPoint Position(Stroke s, double time)
+    {
+        var route = s.Route;
+        double f = (time - route.Start) / Math.Max(Epsilon, route.End - route.Start);
+        return route.Points[(int)Math.Round(Math.Clamp(f, 0, 1) * (route.Points.Length - 1))];
+    }
+
+    private static bool Together(Hand a, Hand b, double time)
+    {
+        if (a.Slide is not { } first || b.Slide is not { } second)
+            return a.Slide == b.Slide && a.Pad == b.Pad;
+        var p = Position(first, time);
+        var q = Position(second, time);
+        if ((p - q).Length > 20) return false;
+        var u = Position(first, time + Tick) - p;
+        var v = Position(second, time + Tick) - q;
+        return u.X * v.X + u.Y * v.Y >= .99863 * u.Length * v.Length;
+    }
+
+    private void CountHands()
+    {
+        var active = new List<Hand>();
+        var seen = new HashSet<string>();
+        foreach (var group in _hands.OrderBy(x => x.Start).GroupBy(x => x.Start))
+        {
+            cancel.ThrowIfCancellationRequested();
+            double time = group.Key;
+            active.RemoveAll(x => x.End <= time + Epsilon);
+            active.AddRange(group);
+            if (active.Count < 3) continue;
+            var distinct = new List<Hand>();
+            foreach (var hand in active)
+                if (!distinct.Any(x => Together(hand, x, time))) distinct.Add(hand);
+            int count = distinct.Count;
+            foreach (var batch in distinct.Where(h => h.Touch && h.Source.HoldLength == null).GroupBy(h => h.Start))
+            {
+                var points = batch.Select(h => Zone(h.Pad)).ToArray();
+                var center = new SKPoint(points.Average(p => p.X), points.Average(p => p.Y));
+                count -= points.Length - (points.All(p => (p - center).Length <= 180) ? 1 : 2);
+            }
+            if (count <= 2 || !seen.Add(string.Join(",", distinct.Select(h => h.Source.Id)))) continue;
+            var target = group.Last();
+            string detail = string.Join(" + ", distinct.Select(h => h.Source.Token));
+            _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, time, null, time, detail, count));
+        }
+    }
+}
