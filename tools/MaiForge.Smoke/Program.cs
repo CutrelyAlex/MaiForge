@@ -131,6 +131,37 @@ internal class Program
                     return new Point(field.Bounds.Width / 2 + radius * Math.Cos(a), field.Bounds.Height / 2 + radius * Math.Sin(a));
                 }
                 void Set(string name, object? val) => w.GetType().GetField(name, flags)!.SetValue(w, val);
+                // Optional private fixture: read only the supplied chart bytes, never open a project session.
+                int repairAt = Array.IndexOf(args, "--repair-chart");
+                byte[] broken = repairAt >= 0 ? await File.ReadAllBytesAsync(args[repairAt + 1]) :
+                    System.Text.Encoding.UTF8.GetBytes("&title=测试\r\n&inote_7=\r\n(120){8}1,2\r\n{4}3,4,\r\n" +
+                        new string(',', 360) + "\r\nA9,5,E");
+                var (repaired, drafts) = SimaiDocument.OpenForRepair(broken);
+                var repairEditor = new SimaiDocumentEditor(repaired);
+                Call("ResetSong", repairEditor, null, "诊断测试", null, null);
+                foreach (var pair in drafts) Get<Dictionary<string, string>>("_looseDrafts")[pair.Key] = pair.Value;
+                Set("_id", drafts.Keys.First());
+                Call("Reload", false, true);
+                await Task.Delay(200);
+                var analysis = Get<DraftAnalysis>("_draftAnalysis");
+                var firstError = analysis.Errors.First();
+                Assert(analysis.Errors.Count >= 2 && analysis.Preview.Notes.Count > 0 &&
+                    code.CaretIndex == firstError.Span.Start && Find<Border>("ErrorPanel").IsVisible, "first error focus");
+                Console.WriteLine($"Repair preview {analysis.Preview.Notes.Count} notes, {analysis.Errors.Count} errors, first {firstError.Location}");
+                Assert(Find<TextBlock>("Caret").Text == $"行 {firstError.Location.Line}   列 {firstError.Location.Column}", "body coordinates");
+                Snapshot("errors", scale);
+                Send(Key.F8);
+                await Task.Delay(110);
+                Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[1].Span.Start, "jump to next issue");
+                Snapshot("errors-next", scale);
+                Send(Key.F8, KeyModifiers.Shift);
+                Assert(code.CaretIndex == firstError.Span.Start, "back to first issue");
+                Find<Button>("PrevError").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(120);
+                Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[^1].Span.Start, "previous error wraps");
+                Snapshot("errors-last", scale);
+                Assert(repairEditor.Document == repaired && !repairEditor.IsDirty, "repair preview must not change source");
+                field.Focus();
                 var touchChart = new SimaiDocumentEditor(SimaiDocument.Parse(
                     "&inote_5=(120){4}1/5,A1/A2/A3/A4/A5/A6/A7/A8/B1/B2/B3/B4/B5/B6/B7/B8,Ch[4:1]/A1h[4:2],E"));
                 Call("ResetSong", touchChart, null, "触区测试", null, null);
@@ -373,7 +404,7 @@ internal class Program
                 code.SelectAll();
                 code.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
                 await Task.Delay(440);
-                Assert(doc.Document.Difficulties[0].Notes.Count > 25, "code sync");
+                Assert(doc.Document.Difficulties[0].Notes.Count > 25 && !Find<Border>("ErrorPanel").IsVisible, "code sync and clear errors");
                 field.Focus(); Send(Key.A); Call("Seek", 3.2, true);
                 Gesture(field, Pad(3), Pad(3), KeyModifiers.Shift | KeyModifiers.Alt);
                 Assert(doc.Document.FindNote(doc.Selection!).Token == "3bx", "edit audio chart");

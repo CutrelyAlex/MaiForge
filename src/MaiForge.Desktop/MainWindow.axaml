@@ -138,14 +138,29 @@
         </ScrollViewer>
       </Border>
       <Border Grid.Column="1" x:Name="CodePane" Classes="pane">
-        <Grid RowDefinitions="34,*,26">
+        <Grid RowDefinitions="34,Auto,*,26">
           <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,5,0">
             <TextBlock Text="〈/〉  Simai" Classes="mint" FontWeight="Medium"/>
             <ToggleButton Grid.Column="1" x:Name="FollowCode" Classes="flat" Content="追踪" IsChecked="True" HorizontalAlignment="Right"
                           ToolTip.Tip="播放时跟随音符高亮 Simai 正文"/>
             <Button Grid.Column="2" x:Name="Find" Content="查找" Classes="flat" ToolTip.Tip="查找   Ctrl+F"/>
           </Grid>
-          <TextBox x:Name="Code" Grid.Row="1" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
+          <Border Grid.Row="1" x:Name="ErrorPanel" IsVisible="False" Background="#35242B" Padding="7,3,7,5">
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
+                <TextBlock x:Name="ErrorCount" Foreground="#FFAD94" FontSize="12"/>
+                <Button x:Name="PrevError" Grid.Column="1" Classes="flat" Content="上一个" Padding="3,1" FontSize="12"
+                        AutomationProperties.Name="上一个错误" ToolTip.Tip="上一个错误   Shift+F8"/>
+                <Button x:Name="NextError" Grid.Column="2" Classes="flat" Content="下一个" Padding="3,1" FontSize="12"
+                        AutomationProperties.Name="下一个错误" ToolTip.Tip="下一个错误   F8"/>
+              </Grid>
+              <Button x:Name="ErrorJump" Classes="flat" Padding="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                      ToolTip.Tip="跳转到当前错误" AutomationProperties.Name="定位当前错误">
+                <TextBlock x:Name="ErrorDetail" TextWrapping="Wrap" TextTrimming="None" Foreground="#FFD0BF" FontSize="12"/>
+              </Button>
+            </StackPanel>
+          </Border>
+          <TextBox x:Name="Code" Grid.Row="2" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
                    FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" LineHeight="20" IsInactiveSelectionHighlightEnabled="True"
                    VerticalAlignment="Stretch" VerticalContentAlignment="Top" TextWrapping="Wrap"
                    Padding="12,8" BorderThickness="0,1" CornerRadius="0" Background="#191B20"
@@ -167,7 +182,7 @@
               </ControlTemplate>
             </TextBox.Template>
           </TextBox>
-          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="10,0" ColumnSpacing="6">
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="10,0" ColumnSpacing="6">
             <TextBlock x:Name="Syntax" Classes="mint" FontSize="12"/>
             <TextBlock x:Name="Caret" Grid.Column="1" Classes="dim" FontSize="12"/>
           </Grid>

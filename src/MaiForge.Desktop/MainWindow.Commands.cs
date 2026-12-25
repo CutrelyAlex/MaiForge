@@ -220,6 +220,12 @@ public sealed partial class MainWindow
         if (_busy || e.Handled || e.Source == BpmInput ||
             e.Source == Volume && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (e.Key == Key.F8 && ErrorPanel.IsVisible)
+        {
+            e.Handled = true;
+            Guard(() => JumpError(shift ? -1 : 1));
+            return;
+        }
         var focused = FocusManager?.GetFocusedElement();
         bool input = focused is TextBox || focused is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
         if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsFocused && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;

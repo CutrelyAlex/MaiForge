@@ -15,6 +15,9 @@ public sealed partial class MainWindow
     private (string Id, string Body)? _draftRedo;
     private void WireCode()
     {
+        PrevError.Click += (_, _) => JumpError(-1);
+        NextError.Click += (_, _) => JumpError(1);
+        ErrorJump.Click += (_, _) => JumpError(0);
         Code.GotFocus += (_, _) => { if (_transport.Running && _take.Count > 0) Pause(); };
         Levels.SelectionChanged += (_, _) =>
         {
@@ -37,11 +40,14 @@ public sealed partial class MainWindow
             {
                 _pendingText = false;
                 _debounce.Stop();
+                ShowError();
                 RefreshHeader();
                 return;
             }
             if (_transport.Running) Pause();
             _pendingText = true;
+            _presenter?.SetErrors([], -1);
+            _presenter?.Track();
             _draftRedo = null;
             _debounce.Stop(); _debounce.Start();
             RefreshHeader();
@@ -90,8 +96,15 @@ public sealed partial class MainWindow
     {
         var text = Code.Text ?? "";
         int cursor = Math.Min(text.Length, Code.CaretIndex);
-        var pre = text.AsSpan(0, cursor);
-        Caret.Text = $"行 {pre.Count('\n') + 1}   列 {cursor - pre.LastIndexOf('\n')}";
+        int line = 1, start = 0;
+        for (int i = 0; i < cursor; i++)
+        {
+            if (text[i] is not ('\r' or '\n')) continue;
+            if (text[i] == '\r' && i + 1 < cursor && text[i + 1] == '\n') i++;
+            line++;
+            start = i + 1;
+        }
+        Caret.Text = $"行 {line}   列 {cursor - start + 1}";
     }
     private void FollowText()
     {
@@ -128,20 +141,19 @@ public sealed partial class MainWindow
         string body = Code.Text ?? "";
         try
         {
-            var next = SimaiDocument.Parse(ChartEdit.ReplaceBody(Doc, Chart, body), Doc.HasUtf8Bom);
+            var next = SimaiDocument.Parse(ChartEdit.ReplaceBody(Doc, SourceChart, body), Doc.HasUtf8Bom);
             _editor.Apply(next, [], "Simai 文本");
             Drafts.Remove(_id);
             Reload(true);
-            ToolTip.SetTip(Syntax, null);
             if (Code.IsFocused) FollowText();
             Info("文本已同步到圆盘和时间轴");
         }
         catch (Exception ex)
         {
             Drafts[_id] = body;
-            Error(ex.Message);
-            ToolTip.SetTip(Syntax, ex.Message);
-            RefreshHeader();
+            _draftFailure = ex is SimaiParseException parse ? parse.Reason : ex.Message;
+            Reload(true);
+            Error(ErrorDetail.Text ?? _draftFailure);
         }
     }
     private void BeforeEdit()

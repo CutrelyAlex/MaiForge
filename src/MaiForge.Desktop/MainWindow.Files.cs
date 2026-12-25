@@ -238,7 +238,10 @@ public sealed partial class MainWindow
         {
             var (snapshot, broken) = SimaiDocument.OpenForRepair(await File.ReadAllBytesAsync(file));
             if (broken.Count == 0) throw;
-            if (await Dialog("部分难度需要修正", [Label(error.Message), Label("问题难度会以原文草稿打开。修复后请另存新工程，原件不变。")],
+            var first = broken.OrderBy(pair => snapshot.Difficulties.ToList().FindIndex(d => d.Id == pair.Key)).First();
+            var issue = snapshot.AnalyzeBody(first.Key, first.Value).Errors.FirstOrDefault();
+            string detail = issue == null ? error.Message : $"{Difficulty(first.Key)} 正文第 {issue.Location.Line} 行第 {issue.Location.Column} 列　{issue.Message}";
+            if (await Dialog("部分难度需要修正", [Label(detail), Label("问题难度以原文草稿打开。预览会跳过错误音符并估算缺失的分隔，修复后请另存新工程。")],
                 "打开修复副本", "取消") != 1) return;
             session = null;
             editor = new SimaiDocumentEditor(snapshot);
@@ -277,7 +280,7 @@ public sealed partial class MainWindow
         if (drafts.Count > 0)
         {
             foreach (var pair in drafts) Drafts.Add(pair.Key, pair.Value);
-            _id = drafts.Keys.First(); Reload();
+            _id = Doc.Difficulties.First(d => drafts.ContainsKey(d.Id)).Id; Reload();
             Error("修复副本    ·    待修正难度 " + string.Join("、", drafts.Keys.Select(Difficulty)));
             return;
         }

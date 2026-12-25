@@ -53,7 +53,8 @@ public sealed partial class MainWindow : Window
     private int Division => _divs[Math.Max(GridSize.SelectedIndex, 0)];
     private Beat Step => new(4, Division);
     private SimaiDocument Doc => _editor.Document;
-    private SimaiDifficulty Chart => Doc.Difficulties.First(d => d.Id == _id);
+    private SimaiDifficulty SourceChart => Doc.Difficulties.First(d => d.Id == _id);
+    private SimaiDifficulty Chart => _draftAnalysis?.Preview ?? SourceChart;
     private SimaiNote[] Selection => Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
     private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || _mediaDirty || _pendingText || Drafts.Count > 0;
     private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
@@ -61,7 +62,7 @@ public sealed partial class MainWindow : Window
     private Beat CursorBeat => SnapAt(_seconds);
     private Beat SnapAt(double t) => ChartEdit.Snap(Chart.Tempo.BeatAtSeconds((decimal)t), Division);
     private double At(Beat b) => (double)Chart.Tempo.SecondsAt(b);
-    private string Body => Doc.Text[Chart.BodySpan.Start..Chart.BodySpan.End];
+    private string Body => Doc.Text[SourceChart.BodySpan.Start..SourceChart.BodySpan.End];
     private static string Num(decimal v) => Notation.Decimal(v);
     private static string Clock(double s) => $"{(s < 0 ? "−" : "")}{(int)(Math.Abs(s) / 60):00}:{Math.Abs(s) % 60:00.000}";
     private static decimal Number(string? text) => decimal.TryParse(text, NumberStyles.Number & ~NumberStyles.AllowThousands,
@@ -146,19 +147,22 @@ public sealed partial class MainWindow : Window
     {
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
+        var draft = Drafts.GetValueOrDefault(_id);
+        if (!keepCode) Code.Text = draft ?? Body;
+        AnalyzeDraft(draft, !keepCode);
         _scene = new Scene(Chart);
         ArrangeLanes();
         _editor.ActiveDifficulty = _id;
         Levels.ItemsSource = Doc.Difficulties.Select(d => Difficulty(d.Id) + "   " + d.Level).ToArray();
-        Levels.SelectedIndex = Doc.Difficulties.ToList().IndexOf(Chart);
-        if (!keepCode) Code.Text = Drafts.GetValueOrDefault(_id, Body);
+        Levels.SelectedIndex = Doc.Difficulties.ToList().IndexOf(SourceChart);
         _sync = false;
         _selected.Clear();
-        _selected.UnionWith(_editor.Selected);
-        if (!keepCode) Highlight();
+        if (draft == null) _selected.UnionWith(_editor.Selected);
+        if (!keepCode && draft == null) Highlight();
         RefreshHeader();
         RefreshInspector();
         UpdateCursor(followCursor);
+        if (!keepCode && draft != null) JumpError(0);
     }
 
     private void RefreshHeader()
@@ -169,7 +173,7 @@ public sealed partial class MainWindow : Window
         Undo.IsEnabled = _editor.CanUndo || _pendingText || Drafts.ContainsKey(_id);
         Redo.IsEnabled = _editor.CanRedo || _draftRedo?.Id == _id;
         Save.Content = Dirty ? "● 保存" : "保存";
-        Syntax.Text = _pendingText ? "正在解析…" : Drafts.ContainsKey(_id) ? "草稿 · 显示上次有效预览" : "✓  语法正常";
+        Syntax.Text = _pendingText ? "正在解析…" : Drafts.ContainsKey(_id) ? "草稿 · 近似预览" : "✓  语法正常";
         Syntax.Foreground = Brush.Parse(Drafts.ContainsKey(_id) ? "#FFB78F" : "#6BE0C4");
         AudioInfo.Text = _track == null ? "未载入音频" : Path.GetFileName(_track.Path) + "   ·   48 kHz";
         AudioInfo.MaxWidth = 220;

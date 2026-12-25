@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
 using System.Text.RegularExpressions;
+using MaiForge.Simai;
 
 namespace MaiForge.Desktop;
 
@@ -17,6 +18,23 @@ internal sealed partial class SimaiPresenter : TextPresenter
         Duration = Brush.Parse("#C5A4FB"), Slide = Brush.Parse("#6EDDF1"), Accent = Brush.Parse("#FCA879");
     [GeneratedRegex(@"\|\|[^\r\n]*|\([^\r\n)]*\)|\{[^\r\n}]*\}|\[[^\r\n\]]*\]|[bxf]+|(?:pp|qq|[-<>^vVpqszw])[1-8]{1,2}")]
     private static partial Regex Tokens();
+
+    public IReadOnlyList<SimaiDiagnostic> Errors { get; private set; } = [];
+    public int CurrentError { get; private set; }
+
+    public void SetErrors(IReadOnlyList<SimaiDiagnostic> errors, int current)
+    {
+        Errors = errors;
+        CurrentError = current;
+        if (this.GetVisualParent() is Grid panel) panel.Children[1].InvalidateVisual();
+    }
+
+    public void Reveal(int at)
+    {
+        if (this.FindAncestorOfType<ScrollViewer>() is not { } scroll) return;
+        double y = TextLayout.HitTestTextPosition(at).Top + Bounds.Top;
+        scroll.Offset = new Vector(0, Math.Max(0, y - scroll.Viewport.Height * .35));
+    }
 
     public int PlayingStart { get; private set; } = -1;
     public int PlayingLength { get; private set; }
@@ -68,6 +86,8 @@ internal sealed partial class SimaiPresenter : TextPresenter
 
 internal sealed class LineNumbers : Control
 {
+    private static readonly IBrush Error = Brush.Parse("#FF897B"), ErrorBand = Brush.Parse("#36FF695A");
+    private static readonly Pen Underline = new(Error, 2);
     private static readonly IBrush Playing = Brush.Parse("#5766EAC9");
     private static readonly IBrush Muted = Brush.Parse("#858B9B"), Slide = Brush.Parse("#65E4CD");
     public override void Render(DrawingContext context)
@@ -84,18 +104,35 @@ internal sealed class LineNumbers : Control
                 context.FillRectangle(Slide, new Rect(r.Left, r.Bottom - 1, r.Width, 1));
             }
         var TextLayout = editor.TextLayout;
+        var origin = new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top);
+        for (int i = 0; i < editor.Errors.Count; i++)
+        {
+            var span = editor.Errors[i].Span;
+            if (span.End > Text.Length) continue;
+            var r = TextLayout.HitTestTextPosition(span.Start).Translate(origin);
+            if (i == editor.CurrentError)
+                context.FillRectangle(ErrorBand, new Rect(0, r.Top, Bounds.Width, r.Height));
+            double width = span.Length == 0 ? 6 : Math.Max(6, r.Width);
+            context.DrawLine(Underline, new Point(r.Left, r.Bottom - 1), new Point(r.Left + width, r.Bottom - 1));
+            context.FillRectangle(Error, new Rect(2, r.Top + 3, 3, Math.Max(1, r.Height - 6)));
+        }
         int row = 1;
         double y = 0;
+        bool startOfLine = true;
+        int logicalStart = 0;
         foreach (var line in TextLayout.TextLines)
         {
-            if (line.FirstTextSourceIndex == 0 || line.FirstTextSourceIndex <= Text.Length && Text[line.FirstTextSourceIndex - 1] == '\n')
+            if (startOfLine)
             {
-                bool current = CaretIndex >= line.FirstTextSourceIndex && CaretIndex < line.FirstTextSourceIndex + line.Length;
+                int end = Text.AsSpan(logicalStart).IndexOfAny('\r', '\n');
+                bool current = CaretIndex >= logicalStart && (end < 0 || CaretIndex <= logicalStart + end);
                 var text = new FormattedText(row.ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                     new Typeface("Consolas"), 11, current ? Slide : Muted);
                 context.DrawText(text, new Point(28 - text.Width, y + (line.Height - text.Height) / 2));
                 row++;
             }
+            startOfLine = line.NewLineLength > 0;
+            if (startOfLine) logicalStart = Math.Min(Text.Length, line.FirstTextSourceIndex + line.Length);
             y += line.Height;
         }
     }
