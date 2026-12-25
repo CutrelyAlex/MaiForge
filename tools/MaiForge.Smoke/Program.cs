@@ -585,11 +585,21 @@ internal class Program
                 for (int i = 0; i < 3; i++) Send(Key.Z, KeyModifiers.Control);
                 Assert(doc.Document.FindNote(selected.Id).Token == selected.Token, "markers undo");
                 Call("SelectNotes", Array.Empty<SimaiNote>(), true);
-                Assert(Find<ToggleButton>("Project").IsChecked == true, "empty selection");
+                var propertiesTab = Find<ToggleButton>("Properties");
+                var batchTab = Find<ToggleButton>("Batch");
+                var projectTab = Find<ToggleButton>("Project");
+                Assert(projectTab.IsChecked == true && !propertiesTab.IsVisible, "no inert properties tab");
                 await Task.Delay(130);
+                Assert(batchTab.Bounds.X < 6 && Math.Abs(batchTab.Bounds.Width - projectTab.Bounds.Width) < 1,
+                    "remaining inspector tabs fill the header");
                 Snapshot("empty", scale);
+                Call("SelectTab", 1);
+                Assert(batchTab.IsChecked == true && !propertiesTab.IsVisible, "no properties on empty batch");
+                Send(Key.Q);
+                Assert(propertiesTab.IsVisible && propertiesTab.IsChecked == true, "placement options available");
+                Send(Key.V);
                 Call("SelectNotes", new SimaiNote[] { selected }, true);
-                Assert(Find<ToggleButton>("Properties").IsChecked == true, "selection switches inspector");
+                Assert(propertiesTab.IsVisible && propertiesTab.IsChecked == true, "selection switches inspector");
                 Call("GroupTracks", true); await Task.Delay(90);
                 Snapshot("bytype", scale);
                 var assigned = Get<Dictionary<string, int>>("_assigned");

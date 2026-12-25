@@ -234,11 +234,11 @@
       <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="#141519" ResizeDirection="Columns"/>
       <Border Grid.Column="5" Classes="pane" x:Name="InspectorPane">
         <Grid RowDefinitions="34,*,Auto">
-          <Grid ColumnDefinitions="*,*,*" Margin="12,0" ColumnSpacing="6">
-            <ToggleButton x:Name="Properties" Classes="category" Content="属性" IsChecked="True" HorizontalAlignment="Stretch" Height="33"/>
-            <ToggleButton Grid.Column="1" x:Name="Batch" Classes="category" Content="批量" HorizontalAlignment="Stretch" Height="33"/>
-            <ToggleButton Grid.Column="2" x:Name="Project" Classes="category" Content="工程" HorizontalAlignment="Stretch" Height="33"/>
-          </Grid>
+          <UniformGrid Rows="1" Margin="9,0">
+            <ToggleButton x:Name="Properties" Classes="category" Margin="3,0" Content="属性" IsChecked="True" HorizontalAlignment="Stretch" Height="33"/>
+            <ToggleButton x:Name="Batch" Classes="category" Margin="3,0" Content="批量" HorizontalAlignment="Stretch" Height="33"/>
+            <ToggleButton x:Name="Project" Classes="category" Margin="3,0" Content="工程" HorizontalAlignment="Stretch" Height="33"/>
+          </UniformGrid>
           <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="12,6,12,5" Spacing="4" x:Name="Inspector"/>
           </ScrollViewer>
