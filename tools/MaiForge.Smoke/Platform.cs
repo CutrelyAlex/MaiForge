@@ -54,7 +54,26 @@ internal partial class Program
         using (var reader = new WaveFileReader(wav))
             if (reader.Length != 48000 * 4) throw new Exception("Incorrect length of offline mix");
         Console.WriteLine("Practice chart, skins, 11 sounds and offline mixer OK");
-        if (OperatingSystem.IsMacOS()) await CheckMacComponent();
+        if (OperatingSystem.IsMacOS())
+        {
+            // Use only a preinstalled encoder. Never download media tools as part of a build.
+            var local = new MediaComponents(LocalMedia.Root, null, _ => { });
+            await local.Scan();
+            if (local.Ready(MediaFeature.Audio | MediaFeature.Video | MediaFeature.H264 | MediaFeature.Aac))
+            {
+                var decoded = await AudioTrack.Load(wav, local.Tool);
+                using var art = new Artwork();
+                art.LoadSkin(LocalMedia.StartupSkin());
+                var scene = new Scene(SimaiDocument.Parse("&inote_5=(120){4}1,2,E").Difficulties[0]);
+                var video = Path.Combine(LocalMedia.Root, "preview.mp4");
+                await VideoExporter.Export(video, scene, new Display(), art, decoded, 320, 180, 12,
+                    new Progress<int>(), CancellationToken.None, local.Tool, SoundMix.Default);
+                if (new FileInfo(video).Length < 1000) throw new Exception("Empty preview");
+                Console.WriteLine($"Preinstalled FFmpeg {local.Tool.Version}: WAV import and MP4 export OK");
+            }
+            else Console.WriteLine("No compatible preinstalled FFmpeg, media encoding not tested");
+            await CheckMacComponent();
+        }
         // Hosted Macs sometimes have no audio output. A missing library or ABI mismatch still fails.
         for (int i = 0; i < 2; i++)
         {
