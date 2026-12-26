@@ -7,22 +7,27 @@
 </p>
 
 <p align="center">
-  <strong>面向 maimai 自制谱作者的开源 Windows 编辑器</strong>
+  <strong>面向 maimai 自制谱作者的开源编辑器 · Windows / macOS</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows x64 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
 ![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和右侧属性同步定位](.github/images/workspace.png)
 
 ## 快速开始
 
-下载以 `-win-x64.zip` 结尾的压缩包，完整解压后双击 `MaiForge.Desktop.exe`。在内置练习中按 <kbd>空格</kbd>，即可试听音符。
+- **Windows x64**　下载 `-win-x64.zip`，完整解压后双击 `MaiForge.Desktop.exe`。
+- **macOS 15 及以上（实验版）**　Apple 芯片选 `-macos-arm64.zip`，Intel 选 `-macos-x64.zip`。解压后将 `MaiForge.app` 拖入「应用程序」。此版仅使用本地签名，未经 Apple 公证，首次打开可能被系统拦截。
+
+在内置练习中按 <kbd>空格</kbd> 即可试听音符。
 
 导入音乐和导出 MP4 需要 FFmpeg。首次使用时，按提示选择「下载安装」或「选择本地文件」，完成后会自动继续。只编辑谱面可以跳过安装。
 
 ## 从空谱到导出
+
+在 Mac 上，下表的 `Ctrl` 换成 `⌘`。按住 `⌘` 放绝赞，`⌥` 放保护套，`⇧⌘Z` 重做，`⌃⌘F` 全屏预览。
 
 | 步骤 | 操作 |
 | --- | --- |
@@ -52,7 +57,7 @@
 <details>
 <summary>从源码运行</summary>
 
-安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，在仓库根目录双击 [MaiForge.cmd](MaiForge.cmd)。首次运行需联网还原依赖。
+安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，在仓库根目录运行 `dotnet run --project src/MaiForge.Desktop`。Windows 也可双击 [MaiForge.cmd](MaiForge.cmd)。首次运行需联网还原依赖。
 
 </details>
 

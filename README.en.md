@@ -7,22 +7,27 @@
 </p>
 
 <p align="center">
-  <strong>An open-source maimai chart editor for Windows</strong>
+  <strong>An open-source maimai chart editor for Windows and macOS</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows x64</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
 </p>
 
 ![Selecting the slide from key 2 to key 6 in the timeline highlights the same note on the playfield, in Simai, and in Properties](.github/images/workspace-en.png)
 
 ## Quick start
 
-Download the file ending in `-win-x64.zip`, extract the entire archive, and run `MaiForge.Desktop.exe`. Open the practice chart and press <kbd>Space</kbd> to hear the notes.
+- **Windows x64** — Extract the entire `-win-x64.zip` archive and run `MaiForge.Desktop.exe`.
+- **macOS 15 or later (experimental)** — Choose `-macos-arm64.zip` for Apple silicon or `-macos-x64.zip` for Intel. Extract the archive and drag `MaiForge.app` to Applications. These builds have an ad hoc signature and lack Apple notarization. macOS may block the first launch.
+
+Open the practice chart and press <kbd>Space</kbd> to hear the notes.
 
 Audio import and MP4 export require FFmpeg. When prompted, select **Install** or **Choose local file**. MaiForge will then resume the operation automatically. You can skip installation if you only want to edit charts.
 
 ## From a blank chart to export
+
+On Mac, use `⌘` in place of `Ctrl` in the table. Hold `⌘` for BREAK or `⌥` for EX. Use `⇧⌘Z` to redo and `⌃⌘F` for full-screen preview.
 
 | Step | Action |
 | --- | --- |
@@ -52,7 +57,7 @@ See **Help → Controls and shortcuts** for more keys. Playability checks are es
 <details>
 <summary>Run from source</summary>
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and double-click [MaiForge.cmd](MaiForge.cmd) in the repository root. The first run needs an internet connection to restore dependencies.
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and run `dotnet run --project src/MaiForge.Desktop` from the repository root. On Windows, you can also double-click [MaiForge.cmd](MaiForge.cmd). The first run needs an internet connection to restore dependencies.
 
 </details>
 

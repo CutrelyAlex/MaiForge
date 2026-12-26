@@ -7,22 +7,27 @@
 </p>
 
 <p align="center">
-  <strong>Windows 向けのオープンソース maimai 譜面エディター</strong>
+  <strong>Windows・macOS 向けのオープンソース maimai 譜面エディター</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows x64 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
 </p>
 
 ![タイムラインで 2 番から 6 番へのスライドを選ぶと、盤面、Simai、プロパティに同じノーツが表示される](.github/images/workspace-ja.png)
 
 ## クイックスタート
 
-ファイル名が `-win-x64.zip` で終わる ZIP をダウンロードし、すべて展開してから `MaiForge.Desktop.exe` を起動します。練習用譜面を開き、<kbd>スペース</kbd> を押すとノーツの音を確認できます。
+- **Windows x64**　`-win-x64.zip` をすべて展開し、`MaiForge.Desktop.exe` を起動します。
+- **macOS 15 以降（試験版）**　Apple シリコン搭載 Mac は `-macos-arm64.zip`、Intel 搭載 Mac は `-macos-x64.zip` を選びます。展開後、`MaiForge.app` を「アプリケーション」に移動します。アドホック署名のみで Apple の公証を受けていないため、初回起動時にブロックされる場合があります。
+
+練習用譜面を開き、<kbd>スペース</kbd> を押すとノーツの音を確認できます。
 
 楽曲の読み込みと MP4 の書き出しには FFmpeg が必要です。案内が表示されたら「インストール」または「ファイルを選択」を選ぶと、準備が整い次第、処理が自動で再開します。譜面の編集だけならインストールはスキップできます。
 
 ## 譜面の作成から書き出しまで
+
+Mac では表の `Ctrl` を `⌘` に読み替えてください。`⌘` を押しながら配置すると BREAK、`⌥` なら EX になります。やり直しは `⇧⌘Z`、全画面プレビューは `⌃⌘F` です。
 
 | 手順 | 操作 |
 | --- | --- |
@@ -52,7 +57,7 @@
 <details>
 <summary>ソースから起動する</summary>
 
-[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) をインストールし、リポジトリ直下の [MaiForge.cmd](MaiForge.cmd) をダブルクリックします。初回は依存関係の復元にインターネット接続が必要です。
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) をインストールし、リポジトリ直下で `dotnet run --project src/MaiForge.Desktop` を実行します。Windows では [MaiForge.cmd](MaiForge.cmd) のダブルクリックでも起動できます。初回は依存関係の復元にインターネット接続が必要です。
 
 </details>
 
