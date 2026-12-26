@@ -53,14 +53,13 @@ internal sealed record AudioTrack(string Path, byte[] Pcm, float[] Peaks)
 internal sealed class Transport : IDisposable
 {
     private readonly Stopwatch _clock = new();
-    private WaveOutEvent? _device;
+    private IAudioOutput? _device;
     private PreviewStream? _stream;
     private double _origin, _rate = 1;
     public bool Running => _clock.IsRunning;
     public bool Silent => _device == null;
     private double _loopStart, _loopEnd;
-    private double Raw => _origin + _rate * (_device is { PlaybackState: PlaybackState.Playing } d
-        ? d.GetPosition() / (4d * AudioTrack.Rate) : _clock.Elapsed.TotalSeconds);
+    private double Raw => _origin + _rate * (_device?.PlayedSeconds ?? _clock.Elapsed.TotalSeconds);
 
     public double Position
     {
@@ -89,9 +88,7 @@ internal sealed class Transport : IDisposable
             try
             {
                 _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter);
-                _device = new WaveOutEvent { DesiredLatency = 70, NumberOfBuffers = 3 };
-                _device.Init(_stream);
-                _device.Play();
+                _device = IAudioOutput.Start(_stream);
             }
             catch (Exception e)
             {
@@ -106,7 +103,6 @@ internal sealed class Transport : IDisposable
     public void Dispose()
     {
         _clock.Reset();
-        _device?.Stop();
         _device?.Dispose();
         _device = null;
         _stream = null;

@@ -46,10 +46,9 @@ public sealed partial class MainWindow
             Tr("星星滑动"), Tr("绝赞星星起点"), Tr("绝赞星星终点"), Tr("绝赞附加音"), Tr("触摸长按")];
         var main = new StackPanel { Spacing = 10 };
         var detail = new StackPanel { Spacing = 4 };
-        WaveOutEvent? player = null;
+        IAudioOutput? player = null;
         void StopSample()
         {
-            player?.Stop();
             player?.Dispose();
             player = null;
         }
@@ -65,9 +64,7 @@ public sealed partial class MainWindow
             var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(bytes.AsSpan());
             for (int i = 0; i < samples.Length; i++) samples[i] = (short)(gain * samples[i]);
             buffer.AddSamples(bytes, 0, bytes.Length);
-            player = new WaveOutEvent();
-            player.Init(buffer);
-            player.Play();
+            player = IAudioOutput.Start(buffer);
         }
         var sliders = new List<(VolumeBar Bar, Func<SoundMix, float> Read)>();
         void Row(StackPanel host, string title, Func<SoundMix, float> read, Func<SoundMix, float, SoundMix> write, Cue? cue = null)
