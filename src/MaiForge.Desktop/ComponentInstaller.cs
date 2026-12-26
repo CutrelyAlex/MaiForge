@@ -8,7 +8,7 @@ namespace MaiForge.Desktop;
 
 internal sealed record ComponentPackage(string Url, string Sha256, long Bytes, string Entry, string Version)
 {
-    // Same release as the optional offline provisioning script. No network-supplied executable paths or digests.
+    // Same release as the optional PowerShell installer. No network-supplied executable paths or digests.
     public static readonly ComponentPackage Windows = new(
         "https://files.pythonhosted.org/packages/d9/07/73b19acba7237928a8199c5526d9370b842bf51db457c4cbe835d7d2b9cd/imageio_ffmpeg-0.8.2-py3-none-win_amd64.whl",
         "c5d528e1daa9c17c71d7a600c31e1a0983ca739a20dd014159b2b7431b0b1ea7", 38_893_844,
@@ -28,19 +28,28 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
     private async Task Download(string file, IProgress<InstallProgress> progress, CancellationToken token)
     {
         await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true);
-        for (int attempt = 0; ; attempt++)
+        int retries = 0;
+        long checkpoint = 0;
+        while (true)
         {
             try
             {
                 await Transfer(output, progress, token);
                 break;
             }
-            catch (Exception e) when (attempt < 2 && !token.IsCancellationRequested &&
+            catch (Exception e) when (!token.IsCancellationRequested &&
                 (e is OperationCanceledException or HttpRequestException { StatusCode: null } ||
                  e is HttpRequestException http && (int?)http.StatusCode >= 500))
             {
+                // Renew the retry budget only after meaningful progress on a slow connection.
+                if (output.Position - checkpoint >= 1024 * 1024)
+                {
+                    retries = 0;
+                    checkpoint = output.Position;
+                }
+                if (retries == 2) throw;
                 progress.Report(new(InstallStage.Reconnecting, output.Position));
-                await Task.Delay(TimeSpan.FromSeconds(1 << attempt), token);
+                await Task.Delay(TimeSpan.FromSeconds(1 << retries++), token);
             }
         }
 
@@ -79,7 +88,7 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
         long last = 0;
         while (output.Position < package.Bytes)
         {
-            idle.CancelAfter(TimeSpan.FromSeconds(30));
+            idle.CancelAfter(TimeSpan.FromSeconds(90));
             int size;
             try { size = await input.ReadAsync(buffer, idle.Token); }
             catch (IOException e) { throw new HttpRequestException(e.Message, e); }
