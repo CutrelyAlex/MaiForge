@@ -52,6 +52,8 @@ On Mac, use `⌘` in place of `Ctrl` in the table. Hold `⌘` for BREAK or `⌥`
   </tr>
 </table>
 
+Open the [playability example](examples/simai/无理谱/maidata.txt), select **Preview**, then **Checks → Issue list**. With the default settings, you’ll see 6 red risks, 4 yellow warnings and 4 blue technique tips.
+
 See **Help → Controls and shortcuts** for more keys. Playability checks are estimates. Try the pattern yourself before changing it.
 
 <details>

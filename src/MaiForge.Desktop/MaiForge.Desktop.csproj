@@ -14,6 +14,7 @@
     <AvaloniaResource Include="Brand/MaiForge.ico" />
     <Content Include="../../assets/**/*" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../examples/simai/工作区示例/maidata.txt" Link="Example/maidata.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../examples/simai/无理谱/maidata.txt" Link="Example/无理谱/maidata.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../MaiForge.Simai/MaiForge.Simai.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

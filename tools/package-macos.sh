@@ -70,6 +70,7 @@ ditto -x -k "$archive" "$work/verify"
 installed="$work/verify/MaiForge.app"
 codesign --verify --deep --strict "$installed"
 test -f "$installed/Contents/Resources/Example/maidata.txt"
+test -s "$installed/Contents/Resources/Example/无理谱/maidata.txt"
 test -s "$installed/Contents/Resources/Assets/Audio/answer.wav"
 MAIFORGE_SETTINGS="$work/profile" "$installed/Contents/MacOS/MaiForge.Desktop" &
 pid=$!

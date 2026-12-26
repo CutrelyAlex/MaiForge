@@ -119,12 +119,28 @@ internal partial class Program
         Console.WriteLine("Five analysis rules, evidence merging, skips, fan and cancellation OK");
     }
 
+    private static void CheckDemo(MuriIssue[] issues)
+    {
+        if (issues is not [
+            { Kind: MuriKind.叠键 }, { Kind: MuriKind.外键 }, { Severe: true }, { Kind: MuriKind.内屏 },
+            { Hands: 3 }, { ReachRisk: true }, { Kind: MuriKind.叠键 }, { Kind: MuriKind.外键 },
+            { Kind: MuriKind.撞尾 }, { Kind: MuriKind.多押, Hint: not null },
+            { SwipeSpeed: > 0 }, { Kind: MuriKind.多押, SwipeSpeed: null, Target.Kind: SimaiNoteKind.TouchHold },
+            { Target.Kind: SimaiNoteKind.Wifi }, { Kind: MuriKind.外键 }
+        ] || issues.Any(i => i.Informational != (i.Time >= 33.6) || i.Caution != (i.Time is >= 20.8 and < 33.6)))
+            throw new Exception("Unexpected playability example results");
+        Console.WriteLine("Bundled example: 6 risks, 4 warnings, 4 techniques and a quiet control");
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         CheckAnalysis();
         CheckFrameRanges();
+        var demo = SimaiDocument.FromBytes(File.ReadAllBytes(
+            Path.Combine(Path.GetDirectoryName(LocalMedia.PracticeChart)!, "无理谱", "maidata.txt")));
+        CheckDemo(MuriAnalysis.Run(new Scene(demo.Difficulties.Single()), true, true, limits: new StudioSettings().Reach).Issues);
         if (args is ["--bench-frames", var chartPath])
         {
             BenchmarkFrames(chartPath);
@@ -723,6 +739,11 @@ internal partial class Program
                     "&title=无理检测练习\n&inote_5=(150){16}2-5[8:1],,,,,2,,,,,,,1/3/5,E"));
                 var checkMenu = menuBar.Items.OfType<MenuItem>().Single(m => m.Header as string == "无理");
                 MuriIssue[] Warnings() => Get<MuriIssue[]>("_warnings");
+                Call("ResetSong", new SimaiDocumentEditor(demo), null, "无理谱", null, null);
+                Call("SetPreview", true);
+                for (int i = 0; i < 100 && Warnings().Length != 14; i++) await Task.Delay(20);
+                Call("SetPreview", false);
+                CheckDemo(Warnings());
                 Call("ResetSong", checkChart, null, "检测练习", null, null);
                 await Task.Delay(290);
                 Assert(Warnings() is [{ Kind: MuriKind.外键, Actual: null }], "edit triggers only static by default");
