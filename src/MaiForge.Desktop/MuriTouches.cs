@@ -1,16 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Numerics;
 using MaiForge.Core;
+using SkiaSharp;
 
 namespace MaiForge.Desktop;
 
 // Indices match the six previews in settings. Compare the actual sensor gaps,
 // not rounded labels or distances between rendered notes.
-internal sealed record TouchLimits(int Warning = 0, int Risk = 1)
+internal sealed record TouchLimits(
+    int Warning = 0,
+    int Risk = 1,
+    double SwipeSpeed = TouchLimits.DefaultSwipeSpeed,
+    double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
+    double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds)
 {
+    internal const double DefaultSwipeSpeed = 1800;
+    internal const double MinSwipeSpeed = 100, MaxSwipeSpeed = 5000;
+    internal const double DefaultTailWarningSeconds = .15, DefaultTailSevereSeconds = .10;
+    internal const double MinTailThreshold = .02, MaxTailThreshold = .4;
+
     internal static readonly (string First, string Second)[] Examples =
         [("A1", "A2"), ("B1", "B3"), ("C", "A1"), ("B1", "B4"), ("E1", "E3"), ("A1", "A3")];
-    internal bool Valid => Warning >= 0 && Warning < Risk && Risk < Examples.Length;
+    internal bool Valid => Warning >= 0 && Warning < Risk && Risk < Examples.Length &&
+        double.IsFinite(SwipeSpeed) && SwipeSpeed is >= MinSwipeSpeed and <= MaxSwipeSpeed &&
+        double.IsFinite(TailWarningSeconds) && TailWarningSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
+        double.IsFinite(TailSevereSeconds) && TailSevereSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
+        TailSevereSeconds <= TailWarningSeconds;
 }
 
 internal sealed partial class MuriAnalysis
@@ -18,14 +33,8 @@ internal sealed partial class MuriAnalysis
     // A quota belongs to one connected component of one exact Simai onset.
     // Mask bits refer to the 33 physical sensors, never to rendered sprite positions.
     private readonly record struct Demand(ulong Pads, int Need);
-    private sealed class TouchChord(Press[] members, Demand[] demands)
-    {
-        public Press[] Members { get; } = members;
-        public Demand[] Demands { get; } = demands;
-        public int Cost { get; set; }
-        public bool ReachRisk { get; set; }
-        public FormattableString? Hint { get; set; }
-    }
+    private sealed record TouchChord(Press[] Members, Demand[] Demands);
+    private const double TouchWindow = 9d / 60;
 
     private static class Sensors
     {
@@ -80,7 +89,6 @@ internal sealed partial class MuriAnalysis
 
     private void IndexTouches()
     {
-        const double sweepWindow = 24 * Tick;
         var swept = new HashSet<Press>(ReferenceEqualityComparer.Instance);
         var touches = new List<Press>();
         foreach (var (pad, keys) in _keys)
@@ -94,15 +102,15 @@ internal sealed partial class MuriAnalysis
             // sensor does not create a second down, nor does the virtual middle of Wifi.
             double up = double.NegativeInfinity;
             int first = 0;
-            foreach (var c in contacts.Where(c => c.Physical).OrderBy(c => c.Down))
+            foreach (var c in contacts.Where(c => c.Physical && c.Source.Kind != SimaiNoteKind.TouchHold).OrderBy(c => c.Down))
             {
                 cancel.ThrowIfCancellationRequested();
                 bool fresh = c.Down >= up - Epsilon;
                 up = Math.Max(up, c.Up);
                 if (!fresh) continue;
-                while (first < targets.Length && Frame(targets[first].Start) < c.Down - sweepWindow - Epsilon) first++;
+                while (first < targets.Length && Frame(targets[first].Start) < c.Down - TouchWindow - Epsilon) first++;
                 Press? hit = null;
-                double best = (c.Sweep ? sweepWindow : 0) + Epsilon;
+                double best = (c.Sweep ? TouchWindow : 0) + Epsilon;
                 for (int i = first; i < targets.Length; i++)
                 {
                     var t = targets[i];
@@ -115,17 +123,34 @@ internal sealed partial class MuriAnalysis
                 if (hit != null) swept.Add(hit);
             }
         }
+        // TouchHold heads share the timing window but never contribute to a
+        // TouchGroup quota. Only the middle interval requires continuous pressure.
+        foreach (var k in _keys.Values.SelectMany(ks => ks).Where(k => k.Note.Kind == SimaiNoteKind.TouchHold))
+        {
+            touches.Add(k);
+            double start = Frame(k.Start + 15d / 60), end = Frame(k.End - 12d / 60);
+            if (start >= end - Epsilon) continue;
+            _hands.Add(new(k.Note, start, end, k.Pad, null, true));
+            AddContact(k.Pad, k.Note, start, end);
+        }
         foreach (var batch in touches.GroupBy(k => (k.Note.Beat, k.Note.Stagger)))
         {
             cancel.ThrowIfCancellationRequested();
+            var demands = new List<Demand>();
+            ulong pending = 0;
             ulong all = 0, taken = 0;
             foreach (var k in batch)
             {
+                if (k.Note.Kind == SimaiNoteKind.TouchHold)
+                {
+                    ulong bit = Sensors.Bit(k.Pad);
+                    demands.Add(new(bit, 1));
+                    pending |= bit;
+                    continue;
+                }
                 all |= Sensors.Bit(k.Pad);
                 if (swept.Contains(k)) taken |= Sensors.Bit(k.Pad);
             }
-            var demands = new List<Demand>();
-            ulong pending = 0;
             foreach (ulong component in Components(all))
             {
                 int need = (51 * BitOperations.PopCount(component) + 99) / 100
@@ -148,41 +173,8 @@ internal sealed partial class MuriAnalysis
         public int Hands => Second != 0 ? 2 : 1;
     }
 
-    private void ResolveChord(TouchChord chord, Hand[] holds, Hand? otherHand, int available)
-    {
-        ulong required = 0;
-        foreach (var h in holds) required |= Sensors.Bit(h.Pad);
-        var demands = chord.Demands;
-        Coverage plan;
-        if (!TryCover(demands, required, available, limits.Warning, out plan))
-        {
-            if (TryCover(demands, required, available, limits.Risk, out plan))
-            {
-                static string Names(ulong mask) => string.Join(" + ", Pads.Where((_, i) => (mask & (1UL << i)) != 0).Select(p => p.Pad));
-                string first = Names(plan.First);
-                string other = plan.Second != 0 ? Names(plan.Second) : otherHand!.Source.Token;
-                if (holds.Length == 0)
-                    chord.Hint = $"建议同手覆盖 {first}，另一手负责 {other}";
-                else
-                    chord.Hint = $"同手覆盖 {first}，另一手负责 {other}，保持 {Names(required)} 长按";
-            }
-            else
-            {
-                // No feasible two-hand assignment below the red boundary. Keep a
-                // lower bound on hand count and only emit the necessary presses.
-                chord.ReachRisk = available > 0 && holds.Length <= available;
-                chord.Cost = Math.Max(1, available - holds.Length + 1);
-                if (available <= 0 && !TryCover(demands, 0, 1, limits.Risk, out _)) chord.Cost = 2;
-                ulong fallback = 0;
-                foreach (var d in demands) fallback |= TakePads(d.Pads, d.Need);
-                plan = new(fallback, 0);
-            }
-        }
-        if (chord.Cost == 0) chord.Cost = Math.Max(0, plan.Hands - holds.Length);
-        foreach (var k in chord.Members)
-            if (((plan.First | plan.Second) & Sensors.Bit(k.Pad)) != 0)
-                AddContact(k.Pad, k.Note, k.Start, k.Start + 3 * Tick);
-    }
+    private static string Names(ulong mask) =>
+        string.Join(" + ", Pads.Where((_, i) => (mask & (1UL << i)) != 0).Select(p => p.Pad));
 
     private static ulong TakePads(ulong mask, int count)
     {
@@ -191,10 +183,10 @@ internal sealed partial class MuriAnalysis
         return mask ^ remaining;
     }
 
-    private bool TryCover(Demand[] demands, ulong required, int available, int boundary, out Coverage result)
+    private bool TryCover(Demand[] demands, ulong required, int available, int boundary, out Coverage result, ulong buttons = 0, bool fingers = false)
     {
         result = default;
-        if (available <= 0 || BitOperations.PopCount(required) > available) return false;
+        if (available <= 0 || BitOperations.PopCount(buttons) > available) return false;
         ulong targets = required;
         foreach (var d in demands) targets |= d.Pads;
         if (BitOperations.PopCount(targets) <= available)
@@ -216,21 +208,29 @@ internal sealed partial class MuriAnalysis
             ulong selected = required;
             foreach (var d in demands) selected |= TakePads(d.Pads & (a | b), d.Need);
             a &= selected;
-            // Keep two holds on separate hands. For a tight reach with both
-            // hands free, show a split even when a single larger palm could fit.
-            if (BitOperations.PopCount(required) == 2 && (a & required) == required)
-                a &= ~TakePads(b == 0 ? required : b & required, 1);
+            if (BitOperations.PopCount(buttons) == 2 && (a & buttons) == buttons)
+                a &= ~TakePads(b & buttons, 1);
             if (available == 2 && a == selected && boundary == limits.Risk)
-                a &= ~TakePads(a & ~required, 1);
+                a &= ~TakePads(a & ~buttons, 1);
             b = selected & ~a;
             return BitOperations.PopCount(a) >= BitOperations.PopCount(b) ? new(a, b) : new(b, a);
         }
 
         // The boundary itself belongs to the higher severity. The margin is
         // smaller than a sensor unit but larger than rotation rounding in SKPoint.
-        var options = PalmMasks(targets, Sensors.Thresholds[boundary] - .001);
+        double radius = Sensors.Thresholds[boundary] - .001;
+        var options = PalmMasks(targets, radius);
+        // An outer key anchors the palm. Increasing the span setting must not
+        // free that hand by moving the entire palm off the button.
+        if (buttons != 0)
+        {
+            var anchored = PalmMasks(targets, Sensors.Thresholds[0] - .001)
+                .Where(m => (m & buttons) != 0);
+            options = [.. options.Select(m => m & ~buttons).Where(m => m != 0), .. anchored];
+        }
+        if (fingers) options = [.. options, .. FingerMasks(targets, radius)];
         foreach (ulong a in options)
-            if (Fits(a)) { result = Assign(a, 0); return true; }
+            if (BitOperations.PopCount(buttons) <= 1 && Fits(a)) { result = Assign(a, 0); return true; }
         if (available < 2) return false;
         for (int i = 0; i < options.Length; i++)
         {
@@ -238,13 +238,35 @@ internal sealed partial class MuriAnalysis
             for (int j = i + 1; j < options.Length; j++)
             {
                 if (!Fits(options[i] | options[j])) continue;
-                if (BitOperations.PopCount(required) == 2 &&
-                    ((options[i] & required) == 0 || (options[j] & required) == 0)) continue;
+                if (BitOperations.PopCount(buttons) == 2 &&
+                    ((options[i] & buttons) == 0 || (options[j] & buttons) == 0)) continue;
                 result = Assign(options[i], options[j]);
                 return true;
             }
         }
         return false;
+    }
+
+    // Sustained inner-ring chords can use fingers on the inside corners of
+    // adjacent B sensors. Check explicit points inside the editor's B/C polygons.
+    private static IEnumerable<ulong> FingerMasks(ulong targets, double radius)
+    {
+        for (int key = 1; key <= 8; key++)
+        {
+            double angle = FieldGeometry.Angle(key);
+            var palm = FieldGeometry.Polar(angle, 158);
+            ulong mask = 0;
+            void Finger(string pad, SKPoint point)
+            {
+                if ((point - palm).Length < radius && FieldGeometry.ZoneAt(point) == pad)
+                    mask |= Sensors.Bit(pad);
+            }
+            Finger("C", FieldGeometry.Polar(angle, 110));
+            Finger($"B{key}", FieldGeometry.Polar(angle, 200));
+            Finger($"B{(key + 6) % 8 + 1}", FieldGeometry.Polar(angle - 25, 188));
+            Finger($"B{key % 8 + 1}", FieldGeometry.Polar(angle + 25, 188));
+            if ((mask & targets) != 0) yield return mask & targets;
+        }
     }
 
     // A palm reaches a sensor when the centre falls in its expanded disc.

@@ -14,23 +14,31 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
 {
     public SimaiNote[] Participants { get; init; } = [];
     public bool ReachRisk { get; init; }
+    public bool Severe { get; init; }
+    public int? SwipeSpeed { get; init; }
+    public string? SwipeRoute { get; init; }
+    public bool Informational { get; init; }
     public FormattableString? Hint { get; init; }
     public string? HandHint => Hint == null ? null : Fmt(Hint);
     public string Detail => Kind != MuriKind.内屏 ? DetailText : DetailText == "扇形三路提前完成"
         ? Tr("扇形三路提前完成") : DetailText.Replace("(跳过)", Tr("(跳过)"));
     public string KindLabel => Tr(Kind.ToString());
-    public bool Caution => Actual == null || Hint != null;
-    public string Severity => Caution ? Tr("警告") : Tr("高风险");
+    public bool Caution => !Severe && !Informational && (Kind == MuriKind.撞尾 || Actual == null || Hint != null);
+    public string Severity => Informational ? Tr("手法提示") : Severe ? Tr("严重撞尾") : Caution ? Tr("警告") : Tr("高风险");
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
     public string Evidence => Candidate.HasValue ? Actual.HasValue ? Tr("静态 + 动态") : Tr("静态候选") : Tr("动态模拟");
-    public string Delta => Hint != null ? Tr("极限操作") : ReachRisk ? Tr("跨度过大") : Kind == MuriKind.多押 ? Fmt($"{Hands} 押") :
+    public string Delta => SwipeSpeed.HasValue ? $"{SwipeSpeed} mm/s" :
+        Informational && Kind == MuriKind.多押 ? (Target.Kind == SimaiNoteKind.Wifi ? Tr("扇形分推") : Tr("指尖保持")) :
+        !Informational && Hint != null ? Tr("极限操作") : ReachRisk ? Tr("跨度过大") : Kind == MuriKind.多押 ? Fmt($"{Hands} 押") :
         $"{((Actual ?? Candidate) - Expected) * 1000:+0;-0;0} ms";
     public string Reason => Kind switch
     {
+        MuriKind.外键 when Informational => Tr("同头星星交替起滑"),
         MuriKind.外键 => Tr("起滑可能误触按键"),
         MuriKind.撞尾 => Tr("滑动途经按键"),
         MuriKind.叠键 => Tr("同区按键间隔过短"),
         MuriKind.内屏 => Tr("其他动作提前完成星星"),
+        _ when Informational => SwipeRoute ?? Delta,
         _ when Hint != null => Tr("需要同手兼顾触区"),
         _ when ReachRisk => Tr("超出设定的单手跨度"),
         _ => Tr("模拟占手超过两只")
@@ -205,15 +213,28 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
                 bool head = v.Enter == 0 && s.Route.First;
                 double enter = s.At(v.Enter);
                 double begin = Math.Max(s.Route.Start + Tick, enter - .05);
-                double end = Math.Max(enter + Window, v.Leave == 1 && s.Last ? s.Route.End + .05 : enter);
+                double end = enter + (head ? Window : limits.TailWarningSeconds);
                 foreach (var key in Range(v.Pad, begin, end))
                 {
                     if (key.Touch || key.Note == s.Note || !seen.Add((s.Note.Id, key.Note.Id, (long)Math.Round(enter / Tick)))) continue;
                     double down = Frame(enter);
-                    bool hit = simulate && down >= key.Start - Available - Epsilon && down < key.Start - 3 * Tick - Epsilon;
+                    bool early = down >= key.Start - Available - Epsilon && down < key.Start - 3 * Tick - Epsilon;
+                    bool hit = simulate && early;
+                    double gap = Math.Abs(key.Start - enter);
+                    if (!head && gap > limits.TailWarningSeconds + Epsilon) continue;
                     if (!scan && !hit) continue;
+                    // A second slide leaving the same pad on this beat can take the
+                    // next press. An isolated early start is still an outer-key risk.
+                    bool technique = head && gap <= Available + Epsilon && _strokes.Any(next =>
+                        next.Note != s.Note && next.Route.First && next.Route.StartKey == s.Route.StartKey &&
+                        Math.Abs(next.Route.Start - key.Start) <= Tick && s.Route.End <= key.Start + Tick);
                     _issues.Add(new(head ? MuriKind.外键 : MuriKind.撞尾, key.Note, s.Note, v.Pad, key.Start,
-                        scan ? enter : null, hit ? down : null, $"{s.Note.Token} → {key.Note.Token}"));
+                        scan ? enter : null, hit ? down : null, $"{s.Note.Token} → {key.Note.Token}")
+                    {
+                        Severe = !head && early && gap <= limits.TailSevereSeconds + Epsilon,
+                        Informational = technique,
+                        Hint = technique ? (FormattableString)$"同头星星交替起滑，间隔 {Math.Round(gap * 1000):0} ms" : null
+                    });
                 }
             }
         }
