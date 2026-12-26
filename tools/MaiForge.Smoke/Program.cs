@@ -64,6 +64,15 @@ internal partial class Program
             Touch("1w5[4:5]/5w1[4:5]") is [{ Informational: false, Caution: false }], "adjacent and separated fans");
         Check(Touch("Ch[4:4]/B2h[4:4]/B3h[4:4]/B4h[4:4]/B5h[4:4]/B6h[4:4]/B7h[4:4]")
             is [{ Informational: true, Participants.Length: 7 }], "each held sensor needs a finger, one tip per chord");
+        const string growingGrip = "C1fh[4:10]/B2h[4:10],,,,B3h[4:9],,,,B4h[4:8],,,,B5h[4:7],,,,B6h[4:6],,,,B7h[4:5]";
+        foreach (var limit in new[] { new TouchLimits(), new(0, 2), new(1, 2) })
+        {
+            var tips = Touch(growingGrip, limit);
+            Check(tips is [{ Pad: "B6", Informational: true }, { Pad: "B7", Informational: true }],
+                "wider reach must preserve both inner ring techniques: " + limit);
+        }
+        Check(Touch("A1h[4:4]/A2h[4:4]/A5h[4:4]", new(0, 1, 100)) is [{ Caution: true }],
+            "an ordinary yellow grip cannot become a fingertip tip");
         Check(MuriAnalysis.Run(Parse("4-1[4:1]/5-8[4:1],,,,A4/A5/D5f"), true, true).Issues.Length == 0,
             "two slide starts complete the fireworks group without any warning");
         Check(Touch("E1/D6/E7/D8") is [{ Informational: true, Caution: false, HandHint: not null }] &&

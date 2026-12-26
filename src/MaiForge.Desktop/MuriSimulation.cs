@@ -243,7 +243,15 @@ internal sealed partial class MuriAnalysis
             bool holds = notes.Count(n => n.Kind == SimaiNoteKind.TouchHold) >= 2;
             bool quiet = TryCover(demands, required, available, limits.Warning, out var plan, buttons);
             bool reachable = quiet || TryCover(demands, required, available, limits.Risk, out plan, buttons);
-            bool grip = !reachable && holds && TryCover(demands, required, available, limits.Risk, out plan, buttons, fingers: true);
+            // A looser red boundary must never hide a better fingertip solution
+            // behind an ordinary yellow palm assignment. Preserve that assignment
+            // as the fallback when there is no distinct fingertip grip.
+            bool grip = false;
+            if (!quiet && holds && TryCover(demands, required, available, limits.Risk, out var fingerPlan, buttons, fingers: true))
+            {
+                grip = true;
+                plan = fingerPlan;
+            }
             FormattableString? hint = null;
             bool informational = false;
             string? swipeRoute = null;

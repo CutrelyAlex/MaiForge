@@ -228,11 +228,16 @@ internal sealed partial class MuriAnalysis
                 .Where(m => (m & buttons) != 0);
             options = [.. options.Select(m => m & ~buttons).Where(m => m != 0), .. anchored];
         }
-        if (fingers) options = [.. options, .. FingerMasks(targets, radius)];
-        foreach (ulong a in options)
+        // In the technique pass at least one hand must actually use an inner
+        // ring grip. Reusing the normal palms here would turn all yellows blue.
+        var firstOptions = fingers
+            ? FingerMasks(targets, radius).Where(m => BitOperations.PopCount(m) >= 2).Distinct().ToArray()
+            : options;
+        if (fingers) options = [.. firstOptions, .. options];
+        foreach (ulong a in firstOptions)
             if (BitOperations.PopCount(buttons) <= 1 && Fits(a)) { result = Assign(a, 0); return true; }
         if (available < 2) return false;
-        for (int i = 0; i < options.Length; i++)
+        for (int i = 0; i < firstOptions.Length; i++)
         {
             cancel.ThrowIfCancellationRequested();
             for (int j = i + 1; j < options.Length; j++)
