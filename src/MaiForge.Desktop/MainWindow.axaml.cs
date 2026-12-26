@@ -167,13 +167,9 @@ public sealed partial class MainWindow : Window
             ExIcon.InvalidateVisual();
             Reload();
             SetTool(Tool.Select);
-            if (Chart.Notes.FirstOrDefault(Notation.IsSlide) is { } example)
-            {
-                SelectNotes([example]);
-                Seek((double)example.TimeSeconds);
-            }
-            Info(Tr("从“文件”新建空谱或导入音频   ·   拖框多选   ·   Ctrl 绝赞   ·   Alt 保护套"));
+            FocusPractice();
             _autosave.Start();
+            if (!_settings.SetupComplete) Run(SetupWizard);
         };
         Closing += ClosingEditor;
         Closed += (_, _) =>

@@ -850,5 +850,22 @@
   "仅打开了谱面。素材绑定已保留，可从文件菜单重新载入音视频。": "Chart opened without playback. Media links are kept. Reload audio and video from File.",
   "重新载入音视频": "Reload audio and video",
   "组件": "Components",
-  "恢复语言、制谱和性能默认值，不更改已安装组件。": "Reset language, editing and performance. Components are unaffected."
+  "恢复语言、制谱和性能默认值，不更改已安装组件。": "Reset language, editing and performance. Components are unaffected.",
+  "音视频组件": "Media tools",
+  "快速开始": "Quick start",
+  "欢迎使用 MaiForge": "Welcome to MaiForge",
+  "在圆盘上落键，沿波形对拍，随时回到 Simai 精修。": "Place notes on the ring, align them to the waveform and fine-tune in Simai.",
+  "以后可以在「配置 → MaiForge 设置」中更改语言。": "Change the language later in Settings → MaiForge settings.",
+  "从空白工程开始": "Start with a blank project",
+  "无需下载，试试画星星": "Draw slides offline",
+  "打开谱面": "Open chart",
+  "载入谱面和素材": "Load chart and media",
+  "按 Q 选择星星，按住 D 在圆盘上手绘。空格播放或暂停。": "Press Q for slides, hold D to draw on the ring. Space plays or pauses.",
+  "可继续下一步。下载会在后台进行，也可以等首次使用时再安装。": "Continue while downloads run in the background, or install when you first need it.",
+  "跳过引导": "Skip setup",
+  "MaiForge 使用向导": "MaiForge setup",
+  "下一步": "Next",
+  "上一步": "Back",
+  "进入编辑器": "Go to editor",
+  "使用向导…": "Setup wizard…"
 }

@@ -136,7 +136,7 @@ public sealed partial class MainWindow
             (Tr("#查看提示"), () => { }), (Tr("问题列表…"), WarningList),
             (Tr("上一个问题"), () => JumpWarning(-1)), (Tr("下一个问题"), () => JumpWarning(1)));
         BuildWarningMenu(warningsMenu);
-        MenuGroup(Tr("帮助"), (Tr("操作与快捷键"), () => Run(Help)));
+        MenuGroup(Tr("帮助"), (Tr("使用向导…"), () => Run(SetupWizard)), (Tr("操作与快捷键"), () => Run(Help)));
     }
 
     private void SetTool(Tool tool)
