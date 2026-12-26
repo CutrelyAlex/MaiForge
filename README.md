@@ -56,6 +56,10 @@
 
 </details>
 
+## 参与开发
+
+欢迎在 [Issues](https://github.com/CutrelyAlex/MaiForge/issues) 提交问题或建议。遇到谱面解析或预览差异时，请附上能复现问题的最短 Simai 片段、BPM、出现时间和预期效果。
+
 ---
 
 **致谢** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)

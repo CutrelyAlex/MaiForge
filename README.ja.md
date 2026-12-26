@@ -56,6 +56,10 @@
 
 </details>
 
+## 開発に参加する
+
+不具合の報告や機能の提案は [GitHub Issues](https://github.com/CutrelyAlex/MaiForge/issues) で受け付けています。譜面の解析結果やプレビューが想定と異なる場合は、問題を再現できる最小限の Simai コード、BPM、曲中の該当箇所（分・秒）、期待する動作をお知らせください。
+
 ---
 
 **謝辞** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)

@@ -56,6 +56,10 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and
 
 </details>
 
+## Contributing
+
+We welcome bug reports and suggestions on [GitHub Issues](https://github.com/CutrelyAlex/MaiForge/issues). If a chart parses or previews differently than you expect, please include the shortest Simai snippet that reproduces the problem, the BPM, the timestamp, and what you expected to happen.
+
 ---
 
 **Acknowledgments** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)
