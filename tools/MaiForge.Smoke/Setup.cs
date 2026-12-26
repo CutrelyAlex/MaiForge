@@ -23,7 +23,7 @@ internal partial class Program
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            if (request.RequestUri?.ToString() != ComponentPackage.Windows.Url) throw new Exception("Unexpected request");
+            if (request.RequestUri?.ToString() != ComponentPackage.Current.Url) throw new Exception("Unexpected request");
             Interlocked.Increment(ref Count);
             if (Stall) await Task.Delay(Timeout.Infinite, token);
             if (wheel == null) throw new HttpRequestException("Test offline");

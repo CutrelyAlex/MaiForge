@@ -106,7 +106,7 @@ internal partial class Program
                 }
                 var downloads = new TestDownload(args.SkipWhile(s => s != "--setup").Skip(1).FirstOrDefault());
                 using var client = new HttpClient(downloads);
-                var w = new MainWindow(SelectPath, setup ? new ComponentInstaller(client, ComponentPackage.Windows) : null,
+                var w = new MainWindow(SelectPath, setup ? new ComponentInstaller(client, ComponentPackage.Current) : null,
                     setup ? _ => null : null)
                 {
                     WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),
@@ -149,6 +149,30 @@ internal partial class Program
                 if (args.Contains("--platform"))
                 {
                     await CheckPlatform();
+                    field.Focus();
+                    var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+                    var key = OperatingSystem.IsMacOS() ? Key.LWin : Key.LeftCtrl;
+                    void ModifierEvent(Key symbol, KeyModifiers mods, bool up = false) =>
+                        w.RaiseEvent(new KeyEventArgs { RoutedEvent = up ? InputElement.KeyUpEvent : InputElement.KeyDownEvent,
+                            Key = symbol, KeyModifiers = mods });
+                    ModifierEvent(Key.A, 0);
+                    ModifierEvent(key, primary);
+                    ModifierEvent(Key.LeftAlt, primary | KeyModifiers.Alt);
+                    var breakLight = Find<ToggleButton>("BreakLock");
+                    var exLight = Find<ToggleButton>("ExLock");
+                    if (!breakLight.Classes.Contains("momentary") || !exLight.Classes.Contains("momentary") ||
+                        (NoteFlags)Call("Modifiers", primary | KeyModifiers.Alt)! != (NoteFlags.Break | NoteFlags.Ex))
+                        throw new Exception("Combined modifiers");
+                    ModifierEvent(key, KeyModifiers.Alt, true);
+                    ModifierEvent(Key.LeftAlt, 0, true);
+                    if (breakLight.Classes.Contains("momentary") || exLight.Classes.Contains("momentary") ||
+                        (NoteFlags)Call("Modifiers", KeyModifiers.Shift)! != NoteFlags.None)
+                        throw new Exception("Sticky modifiers or Shift interference");
+                    if (OperatingSystem.IsMacOS() && (Find<Button>("CloseWindow").IsVisible ||
+                        (NoteFlags)Call("Modifiers", KeyModifiers.Control)! != NoteFlags.None ||
+                        !MaiForge.Core.Messages.Tr("保存工程     Ctrl+S").EndsWith("⌘S")))
+                        throw new Exception("macOS caption or shortcut conflict");
+                    Console.WriteLine("Platform keys, BREAK + EX, Shift and temporary highlights OK");
                     CheckModeBar();
                     w.Close();
                     Environment.ExitCode = 0;

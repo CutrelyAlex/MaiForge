@@ -1,10 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.IO.Compression;
+using System.Security.Cryptography;
 using MaiForge.Desktop;
 using MaiForge.Simai;
 using NAudio.Wave;
 
 internal partial class Program
 {
+    private static async Task CheckMacComponent()
+    {
+        if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException();
+        var package = ComponentPackage.Current;
+        string arch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture ==
+            System.Runtime.InteropServices.Architecture.Arm64 ? "aarch64" : "x86_64";
+        if (!package.Entry.Contains("macos-" + arch) || ComponentPackage.Executable != "ffmpeg")
+            throw new Exception("Incorrect native FFmpeg architecture");
+        // Exercise the real extraction, POSIX permissions, capability probe and atomic move offline.
+        var wheel = Path.Combine(LocalMedia.Root, "mock-macos.whl");
+        using (var archive = ZipFile.Open(wheel, ZipArchiveMode.Create))
+        {
+            using var file = new StreamWriter(archive.CreateEntry(package.Entry).Open());
+            file.Write("""
+                #!/bin/sh
+                case "$3" in
+                  -version) echo 'ffmpeg version 9.0' ;;
+                  -encoders) printf ' A..... pcm_s16le\n V..... rawvideo\n V..... libx264\n A..... aac\n A..... libvorbis\n' ;;
+                  -decoders) printf ' A..... audio\n V..... video\n' ;;
+                  *) exit 1 ;;
+                esac
+                """);
+        }
+        var bytes = await File.ReadAllBytesAsync(wheel);
+        var fixture = package with { Sha256 = Convert.ToHexString(SHA256.HashData(bytes)), Bytes = bytes.Length };
+        var downloads = new TestDownload(wheel);
+        using var client = new HttpClient(downloads);
+        var tools = new MediaComponents(LocalMedia.Root, null, _ => { }, new ComponentInstaller(client, fixture), _ => null);
+        await tools.Install();
+        if (tools.Failed || !tools.Ready(MediaFeature.All) || !File.GetUnixFileMode(tools.Target).HasFlag(UnixFileMode.UserExecute))
+            throw new Exception("Mac component installation: " + tools.Message);
+        await tools.Scan(automatic: true);
+        if (tools.Active?.Source != ToolSource.Managed || downloads.Count != 1) throw new Exception("Rediscovery failed");
+        Console.WriteLine($"Offline {arch} FFmpeg installation, permissions and discovery OK");
+    }
+
     private static async Task CheckPlatform()
     {
         if (!File.Exists(LocalMedia.PracticeChart) || LocalMedia.ClassicSkin() == null ||
@@ -16,6 +54,7 @@ internal partial class Program
         using (var reader = new WaveFileReader(wav))
             if (reader.Length != 48000 * 4) throw new Exception("Incorrect length of offline mix");
         Console.WriteLine("Practice chart, skins, 11 sounds and offline mixer OK");
+        if (OperatingSystem.IsMacOS()) await CheckMacComponent();
         // Hosted Macs sometimes have no audio output. A missing library or ABI mismatch still fails.
         for (int i = 0; i < 2; i++)
         {
