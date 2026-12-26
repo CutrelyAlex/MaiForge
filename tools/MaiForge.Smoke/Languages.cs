@@ -32,6 +32,20 @@ internal partial class Program
         T Find<T>(string id) where T : Control => window.FindControl<T>(id)!;
         var modal = Find<Grid>("ModalLayer");
         var code = Find<TextBox>("Code");
+        var layout = Find<Menu>("Commands").Items.OfType<MenuItem>().Single(m => m.Header as string == "视图")
+            .Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");
+        var panes = new[] { "CodePane", "InspectorPane", "Timeline" };
+        for (int i = 0; i < panes.Length; ++i)
+        {
+            var pane = Find<Control>(panes[i]);
+            var item = (MenuItem)layout.Items[i]!;
+            var check = ((Grid)item.Header!).Children.OfType<TextBlock>().Single(t => t.Text == "✓");
+            Require(item.StaysOpenOnClick && check.IsVisible && pane.IsVisible, "layout check on");
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(!check.IsVisible && !pane.IsVisible, "layout check off");
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(check.IsVisible && pane.IsVisible, "layout check restored");
+        }
         var initialSize = window.Bounds.Size;
         var original = code.Text;
         var grid = Find<ComboBox>("GridSize");
@@ -85,6 +99,8 @@ internal partial class Program
                 if (index == 1)
                 {
                     var delay = modal.GetVisualDescendants().OfType<TextBox>().Single();
+                    Require(delay.GetVisualAncestors().OfType<Grid>().Any(g => ToolTip.GetTip(g) is string tip &&
+                        tip.Contains("0.4")), "default delay on hover");
                     var buttons = modal.GetVisualDescendants().OfType<Button>();
                     var minus = buttons.Single(b => b.Content as string == "−");
                     var plus = buttons.Single(b => b.Content as string == "+");

@@ -111,10 +111,8 @@ public sealed partial class MainWindow
 
     private void BuildWarningMenu(MenuItem menu)
     {
-        _warningCheck = Label("✓", 15, "#74DDC5");
+        var toggle = CheckMenuItem(Tr("显示 / 隐藏提示"), out _warningCheck);
         _warningCheck.IsVisible = _showWarnings;
-        var toggle = new MenuItem { Header = Pair(Label(Tr("显示 / 隐藏提示"), 13, "#EBEDF4"), _warningCheck, "140,20"), StaysOpenOnClick = true };
-        Avalonia.Automation.AutomationProperties.SetName(toggle, Tr("显示 / 隐藏提示"));
         toggle.Click += (_, _) =>
         {
             _showWarnings = !_showWarnings;

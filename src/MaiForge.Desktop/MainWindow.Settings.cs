@@ -112,8 +112,7 @@ public sealed partial class MainWindow
         }
         SelectLanguage(language);
         var general = SettingPage(Tr("常规"), "M10,1 A9,9 0 1 1 9.99,1 M1,10 H19 M10,1 C4,5 4,15 10,19 C16,15 16,5 10,1",
-            SettingTitle(Tr("界面语言")), Label(Tr("应用后立即切换，所有工程共用此设置。"), 13),
-            languages, Label(Tr("谱面正文、歌曲信息和文件名保持原样。"), 12, "#9EA9B9"));
+            SettingTitle(Tr("界面语言")), languages);
 
         var delay = new TextBox
         {
@@ -121,12 +120,11 @@ public sealed partial class MainWindow
             MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetName(delay, Tr("长按转移动时间"));
-        var hint = Label("", 12);
+        var hint = Label(Tr("请输入 0.1 到 5 秒之间的数值。"), 12, "#FF9A76");
         bool Valid()
         {
             bool ok = TryNumber(delay.Text, out decimal value) && value is >= StudioSettings.MinDelay and <= StudioSettings.MaxDelay;
-            hint.Text = ok ? Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") : Tr("请输入 0.1 到 5 秒之间的数值。");
-            hint.Foreground = Brush.Parse(ok ? "#AAB5C5" : "#FF9A76");
+            hint.IsVisible = !ok;
             delay.Classes.Set("invalidValue", !ok);
             return ok;
         }
@@ -155,32 +153,32 @@ public sealed partial class MainWindow
         delay.TextChanging += (_, _) => UpdateSteps();
         UpdateSteps();
         var stepper = Pair(decrease, Pair(delay, increase, "76,32"), "32,Auto");
+        var delayRow = Pair(Label(Tr("长按转移动时间（秒）"), 14, "#EDF2F8"), stepper, "*,Auto");
+        ToolTip.SetTip(delayRow, Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") + "\n" +
+            Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"));
         var editing = SettingPage(Tr("制谱"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
-            SettingTitle(Tr("鼠标操作")),
-            Pair(Label(Tr("长按转移动时间（秒）"), 14, "#EDF2F8"), stepper, "*,Auto"), hint, Rule(),
-            Label(Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"), 13),
-            Label(Tr("选择工具可直接移动音符。拖动长条或星星的尾端可直接调整时长。"), 12, "#AAB5C5"));
+            SettingTitle(Tr("鼠标操作")), delayRow, hint);
 
         string[] choices = [Tr("仅手动"), Tr("保存时"), Tr("播放或预览时"), Tr("每次修改时")];
         string[] explanations = [Tr("仅从「无理」菜单启动检测。"), Tr("手动检测，或在成功保存工程后检测。"),
             Tr("手动、保存、启动播放或进入预览时检测。"), Tr("包含前面所有时机，并在每次有效的谱面修改后检测。")];
-        StackPanel Timing(string name, CheckTiming current, out ComboBox choice)
+        Grid Timing(string name, CheckTiming current, out ComboBox choice)
         {
             var box = choice = Choice(choices, (int)current);
             AutomationProperties.SetName(box, name);
-            var detail = Label(explanations[(int)current], 12, "#AAB5C5");
+            var row = Pair(Label(name, 14, "#EDF2F8"), box, "*,214");
+            ToolTip.SetTip(row, explanations[(int)current]);
             box.SelectionChanged += (_, _) =>
             {
-                if (box.SelectedIndex >= 0) detail.Text = explanations[box.SelectedIndex];
+                if (box.SelectedIndex >= 0) ToolTip.SetTip(row, explanations[box.SelectedIndex]);
             };
-            return Section(Pair(Label(name, 14, "#EDF2F8"), box, "*,214"), detail);
+            return row;
         }
         var performance = SettingPage(Tr("性能"), "M1,16 V11 H5 V16 Z M8,16 V6 H12 V16 Z M15,16 V1 H19 V16 Z",
             SettingTitle(Tr("无理检测")),
             Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
-            Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
-            Label(Tr("检测在后台进行。拖动预览时不会反复检测。"), 12, "#AAB5C5"));
-        var reach = ReachPage(original.Reach, out var readReach, out var resetReach);
+            Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime));
+        var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,

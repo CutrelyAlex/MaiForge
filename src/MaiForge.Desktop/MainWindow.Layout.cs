@@ -48,19 +48,24 @@ public sealed partial class MainWindow
         UpdateCaption();
     }
 
+    private static MenuItem CheckMenuItem(string title, out TextBlock check)
+    {
+        check = Label("✓", 15, "#74DDC5");
+        var item = new MenuItem
+        {
+            Header = Pair(Label(title, 13, "#EBEDF4"), check, "140,20"), StaysOpenOnClick = true
+        };
+        AutomationProperties.SetName(item, title);
+        return item;
+    }
+
     private MenuItem LayoutMenu()
     {
         var menu = new MenuItem { Header = Tr("布局") };
         void AddSwitch(string title, Control pane, Action<bool> set)
         {
-            var toggle = new ToggleSwitch
-            {
-                OnContent = null, OffContent = null, IsHitTestVisible = false, Focusable = false,
-                Padding = new Thickness(0), Width = 46
-            };
-            toggle.Bind(ToggleSwitch.IsCheckedProperty, new Binding(nameof(IsVisible)) { Source = pane, Mode = BindingMode.OneWay });
-            var item = new MenuItem { Header = Pair(Label(title, 13, "#E8EDF4"), toggle, "116,46"), StaysOpenOnClick = true };
-            AutomationProperties.SetName(item, title);
+            var item = CheckMenuItem(title, out var check);
+            check.Bind(IsVisibleProperty, new Binding(nameof(IsVisible)) { Source = pane, Mode = BindingMode.OneWay });
             item.Click += (_, _) =>
             {
                 bool show = !pane.IsVisible;

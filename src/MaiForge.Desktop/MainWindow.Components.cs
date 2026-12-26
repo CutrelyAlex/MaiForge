@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             Child = statusBox
         }, progress, notice, Section(buttons, maintenance));
         panel.Spacing = 11;
-        if (manage) panel.Children.Add(Label(Tr("组件操作立即生效。自动查找顺序为环境变量、MaiForge 目录、系统 PATH。"), 12, "#AAB5C5"));
+        ToolTip.SetTip(reset, Tr("自动查找顺序为环境变量、MaiForge 目录、系统 PATH。"));
 
         void Refresh()
         {

@@ -330,7 +330,7 @@ internal partial class Program
                 var inspectorPane = Find<Control>("InspectorPane");
                 var initialSize = (codePane.Bounds.Width, inspectorPane.Bounds.Width, timeline.Bounds.Height);
                 Assert(switches.Length == 3 && switches.All(item => item.StaysOpenOnClick), "three layout switches");
-                bool SwitchOn(MenuItem item) => ((Grid)item.Header!).Children.OfType<ToggleSwitch>().Single().IsChecked == true;
+                bool SwitchOn(MenuItem item) => ((Grid)item.Header!).Children.OfType<TextBlock>().Single(t => t.Text == "✓").IsVisible;
                 Assert(switches.All(SwitchOn), "default layout switches");
                 viewMenu.IsSubMenuOpen = true;
                 await Task.Delay(90);
