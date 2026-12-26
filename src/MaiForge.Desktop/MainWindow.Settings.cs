@@ -14,7 +14,8 @@ namespace MaiForge.Desktop;
 internal enum CheckTiming { Manual, Save, PlayOrPreview, Edit }
 
 internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, CheckTiming Dynamic = CheckTiming.PlayOrPreview,
-    decimal MoveDelay = StudioSettings.DefaultMoveDelay, string Language = InterfaceLanguage.Default)
+    decimal MoveDelay = StudioSettings.DefaultMoveDelay, string Language = InterfaceLanguage.Default,
+    bool SetupComplete = false, string? FfmpegPath = null)
 {
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
@@ -26,7 +27,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
-            InterfaceLanguage.Normalize(value.Language));
+            InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath);
     }
 
     internal void Save()
@@ -176,7 +177,8 @@ public sealed partial class MainWindow
             Label(Tr("检测在后台进行。拖动预览时不会反复检测。"), 12, "#AAB5C5"));
         var tabs = new TabControl
         {
-            TabStripPlacement = Dock.Left, Items = { general, editing, performance }, SelectedIndex = 0,
+            TabStripPlacement = Dock.Left, Items = { general, editing, performance,
+                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true)) }, SelectedIndex = 0,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
@@ -190,7 +192,7 @@ public sealed partial class MainWindow
         });
         defaults.Classes.Add("flat");
         defaults.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(defaults, Tr("重置所有设置页，点击应用后生效。"));
+        ToolTip.SetTip(defaults, Tr("恢复语言、制谱和性能默认值，不更改已安装组件。"));
         var content = Section(Rule(), tabs, Rule());
         content.Spacing = 16;
         StudioSettings? saved = null;
@@ -198,7 +200,11 @@ public sealed partial class MainWindow
         {
             if (result != 1) return true;
             if (!Valid()) { tabs.SelectedIndex = 1; delay.Focus(); return false; }
-            var next = new StudioSettings((CheckTiming)staticTime.SelectedIndex, (CheckTiming)dynamicTime.SelectedIndex, Number(delay.Text), language);
+            var next = _settings with
+            {
+                Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
+                MoveDelay = Number(delay.Text), Language = language
+            };
             try { next.Save(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

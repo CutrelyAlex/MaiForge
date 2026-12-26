@@ -110,7 +110,8 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this(null) { }
 
-    internal MainWindow(Func<PickerOptions, Task<string?>>? showPicker)
+    internal MainWindow(Func<PickerOptions, Task<string?>>? showPicker, ComponentInstaller? installer = null,
+        Func<string, string?>? environment = null)
     {
         _showPicker = showPicker ?? ShowNativePicker;
         try { _settings = StudioSettings.Load(); }
@@ -119,6 +120,8 @@ public sealed partial class MainWindow : Window
             // Keep defaults if the settings file is unreadable.
             System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
+        _components = new(LocalMedia.Root, _settings.FfmpegPath,
+            path => Persist(_settings with { FfmpegPath = path }), installer, environment);
         InterfaceLanguage.Apply(_settings.Language);
         _editor = new(SimaiDocument.Parse(Blank));
         InitializeComponent();
@@ -230,7 +233,7 @@ public sealed partial class MainWindow : Window
         Syntax.Foreground = Brush.Parse(Drafts.ContainsKey(_id) ? "#FFB78F" : "#6BE0C4");
         AudioInfo.Text = _track == null ? Tr("未载入音频") : Path.GetFileName(_track.Path) + "   ·   48 kHz";
         AudioInfo.MaxWidth = 220;
-        ToolTip.SetTip(AudioInfo, _track?.Path);
+        ToolTip.SetTip(AudioInfo, AudioPath);
         Total.Text = "/ " + Clock(Duration);
         SelectionCount.Text = Fmt($"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符");
         UpdateCaret();

@@ -87,6 +87,14 @@ internal partial class Program
             {
                 Directory.CreateDirectory("artifacts/ui-check");
                 Environment.SetEnvironmentVariable("MAIFORGE_SETTINGS", Path.GetFullPath("artifacts/ui-check/settings-" + Guid.NewGuid().ToString("N")));
+                bool setup = args.Contains("--setup");
+                if (!setup)
+                {
+                    new StudioSettings(SetupComplete: true).Save();
+                    var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiForge", "tools", "ffmpeg.exe");
+                    if (Environment.GetEnvironmentVariable("MAIFORGE_FFMPEG") == null && File.Exists(installed))
+                        Environment.SetEnvironmentVariable("MAIFORGE_FFMPEG", installed);
+                }
                 PickerOptions? lastRequest = null;
                 string? nextPath = null;
                 Task<string?> SelectPath(PickerOptions options)
@@ -1424,7 +1432,7 @@ internal partial class Program
                 var settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(120);
                 var tabs = modal.GetVisualDescendants().OfType<TabControl>().Single();
-                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 3, "general, editor and performance pages");
+                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 4, "general, editor, performance and component pages");
                 tabs.SelectedIndex = 2;
                 await Task.Delay(100);
                 var timings = modal.GetVisualDescendants().OfType<ComboBox>().ToArray();
@@ -1692,7 +1700,7 @@ internal partial class Program
                 var export = AppType("VideoExporter").GetMethod("Export")!;
                 Task Encode(string file, CancellationToken token, IProgress<int>? meter = null) =>
                     (Task)export.Invoke(null, [file, Get<object>("_scene"), Get<object>("_display"), Get<object>("_art"),
-                        Get<object>("_track"), 1920, 1080, 30, meter ?? new Progress<int>(), token, Mix(1, .78f, .45f, .30f)])!;
+                        Get<object>("_track"), 1920, 1080, 30, meter ?? new Progress<int>(), token, Get<MediaComponents>("_components").Tool, Mix(1, .78f, .45f, .30f)])!;
                 using var cancel = new CancellationTokenSource(); cancel.Cancel();
                 try { await Task.Run(() => Encode(video, cancel.Token)); throw new Exception("cancel failed"); } catch (OperationCanceledException) { }
                 Assert(!File.Exists(video) && !Directory.GetFiles(folder, ".render-*.mp4").Any(), "partial output");

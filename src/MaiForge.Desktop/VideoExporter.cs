@@ -8,7 +8,7 @@ internal static class VideoExporter
 {
     // The editor's cursor and wall clock never enter this loop. Each frame is sampled independently.
     public static async Task Export(string file, Scene scene, Display display, Artwork art, AudioTrack? track,
-        int width, int height, int fps, IProgress<int> progress, CancellationToken token, SoundMix? levels = null)
+        int width, int height, int fps, IProgress<int> progress, CancellationToken token, Ffmpeg tool, SoundMix? levels = null)
     {
         string temp = Path.Combine(Path.GetDirectoryName(file)!, $".render-{Guid.NewGuid():N}.mp4");
         double seconds = Math.Max(track?.Duration ?? 0, scene.End + 1);
@@ -24,13 +24,13 @@ internal static class VideoExporter
         {
             token.ThrowIfCancellationRequested();
             if (mix != null) Transport.WriteMix(mix, track, scene.Chart, seconds, levels!, token);
-            using var p = Ffmpeg.Start(args.ToArray(), true);
+            using var p = tool.Start(args.ToArray(), true);
             using var cancel = token.Register(() => Ffmpeg.Stop(p));
             var log = p.StandardError.ReadToEndAsync();
             try
             {
                 using (var pipe = p.StandardInput.BaseStream)
-                    await RenderFrames(pipe, scene, display, art, width, height, fps, frames, progress, token);
+                    await RenderFrames(pipe, scene, display, art, width, height, fps, frames, progress, token, tool);
                 await p.WaitForExitAsync(token);
                 if (p.ExitCode != 0) throw new IOException(await log);
             }
@@ -71,9 +71,9 @@ internal static class VideoExporter
     }
 
     private static async Task RenderFrames(Stream pipe, Scene scene, Display display, Artwork art, int width,
-        int height, int fps, int count, IProgress<int> progress, CancellationToken token)
+        int height, int fps, int count, IProgress<int> progress, CancellationToken token, Ffmpeg tool)
     {
-        using var decoder = art.Video == null ? null : new BackgroundReader(art.Video.Path, width, height, fps);
+        using var decoder = art.Video == null ? null : new BackgroundReader(art.Video.Path, width, height, fps, tool);
         using var backdrop = decoder == null ? new Frame(width, height) : null;
         if (backdrop != null)
         {

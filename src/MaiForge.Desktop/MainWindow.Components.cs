@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using static MaiForge.Core.Messages;
+
+namespace MaiForge.Desktop;
+
+public sealed partial class MainWindow
+{
+    private readonly MediaComponents _components;
+
+    private void Persist(StudioSettings next)
+    {
+        next.Save();
+        _settings = next;
+    }
+
+    // A missing component must not turn a save-as or a ZIP export into a chart-only copy.
+    private string? _pendingAudio, _pendingVideo;
+    private string? AudioPath => _track?.Path ?? _pendingAudio;
+    private string? VideoPath => _art.Video?.Path ?? _pendingVideo;
+
+    private static string Capabilities(MediaFeature features)
+    {
+        var names = new List<string>();
+        if (features.HasFlag(MediaFeature.Audio)) names.Add(Tr("音频解码"));
+        if (features.HasFlag(MediaFeature.Video)) names.Add(Tr("视频解码"));
+        if (features.HasFlag(MediaFeature.H264)) names.Add("libx264");
+        if (features.HasFlag(MediaFeature.Aac)) names.Add("AAC");
+        if (features.HasFlag(MediaFeature.Vorbis)) names.Add("libvorbis");
+        return string.Join(" · ", names);
+    }
+
+    private static string ComponentSource(ToolSource source) => source switch
+    {
+        ToolSource.Selected => Tr("手动选择"),
+        ToolSource.Managed => "MaiForge",
+        ToolSource.Environment => "MAIFORGE_FFMPEG",
+        _ => "PATH"
+    };
+
+    private Control ComponentPanel(bool manage = false, MediaFeature required = MediaFeature.All)
+    {
+        var title = SettingTitle(Tr("FFmpeg 音视频组件"));
+        var state = Label("", 13);
+        var info = Label("", 13, "#D8E1EA");
+        var detail = Label("", 12);
+        var location = Label("", 12, "#AAB5C5");
+        location.TextWrapping = TextWrapping.Wrap;
+        var progress = new ProgressBar { Height = 5, Maximum = ComponentPackage.Windows.Bytes };
+        var notice = Label("", 13);
+        var download = Btn("", () => _ = _components.Install());
+        var choose = Btn(Tr("选择本地文件…"), () => { });
+        var cancel = Btn(Tr("取消下载"), () => _ = _components.Cancel());
+        var scan = Btn(Tr("重新检测"), () => _ = _components.Scan());
+        var update = Btn(Tr("检查更新"), () => _ = _components.Scan(updates: true));
+        ToolTip.SetTip(update, Tr("与此版本 MaiForge 内置的已校验版本清单比较。"));
+        var reset = Btn(Tr("自动查找"), () => _ = _components.Scan(automatic: true));
+        var reveal = Btn(Tr("打开目录"), () =>
+        {
+            string directory = Path.GetDirectoryName(_components.Tool.Executable)!;
+            Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
+        });
+        var buttons = new WrapPanel();
+        foreach (var button in new[] { download, choose, cancel, scan, update, reset, reveal })
+        {
+            button.Margin = new Thickness(0, 0, 7, 6);
+            button.Padding = new Thickness(11, 6);
+            buttons.Children.Add(button);
+        }
+        string? pickerError = null;
+        choose.Click += async (_, _) =>
+        {
+            pickerError = null;
+            try
+            {
+                var path = await ChooseFile(Tr("选择可信的 ffmpeg.exe"), [".exe"]);
+                if (path != null && choose.IsEffectivelyVisible) await _components.Select(path);
+            }
+            catch (Exception e) { pickerError = e.Message; Refresh(); }
+        };
+        var statusBox = Section(Pair(title, state, "*,Auto"), info, detail, location);
+        statusBox.Spacing = 8;
+        var panel = Section(new Border
+        {
+            Background = Brush.Parse("#16191F"), Padding = new Thickness(16, 14), CornerRadius = new CornerRadius(7),
+            Child = statusBox
+        }, progress, notice, buttons);
+        panel.Spacing = 11;
+        if (manage) panel.Children.Add(Label(Tr("组件操作立即生效。自动查找顺序为环境变量、MaiForge 目录、系统 PATH。"), 12, "#AAB5C5"));
+
+        void Refresh()
+        {
+            var tool = _components.Active;
+            var activity = _components.Progress;
+            var needs = required & ~(tool?.Features ?? MediaFeature.None);
+            bool ready = tool != null && needs == MediaFeature.None;
+            bool busy = _components.Busy;
+            var package = ComponentPackage.Windows;
+            state.Text = busy ? activity?.Stage switch
+            {
+                InstallStage.Download => Tr("正在下载"),
+                InstallStage.Verify => Tr("校验并解压"),
+                InstallStage.Validate => Tr("验证组件"),
+                _ => Tr("正在检测")
+            } : ready ? Tr("已就绪") : tool == null ? Tr("未安装") : Tr("部分可用");
+            state.Foreground = Brush.Parse(busy ? "#B1C6D9" : ready ? "#75E6C9" : "#FFBC89");
+            info.Text = tool == null ? Tr("导入音乐、预览背景视频和导出 MP4 时需要 FFmpeg。")
+                : $"{tool.Version}   ·   {ComponentSource(tool.Source)}   ·   {tool.Size / 1048576d:0.0} MiB";
+            detail.Text = tool == null ? Tr("仅编辑谱面和使用内置练习时可跳过。")
+                : ready ? Capabilities(tool.Features) : Tr("缺少能力  ") + Capabilities(needs);
+            detail.Foreground = Brush.Parse(tool != null && !ready ? "#FFBC89" : "#AAB5C5");
+            location.IsVisible = tool != null && manage;
+            location.Text = tool?.Executable;
+            progress.IsVisible = activity != null;
+            progress.Value = activity?.Bytes ?? 0;
+            string? message = _components.Message ?? pickerError;
+            if (activity is { Stage: InstallStage.Download } transfer)
+                message = $"{transfer.Bytes * 100d / package.Bytes:0}%    {transfer.Bytes / 1048576d:0.0} / {package.Bytes / 1048576d:0.0} MiB     {transfer.Rate / 1048576d:0.00} MiB/s";
+            else if (busy) message = null;
+            notice.Text = message;
+            notice.IsVisible = !string.IsNullOrEmpty(message);
+            notice.Foreground = Brush.Parse(_components.Failed || pickerError != null ? "#FFAB91" : "#C0CBDB");
+            download.IsVisible = !busy && (manage || !ready) && OperatingSystem.IsWindows() && Environment.Is64BitOperatingSystem;
+            download.Content = (_components.Failed && !ready ? Tr("重试下载") : tool?.Source == ToolSource.Managed
+                ? Tr("重新安装") : Tr("下载安装")) + $"  ·  {package.Bytes / 1048576d:0.0} MiB";
+            download.Classes.Set("primary", !ready);
+            choose.IsVisible = !busy && (manage || !ready);
+            cancel.IsVisible = activity != null;
+            scan.IsVisible = !busy && (manage || !ready);
+            reset.IsVisible = !busy && _components.Selected != null && (manage || !ready);
+            update.IsVisible = !busy && manage && tool != null;
+            reveal.IsVisible = !busy && manage && tool != null;
+            buttons.IsVisible = buttons.Children.Any(b => b.IsVisible);
+            if (download.IsVisible)
+                location.Text = (location.IsVisible ? tool?.Executable + "\n" : "") + $"PyPI   ·   imageio-ffmpeg   /   FFmpeg {package.Version}   ·   SHA-256";
+            location.IsVisible |= download.IsVisible;
+        }
+
+        panel.AttachedToVisualTree += (_, _) =>
+        {
+            _components.Changed += Refresh;
+            if (!_components.Busy && (!_components.Checked || _components.Active is { } active && !active.Unchanged()))
+                _ = _components.Scan();
+            Refresh();
+        };
+        panel.DetachedFromVisualTree += (_, _) => _components.Changed -= Refresh;
+        Refresh();
+        return panel;
+    }
+
+    // Only the explicit chart-only action returns false. Closing the prompt cancels the initiating command.
+    private async Task<bool> RequireMedia(MediaFeature required, bool chartOnly = false)
+    {
+        if (required == MediaFeature.None) return true;
+        var editor = _editor;
+        Layout.IsEnabled = false;
+        if (!_components.Busy && !_components.Ready(required)) await _components.Scan();
+        if (editor != _editor) throw new OperationCanceledException();
+        if (_components.Ready(required)) return true;
+        var content = Section(Label(Tr("本次操作需要  ") + Capabilities(required)), ComponentPanel(required: required));
+        content.Spacing = 14;
+        Action<int>? finish = null;
+        var prompt = Sheet(Tr("需要音视频组件"), content,
+            chartOnly ? [Tr("仅打开谱面"), Tr("取消")] : [Tr("取消")], 586, onOpen: action => finish = action);
+        void ContinueWhenReady()
+        {
+            if (!_components.Busy && _components.Ready(required) && !prompt.IsCompleted)
+                finish?.Invoke(3);
+        }
+        _components.Changed += ContinueWhenReady;
+        try
+        {
+            int result = await prompt;
+            if (editor != _editor) throw new OperationCanceledException();
+            if (result == 3) return true;
+            if (chartOnly && result == 1) return false;
+            throw new OperationCanceledException();
+        }
+        finally
+        {
+            _components.Changed -= ContinueWhenReady;
+            Layout.IsEnabled = false;
+        }
+    }
+
+    private async Task ReloadMedia()
+    {
+        Pause();
+        var needs = (AudioPath == null ? MediaFeature.None : MediaFeature.Audio)
+            | (VideoPath == null ? MediaFeature.None : MediaFeature.Video);
+        if (needs == MediaFeature.None) { Info(Tr("工程中没有音视频素材。")); return; }
+        await RequireMedia(needs);
+        if (AudioPath is { } track) _pendingAudio = track;
+        if (VideoPath is { } clip) _pendingVideo = clip;
+        await RestorePendingMedia();
+        Info(Tr("音视频已重新载入。"));
+    }
+
+    private async Task RestorePendingMedia()
+    {
+        if (_pendingAudio != null)
+        {
+            _track = await AudioTrack.Load(_pendingAudio, _components.Tool);
+            _pendingAudio = null;
+        }
+        if (_pendingVideo != null) SetVideo(_pendingVideo);
+        RefreshHeader();
+        Redraw();
+    }
+}

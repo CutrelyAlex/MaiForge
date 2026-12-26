@@ -60,7 +60,7 @@ internal partial class Program
             ToggleButton Language(string choice) => modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == choice);
             Require(Language(lang).IsChecked == true, "initial choice " + lang);
             snapshot("settings-" + lang, scale);
-            foreach (int index in new[] { 1, 2, 0 })
+            foreach (int index in new[] { 1, 2, 3, 0 })
             {
                 tabs.SelectedIndex = index;
                 await Task.Delay(110);
@@ -145,7 +145,7 @@ internal partial class Program
         Require(StudioSettings.Load() == new StudioSettings(CheckTiming.Manual, CheckTiming.Save, .55m), "legacy settings");
         new StudioSettings(Language: "xx").Save();
         Require(StudioSettings.Load().Language == "zh-CN", "unknown language");
-        new StudioSettings(MoveDelay: .55m, Language: "en-US").Save();
+        new StudioSettings(MoveDelay: .55m, Language: "en-US", SetupComplete: true).Save();
         var reopened = new MainWindow
         {
             WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),

@@ -106,6 +106,7 @@ public sealed partial class MainWindow
         MenuGroup(Tr("文件"), (Tr("#MaiForge  ·  工程"), () => { }), (Tr("新建空谱     Ctrl+N"), () => Run(NewSong)),
             (Tr("打开谱面或压缩包     Ctrl+O"), () => Run(Open)),
             (Tr("打开工程文件夹"), () => Run(OpenFolder)), (Tr("导入音频"), () => Run(Import)),
+            (Tr("重新载入音视频"), () => Run(ReloadMedia)),
             (Tr("#保存与交付"), () => { }), (Tr("保存工程     Ctrl+S"), () => Run(() => SaveProject(false))),
             (Tr("另存为     Ctrl+Shift+S"), () => Run(() => SaveProject(true))), (Tr("导出…"), () => Run(ExportDialog)));
         MenuGroup(Tr("编辑"), (Tr("撤销     Ctrl+Z"), () => History(false)), (Tr("重做     Ctrl+Y"), () => History(true)),
@@ -123,7 +124,7 @@ public sealed partial class MainWindow
             (Tr("复制为新难度"), () => Run(() => AddDifficulty(true))), (Tr("删除当前难度"), () => Run(RemoveDifficulty)),
             (Tr("#曲目与时间"), () => { }), (Tr("曲目信息与 BPM"), ShowProject), (Tr("插入或变化变速点"), EditTempoAtCursor), (Tr("音符统计"), () => Run(Statistics)),
             (Tr("#背景素材"), () => { }), (Tr("导入背景图"), () => Run(BackgroundImage)), (Tr("导入背景视频"), () => Run(BackgroundVideo)),
-            (Tr("重新载入背景"), ReloadBackground));
+            (Tr("重新载入背景"), () => Run(ReloadBackground)));
         MenuGroup(Tr("工具"), (Tr("连续绘制星星     C"), StartChain), (Tr("切换星星端点编辑     L"), ToggleEndpoints),
             (Tr("添加 / 删除标记     P"), Marker), (Tr("上个标记"), () => JumpMarker(-1)), (Tr("下个标记"), () => JumpMarker(1)),
             (Tr("清除所有标记"), () => { _marks.Clear(); TimelineChanged(); }

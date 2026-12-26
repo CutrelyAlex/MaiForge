@@ -46,7 +46,7 @@ public sealed partial class MainWindow
         var size = Choice(["1920 × 1080", "1280 × 720", "1080 × 1080", "720 × 720"]);
         var fps = Choice(["60 fps", "30 fps"]);
         var settings = new StackPanel { Spacing = 16 };
-        var track = _track == null ? Tr("无音频") : Path.GetFileName(_track.Path);
+        var track = AudioPath == null ? Tr("无音频") : Path.GetFileName(AudioPath);
         var preview = new StudioCanvas
         {
             Height = Math.Clamp(Bounds.Height - 300, 200, 440),
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         videoPane.Children.Add(Label(Difficulty(_id) + "   " + Chart.Level + "      ·      " + Clock(Duration), 15, "#CAB9FF"));
         videoPane.Children.Add(RowOf(Tr("画面"), size));
         videoPane.Children.Add(RowOf(Tr("帧率"), fps));
-        videoPane.Children.Add(Label("H.264  ·  MP4     " + (_track == null ? Tr("无原曲") : Tr("AAC  ·  原速原曲"))));
+        videoPane.Children.Add(Label("H.264  ·  MP4     " + (AudioPath == null ? Tr("无原曲") : Tr("AAC  ·  原速原曲"))));
         var mix = new CheckBox
         {
             Content = LocalMedia.Answer.Length > 0 ? Fmt($"混入正解音    {_mix.Answer:P0}") : Tr("未安装正解音"),
@@ -150,6 +150,13 @@ public sealed partial class MainWindow
 
     private async Task RenderMovie(string file, int width, int height, int fps, SoundMix? levels)
     {
+        var needs = MediaFeature.H264;
+        if (AudioPath != null || levels != null) needs |= MediaFeature.Aac;
+        if (VideoPath != null) needs |= MediaFeature.Video;
+        if (_pendingAudio != null) needs |= MediaFeature.Audio;
+        await RequireMedia(needs);
+        await RestorePendingMedia();
+        var tool = _components.Tool;
         using var cts = new CancellationTokenSource();
         var panel = new StackPanel { Spacing = 14 };
         var bar = new ProgressBar { Maximum = 100, Height = 7 };
@@ -162,7 +169,7 @@ public sealed partial class MainWindow
             if (choice == 1) { cts.Cancel(); return false; }
             return true;
         }, cancel: cts.Cancel);
-        try { await Task.Run(() => VideoExporter.Export(file, _scene, _display, _art, _track, width, height, fps, progress, cts.Token, levels)); }
+        try { await Task.Run(() => VideoExporter.Export(file, _scene, _display, _art, _track, width, height, fps, progress, cts.Token, tool, levels)); }
         finally { _finishSheet?.Invoke(); await modal; }
     }
 }

@@ -23,7 +23,8 @@ public sealed partial class MainWindow
     }
     private Action? _dismiss, _acceptSheet, _finishSheet;
     private async Task<int> Sheet(string title, Control content, string[] actions, double width = 460,
-        Func<int, bool>? accept = null, Action? cancel = null, bool page = false, Control? footer = null)
+        Func<int, bool>? accept = null, Action? cancel = null, bool page = false, Control? footer = null,
+        Action<Action<int>>? onOpen = null)
     {
         var signal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16, Margin = new Thickness(22) };
@@ -76,7 +77,11 @@ public sealed partial class MainWindow
         ModalLayer.Children.Add(panel);
         _dismiss = () => Finish(0);
         panel.Focus();
-        try { return await signal.Task; }
+        try
+        {
+            onOpen?.Invoke(Finish);
+            return await signal.Task;
+        }
         finally
         {
             ModalLayer.Children.Remove(panel);

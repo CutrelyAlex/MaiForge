@@ -31,13 +31,14 @@ public sealed partial class MainWindow
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
         FlushText();
-        if (!_busy && !Dirty) return;
+        if (!_busy && !Dirty && !_components.Busy) return;
         e.Cancel = true;
         if (_busy) return;
         Run(async () =>
         {
             await Task.Yield();
             if (!await CanLeave()) return;
+            await _components.Cancel();
             _closeAllowed = true;
             Close();
         });
@@ -50,6 +51,7 @@ public sealed partial class MainWindow
         _editor = editor; _session = session; _source = source;
         _id = session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
         _track = track; _background = background;
+        _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
         _art.LoadBackground(null);
         _art.SetVideo(null);
@@ -87,15 +89,15 @@ public sealed partial class MainWindow
         }
         if (blank && !await CanLeave()) return;
         Pause();
-        Layout.IsEnabled = false;
+        await RequireMedia(MediaFeature.Audio);
         Info(Tr("解码音频并生成波形…"));
-        var audio = await AudioTrack.Load(path);
+        var audio = await AudioTrack.Load(path, _components.Tool);
         if (blank || _session == null && !_editor.IsDirty && _source == "新工程")
         {
             var text = ChartEdit.Field(Blank, "title", Path.GetFileNameWithoutExtension(path));
             ResetSong(new(SimaiDocument.Parse(text)), null, "新工程", audio, null);
         }
-        _track = audio; _mediaDirty = true;
+        _track = audio; _pendingAudio = null; _mediaDirty = true;
         SelectTab(2);
         RefreshHeader(); Redraw();
         Info(Tr("音频已载入   ·   设置 BPM 和首拍后点击“应用工程信息”"));
@@ -125,19 +127,22 @@ public sealed partial class MainWindow
     }
     private void SetVideo(string? file)
     {
-        _art.SetVideo(file == null ? null : new BackgroundPreview(file, Field.InvalidateVisual, Error));
+        _art.SetVideo(file == null ? null : new BackgroundPreview(file, _components.Tool, Field.InvalidateVisual, Error));
+        _pendingVideo = null;
         _art.Video?.Seek(_seconds);
     }
-    private void ReloadBackground()
+    private async Task ReloadBackground()
     {
+        if (VideoPath != null) await RequireMedia(MediaFeature.Video);
         _art.LoadBackground(_background);
-        SetVideo(_art.Video?.Path);
+        SetVideo(VideoPath);
         Redraw();
     }
     private async Task BackgroundVideo()
     {
         var file = await ChooseFile(Tr("导入背景视频（仅画面）"), VideoExtensions);
         if (file == null) return;
+        await RequireMedia(MediaFeature.Video);
         SetVideo(file); _mediaDirty = true;
         Redraw(); RefreshHeader();
         Info(Tr("已载入背景视频。关闭判定区可查看完整背景。"));
@@ -274,10 +279,14 @@ public sealed partial class MainWindow
         Layout.IsEnabled = false;
         AudioTrack? decoded = null;
         string? warning = null;
-        if (audio != null)
+        var required = (audio != null ? MediaFeature.Audio : MediaFeature.None)
+            | (video != null ? MediaFeature.Video : MediaFeature.None);
+        bool loadMedia = await RequireMedia(required, chartOnly: true);
+        if (!loadMedia) warning = Tr("仅打开了谱面。素材绑定已保留，可从文件菜单重新载入音视频。");
+        else if (audio != null)
         {
             Info(Tr("正在载入音频…"));
-            try { decoded = await AudioTrack.Load(audio); }
+            try { decoded = await AudioTrack.Load(audio, _components.Tool); }
             catch (Exception ex) { warning = ex.Message; }
         }
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
@@ -285,7 +294,10 @@ public sealed partial class MainWindow
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
-        SetVideo(video);
+        if (decoded == null) _pendingAudio = audio;
+        if (loadMedia) SetVideo(video);
+        else _pendingVideo = video;
+        RefreshHeader();
         if (drafts.Count > 0)
         {
             foreach (var pair in drafts) Drafts.Add(pair.Key, pair.Value);
@@ -351,9 +363,9 @@ public sealed partial class MainWindow
             try
             {
                 await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), Doc.GetEncodedBytes());
-                var audio = await StageMedia(_track?.Path, staging, "track");
+                var audio = await StageMedia(AudioPath, staging, "track");
                 var bg = await StageMedia(_background, staging, "bg");
-                var video = await StageMedia(_art.Video?.Path, staging, "pv");
+                var video = await StageMedia(VideoPath, staging, "pv");
                 var next = await MaiForgeProjectSession.OpenAsync(staging);
                 next.SelectDifficulty(_id); next.SetMedia(audio, bg, video);
                 next.SetMeter(_meter);
@@ -375,9 +387,9 @@ public sealed partial class MainWindow
             session.SetTimeline(_marks, _loopA, _loopB);
             if (_mediaDirty)
             {
-                string? audio = _track == null ? session.ProjectFile.AudioFile : await StageMedia(_track.Path, session.RootDirectory, "track");
+                string? audio = AudioPath == null ? session.ProjectFile.AudioFile : await StageMedia(AudioPath, session.RootDirectory, "track");
                 string? bg = _background == null ? session.ProjectFile.BackgroundFile : await StageMedia(_background, session.RootDirectory, "bg");
-                string? video = _art.Video == null ? session.ProjectFile.VideoFile : await StageMedia(_art.Video.Path, session.RootDirectory, "pv");
+                string? video = VideoPath == null ? session.ProjectFile.VideoFile : await StageMedia(VideoPath, session.RootDirectory, "pv");
                 session.SetMedia(audio, bg, video);
             }
             await session.SaveAsync();
@@ -386,6 +398,10 @@ public sealed partial class MainWindow
         _session = session;
         if (_track != null && session.ProjectFile.AudioFile is { } name)
             _track = _track with { Path = Path.Combine(session.RootDirectory, name) };
+        if (_pendingAudio != null && session.ProjectFile.AudioFile is { } soundFile)
+            _pendingAudio = Path.Combine(session.RootDirectory, soundFile);
+        if (_pendingVideo != null && session.ProjectFile.VideoFile is { } videoFile)
+            _pendingVideo = Path.Combine(session.RootDirectory, videoFile);
         if (_background != null && session.ProjectFile.BackgroundFile is { } image)
             _background = Path.Combine(session.RootDirectory, image);
         if (_art.Video is { } previous && session.ProjectFile.VideoFile is { } clip)
@@ -419,24 +435,24 @@ public sealed partial class MainWindow
         try
         {
             await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), Doc.GetEncodedBytes());
-            await StageMedia(_track?.Path, staging, "track");
+            await StageMedia(AudioPath, staging, "track");
             await StageMedia(_background, staging, "bg");
-            await StageMedia(_art.Video?.Path, staging, "pv");
+            await StageMedia(VideoPath, staging, "pv");
             PublishDirectory(staging, target);
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     }
 
-    private static async Task AddAudio(ZipArchive zip, AudioTrack track, bool adx)
+    private async Task AddAudio(ZipArchive zip, string trackPath, bool adx)
     {
-        string ext = Path.GetExtension(track.Path).ToLowerInvariant();
+        string ext = Path.GetExtension(trackPath).ToLowerInvariant();
         if (!adx || ext is ".mp3" or ".ogg")
         {
-            await zip.CreateEntryFromFileAsync(track.Path, "track" + ext, CompressionLevel.NoCompression);
+            await zip.CreateEntryFromFileAsync(trackPath, "track" + ext, CompressionLevel.NoCompression);
             return;
         }
         // The ADX package reader looks for track.mp3, then track.ogg.
-        using var encoder = Ffmpeg.Start(["-v", "error", "-nostdin", "-i", track.Path, "-map", "0:a:0",
+        using var encoder = _components.Tool.Start(["-v", "error", "-nostdin", "-i", trackPath, "-map", "0:a:0",
             "-ac", "2", "-ar", "48000", "-c:a", "libvorbis", "-q:a", "8", "-f", "ogg", "pipe:1"]);
         var log = encoder.StandardError.ReadToEndAsync();
         try
@@ -451,6 +467,9 @@ public sealed partial class MainWindow
 
     private async Task WriteChart(string path, bool bundle)
     {
+        bool adx = bundle && Path.GetExtension(path).Equals(".adx", StringComparison.OrdinalIgnoreCase);
+        if (adx && AudioPath is { } audio && Path.GetExtension(audio).ToLowerInvariant() is not (".mp3" or ".ogg"))
+            await RequireMedia(MediaFeature.Vorbis);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -458,15 +477,14 @@ public sealed partial class MainWindow
             {
                 await using var zip = ZipFile.Open(temp, ZipArchiveMode.Create, Encoding.UTF8);
                 await using (var entry = zip.CreateEntry("maidata.txt").Open()) await entry.WriteAsync(Doc.GetEncodedBytes());
-                bool adx = Path.GetExtension(path).Equals(".adx", StringComparison.OrdinalIgnoreCase);
                 if (adx)
                 {
                     await using var metadata = zip.CreateEntry("chart.json").Open();
                     await metadata.WriteAsync(ChartPackage.AdxMetadata(Doc));
                 }
-                if (_track != null) await AddAudio(zip, _track, adx);
+                if (AudioPath != null) await AddAudio(zip, AudioPath, adx);
                 if (_background != null) await zip.CreateEntryFromFileAsync(_background, "bg" + Path.GetExtension(_background), CompressionLevel.NoCompression);
-                if (_art.Video != null) await zip.CreateEntryFromFileAsync(_art.Video.Path, "pv" + Path.GetExtension(_art.Video.Path), CompressionLevel.NoCompression);
+                if (VideoPath != null) await zip.CreateEntryFromFileAsync(VideoPath, "pv" + Path.GetExtension(VideoPath), CompressionLevel.NoCompression);
             }
             else await File.WriteAllBytesAsync(temp, Doc.GetEncodedBytes());
             File.Move(temp, path);

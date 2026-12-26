@@ -8,7 +8,7 @@ using static MaiForge.Core.Messages;
 namespace MaiForge.Desktop;
 
 /// <summary>Forward decoder for local background video. Seeks restart decoding at the requested frame.</summary>
-internal sealed class BackgroundReader(string path, int width, int height, int fps) : IDisposable
+internal sealed class BackgroundReader(string path, int width, int height, int fps, Ffmpeg tool) : IDisposable
 {
     private Process? _decoder;
     private int _frame = -1;
@@ -23,7 +23,7 @@ internal sealed class BackgroundReader(string path, int width, int height, int f
             Dispose();
             _end = false;
             _frame = frame - 1;
-            _decoder = Ffmpeg.Start(["-v", "error", "-nostdin", "-ss", MaiForge.Simai.Notation.Decimal((decimal)frame / fps),
+            _decoder = tool.Start(["-v", "error", "-nostdin", "-ss", MaiForge.Simai.Notation.Decimal((decimal)frame / fps),
                 "-i", path, "-an", "-vf", $"fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
                 "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
             _log = _decoder.StandardError.ReadToEndAsync();
@@ -68,14 +68,14 @@ internal sealed class BackgroundPreview : IDisposable
     private bool _disposed;
     public SKBitmap? Current { get; private set; }
     public string Path { get; }
-    public BackgroundPreview(string path, Action redraw, Action<string> error)
+    public BackgroundPreview(string path, Ffmpeg tool, Action redraw, Action<string> error)
     {
         Path = path;
         Completion = Task.Run(async () =>
         {
             try
             {
-                using var decoder = new BackgroundReader(path, 960, 540, 30);
+                using var decoder = new BackgroundReader(path, 960, 540, 30, tool);
                 while (!_cancel.IsCancellationRequested)
                 {
                     await _request.WaitAsync(_cancel.Token);

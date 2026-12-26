@@ -7,43 +7,14 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
-internal static class Ffmpeg
-{
-    public static Process Start(string[] args, bool input = false)
-    {
-        var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MaiForge", "tools", "ffmpeg.exe");
-        var exe = Environment.GetEnvironmentVariable("MAIFORGE_FFMPEG") ?? (File.Exists(installed) ? installed : "ffmpeg");
-        var info = new ProcessStartInfo(exe)
-        {
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardInput = input,
-            RedirectStandardOutput = !input,
-            RedirectStandardError = true
-        };
-        foreach (var arg in args) info.ArgumentList.Add(arg);
-        try { return Process.Start(info)!; }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            throw new IOException(Tr("无法启动 FFmpeg，请运行 tools\\setup-ffmpeg.ps1 或设置 MAIFORGE_FFMPEG。"), ex);
-        }
-    }
-
-    public static void Stop(Process p)
-    {
-        try { if (!p.HasExited) p.Kill(); } catch (InvalidOperationException) { }
-    }
-}
-
 internal sealed record AudioTrack(string Path, byte[] Pcm, float[] Peaks)
 {
     public const int Rate = 48000;
     public double Duration => (double)Pcm.Length / (Rate * 4);
 
-    public static async Task<AudioTrack> Load(string path, CancellationToken cancel = default)
+    public static async Task<AudioTrack> Load(string path, Ffmpeg tool, CancellationToken cancel = default)
     {
-        using var p = Ffmpeg.Start(["-v", "error", "-nostdin", "-i", path, "-map", "0:a:0",
+        using var p = tool.Start(["-v", "error", "-nostdin", "-i", path, "-map", "0:a:0",
             "-ac", "2", "-ar", "48000", "-f", "s16le", "pipe:1"]);
         using var kill = cancel.Register(() => Ffmpeg.Stop(p));
         var stderr = p.StandardError.ReadToEndAsync();
