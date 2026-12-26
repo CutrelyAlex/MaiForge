@@ -183,7 +183,17 @@ internal partial class Program
         Call("SetPreview", true);
         await Task.Delay(180);
         Call("SetPreview", false);
-        Require(Issues() is [{ Caution: true }, { ReachRisk: true }], "default reach classification");
+        Require(Issues() is [{ Informational: true }, { Informational: true }], "default reach classification");
+        Call("WarningList");
+        var tips = (WarningWindow)window.GetType().GetField("_warningWindow", flags)!.GetValue(window)!;
+        await Task.Delay(100);
+        Require(tips.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "i" && t.IsEffectivelyVisible),
+            "technique indicator in the issue list");
+        tips.Close();
+        var tipText = Find<TextBlock>("WarningDetail");
+        Require(tipText.Text!.Contains("A1 → A2") && Regex.Matches(tipText.Text, "mm/s").Count == 1 &&
+            !tipText.TextLayout.TextLines.Any(line => line.HasCollapsed), "compact swipe instructions");
+        snapshot("technique-tips", scale);
         async Task AdjustReach(bool cancel, bool reset)
         {
             var sheet = (Task)Call("ShowPreferences", 4)!;
@@ -198,13 +208,29 @@ internal partial class Program
         }
         await AdjustReach(false, false);
         Require(StudioSettings.Load().Reach == new TouchLimits(1, 2) &&
-            Issues() is [{ Caution: true, Pad: "B3" }] &&
+            Issues() is [{ Informational: true, Pad: "B3" }] &&
             ((SimaiPresenter)window.GetType().GetField("_presenter", flags)!.GetValue(window)!).Warnings.Length == 3,
             "apply reach settings and update current issues");
         await AdjustReach(true, true);
         Require(StudioSettings.Load().Reach == new TouchLimits(1, 2) && Issues().Length == 1, "cancel reach reset");
         await AdjustReach(false, true);
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 2, "restore reach defaults");
+        code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
+        await Task.Delay(450);
+        Require(Issues() is [{ Kind: MuriKind.撞尾, Severe: true, Actual: null }], "initial static tail candidate");
+        var limitsSheet = (Task)Call("ShowPreferences", 4)!;
+        await Task.Delay(130);
+        var fields = modal.GetVisualDescendants().OfType<TextBox>().ToArray();
+        fields[0].Text = "1400";
+        fields[1].Text = "0.05";
+        ActionField("_acceptSheet");
+        Require(!limitsSheet.IsCompleted && fields[2].Classes.Contains("invalidValue"), "tail order validation");
+        fields[2].Text = "0.04";
+        ActionField("_acceptSheet");
+        await limitsSheet;
+        await Task.Delay(180);
+        Require(StudioSettings.Load().Reach == new TouchLimits(0, 1, 1400, .05, .04) && Issues().Length == 0,
+            "saved limits refresh completed static analysis");
         window.GetType().GetField("_closeAllowed", flags)!.SetValue(window, true);
         var path = Path.Combine(LocalMedia.Root, "settings.json");
         File.WriteAllText(path, """{"Static":0,"Dynamic":1,"MoveDelay":0.55}""");

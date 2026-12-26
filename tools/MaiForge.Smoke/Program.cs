@@ -27,41 +27,71 @@ internal partial class Program
         var both = MuriAnalysis.Run(head, true, true);
         Check(both.Issues is [{ Actual: not null, Candidate: not null }], "two sources, one issue");
         Check(MuriAnalysis.Run(Parse("4h[4:2],,4"), true, false).Issues is [{ Kind: MuriKind.叠键 }], "overlap");
-        Check(MuriAnalysis.Run(Parse("1-5[4:1],,,,,,,,5"), true, false).Issues.Any(i => i.Kind == MuriKind.撞尾), "tail");
+        var tailChart = Parse("1-5[4:1],,,,,,,,5");
+        var tailSample = MuriAnalysis.Run(tailChart, true, true);
+        Check(MuriAnalysis.Run(tailChart, true, false).Issues is [{ Severe: true, Actual: null }],
+            "static and dynamic use the same severe threshold");
+        Check(MuriAnalysis.Run(Parse("2-5[16:1],2-7[16:1],,,,2"), true, true).Issues.Any(i =>
+            i.Kind == MuriKind.外键 && i.Informational && i.Actual.HasValue), "same-key slide relay");
+        Check(tailSample.Issues.Single(i => i.Kind == MuriKind.撞尾) is { Severe: true, Caution: false }, "severe tail at 0.1 seconds");
+        var adjustedTail = MuriAnalysis.Run(tailChart, true, true,
+            limits: new TouchLimits(TailWarningSeconds: .15, TailSevereSeconds: .05));
+        Check(adjustedTail.Issues.Single(i => i.Kind == MuriKind.撞尾) is { Severe: false, Caution: true }, "configurable tail severity");
+        var wideTail = Parse("1-5[4:1],,,,,,,,,,5");
+        Check(MuriAnalysis.Run(wideTail, true, false).Issues.Length == 0 &&
+            MuriAnalysis.Run(wideTail, true, false, limits: new(TailWarningSeconds: .4)).Issues is
+                [{ Kind: MuriKind.撞尾, Caution: true }], "static tail search covers the full setting range");
         Check(MuriAnalysis.Run(Parse("1/3/5"), false, true).Issues is [{ Hands: 3 }], "multi");
         Check(MuriAnalysis.Run(Parse("1/3"), true, true).Issues.Length == 0, "pair");
         Check(MuriAnalysis.Run(Parse("1b/Cf/B4/B5/E5"), false, true).Issues.Length == 0, "offset palm over touch group");
-        Check(scan.Issues[0].Caution && !both.Issues[0].Caution, "static candidate becomes high risk when confirmed");
+        Check(scan.Issues[0].Caution && both.Issues[0] is { Informational: false, Caution: false }, "isolated early slide start");
+        Check(!MuriAnalysis.Run(tailChart, false, true, limits: new(TailWarningSeconds: .05, TailSevereSeconds: .04))
+            .Issues.Any(i => i.Kind == MuriKind.撞尾), "dynamic tail respects narrow threshold");
         MuriIssue[] Touch(string body, TouchLimits? limits = null) =>
             MuriAnalysis.Run(Parse(body), true, true, limits: limits).Issues.Where(i => i.Kind == MuriKind.多押).ToArray();
         foreach (var body in new[] { "1b/Cf/B4/B5/A5", "Cf/B3/A3/E4/8b", "Ch[#3.2861]/B3/B6",
             "A1/A5", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f", "5/A1/B1", "5/C/B2", "C/B1/B2", "Ch[4:1]/5/B1/B2", "Ch[4:1],B3/B6" })
             Check(Touch(body).Length == 0, "two hands suffice: " + body);
-        foreach (var body in new[] { "Ch[4:1]/A3/A6", "Ch[4:1],A3/A6", "1h[4:3]/5h[4:3],C",
-            "1h[4:3]/5h[4:3],A1/A5/C", "6/A1/A5", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f/C",
-            "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f/E5", "5/B1/B3", "5/B1/B7", "C1/D6/E7/D8", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f,A4" })
-            Check(Touch(body) is [{ Caution: false }], "preserve actual conflicts: " + body);
+        foreach (var body in new[] { "1h[4:3]/5h[4:3],C", "1h[4:3]/5h[4:3],A1/A5/C",
+            "A1h[4:4]/A5h[4:4],,,,C", "A1h[4:4]/A3h[4:4]/A5h[4:4]", "1-4[4:1]/3-6[4:1]/5-8[4:1]" })
+            Check(Touch(body).Any(i => !i.Caution && !i.Informational), "preserve actual conflicts: " + body);
+        foreach (var body in new[] { "Ch[4:1]/A3/A6", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f/C",
+            "5/B1/B3", "5/B1/B7", "C1/D6/E7/D8", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f,A4" })
+            Check(Touch(body) is [{ Informational: true, HandHint: not null }], "timed swipe: " + body);
+        Check(Touch("Ch[4:1],A3/A6").Length == 0, "short TouchHold only requires its head");
+        Check(Touch("6/A1/A5", new(0, 1, 100)) is [{ Caution: false, Informational: false }], "anchored outer key");
+        Check(Touch("1w5[4:5]/8w4[4:5]") is [{ Informational: true }] &&
+            Touch("1w5[4:5]/5w1[4:5]") is [{ Informational: false, Caution: false }], "adjacent and separated fans");
+        Check(Touch("Ch[4:4]/B2h[4:4]/B3h[4:4]/B4h[4:4]/B5h[4:4]/B6h[4:4]/B7h[4:4]")
+            is [{ Informational: true, Participants.Length: 7 }], "each held sensor needs a finger, one tip per chord");
         Check(MuriAnalysis.Run(Parse("4-1[4:1]/5-8[4:1],,,,A4/A5/D5f"), true, true).Issues.Length == 0,
             "two slide starts complete the fireworks group without any warning");
-        Check(Touch("E1/D6/E7/D8") is [{ ReachRisk: true }] &&
-            Touch("E1/D6/E7/D8", new(1, 2)) is [{ Caution: true }] &&
-            Touch("E1/D6/E7/D8", new(2, 3)).Length == 0, "two palms and four independent pads");
-        Check(Touch("5/A1/A2") is [{ Hands: 2, Caution: true, HandHint: not null, Participants.Length: 3 }],
-            "two-hand assignment at yellow boundary");
-        Check(Touch("5/A8/A1") is [{ Caution: true }], "rotational symmetry at yellow boundary");
-        Check(Touch("5/E4/E5") is [{ Caution: true }], "between the default boundaries");
-        Check(Touch("4-1[4:1]/5-8[4:1],,,,A4/A5`D5f") is [{ Caution: false }], "staggered Touch is separate");
-        Check(Touch("Ch[4:1]/A3/A6", new(2, 3)) is [{ Caution: true, HandHint: not null }],
+        Check(Touch("E1/D6/E7/D8") is [{ Informational: true, Caution: false, HandHint: not null }] &&
+            Touch("E1/D6/E7/D8", new(1, 2)) is [{ Informational: true, Caution: false }] &&
+            Touch("E1/D6/E7/D8", new(2, 3)).Length == 0 &&
+            Touch("E1/D6/E7/D8", new(0, 1, 100)) is [{ ReachRisk: true, Informational: false }],
+            "speed-limited sweep and independent-pad boundaries");
+        Check(Touch("5/A1/A2") is [{ Hands: 2, Caution: false, Informational: true, HandHint: not null, Participants.Length: 3 }] &&
+            Touch("5/A1/A2", new(0, 1, 100)) is [{ Hands: 2, Caution: true, Informational: false, HandHint: not null }],
+            "speed-limited sweep replaces a yellow boundary hint");
+        Check(Touch("5/A8/A1") is [{ Informational: true, Caution: false }], "rotational symmetry and sweep");
+        Check(Touch("5/E4/E5").Length == 0, "neighbouring Touch within the button hand");
+        Check(Touch("5/E1/E2", new(0, 1, 100)) is [{ Caution: true }], "between default reach boundaries");
+        Check(Touch("4-1[4:1]/5-8[4:1],,,,A4/A5`D5f") is [{ Caution: false, Informational: false }], "staggered Touch is separate");
+        Check(Touch("Ch[4:4],,,,A3/A6", new(2, 3, 100)) is [{ Caution: true, HandHint: not null }],
             "sharing a hold uses the same limits");
-        Check(Touch("5/A1/A2", new(3, 1)) is [{ Caution: true }], "invalid limits revert to defaults");
+        Check(Touch("5/A1/A2", new(3, 1)) is [{ Informational: true, Caution: false }], "invalid limits revert to defaults");
         Check(MuriAnalysis.Run(Parse("5/A1/A1"), true, true).Issues is [{ Kind: MuriKind.叠键 }], "stacked pad");
+        Check(Touch("5/A1/A2", new(0, 1, 100)) is [{ Caution: true }] &&
+            Touch("5/A1/A2", new(1, 2, 100)).Length == 0,
+            "reach thresholds move the same-hand boundary");
         for (int i = 0; i < TouchLimits.Examples.Length; i++)
         {
             var (a, b) = TouchLimits.Examples[i];
             var body = $"5/{a}/{b}";
-            if (i > 0) Check(Touch(body, new(i - 1, i)) is [{ Caution: false, ReachRisk: true }], "red " + body);
-            if (i < 5) Check(Touch(body, new(i, i + 1)) is [{ Caution: true }], "yellow " + body);
-            if (i < 4) Check(Touch(body, new(i + 1, i + 2)).Length == 0, "silent " + body);
+            if (i > 0) Check(Touch(body, new(i - 1, i, 100)) is [{ Informational: false, Caution: false, ReachRisk: true }], "red " + body);
+            if (i < 5) Check(Touch(body, new(i, i + 1, 100)) is [{ Caution: true }], "yellow " + body);
+            if (i < 4) Check(Touch(body, new(i + 1, i + 2, 100)).Length == 0, "silent " + body);
         }
         var parallel = Parse("5>8[8:1]/8-5[8:1],,,,8-3[8:1]/5-8[8:1]");
         var jumps = MuriAnalysis.Run(parallel, false, true);
@@ -95,9 +125,9 @@ internal partial class Program
                     var scene = new Scene(chart);
                     var timer = System.Diagnostics.Stopwatch.StartNew();
                     var result = MuriAnalysis.Run(scene, true, true);
-                    Console.WriteLine($"{Path.GetFileName(Path.GetDirectoryName(source))} {chart.Id}   {chart.Notes.Count} notes   {timer.Elapsed.TotalMilliseconds:F1} ms   {result.Issues.Length} warnings");
+                    Console.WriteLine($"{Path.GetFileName(Path.GetDirectoryName(source))} {chart.Id}   {chart.Notes.Count} notes   {timer.Elapsed.TotalMilliseconds:F1} ms   {result.Issues.Length} results   info {result.Issues.Count(i => i.Informational)} · yellow {result.Issues.Count(i => i.Caution)} · red {result.Issues.Count(i => !i.Caution && !i.Informational)}");
                     foreach (var issue in result.Issues.Take(15))
-                        Console.WriteLine($"  {issue.Time:F4} {issue.Kind} {issue.Pad} {issue.Detail} {issue.Delta} {issue.Evidence}");
+                        Console.WriteLine($"  {issue.Time:F4} {issue.Kind} {issue.Pad} {issue.Hands} hands {issue.Detail} {issue.Delta} {issue.Evidence} {issue.HandHint}");
                 }
             }
             return;
@@ -758,11 +788,11 @@ internal partial class Program
                 Click(Find<Button>("WarningJump"));
                 await Task.Delay(90);
                 Assert(code.SelectedText == "A2" && Find<TextBlock>("WarningDetail").Text!.StartsWith("第 2 行") &&
-                    Warnings() is [{ Caution: true, HandHint: not null }] && warningPresenter.Warnings.Length == 3,
+                    Warnings() is [{ Informational: true, HandHint: not null }] && warningPresenter.Warnings.Length == 3,
                     "CRLF body coordinates and shared touch hint");
                 Snapshot("shared-touch", scale);
-                Assert(problemList.ItemCount == 1 && warningWindow.FindControl<TextBlock>("Reason")!.Text!.Contains("同手"),
-                    "modeless list refreshes and explains large hands");
+                Assert(problemList.ItemCount == 1 && warningWindow.FindControl<TextBlock>("Reason")!.Text!.Contains("横扫"),
+                    "modeless list refreshes and explains swipe");
                 using (var bitmap = new RenderTargetBitmap(new PixelSize((int)(warningWindow.Bounds.Width * scale),
                     (int)(warningWindow.Bounds.Height * scale)), new Vector(96 * scale, 96 * scale)))
                 {
