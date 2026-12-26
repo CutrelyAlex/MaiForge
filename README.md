@@ -39,21 +39,27 @@
 
 1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，选择与系统匹配的 Windows SDK 安装程序。
 2. [下载源码 ZIP](https://github.com/CutrelyAlex/MaiForge/archive/refs/heads/main.zip) 并完整解压，或用 Git 克隆本仓库。
-3. 双击根目录的 [`MaiForge.cmd`](MaiForge.cmd)。首次打开[《折光练习》](examples/simai/工作区示例/maidata.txt)，按 <kbd>空格</kbd> 试听音符，按 <kbd>F11</kbd> 全屏预览。
+3. 双击根目录的 [`MaiForge.cmd`](MaiForge.cmd)。在使用向导里选择语言和音视频组件，再新建空谱、打开谱面或文件夹，或体验[《折光练习》](examples/simai/工作区示例/maidata.txt)。按 <kbd>空格</kbd> 试听音符，按 <kbd>F11</kbd> 全屏预览。
 
-> [!TIP]
-> 练习谱只含谱面。要导入自己的音乐、使用背景视频或导出 MP4，请先安装 FFmpeg。已有 FFmpeg 的用户可以直接将其加入 `PATH`。
+### 首次使用与 FFmpeg（开发版）
+
+向导可随时跳过。完成或跳过后，下次启动直接进入编辑器。需要时从「帮助 → 使用向导」重新打开。**内置练习和纯谱面编辑离线可用。**
+
+导入音乐、预览背景视频、导出 MP4 和部分 ADX 音频转码需要 FFmpeg。已安装的用户可以直接使用。缺少组件或所需编码器时，可在软件内点击「下载安装」或「选择本地文件」。准备好后，软件会继续刚才的操作，保留选好的文件和导出参数。
+
+- **后台安装**　Windows x64 下载约 37.1 MiB，安装后约 100.5 MiB。来源为 PyPI 的 `imageio-ffmpeg` 0.8.2。软件验证 SHA-256 并试运行 FFmpeg 9.0.2 后才替换旧文件。下载中断时自动重试两次，服务器支持时从中断处继续。可点击底部状态栏查看或取消下载。
+- **仅打开谱面**　跳过音视频解码并保留素材绑定，另存和打包时仍会复制已有素材。安装完成后可从「文件 → 重新载入音视频」恢复播放。
+- **组件管理**　「配置 → MaiForge 设置 → 组件」可查看版本、来源、路径、占用与编解码能力，重新检测或更换程序。操作立即生效。「检查更新」仅对比本版 MaiForge 内置的已校验版本清单。
+- **查找顺序**　优先使用上次选定或由软件安装的 FFmpeg。「自动查找」可清除指定路径，依次检查 `MAIFORGE_FFMPEG`、`%LOCALAPPDATA%\MaiForge\tools\ffmpeg.exe` 和系统 `PATH`。手选时请使用可信来源的可执行文件。
 
 <details>
-<summary><strong>安装或指定 FFmpeg</strong> · Windows x64</summary>
+<summary><strong>已发布的 v0.2.0</strong> · Windows x64</summary>
 
-在项目根目录打开 PowerShell，运行[安装脚本](tools/setup-ffmpeg.ps1)。脚本会校验下载包的 SHA-256，并将程序安装到当前用户的应用数据目录。
+该版本尚无使用向导。可将 FFmpeg 加入 `PATH`，或在解压目录打开 PowerShell 运行[安装脚本](tools/setup-ffmpeg.ps1)。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\setup-ffmpeg.ps1
 ```
-
-MaiForge 依次查找环境变量 `MAIFORGE_FFMPEG` 指定的可执行文件、`%LOCALAPPDATA%\MaiForge\tools\ffmpeg.exe` 和系统 `PATH`。更改环境变量后重新打开编辑器。
 
 </details>
 
