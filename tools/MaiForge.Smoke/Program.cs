@@ -60,11 +60,6 @@ internal partial class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (args is ["--setup-live"])
-        {
-            CheckDownload().GetAwaiter().GetResult();
-            return;
-        }
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         CheckAnalysis();
         if (args is ["--analysis", .. var sources])

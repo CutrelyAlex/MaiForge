@@ -12,40 +12,14 @@ using MaiForge.Simai;
 
 internal partial class Program
 {
-    private static async Task CheckDownload()
-    {
-        var root = Directory.CreateTempSubdirectory("MaiForge-DownloadTest-");
-        string target = Path.Combine(root.FullName, "ffmpeg.exe");
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(45));
-            var tool = await Task.Run(() => ComponentInstaller.Default.Install(target, new DownloadLog(), cts.Token));
-            Console.WriteLine($"Live verification OK {tool.Version} {tool.Features}");
-        }
-        finally
-        {
-            File.Delete(target);
-            root.Delete();
-        }
-    }
-
-    private sealed class DownloadLog : IProgress<InstallProgress>
-    {
-        private long _last;
-        public void Report(InstallProgress value)
-        {
-            if (value.Stage == InstallStage.Download && value.Bytes < _last + 2_000_000) return;
-            _last = value.Bytes;
-            Console.WriteLine($"{value.Stage} {value.Bytes} / {ComponentPackage.Windows.Bytes}");
-        }
-    }
-
     // Replay a locally cached wheel through the real HTTP/validation path. No internet or user settings.
     private sealed class TestDownload(string? wheel) : HttpMessageHandler
     {
         public string? Fixture => wheel;
         public int Count;
-        public bool Stall, Corrupt, Interrupt, Resumed;
+        public bool Stall, Corrupt;
+        public int Interruptions;
+        private int _nextOffset;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -54,23 +28,22 @@ internal partial class Program
             if (Stall) await Task.Delay(Timeout.Infinite, token);
             if (wheel == null) throw new HttpRequestException("Test offline");
             var bytes = await File.ReadAllBytesAsync(wheel, token);
-            if (Interrupt)
-            {
-                Interrupt = false;
-                var truncated = new StreamContent(new MemoryStream(bytes, 0, 256_000, false, true));
-                truncated.Headers.ContentLength = bytes.Length;
-                return new(HttpStatusCode.OK) { Content = truncated };
-            }
-            if (request.Headers.Range?.Ranges.Single().From is { } start)
-            {
-                if (start != 256_000) throw new InvalidOperationException("Wrong resume position");
-                Resumed = true;
-                var content = new ByteArrayContent(bytes, (int)start, bytes.Length - (int)start);
-                content.Headers.ContentRange = new(start, bytes.Length - 1, bytes.Length);
-                return new(HttpStatusCode.PartialContent) { Content = content };
-            }
+            int start = _nextOffset;
+            if ((request.Headers.Range?.Ranges.Single().From ?? 0) != start)
+                throw new InvalidOperationException("Wrong resume position");
             if (Corrupt) bytes[0] ^= 1;
-            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            int count = bytes.Length - start;
+            if (Interruptions > 0)
+            {
+                Interruptions--;
+                count = start == 0 ? 256_000 : 1024 * 1024;
+                _nextOffset = start + count;
+            }
+            else _nextOffset = 0;
+            var content = new StreamContent(new MemoryStream(bytes, start, count, false, true));
+            content.Headers.ContentLength = bytes.Length - start;
+            if (start > 0) content.Headers.ContentRange = new(start, bytes.Length - 1, bytes.Length);
+            return new(start > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = content };
         }
     }
 
@@ -206,10 +179,12 @@ internal partial class Program
         if (downloads.Fixture != null)
         {
             downloads.Corrupt = false;
-            downloads.Interrupt = true;
+            // A third interruption can recover only if continued progress renews the retry budget.
+            downloads.Interruptions = 3;
+            int beforeRetry = downloads.Count;
             await Press("重试下载");
             await import.WaitAsync(TimeSpan.FromSeconds(30));
-            Check(downloads.Resumed, "resumed at first missing byte after connection drop");
+            Check(downloads.Count == beforeRetry + 4, "resumed after three interrupted transfers");
             Check(tools.Ready(MediaFeature.All) && Field<AudioTrack>("_track").Path == audio, "resume original import");
             Check(StudioSettings.Load().FfmpegPath == tools.Target, "selected path persisted");
             string executable = tools.Target;
@@ -285,6 +260,12 @@ internal partial class Program
             using (var archive = ZipFile.OpenRead(adxFile))
                 Check(archive.GetEntry("track.ogg") != null && archive.GetEntry("pv.mp4") != null, "ADX resumed transcode");
             Check(File.Exists(external) && !File.Exists(executable), "never overwritten user-specified tool");
+            await Forget();
+            var saved = Path.Combine(root, "without-decoder");
+            await Call("WriteProject", saved);
+            Check(Field<string>("_pendingVideo") == Path.Combine(saved, "pv.mp4") && File.Exists(Path.Combine(saved, "pv.mp4")),
+                "save-as after losing FFmpeg preserves the video");
+            await tools.Select(external);
             await Call("OpenFile", song);
             await preview.Completion;
             var reopenedVideo = Field<Artwork>("_art").Video!;
@@ -299,6 +280,15 @@ internal partial class Program
             Check(StudioSettings.Load().SetupComplete && StudioSettings.Load().FfmpegPath == external,
                 "wizard preserves manual selection");
             File.Delete(external);
+            // Closing an editor with an in-flight installer cancels the transfer before exit.
+            await Forget();
+            downloads.Stall = true;
+            var inFlight = tools.Install();
+            await Until(() => tools.Progress != null, "background download on close");
+            w.Close();
+            await Until(() => !w.IsVisible, "window closes after stopping the installer");
+            await inFlight;
+            Check(!tools.Busy && !File.Exists(executable), "close cleanup");
         }
         else
         {
@@ -307,8 +297,11 @@ internal partial class Program
         }
         await Until(() => !tools.Busy, "clean shutdown");
         typeof(MainWindow).GetField("_closeAllowed", flags)!.SetValue(w, true);
-        w.Close();
+        if (w.IsVisible) w.Close();
         if (File.Exists(tools.Target)) File.Delete(tools.Target);
-        Console.WriteLine("Setup, language, skip, help, offline media, cancellation, validation and retry OK");
+        Console.WriteLine("Setup, language, skip, help, offline media and cancellation OK");
+        Console.WriteLine(downloads.Fixture == null
+            ? "Simulated offline failure OK. Cached installer checks skipped."
+            : "Cached package, integrity checks, retries, resume, media operations and close cleanup OK");
     }
 }
