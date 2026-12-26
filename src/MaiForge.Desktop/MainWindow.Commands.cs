@@ -148,6 +148,7 @@ public sealed partial class MainWindow
         if (tool != Tool.Select) SelectNotes([]);
         SelectTab(0);
         Field.Focus();
+        RefreshModifierLights();
         Info(tool switch
         {
             Tool.Select => Tr("单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除"),
@@ -195,8 +196,27 @@ public sealed partial class MainWindow
         else Seek(_marks.Where(x => x < _seconds - .001).DefaultIfEmpty(StartTime).Max());
     }
 
+    private KeyModifiers HeldModifiers =>
+        (_held.Contains(Key.LeftCtrl) || _held.Contains(Key.RightCtrl) ? KeyModifiers.Control : 0) |
+        (_held.Contains(Key.LeftAlt) || _held.Contains(Key.RightAlt) ? KeyModifiers.Alt : 0);
+
+    private static bool InTextBox(object? focus) =>
+        focus is TextBox || focus is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
+
+    private void RefreshModifierLights()
+    {
+        // IsChecked is the persistent lock. A momentary highlight must never toggle it.
+        bool placing = !_preview && _dismiss == null && !InTextBox(FocusManager?.GetFocusedElement()) &&
+            (_tool is Tool.Tap or Tool.Hold or Tool.Slide or Tool.Wifi or Tool.Touch or Tool.TouchHold || _held.Contains(Key.D));
+        var mods = placing ? HeldModifiers : KeyModifiers.None;
+        BreakLock.Classes.Set("momentary", mods.HasFlag(KeyModifiers.Control));
+        ExLock.Classes.Set("momentary", mods.HasFlag(KeyModifiers.Alt));
+    }
+
     private void Keys(object? sender, KeyEventArgs e)
     {
+        if (e.Key is (Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt) && _held.Add(e.Key))
+            RefreshModifierLights();
         if (_dismiss != null)
         {
             if (e.Key == Key.Escape) { _dismiss(); e.Handled = true; }
@@ -232,11 +252,12 @@ public sealed partial class MainWindow
             return;
         }
         var focused = FocusManager?.GetFocusedElement();
-        bool input = focused is TextBox || focused is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
+        bool input = InTextBox(focused);
         if (e.Key == Key.D && !ctrl && !input && !_preview && Record.IsChecked != true)
         {
             if (_held.Add(Key.D))
             {
+                RefreshModifierLights();
                 if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
                 Info(FreehandHint);
             }

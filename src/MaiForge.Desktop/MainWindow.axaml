@@ -77,11 +77,11 @@
       <Setter Property="Padding" Value="0"/>
       <Setter Property="BorderThickness" Value="1.5"/>
     </Style>
-    <Style Selector="ToggleButton#BreakLock:checked /template/ ContentPresenter">
+    <Style Selector="ToggleButton#BreakLock:checked /template/ ContentPresenter, ToggleButton#BreakLock.momentary /template/ ContentPresenter">
       <Setter Property="BorderBrush" Value="#FF9955"/>
       <Setter Property="Background" Value="#482E22"/>
     </Style>
-    <Style Selector="ToggleButton#ExLock:checked /template/ ContentPresenter">
+    <Style Selector="ToggleButton#ExLock:checked /template/ ContentPresenter, ToggleButton#ExLock.momentary /template/ ContentPresenter">
       <Setter Property="BorderBrush" Value="#6CDEEE"/>
       <Setter Property="Background" Value="#193C48"/>
     </Style>

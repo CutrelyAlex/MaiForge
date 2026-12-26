@@ -389,6 +389,53 @@ internal partial class Program
                 Assert(Find<ToggleButton>("BreakLock").IsChecked == true && Find<ToggleButton>("ExLock").IsChecked == true,
                     "rail locks reflect shortcuts");
                 Snapshot("difficulty-colors", scale);
+                var brk = Find<ToggleButton>("BreakLock");
+                var ex = Find<ToggleButton>("ExLock");
+                void CheckLights(bool b, bool x) => Assert(brk.Classes.Contains("momentary") == b &&
+                    ex.Classes.Contains("momentary") == x, $"temporary BREAK={b}, EX={x}");
+                field.Focus();
+                Send(Key.A);
+                Send(Key.RightAlt, KeyModifiers.Alt);
+                CheckLights(false, true);
+                KeyUp(Key.RightAlt);
+                CheckLights(false, false);
+                Assert(brk.IsChecked == true && ex.IsChecked == true, "temporary keys preserve locks");
+                brk.IsChecked = ex.IsChecked = false;
+                Send(Key.LeftCtrl, KeyModifiers.Control);
+                CheckLights(true, false);
+                Send(Key.RightCtrl, KeyModifiers.Control);
+                KeyUp(Key.LeftCtrl);
+                CheckLights(true, false);
+                Send(Key.LeftAlt, KeyModifiers.Control | KeyModifiers.Alt);
+                CheckLights(true, true);
+                Assert(brk.IsChecked == false && ex.IsChecked == false, "temporary keys never lock");
+                await Task.Delay(90);
+                Snapshot("temporary-modifiers", scale);
+                KeyUp(Key.RightCtrl);
+                CheckLights(false, true);
+                code.Focus();
+                CheckLights(false, false);
+                field.Focus();
+                CheckLights(false, true);
+                Call("SetPreview", true);
+                CheckLights(false, false);
+                Call("SetPreview", false);
+                CheckLights(false, true);
+                Send(Key.V);
+                CheckLights(false, false);
+                Send(Key.D);
+                CheckLights(false, true);
+                KeyUp(Key.D);
+                CheckLights(false, false);
+                foreach (var placement in new[] { Key.H, Key.Q, Key.W, Key.T, Key.R })
+                {
+                    Send(placement);
+                    CheckLights(false, true);
+                }
+                KeyUp(Key.LeftAlt);
+                CheckLights(false, false);
+                Send(Key.V);
+                Console.WriteLine("Temporary note highlights, placement tools, focus, preview and persistent locks OK");
                 string manyLevels = string.Join("\n", Enumerable.Range(1, 20).Select(i => $"&inote_{i}=(120){{4}}1,E"));
                 Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(manyLevels)), null, "扩展难度", null, null);
                 await Task.Delay(100);

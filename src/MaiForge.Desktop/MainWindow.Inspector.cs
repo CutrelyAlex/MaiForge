@@ -226,7 +226,7 @@ public sealed partial class MainWindow
             advance.IsCheckedChanged += (_, _) => _advance = advance.IsChecked == true;
             Add(advance, Btn(Tr("在播放头放置"), () =>
             {
-                Place(_tool, CursorBeat, _key, _zone, Modifiers(0), _endKey);
+                Place(_tool, CursorBeat, _key, _zone, Modifiers(HeldModifiers), _endKey);
             }, true));
         }
         else

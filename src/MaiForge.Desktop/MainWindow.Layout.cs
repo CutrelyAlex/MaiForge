@@ -123,6 +123,7 @@ public sealed partial class MainWindow
         {
             if (preview) { FlushText(); AnalyzeOn(CheckTiming.PlayOrPreview); }
             _preview = preview;
+            RefreshModifierLights();
             CancelGesture();
         }
         ApplyPanels();

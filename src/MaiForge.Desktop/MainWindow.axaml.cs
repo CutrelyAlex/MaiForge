@@ -138,11 +138,15 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) =>
         {
-            if (_held.Remove(e.Key) && e.Key == Key.D) ClearFreehandHint();
-        }, RoutingStrategies.Tunnel);
+            if (!_held.Remove(e.Key)) return;
+            if (e.Key == Key.D) ClearFreehandHint();
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.D) RefreshModifierLights();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        GotFocus += (_, _) => RefreshModifierLights();
         Deactivated += (_, _) =>
         {
             _held.Clear();
+            RefreshModifierLights();
             ClearFreehandHint();
             if (_gesture is { Mode: Drag.Draw }) CancelStroke();
             else if (_gesture != null) CancelGesture();
