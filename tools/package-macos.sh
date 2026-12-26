@@ -22,7 +22,7 @@ resources="$app/Contents/Resources"
 icons="$work/MaiForge.iconset"
 mkdir -p "$resources" "$icons"
 dotnet publish src/MaiForge.Desktop -c Release -r "osx-$arch" --self-contained true \
-  -p:DebugSymbols=false -p:DebugType=None -p:PublishTrimmed=false -o "$bin"
+  -p:DebugSymbols=false -p:DebugType=None -p:PublishTrimmed=false -p:PublishSingleFile=true -o "$bin"
 mv "$bin/Assets" "$bin/Example" "$resources/"
 cp LICENSE README*.md "$resources/"
 for size in 16 32 128 256 512; do
@@ -54,7 +54,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$app/Contents/Info.plist"
 # Ad-hoc only. These builds do not carry Developer ID or Apple notarization.
-for f in "$bin"/*.dylib "$bin"/createdump "$bin"/MaiForge.Desktop; do
+lipo "$bin/MaiForge.Desktop" -verify_arch "$cpu"
+for f in "$bin"/*.dylib "$bin"/createdump; do
   [[ -f "$f" ]] || continue
   lipo "$f" -verify_arch "$cpu"
   if ! codesign --verify --strict "$f" 2>/dev/null; then
