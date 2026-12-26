@@ -7,8 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>Windows 向けのオープンソース maimai 譜面エディター</strong><br>
-  盤面にノーツを置き、波形に合わせてタイミングを調整。細かい修正は Simai で。
+  <strong>Windows 向けのオープンソース maimai 譜面エディター</strong>
 </p>
 
 <p align="center">

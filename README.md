@@ -7,8 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>面向 maimai 自制谱作者的开源 Windows 编辑器</strong><br>
-  在圆盘上落键，沿波形对拍，直接用 Simai 微调。
+  <strong>面向 maimai 自制谱作者的开源 Windows 编辑器</strong>
 </p>
 
 <p align="center">

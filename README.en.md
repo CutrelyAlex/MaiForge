@@ -7,8 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>An open-source maimai chart editor for Windows</strong><br>
-  Place notes on the playfield, line them up with the waveform, and fine-tune them in Simai.
+  <strong>An open-source maimai chart editor for Windows</strong>
 </p>
 
 <p align="center">
