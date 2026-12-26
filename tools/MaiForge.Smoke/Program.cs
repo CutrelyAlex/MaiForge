@@ -31,15 +31,38 @@ internal partial class Program
         Check(MuriAnalysis.Run(Parse("1/3/5"), false, true).Issues is [{ Hands: 3 }], "multi");
         Check(MuriAnalysis.Run(Parse("1/3"), true, true).Issues.Length == 0, "pair");
         Check(MuriAnalysis.Run(Parse("1b/Cf/B4/B5/E5"), false, true).Issues.Length == 0, "offset palm over touch group");
-        Check(MuriAnalysis.Run(Parse("1b/Cf/B4/B5/A5"), false, true).Issues is [{ Hands: 3 }], "over-wide group");
         Check(scan.Issues[0].Caution && !both.Issues[0].Caution, "static candidate becomes high risk when confirmed");
-        var largeHand = MuriAnalysis.Run(Parse("Ch[#3.2861]/B3/B6"), true, true);
-        Check(largeHand.Issues is [{ Hands: 3, Caution: true, HandHint: not null, Participants.Length: 3 }],
-            "same-beat touch hold can share one hand");
-        Check(MuriAnalysis.Run(Parse("Ch[4:1]/A3/A6"), true, true).Issues is [{ Hands: 3, Caution: false }],
-            "a distant touch cannot share the centre hold");
-        Check(MuriAnalysis.Run(Parse("Ch[4:1],B3/B6"), true, true).Issues is [{ Hands: 3, Caution: false }],
-            "later touch does not start with hold");
+        MuriIssue[] Touch(string body, TouchLimits? limits = null) =>
+            MuriAnalysis.Run(Parse(body), true, true, limits: limits).Issues.Where(i => i.Kind == MuriKind.多押).ToArray();
+        foreach (var body in new[] { "1b/Cf/B4/B5/A5", "Cf/B3/A3/E4/8b", "Ch[#3.2861]/B3/B6",
+            "A1/A5", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f", "5/A1/B1", "5/C/B2", "C/B1/B2", "Ch[4:1]/5/B1/B2", "Ch[4:1],B3/B6" })
+            Check(Touch(body).Length == 0, "two hands suffice: " + body);
+        foreach (var body in new[] { "Ch[4:1]/A3/A6", "Ch[4:1],A3/A6", "1h[4:3]/5h[4:3],C",
+            "1h[4:3]/5h[4:3],A1/A5/C", "6/A1/A5", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f/C",
+            "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f/E5", "5/B1/B3", "5/B1/B7", "C1/D6/E7/D8", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f,A4" })
+            Check(Touch(body) is [{ Caution: false }], "preserve actual conflicts: " + body);
+        Check(MuriAnalysis.Run(Parse("4-1[4:1]/5-8[4:1],,,,A4/A5/D5f"), true, true).Issues.Length == 0,
+            "two slide starts complete the fireworks group without any warning");
+        Check(Touch("E1/D6/E7/D8") is [{ ReachRisk: true }] &&
+            Touch("E1/D6/E7/D8", new(1, 2)) is [{ Caution: true }] &&
+            Touch("E1/D6/E7/D8", new(2, 3)).Length == 0, "two palms and four independent pads");
+        Check(Touch("5/A1/A2") is [{ Hands: 2, Caution: true, HandHint: not null, Participants.Length: 3 }],
+            "two-hand assignment at yellow boundary");
+        Check(Touch("5/A8/A1") is [{ Caution: true }], "rotational symmetry at yellow boundary");
+        Check(Touch("5/E4/E5") is [{ Caution: true }], "between the default boundaries");
+        Check(Touch("4-1[4:1]/5-8[4:1],,,,A4/A5`D5f") is [{ Caution: false }], "staggered Touch is separate");
+        Check(Touch("Ch[4:1]/A3/A6", new(2, 3)) is [{ Caution: true, HandHint: not null }],
+            "sharing a hold uses the same limits");
+        Check(Touch("5/A1/A2", new(3, 1)) is [{ Caution: true }], "invalid limits revert to defaults");
+        Check(MuriAnalysis.Run(Parse("5/A1/A1"), true, true).Issues is [{ Kind: MuriKind.叠键 }], "stacked pad");
+        for (int i = 0; i < TouchLimits.Examples.Length; i++)
+        {
+            var (a, b) = TouchLimits.Examples[i];
+            var body = $"5/{a}/{b}";
+            if (i > 0) Check(Touch(body, new(i - 1, i)) is [{ Caution: false, ReachRisk: true }], "red " + body);
+            if (i < 5) Check(Touch(body, new(i, i + 1)) is [{ Caution: true }], "yellow " + body);
+            if (i < 4) Check(Touch(body, new(i + 1, i + 2)).Length == 0, "silent " + body);
+        }
         var parallel = Parse("5>8[8:1]/8-5[8:1],,,,8-3[8:1]/5-8[8:1]");
         var jumps = MuriAnalysis.Run(parallel, false, true);
         Check(jumps.Issues.Any(i => i.Kind == MuriKind.内屏 && i.Detail.Contains("B6(跳过)")), "early judgement");
@@ -730,13 +753,13 @@ internal partial class Program
                 Assert(Warnings().Length == 0 && !warningNav.IsVisible && !warningPanel.IsVisible && warningPresenter.Warnings.Length == 0,
                     "cancel stale analysis");
                 Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(
-                    "&title=触区练习\r\n&inote_5=(150){4}1,2,3,4,\r\nCh[#3.2861]/B3/B6,,,,E")), null, "触区练习", null, null);
+                    "&title=触区练习\r\n&inote_5=(150){4}1,2,3,4,\r\n5/A1/A2,,,,E")), null, "触区练习", null, null);
                 await Task.Delay(290);
                 Click(Find<Button>("WarningJump"));
                 await Task.Delay(90);
-                Assert(code.SelectedText == "B6" && Find<TextBlock>("WarningDetail").Text!.StartsWith("第 2 行") &&
+                Assert(code.SelectedText == "A2" && Find<TextBlock>("WarningDetail").Text!.StartsWith("第 2 行") &&
                     Warnings() is [{ Caution: true, HandHint: not null }] && warningPresenter.Warnings.Length == 3,
-                    "CRLF body coordinates and shared hold hint");
+                    "CRLF body coordinates and shared touch hint");
                 Snapshot("shared-touch", scale);
                 Assert(problemList.ItemCount == 1 && warningWindow.FindControl<TextBlock>("Reason")!.Text!.Contains("同手"),
                     "modeless list refreshes and explains large hands");
@@ -752,12 +775,11 @@ internal partial class Program
                     var sample = SimaiDocument.FromBytes(await File.ReadAllBytesAsync(args[checkAt + 1]));
                     Call("ResetSong", new SimaiDocumentEditor(sample), null, "只读对照", null, null);
                     await Task.Delay(400);
-                    Assert(Warnings() is [{ Kind: MuriKind.多押, Hands: 3, HandHint: not null, Caution: true } sampleIssue]
-                        && sampleIssue.Time == (double)sampleIssue.Target.TimeSeconds && Math.Abs(sampleIssue.Actual!.Value - 43.78333) < .001, "fixture touch-hold classification and timing");
-                    problemList.SelectedIndex = 0;
-                    await Task.Delay(150);
-                    Assert(code.SelectedText == "B6" && warningPresenter.Warnings.Count(x => x.Current) == 3, "all three touch spans");
+                    Assert(Warnings().Length == 0 && warningPresenter.Warnings.Length == 0, "easy centre hold is silent");
                     Snapshot("touch-chart", scale);
+                    Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(150){4}5/A1/A2,E")),
+                        null, "触区练习", null, null);
+                    await Task.Delay(300);
                 }
                 double savedWidth = w.Width;
                 foreach (var width in new[] { 920, 1120, 1250 })

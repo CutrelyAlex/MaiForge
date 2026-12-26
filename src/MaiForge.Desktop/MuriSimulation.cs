@@ -2,14 +2,13 @@
 using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
-using static MaiForge.Desktop.FieldGeometry;
 
 namespace MaiForge.Desktop;
 
 internal sealed partial class MuriAnalysis
 {
-    private sealed record Contact(SimaiNote Source, double Down, double Up);
-    private sealed record Hand(SimaiNote Source, double Start, double End, string Pad, Stroke? Slide, bool Touch);
+    private sealed record Contact(SimaiNote Source, double Down, double Up, bool Sweep, bool Physical);
+    private sealed record Hand(SimaiNote Source, double Start, double End, string Pad, Stroke? Slide, bool Touch, TouchChord? Chord = null);
     private readonly Dictionary<string, List<Contact>> _contacts = [];
     private readonly List<Hand> _hands = [];
 
@@ -22,7 +21,8 @@ internal sealed partial class MuriAnalysis
             foreach (var visit in stroke.Visits)
             {
                 double extra = visit.Leave == 1 && stroke.Last ? 3 * Tick : 0;
-                AddContact(visit.Pad, stroke.Note, stroke.At(visit.Enter), stroke.At(visit.Leave) + extra);
+                AddContact(visit.Pad, stroke.Note, stroke.At(visit.Enter), stroke.At(visit.Leave) + extra,
+                    sweep: true, physical: r.Fan != 0);
             }
             // The centre of a fan is judged, but only the two outside strokes occupy hands.
             if (r.Fan != 0)
@@ -33,11 +33,12 @@ internal sealed partial class MuriAnalysis
             foreach (var k in keys)
             {
                 cancel.ThrowIfCancellationRequested();
-                bool covered = _contacts.TryGetValue(k.Pad, out var contacts) &&
-                    contacts.Any(c => c.Source.Branches.Count > 0 && c.Source != k.Note &&
-                        Math.Abs(c.Down - k.Start) <= (k.Touch ? 24 : 1) * Tick + Epsilon);
+                if (k.Note.Kind == SimaiNoteKind.Touch) continue;
+                _contacts.TryGetValue(k.Pad, out var contacts);
+                bool covered = contacts?.Any(c => c.Sweep && c.Physical && c.Source != k.Note &&
+                    Math.Abs(c.Down - k.Start) <= Tick + Epsilon) == true;
                 // A hold ending exactly on a slide start continues as one motion.
-                bool handoff = k.End > k.Start && contacts?.Any(c => c.Source.Branches.Count > 0 &&
+                bool handoff = k.End > k.Start && contacts?.Any(c => c.Sweep && c.Physical &&
                     Math.Abs(c.Down - k.End) <= Tick + Epsilon) == true;
                 double release = k.End + (handoff ? 0 : 3 * Tick);
                 AddContact(k.Pad, k.Note, k.Start, release);
@@ -45,6 +46,8 @@ internal sealed partial class MuriAnalysis
                     _hands.Add(new(k.Note, Frame(k.Start), Frame(release), k.Pad, null, k.Touch));
             }
         }
+        IndexTouches();
+        CountHands();
         foreach (var contacts in _contacts.Values) contacts.Sort((a,b) => a.Down.CompareTo(b.Down));
         foreach (var stroke in _strokes)
         {
@@ -64,14 +67,13 @@ internal sealed partial class MuriAnalysis
             var source = _contacts[hit.Pad].First(c => c.Source.Id == hit.Source).Source;
             _issues.Add(new(MuriKind.内屏, last.Note, source, hit.Pad, expected, null, hit.Time, "扇形三路提前完成"));
         }
-        CountHands();
     }
 
-    private void AddContact(string pad, SimaiNote source, double start, double end)
+    private void AddContact(string pad, SimaiNote source, double start, double end, bool sweep = false, bool physical = true)
     {
         if (!_contacts.TryGetValue(pad, out var list)) _contacts[pad] = list = [];
         var down = Frame(start);
-        list.Add(new(source, down, Math.Max(Frame(end), down + Tick)));
+        list.Add(new(source, down, Math.Max(Frame(end), down + Tick), sweep, physical));
     }
 
     // A release and a new press may share a frame. Evaluate transitions, not the
@@ -161,6 +163,7 @@ internal sealed partial class MuriAnalysis
 
     private static bool Together(Hand a, Hand b, double time)
     {
+        if (a.Chord != null || b.Chord != null) return false;
         if (a.Slide is not { } first || b.Slide is not { } second)
             return a.Slide == b.Slide && a.Pad == b.Pad;
         var p = Position(first, time);
@@ -171,86 +174,44 @@ internal sealed partial class MuriAnalysis
         return u.X * v.X + u.Y * v.Y >= .99863 * u.Length * v.Length;
     }
 
-    // A single palm fits if the radius-180 discs around all target points intersect.
-    // Testing the two possible centres through each boundary pair avoids bias towards
-    // a dense cluster, e.g. a central touch together with B4, B5 and E5.
-    private static bool FitsOneHand(SKPoint[] targets)
-    {
-        const float radius = 180;
-        bool Covers(SKPoint center) => targets.All(p => (p - center).Length <= radius + .001f);
-        if (targets.Length < 2 || Covers(targets[0])) return true;
-        for (int i = 0; i < targets.Length; i++)
-            for (int j = i + 1; j < targets.Length; j++)
-            {
-                var a = targets[i];
-                var b = targets[j];
-                var delta = b - a;
-                float distance = delta.Length;
-                if (distance > 2 * radius) return false;
-                if (distance < .001f) continue;
-                var middle = new SKPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-                float h = MathF.Sqrt(radius * radius - distance * distance / 4) / distance;
-                var offset = new SKPoint(-delta.Y * h, delta.X * h);
-                if (Covers(middle + offset) || Covers(middle - offset)) return true;
-            }
-        return false;
-    }
-
-    // Keep the conservative count. A simultaneous touch might be reached by the
-    // hand starting a hold, but spanning both pads does not guarantee a clean release.
-    private static FormattableString? SharedHoldHint(List<Hand> actions, int hands)
-    {
-        if (hands != 3) return null;
-        var touches = actions.Where(h => h.Touch && h.Source.HoldLength == null).ToArray();
-        foreach (var hold in actions.Where(h => h.Touch && h.Source.HoldLength != null))
-        {
-            if (touches.Length == 0 || touches.Any(h => h.Start != hold.Start)) continue;
-            int free = 2 - (actions.Count - touches.Length);
-            if (free is < 0 or > 1) continue;
-            if (FitsOneHand([Zone(hold.Pad), .. touches.Select(h => Zone(h.Pad))]))
-                return $"可尝试同手覆盖 {hold.Pad} 和 {string.Join("、", touches.Select(h => h.Pad))}，保持 {hold.Pad} 长按";
-            if (free == 0) continue;
-            foreach (var touch in touches)
-            {
-                if (!FitsOneHand([Zone(hold.Pad), Zone(touch.Pad)])) continue;
-                var rest = touches.Where(h => h != touch).ToArray();
-                if (FitsOneHand(rest.Select(h => Zone(h.Pad)).ToArray()))
-                    return $"可尝试同手覆盖 {hold.Pad} 和 {touch.Pad}，另一手负责 {string.Join("、", rest.Select(h => h.Pad))}，保持 {hold.Pad} 长按";
-            }
-        }
-        return null;
-    }
-
     private void CountHands()
     {
         var active = new List<Hand>();
-        var seen = new HashSet<string>();
         foreach (var group in _hands.OrderBy(x => x.Start).GroupBy(x => x.Start))
         {
             cancel.ThrowIfCancellationRequested();
             double time = group.Key;
             active.RemoveAll(x => x.End <= time + Epsilon);
             active.AddRange(group);
-            if (active.Count < 3) continue;
+            if (active.Count < 3 && !active.Any(h => h.Chord != null)) continue;
             var distinct = new List<Hand>();
             foreach (var hand in active)
                 if (!distinct.Any(x => Together(hand, x, time))) distinct.Add(hand);
-            int count = distinct.Count;
-            foreach (var batch in distinct.Where(h => h.Touch && h.Source.HoldLength == null).GroupBy(h => h.Start))
+
+            var holds = distinct.Where(h => h.Touch && h.Chord == null).ToArray();
+            int count = distinct.Sum(h => h.Chord?.Cost ?? 1);
+            FormattableString? hint = null;
+            bool reachRisk = false;
+            foreach (var hand in group.Where(h => h.Chord != null))
             {
-                var points = batch.Select(h => Zone(h.Pad)).ToArray();
-                count -= points.Length - (FitsOneHand(points) ? 1 : 2);
+                var chord = hand.Chord!;
+                var other = distinct.FirstOrDefault(h => !h.Touch || h.Chord is { Cost: > 0 });
+                int available = 2 - (count - holds.Length);
+                ResolveChord(chord, holds, other, available);
+                count += chord.Cost;
+                hint ??= chord.Hint;
+                reachRisk |= chord.ReachRisk;
             }
-            if (count <= 2 || !seen.Add(string.Join(",", distinct.Select(h => h.Source.Id)))) continue;
+            if (count <= 2 && hint == null && !reachRisk) continue;
+
             var target = group.Last();
-            string detail = string.Join(" + ", distinct.Select(h => h.Source.Token));
-            // Seek to the actual onset so a short Touch is still visible. Preserve the
-            // quantized simulation tick as separate evidence.
+            var notes = distinct.SelectMany(h => h.Chord?.Members.Select(k => k.Note) ?? [h.Source]).Distinct().ToArray();
+            string detail = string.Join(" + ", notes.Select(n => n.Token));
+            // Seek to the musical onset, keeping the quantized simulation tick as evidence.
             double onset = target.Slide?.Route.Start ?? (double)target.Source.TimeSeconds;
-            _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, onset, null, time, detail, count)
+            _issues.Add(new(MuriKind.多押, target.Source, notes[0], target.Pad, onset, null, time, detail, count)
             {
-                Participants = distinct.Select(h => h.Source).Distinct().ToArray(),
-                Hint = SharedHoldHint(distinct, count)
+                Participants = notes, Hint = count > 2 ? null : hint, ReachRisk = reachRisk
             });
         }
     }

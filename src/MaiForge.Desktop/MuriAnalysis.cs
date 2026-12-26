@@ -13,6 +13,7 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     double? Candidate, double? Actual, string DetailText, int Hands = 0)
 {
     public SimaiNote[] Participants { get; init; } = [];
+    public bool ReachRisk { get; init; }
     public FormattableString? Hint { get; init; }
     public string? HandHint => Hint == null ? null : Fmt(Hint);
     public string Detail => Kind != MuriKind.内屏 ? DetailText : DetailText == "扇形三路提前完成"
@@ -22,7 +23,7 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     public string Severity => Caution ? Tr("警告") : Tr("高风险");
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
     public string Evidence => Candidate.HasValue ? Actual.HasValue ? Tr("静态 + 动态") : Tr("静态候选") : Tr("动态模拟");
-    public string Delta => Kind == MuriKind.多押 ? Fmt($"{Hands} 押") :
+    public string Delta => Hint != null ? Tr("极限操作") : ReachRisk ? Tr("跨度过大") : Kind == MuriKind.多押 ? Fmt($"{Hands} 押") :
         $"{((Actual ?? Candidate) - Expected) * 1000:+0;-0;0} ms";
     public string Reason => Kind switch
     {
@@ -30,7 +31,8 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
         MuriKind.撞尾 => Tr("滑动途经按键"),
         MuriKind.叠键 => Tr("同区按键间隔过短"),
         MuriKind.内屏 => Tr("其他动作提前完成星星"),
-        _ when Hint != null => Tr("大手或可合并触区"),
+        _ when Hint != null => Tr("需要同手兼顾触区"),
+        _ when ReachRisk => Tr("超出设定的单手跨度"),
         _ => Tr("模拟占手超过两只")
     };
 }
@@ -59,7 +61,7 @@ internal sealed record MuriReport(MuriIssue[] Issues, Dictionary<SlideRoute, Are
 
 // All simulation times are seconds on the chart clock. Contacts and releases are quantized
 // separately at 180 Hz. The path samples are shared with the editor, never copied from a skin.
-internal sealed partial class MuriAnalysis(CancellationToken cancel)
+internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits limits)
 {
     private const double Tick = 1d / 180, Overlap = 6 * Tick, Window = .2, Available = .15;
     private const double Epsilon = 1e-7;
@@ -83,9 +85,10 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel)
         _ => Zone(z)
     }, z[0] switch { 'A' => 100, 'B' => 75, 'C' => 105, 'D' => 65, _ => 60 })).ToArray();
 
-    internal static MuriReport Run(Scene scene, bool scan, bool simulate, CancellationToken cancel = default)
+    internal static MuriReport Run(Scene scene, bool scan, bool simulate, CancellationToken cancel = default,
+        TouchLimits? limits = null)
     {
-        var job = new MuriAnalysis(cancel);
+        var job = new MuriAnalysis(cancel, limits is { Valid: true } ? limits : new());
         job.Index(scene);
         job.CheckPresses(scan, simulate);
         if (simulate) job.Simulate();

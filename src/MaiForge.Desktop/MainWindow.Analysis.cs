@@ -167,6 +167,7 @@ public sealed partial class MainWindow
     private static string WarningTitle(MuriIssue x) => $"{x.KindLabel}   {x.Pad}    {x.Delta}";
     internal static string EvidenceText(MuriIssue x)
     {
+        if (x.ReachRisk || x.Hint != null) return Fmt($"{x.Delta}　·　模拟时间 {Clock(x.Actual ?? x.Time)}");
         if (x.Kind == MuriKind.多押) return Fmt($"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Actual ?? x.Time)}");
         var text = Fmt($"期望 {Clock(x.Expected)}");
         if (x.Candidate is double estimate) text += Fmt($"　静态 {(estimate - x.Expected) * 1000:+0;-0;0} ms");
