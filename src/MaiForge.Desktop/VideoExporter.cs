@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using SkiaSharp;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -37,7 +38,7 @@ internal static class VideoExporter
             {
                 Ffmpeg.Stop(p);
                 token.ThrowIfCancellationRequested();
-                throw new IOException(("视频编码失败 " + await log + " " + error.Message).Trim(), error);
+                throw new IOException((Tr("视频编码失败 ") + await log + " " + error.Message).Trim(), error);
             }
             finally { Ffmpeg.Stop(p); }
             token.ThrowIfCancellationRequested();

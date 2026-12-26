@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -25,10 +26,11 @@ public sealed partial class MainWindow
     {
         Judgement.IsCheckedChanged += (_, _) => SetHint(ZoneMenu, Judgement);
         Guides.IsCheckedChanged += (_, _) => SetHint(GuideMenu, Guides);
+        _refreshLanguage += () => { SetHint(ZoneMenu, Judgement); SetHint(GuideMenu, Guides); };
         SetHint(ZoneMenu, Judgement);
         SetHint(GuideMenu, Guides);
         static void SetHint(ToggleButton menu, ToggleButton toggle) =>
-            ToolTip.SetTip(menu, toggle.IsChecked == true ? "已启用 · 点击展开或收起设置" : "未启用 · 点击展开或收起设置");
+            ToolTip.SetTip(menu, toggle.IsChecked == true ? Tr("已启用 · 点击展开或收起设置") : Tr("未启用 · 点击展开或收起设置"));
 
         ZoneMenu.Click += (_, _) => GuideMenu.IsChecked = false;
         GuideMenu.Click += (_, _) => ZoneMenu.IsChecked = false;

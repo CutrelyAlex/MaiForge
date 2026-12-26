@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using MaiForge.Core;
 using MaiForge.Simai;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -16,13 +17,13 @@ public sealed partial class MainWindow
         if (_busy) return;
         _busy = true;
         try { await action(); }
-        catch (OperationCanceledException) { Info("已取消"); }
+        catch (OperationCanceledException) { Info(Tr("已取消")); }
         catch (Exception ex) { Error(ex.Message); }
         finally { _busy = false; Layout.IsEnabled = true; }
     }
     private Action? _dismiss, _acceptSheet, _finishSheet;
     private async Task<int> Sheet(string title, Control content, string[] actions, double width = 460,
-        Func<int, bool>? accept = null, Action? cancel = null, bool page = false)
+        Func<int, bool>? accept = null, Action? cancel = null, bool page = false, Control? footer = null)
     {
         var signal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16, Margin = new Thickness(22) };
@@ -47,8 +48,9 @@ public sealed partial class MainWindow
             btn.Padding = new Thickness(14, 6);
             bar.Children.Add(btn);
         }
-        Grid.SetRow(bar, 2);
-        body.Children.Add(bar);
+        Control bottom = footer == null ? bar : Pair(footer, bar, "*,Auto");
+        Grid.SetRow(bottom, 2);
+        body.Children.Add(bottom);
         var panel = new Border
         {
             Background = Brush.Parse("#1C1E24"),
@@ -93,14 +95,14 @@ public sealed partial class MainWindow
         return Sheet(title, stack, actions);
     }
 
-    private async Task Help() => await Dialog("制谱快捷键", [
-        Label("V 选择    A Tap    H Hold    Q 星星    W Wifi\nT Touch    R Touch Hold    E 擦除    G 平移"),
-        Label("按住 Ctrl 添加绝赞，Alt 添加保护套。Ctrl+B / Ctrl+E 锁定两种标记。B / X 转换选区，S 切换星星绝赞，F 烟花，J / K 星头，M 伪双押。"),
-        Label("1–8 落键后前进。左右移动播放头，Ctrl + 左右移动选区。圆盘拖动或点两次画星星。Ctrl + 单击增选，时间轴拖框，拖尾端改时长。"),
-        Label("按住 D 在圆盘手绘，松手识别标准路径。C 连续绘制星星，依次点击起点和终点。右键或退格撤回末段，Enter 确认，Esc 取消。F8 / Shift+F8 跳转下一个 / 上一个 Simai 错误。"),
-        Label("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Tap 工具在时间轴上按住 Shift 拖动可连续落键。长条单击定头，移动预览，再次单击定尾。右键或 Esc 取消。"),
-        Label("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。录入旁的磁铁控制紫色标记吸附。悬停蓝色变速点查看 BPM，右键修改。时间轴滚轮平移，Ctrl + 滚轮缩放时间，Alt + 滚轮调整轨道宽度，Shift + 滚轮上下滚动。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。")
-    ], "关闭");
+    private async Task Help() => await Dialog(Tr("制谱快捷键"), [
+        Label(Tr("V 选择    A Tap    H Hold    Q 星星    W Wifi\nT Touch    R Touch Hold    E 擦除    G 平移")),
+        Label(Tr("按住 Ctrl 添加绝赞，Alt 添加保护套。Ctrl+B / Ctrl+E 锁定两种标记。B / X 转换选区，S 切换星星绝赞，F 烟花，J / K 星头，M 伪双押。")),
+        Label(Tr("1–8 落键后前进。左右移动播放头，Ctrl + 左右移动选区。圆盘拖动或点两次画星星。Ctrl + 单击增选，时间轴拖框，拖尾端改时长。")),
+        Label(Tr("按住 D 在圆盘手绘，松手识别标准路径。C 连续绘制星星，依次点击起点和终点。右键或退格撤回末段，Enter 确认，Esc 取消。F8 / Shift+F8 跳转下一个 / 上一个 Simai 错误。")),
+        Label(Tr("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Tap 工具在时间轴上按住 Shift 拖动可连续落键。长条单击定头，移动预览，再次单击定尾。右键或 Esc 取消。")),
+        Label(Tr("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。录入旁的磁铁控制紫色标记吸附。悬停蓝色变速点查看 BPM，右键修改。时间轴滚轮平移，Ctrl + 滚轮缩放时间，Alt + 滚轮调整轨道宽度，Shift + 滚轮上下滚动。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。"))
+    ], Tr("关闭"));
 
     private async Task Preferences()
     {
@@ -108,8 +110,8 @@ public sealed partial class MainWindow
         var speed = Box(_display.Speed);
         var touch = Box(_display.TouchSpeed);
         var star = Box(_display.StarLead);
-        Avalonia.Automation.AutomationProperties.SetName(star, "星星提前显示秒数");
-        var starHint = Label("−3 到 3 秒，支持小数。正数提前，负数延后，0 随流速自动计算。", 12);
+        Avalonia.Automation.AutomationProperties.SetName(star, Tr("星星提前显示秒数"));
+        var starHint = Label(Tr("−3 到 3 秒，支持小数。正数提前，负数延后，0 随流速自动计算。"), 12);
         bool ValidStar()
         {
             bool ok = TryNumber(star.Text, out var value)
@@ -128,17 +130,17 @@ public sealed partial class MainWindow
             bar.PropertyChanged += (_, _) => percent.Text = $"{bar.Value:0}%";
             return Pair(bar, percent, "*,42");
         }
-        Grid Item(string label, Control c) => Pair(Label(label), c, "155,*");
+        Grid Item(string label, Control c) => Pair(Label(label), c, "174,*");
         var options = Section(
-            Item("按键流速  ·  1–20", speed), Item("触摸流速  ·  1–20", touch),
-            Item("星星提前显示 / 秒", star), starHint,
-            Item("画面延迟 / ms", picture), Item("正解音延迟 / ms", sound),
-            Label("以原曲为基准，正数延后、负数提前。两项均仅影响实时预览。", 12),
-            Item("背景亮度", Level(brightness)),
-            Label(_art.SkinFolder == null ? "当前使用内置矢量皮肤" : "当前皮肤  ·  " + Path.GetFileName(_art.SkinFolder), 12)
+            Item(Tr("按键流速  ·  1–20"), speed), Item(Tr("触摸流速  ·  1–20"), touch),
+            Item(Tr("星星提前显示 / 秒"), star), starHint,
+            Item(Tr("画面延迟 / ms"), picture), Item(Tr("正解音延迟 / ms"), sound),
+            Label(Tr("以原曲为基准，正数延后、负数提前。两项均仅影响实时预览。"), 12),
+            Item(Tr("背景亮度"), Level(brightness)),
+            Label(_art.SkinFolder == null ? Tr("当前使用内置矢量皮肤") : Tr("当前皮肤  ·  ") + SkinLabel(_art.SkinFolder), 12)
         );
         options.Spacing = 12;
-        if (await Sheet("预览设置", options, ["应用", "取消"], accept: result =>
+        if (await Sheet(Tr("预览设置"), options, [Tr("应用"), Tr("取消")], accept: result =>
             {
                 if (result != 1 || ValidStar()) return true;
                 star.Focus();
@@ -160,64 +162,65 @@ public sealed partial class MainWindow
     }
     private async Task Statistics()
     {
-        var data = Chart.Notes.GroupBy(n => n.Kind).Select(g => $"{(g.Key == SimaiNoteKind.Slide ? "星星" : g.Key.ToString())}    {g.Count()}");
-        await Dialog("音符统计  ·  " + Difficulty(_id), [Label(string.Join("\n", data)),
-            Label($"音符头 {Chart.Notes.Count}    星星分支 {Chart.Notes.Sum(n => n.Branches.Count)}\n绝赞 {Chart.Notes.Count(n => Notation.Flags(n.Token).HasFlag(NoteFlags.Break))}    EX {Chart.Notes.Count(n => Notation.Flags(n.Token).HasFlag(NoteFlags.Ex))}")], "关闭");
+        var data = Chart.Notes.GroupBy(n => n.Kind).Select(g => $"{(g.Key == SimaiNoteKind.Slide ? Tr("星星") : g.Key.ToString())}    {g.Count()}");
+        await Dialog(Tr("音符统计  ·  ") + Difficulty(_id), [Label(string.Join("\n", data)),
+            Label(Fmt($"音符头 {Chart.Notes.Count}    星星分支 {Chart.Notes.Sum(n => n.Branches.Count)}\n绝赞 {Chart.Notes.Count(n => Notation.Flags(n.Token).HasFlag(NoteFlags.Break))}    EX {Chart.Notes.Count(n => Notation.Flags(n.Token).HasFlag(NoteFlags.Ex))}"))], Tr("关闭"));
     }
     private string _query = "";
     private async Task Search()
     {
-        var query = new TextBox { Text = _query, PlaceholderText = "音符写法、类型或 ID" };
-        if (await Dialog("查找下一个音符", [query], "查找", "取消") != 1) return;
+        var query = new TextBox { Text = _query, PlaceholderText = Tr("音符写法、类型或 ID") };
+        if (await Dialog(Tr("查找下一个音符"), [query], Tr("查找"), Tr("取消")) != 1) return;
         _query = query.Text?.Trim() ?? "";
         var list = Chart.Notes.Where(n => n.Token.Contains(_query, StringComparison.OrdinalIgnoreCase)
-            || n.Kind.ToString().Equals(_query, StringComparison.OrdinalIgnoreCase) || _query == "星星" && Notation.IsSlide(n) || n.Id == _query).ToArray();
-        if (list.Length == 0) { Info("未找到匹配音符"); return; }
+            || n.Kind.ToString().Equals(_query, StringComparison.OrdinalIgnoreCase)
+            || (_query is "星星" or "スライド" && Notation.IsSlide(n)) || n.Id == _query).ToArray();
+        if (list.Length == 0) { Info(Tr("未找到匹配音符")); return; }
         var index = (Array.FindIndex(list, n => _selected.Contains(n.Id)) + 1) % list.Length;
         SelectNotes([list[index]]); Seek((double)list[index].TimeSeconds);
-        Info($"匹配 {index + 1} / {list.Length}   ·   {list[index].Token}");
+        Info(Fmt($"匹配 {index + 1} / {list.Length}   ·   {list[index].Token}"));
     }
     private async Task AddDifficulty(bool copy)
     {
         BeforeEdit();
         string[] ids = Enumerable.Range(1, 20).Select(i => i.ToString()).Where(id => Doc.Difficulties.All(d => d.Id != id)).ToArray();
-        if (ids.Length == 0) throw new InvalidOperationException("可在 Simai 文件中添加更高编号。");
+        if (ids.Length == 0) throw new InvalidOperationException(Tr("可在 Simai 文件中添加更高编号。"));
         var selector = Choice(ids.Select(id => id + "   " + Difficulty(id)).ToArray(), Array.IndexOf(ids, "6"));
-        if (await Dialog(copy ? "复制当前难度" : "新增难度", [selector], "确定", "取消") != 1) return;
+        if (await Dialog(copy ? Tr("复制当前难度") : Tr("新增难度"), [selector], Tr("确定"), Tr("取消")) != 1) return;
         string id = ids[selector.SelectedIndex];
-        ReplaceDocument(NoteActions.AddDifficulty(Doc, id, copy ? Body : $"({Num(Chart.Tempo.BpmAt(default))}){{16}}\nE"), "新增难度 " + id, id);
+        ReplaceDocument(NoteActions.AddDifficulty(Doc, id, copy ? Body : $"({Num(Chart.Tempo.BpmAt(default))}){{16}}\nE"), Tr("新增难度 ") + id, id);
     }
     private async Task RemoveDifficulty()
     {
         BeforeEdit();
-        if (await Dialog("删除 " + Difficulty(_id), [Label($"将移除当前难度的 {Chart.Notes.Count} 个音符，可以撤销。")], "取消", "删除") == 2)
-            ReplaceDocument(NoteActions.RemoveDifficulty(Doc, Chart), "删除难度");
+        if (await Dialog(Tr("删除 ") + Difficulty(_id), [Label(Fmt($"将移除当前难度的 {Chart.Notes.Count} 个音符，可以撤销。"))], Tr("取消"), Tr("删除")) == 2)
+            ReplaceDocument(NoteActions.RemoveDifficulty(Doc, Chart), Tr("删除难度"));
     }
     private async Task AppendSlide()
     {
         var notes = RequireNotes();
-        if (notes.Length != 1 || !Notation.IsSlide(notes[0])) throw new ArgumentException("请先选中一条星星。");
+        if (notes.Length != 1 || !Notation.IsSlide(notes[0])) throw new ArgumentException(Tr("请先选中一条星星。"));
         var n = notes[0];
         var shape = Choice(Notation.Shapes);
         var end = Choice(Enumerable.Range(1, 8).Select(k => k.ToString()).ToArray());
         var duration = new TextBox { Text = "1" };
-        int action = await Dialog("连接星星", [RowOf("路径", shape), RowOf("终点", end), RowOf("时长 / 拍", WithSteps(duration, "时长")),
-            Label("续接从最后一段的终点出发，分支与原星星共用星头。")], "续接", "同头分支", "取消");
+        int action = await Dialog(Tr("连接星星"), [RowOf(Tr("路径"), shape), RowOf(Tr("终点"), end), RowOf(Tr("时长 / 拍"), WithSteps(duration, Tr("时长"), duration: true)),
+            Label(Tr("续接从最后一段的终点出发，分支与原星星共用星头。"))], Tr("续接"), Tr("同头分支"), Tr("取消"));
         if (action is not (1 or 2)) return;
         string next = SlideEditing.Extend(n, action == 2, Notation.Shapes[shape.SelectedIndex], end.SelectedIndex + 1, Notation.Beats(Number(duration.Text)));
-        Change(notes, [n.At(next)], "连接星星");
+        Change(notes, [n.At(next)], Tr("连接星星"));
     }
 
     private async Task EditSegment()
     {
         var notes = RequireNotes();
-        if (notes.Length != 1 || !Notation.IsSlide(notes[0])) throw new ArgumentException("请先选中一条星星。");
+        if (notes.Length != 1 || !Notation.IsSlide(notes[0])) throw new ArgumentException(Tr("请先选中一条星星。"));
         var n = notes[0];
         var steps = SlideEditing.Steps(n.Token);
-        var index = Choice(steps.Select(s => $"分支 {s.Branch + 1}   ·   第 {s.Index + 1} 段     {s.Start} {s.Shape} {s.End}").ToArray());
+        var index = Choice(steps.Select(s => Fmt($"分支 {s.Branch + 1}   ·   第 {s.Index + 1} 段     {s.Start} {s.Shape} {s.End}")).ToArray());
         var shape = Choice(Notation.Shapes);
         var end = Choice(Enumerable.Range(1, 8).Select(i => i.ToString()).ToArray());
-        var turn = Choice(["自动", .. Enumerable.Range(1, 8).Select(i => i.ToString())]);
+        var turn = Choice([Tr("自动"), .. Enumerable.Range(1, 8).Select(i => i.ToString())]);
         var time = new TextBox();
         void ShowPart()
         {
@@ -229,19 +232,19 @@ public sealed partial class MainWindow
         }
         ShowPart();
         index.SelectionChanged += (_, _) => ShowPart();
-        int result = await Dialog("编辑星星分段", [index, RowOf("形状", shape), RowOf("终点", end), RowOf("V 折点", turn),
-            RowOf("时值", time), Label("共用时长时只在末段填写时值。修改终点将同时改变下一段的起点。")], "应用", "移除末段", "取消");
+        int result = await Dialog(Tr("编辑星星分段"), [index, RowOf(Tr("形状"), shape), RowOf(Tr("终点"), end), RowOf(Tr("V 折点"), turn),
+            RowOf(Tr("时值"), time), Label(Tr("共用时长时只在末段填写时值。修改终点将同时改变下一段的起点。"))], Tr("应用"), Tr("移除末段"), Tr("取消"));
         if (result is not (1 or 2)) return;
         var next = result == 1 ? SlideEditing.Edit(n.Token, steps[index.SelectedIndex], Notation.Shapes[shape.SelectedIndex],
             end.SelectedIndex + 1, turn.SelectedIndex, time.Text ?? "") : SlideEditing.Trim(n.Token);
-        Change(notes, [n.At(next)], "编辑星星分段");
+        Change(notes, [n.At(next)], Tr("编辑星星分段"));
     }
 
     private async Task ConnectSlides()
     {
         var notes = RequireNotes();
         var result = SlideEditing.Connect(notes, Chart.Tempo);
-        if (await Dialog("合成 FESTiVAL 连续星星", [Label($"将 {notes.Length} 条星星合为一个星头，保留首段等待与各段滑动时长，移除中间的星头和间隔。"), Label(result.Token, 14, "#6DE3CA")], "合成", "取消") == 1)
-            Change(notes, [result], "合成 FESTiVAL 星星");
+        if (await Dialog(Tr("合成 FESTiVAL 连续星星"), [Label(Fmt($"将 {notes.Length} 条星星合为一个星头，保留首段等待与各段滑动时长，移除中间的星头和间隔。")), Label(result.Token, 14, "#6DE3CA")], Tr("合成"), Tr("取消")) == 1)
+            Change(notes, [result], Tr("合成 FESTiVAL 星星"));
     }
 }

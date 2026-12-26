@@ -11,6 +11,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using System.Globalization;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -18,8 +19,8 @@ internal enum Tool { Select, Tap, Hold, Slide, Wifi, Touch, TouchHold, Erase, Pa
 
 public sealed partial class MainWindow : Window
 {
-    private const string Blank = "&title=新谱面\n&artist=\n&first=0\n&lv_5=\n&inote_5=(150){16}\nE\n";
-    private SimaiDocumentEditor _editor = new(SimaiDocument.Parse(Blank));
+    private static string Blank => "&title=" + Tr("新谱面") + "\n&artist=\n&first=0\n&lv_5=\n&inote_5=(150){16}\nE\n";
+    private SimaiDocumentEditor _editor;
     private MaiForgeProjectSession? _session;
     private string _id = "5", _source = "新工程";
     private Scene _scene = null!;
@@ -62,21 +63,21 @@ public sealed partial class MainWindow : Window
         _ => new Beat(4, Division)
     };
 
-    private void SetGridMeter(TimeSignature meter)
+    private void SetGridMeter(TimeSignature meter, bool refreshLabels = false)
     {
         if (!meter.IsValid()) meter = TimeSignature.CommonTime;
-        if (_meter == meter && _divs.Length != 0) return;
+        if (!refreshLabels && _meter == meter && _divs.Length != 0) return;
         int previous = Division;
         _meter = meter;
         // Only offer note values that divide the bar exactly, so stepping never skips a downbeat.
         _divs = [.. Divisions.Where(meter.FitsBar), WholePulse, WholeBar];
         GridSize.ItemsSource = _divs.Select(x => x switch
         {
-            WholeBar => "整小节", WholePulse => "整拍", _ => "1/" + x
+            WholeBar => Tr("整小节"), WholePulse => Tr("整拍"), _ => "1/" + x
         }).ToArray();
         int index = Array.IndexOf(_divs, previous);
         GridSize.SelectedIndex = index >= 0 ? index : Array.FindIndex(_divs, d => d >= previous);
-        ToolTip.SetTip(GridSize, $"拍号 {meter}   ·   整拍为 1/{meter.Denominator}，每小节 {meter.Numerator} 拍");
+        ToolTip.SetTip(GridSize, Fmt($"拍号 {meter}   ·   整拍为 1/{meter.Denominator}，每小节 {meter.Numerator} 拍"));
     }
     private SimaiDocument Doc => _editor.Document;
     private SimaiDifficulty SourceChart => Doc.Difficulties.First(d => d.Id == _id);
@@ -94,7 +95,7 @@ public sealed partial class MainWindow : Window
     private static bool TryNumber(string? text, out decimal value) => decimal.TryParse(text?.Replace('−', '-'),
         NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value);
     private static decimal Number(string? text) => TryNumber(text, out var v) ? v :
-        throw new FormatException("请填写有效数字，小数使用 . 分隔。");
+        throw new FormatException(Tr("请填写有效数字，小数使用 . 分隔。"));
     private static string Difficulty(string id) => id switch
     {
         "1" => "EASY",
@@ -104,7 +105,7 @@ public sealed partial class MainWindow : Window
         "5" => "MASTER",
         "6" => "Re:MASTER",
         "7" => "UTAGE",
-        _ => "难度 " + id
+        _ => Tr("难度 ") + id
     };
 
     public MainWindow() : this(null) { }
@@ -112,6 +113,14 @@ public sealed partial class MainWindow : Window
     internal MainWindow(Func<PickerOptions, Task<string?>>? showPicker)
     {
         _showPicker = showPicker ?? ShowNativePicker;
+        try { _settings = StudioSettings.Load(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // Keep defaults if the settings file is unreadable.
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+        }
+        InterfaceLanguage.Apply(_settings.Language);
+        _editor = new(SimaiDocument.Parse(Blank));
         InitializeComponent();
         Speed.ItemsSource = _rates.Select(x => x.ToString("0.##", CultureInfo.InvariantCulture) + "×").ToArray();
         Speed.SelectedIndex = 4;
@@ -147,7 +156,6 @@ public sealed partial class MainWindow : Window
             if (File.Exists(file)) _editor = new(SimaiDocument.FromBytes(File.ReadAllBytes(file)));
             _source = "内置练习";
             ResetLayoutNow();
-            Guard(() => _settings = StudioSettings.Load());
             Guard(LoadLayout);
             Guard(LoadPreviewSettings);
             Guard(LoadSoundSettings);
@@ -161,7 +169,7 @@ public sealed partial class MainWindow : Window
                 SelectNotes([example]);
                 Seek((double)example.TimeSeconds);
             }
-            Info("从“文件”新建空谱或导入音频   ·   拖框多选   ·   Ctrl 绝赞   ·   Alt 保护套");
+            Info(Tr("从“文件”新建空谱或导入音频   ·   拖框多选   ·   Ctrl 绝赞   ·   Alt 保护套"));
             _autosave.Start();
         };
         Closing += ClosingEditor;
@@ -211,18 +219,20 @@ public sealed partial class MainWindow : Window
         if (!keepCode && draft != null) JumpError(0);
     }
 
+    private string SourceLabel => _source is "内置练习" or "新工程" ? Tr(_source) : _source;
+
     private void RefreshHeader()
     {
-        Title = $"{Doc.Metadata.Title ?? _source}{(Dirty ? " *" : "")} · MaiForge";
-        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? "未命名") + "  /  " + _source;
-        ToolTip.SetTip(SongName, _session?.ChartPath ?? _source);
-        Syntax.Text = _pendingText ? "正在解析…" : Drafts.ContainsKey(_id) ? "草稿 · 近似预览" : "✓  语法正常";
+        Title = $"{Doc.Metadata.Title ?? SourceLabel}{(Dirty ? " *" : "")} · MaiForge";
+        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + SourceLabel;
+        ToolTip.SetTip(SongName, _session?.ChartPath ?? SourceLabel);
+        Syntax.Text = _pendingText ? Tr("正在解析…") : Drafts.ContainsKey(_id) ? Tr("草稿 · 近似预览") : Tr("✓  语法正常");
         Syntax.Foreground = Brush.Parse(Drafts.ContainsKey(_id) ? "#FFB78F" : "#6BE0C4");
-        AudioInfo.Text = _track == null ? "未载入音频" : Path.GetFileName(_track.Path) + "   ·   48 kHz";
+        AudioInfo.Text = _track == null ? Tr("未载入音频") : Path.GetFileName(_track.Path) + "   ·   48 kHz";
         AudioInfo.MaxWidth = 220;
         ToolTip.SetTip(AudioInfo, _track?.Path);
         Total.Text = "/ " + Clock(Duration);
-        SelectionCount.Text = $"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符";
+        SelectionCount.Text = Fmt($"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符");
         UpdateCaret();
     }
 
@@ -250,7 +260,7 @@ public sealed partial class MainWindow : Window
         TrackPlayback();
         _art.Video?.Seek(_seconds);
         var (bar, pulse) = _meter.Locate(Chart.Tempo.BeatAtSeconds((decimal)_seconds));
-        MeasureText.Text = $"第 {bar} 小节  ·  {pulse:0.###} 拍    {_meter}";
+        MeasureText.Text = Fmt($"第 {bar} 小节  ·  {pulse:0.###} 拍    {_meter}");
         Bpm.Text = $"{Chart.Tempo.TempoAtSeconds((decimal)_seconds).Bpm:0.###} BPM";
         Timecode.Text = Clock(_seconds);
         if (follow && Timeline.Bounds.Width > Gutter)
@@ -285,9 +295,9 @@ public sealed partial class MainWindow : Window
         Volume.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) UpdateVolume(); };
         UpdateVolume();
         Answer.Click += (_, _) => _transport.SetVolume(PlaybackMix);
-        GridSize.SelectionChanged += (_, _) => { UpdateCursor(); RefreshBatch(); };
+        GridSize.SelectionChanged += (_, _) => { if (!_changingLanguage) { UpdateCursor(); RefreshBatch(); } };
         MarkerSnap.Click += (_, _) => Info(MarkerSnap.IsChecked == true
-            ? "紫色标记吸附已开启   ·   新增或移动时对齐最近的网格" : "紫色标记吸附已关闭   ·   可自由定位");
+            ? Tr("紫色标记吸附已开启   ·   新增或移动时对齐最近的网格") : Tr("紫色标记吸附已关闭   ·   可自由定位"));
         MarkA.Click += (_, _) => SetLoop(true);
         MarkB.Click += (_, _) => SetLoop(false);
         More.Click += (_, _) => ZoomTimeline(1.25);
@@ -329,7 +339,7 @@ public sealed partial class MainWindow : Window
     {
         if (first) _loopA = _seconds; else _loopB = _seconds;
         TimelineChanged(); Restart();
-        Info($"循环 A  {Clock(_loopA)}      B  {Clock(_loopB)}" + (_loopA >= _loopB ? "    ·    请将 B 设在 A 后方" : ""));
+        Info(Fmt($"循环 A  {Clock(_loopA)}      B  {Clock(_loopB)}") + (_loopA >= _loopB ? Tr("    ·    请将 B 设在 A 后方") : ""));
         Redraw();
     }
     private void Jump(int direction)
@@ -357,7 +367,7 @@ public sealed partial class MainWindow : Window
         {
             var captured = _take.ToArray();
             _take.Clear();
-            Guard(() => Change([], captured, $"实时录入 {captured.Length} 个音符"));
+            Guard(() => Change([], captured, Fmt($"实时录入 {captured.Length} 个音符")));
         }
         UpdateCursor(follow);
     }
@@ -365,8 +375,8 @@ public sealed partial class MainWindow : Window
     private void Arm(bool enabled)
     {
         Record.IsChecked = false;
-        if (_hold != null) { Info("请先单击确认长条尾端，或按 Esc 取消"); return; }
-        if (_chain != null) { Info("请先完成连续绘制"); return; }
+        if (_hold != null) { Info(Tr("请先单击确认长条尾端，或按 Esc 取消")); return; }
+        if (_chain != null) { Info(Tr("请先完成连续绘制")); return; }
         if (_transport.Running) Pause();
         if (enabled)
         {
@@ -376,16 +386,16 @@ public sealed partial class MainWindow : Window
             Field.Focus();
             Start();
         }
-        Info(enabled ? "录入中   ·   数字键 1–8 或点击圆盘，空格结束，Esc 放弃" : "实时录入已关闭");
+        Info(enabled ? Tr("录入中   ·   数字键 1–8 或点击圆盘，空格结束，Esc 放弃") : Tr("实时录入已关闭"));
     }
     private void CaptureKey(string value, KeyModifiers modifiers)
     {
         var beat = SnapAt(_transport.Position);
         var token = Notation.SetFlags(value, Modifiers(modifiers));
-        if (IsLockedToken(token)) { Error("目标轨道已锁定"); return; }
+        if (IsLockedToken(token)) { Error(Tr("目标轨道已锁定")); return; }
         var item = new Placement(beat, token);
         if (!_take.Contains(item)) _take.Add(item);
-        Info($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   空格结束，Esc 放弃");
+        Info(Fmt($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   空格结束，Esc 放弃"));
         Timeline.InvalidateVisual();
     }
     private void Start()
@@ -406,8 +416,8 @@ public sealed partial class MainWindow : Window
     private void Restart() { if (_transport.Running) { Pause(); Start(); } }
     private void TogglePlay()
     {
-        if (_hold != null) { Info("请先单击确认长条尾端，或按 Esc 取消"); return; }
-        if (_chain != null) { Info("请先完成连续绘制"); return; }
+        if (_hold != null) { Info(Tr("请先单击确认长条尾端，或按 Esc 取消")); return; }
+        if (_chain != null) { Info(Tr("请先完成连续绘制")); return; }
         FlushText();
         if (_transport.Running) Pause();
         else

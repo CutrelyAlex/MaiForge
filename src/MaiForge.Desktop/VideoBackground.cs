@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using SkiaSharp;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -37,7 +38,7 @@ internal sealed class BackgroundReader(string path, int width, int height, int f
             {
                 cancel.ThrowIfCancellationRequested();
                 _decoder.WaitForExit();
-                if (_decoder.ExitCode != 0) throw new IOException("背景视频解码失败 " + _log!.GetAwaiter().GetResult());
+                if (_decoder.ExitCode != 0) throw new IOException(Tr("背景视频解码失败 ") + _log!.GetAwaiter().GetResult());
                 _end = true;
                 break;
             }

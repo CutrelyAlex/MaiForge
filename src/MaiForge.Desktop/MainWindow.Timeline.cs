@@ -3,6 +3,7 @@ using Avalonia;
 using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -142,7 +143,7 @@ public sealed partial class MainWindow
     private bool Hidden(SimaiNote n) => _hidden.Contains(KeyLane(n)) || _hidden.Contains(TypeLane(n));
     private bool IsLockedToken(string token)
     {
-        if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException("音符写法不能为空。");
+        if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException(Tr("音符写法不能为空。"));
         bool touch = char.IsAsciiLetter(token[0]), hold = token.Contains('h');
         int k = touch ? hold ? 10 : 9 : token[0] - '0';
         int t = touch ? k + 5 : hold ? 12 : Notation.PathParts().IsMatch(token) ? 13 : 11;
@@ -167,7 +168,7 @@ public sealed partial class MainWindow
         var active = Selection;
 
         float font = Math.Clamp(rh * .66f, 9, 12);
-        d.Label($"轨道  {Rows + 1}", new(14, Ruler / 2), 11, 0x9DA5B6, SKTextAlign.Left);
+        d.Label(Fmt($"轨道  {Rows + 1}"), new(14, Ruler / 2), 11, 0x9DA5B6, SKTextAlign.Left);
         c.Save();
         for (int row = 0; row <= Rows; row++)
         {
@@ -181,7 +182,7 @@ public sealed partial class MainWindow
             d.Box(0, y - h / 2, width, h, focus ? 0x20333Bu : row % 2 == 0 ? 0x1D1F25u : 0x191B20u);
             d.Line(new(0, y - h / 2), new(width, y - h / 2), 0x33353E, .8f);
             if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? 0x355866u : 0x30343E, 3);
-            string label = LaneNames[lane];
+            string label = Tr(LaneNames[lane]);
             if (Types && row != 0 && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
             d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, focus ? 0x8FE7F6u : 0xD0D4DF, SKTextAlign.Left);
             bool off = row == 0 ? !_waveform : _hidden.Contains(lane);
@@ -232,7 +233,7 @@ public sealed partial class MainWindow
                 d.Line(new(x, y - h), new(x, y + h), 0x88A3C3, .92f);
             }
         }
-        else if (_track == null) d.Label("＋   单击导入音频", new(Gutter + 15, Ruler + AudioHeight / 2), 12, 0x98A5BD, SKTextAlign.Left);
+        else if (_track == null) d.Label(Tr("＋   单击导入音频"), new(Gutter + 15, Ruler + AudioHeight / 2), 12, 0x98A5BD, SKTextAlign.Left);
         c.Save();
         c.ClipRect(new SKRect(Gutter, Top, width, height));
         float radius = Math.Min(14, rh * .31f);
@@ -409,12 +410,12 @@ public sealed partial class MainWindow
             d.C.DrawPath(triangle, d.Color(0x183958, 1));
         }
         if (hover is not { } mark) return;
-        const float w = 225;
+        float w = InterfaceLanguage.Current == "en-US" ? 270 : 225;
         float left = Math.Clamp(X(mark.Seconds) - w / 2, Gutter + 3, Math.Max(Gutter + 3, width - w - 3));
         d.Box(left, Ruler + 3, w, 43, 0x101115, 5);
         d.Box(left + 1, Ruler + 4, w - 2, 41, 0x1D3046, 4);
-        d.Label($"变速   {mark.Before:0.###}  →  {mark.After:0.###} BPM", new(left + w / 2, Ruler + 16), 12, 0x8FC5FF);
-        d.Label($"{Clock(mark.Seconds)}  ·  左键定位  右键修改", new(left + w / 2, Ruler + 33), 11, 0xDBEAFB);
+        d.Label(Fmt($"变速   {mark.Before:0.###}  →  {mark.After:0.###} BPM"), new(left + w / 2, Ruler + 16), 12, 0x8FC5FF);
+        d.Label(Fmt($"{Clock(mark.Seconds)}  ·  左键定位  右键修改"), new(left + w / 2, Ruler + 33), 11, 0xDBEAFB);
     }
 
     private void DrawGrid(Ink d, float width, float height)

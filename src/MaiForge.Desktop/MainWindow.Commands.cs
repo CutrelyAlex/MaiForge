@@ -8,20 +8,21 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using MaiForge.Simai;
 using Transform = MaiForge.Simai.Transform;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
     private readonly List<ToggleButton> _buttons = [];
-    private readonly string[] _names = ["选择", "Tap", "Hold", "星星", "Wifi", "Touch", "Touch Hold", "橡皮擦", "平移"];
+    private static string[] ToolNames() => [Tr("选择"), "Tap", "Hold", Tr("星星"), "Wifi", "Touch", "Touch Hold", Tr("橡皮擦"), Tr("平移")];
+    private string[] _names = [];
     private const string KeysByTool = "VAHQWTREG";
     private bool _beforeFull;
     private void WireCommands()
     {
         foreach (var tool in Enum.GetValues<Tool>())
         {
-            int i = (int)tool;
             var button = new ToggleButton
             {
                 Width = 36,
@@ -30,63 +31,11 @@ public sealed partial class MainWindow
                 Content = ToolIcons.Create(tool)
             };
             button.Classes.Add("flat");
-            ToolTip.SetTip(button, $"{_names[i]}    {KeysByTool[i]}");
-            Avalonia.Automation.AutomationProperties.SetName(button, _names[i]);
             button.Click += (_, _) => SetTool(tool);
             Rail.Children.Add(button); _buttons.Add(button);
         }
-        MenuItem MenuGroup(string label, params (string Label, Action Action)[] items)
-        {
-            var group = new MenuItem { Header = label };
-            Commands.Items.Add(group);
-            foreach (var item in items)
-            {
-                if (item.Label.StartsWith('#'))
-                {
-                    var heading = Pair(Label(item.Label[1..], 11, "#74DDC5"),
-                        new Border { Background = Brush.Parse("#444955"), Height = 1, Width = 125, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
-                    group.Items.Add(new MenuItem { Header = heading, IsEnabled = false, IsHitTestVisible = false, Height = 25 });
-                    continue;
-                }
-                var menu = new MenuItem { Header = item.Label };
-                menu.Click += (_, _) => Guard(item.Action);
-                group.Items.Add(menu);
-            }
-            return group;
-        }
-        MenuGroup("文件", ("#MaiForge  ·  工程", () => { }), ("新建空谱     Ctrl+N", () => Run(NewSong)),
-            ("打开谱面或压缩包     Ctrl+O", () => Run(Open)),
-            ("打开工程文件夹", () => Run(OpenFolder)), ("导入音频", () => Run(Import)),
-            ("#保存与交付", () => { }), ("保存工程     Ctrl+S", () => Run(() => SaveProject(false))),
-            ("另存为     Ctrl+Shift+S", () => Run(() => SaveProject(true))), ("导出…", () => Run(ExportDialog)));
-        MenuGroup("编辑", ("撤销     Ctrl+Z", () => History(false)), ("重做     Ctrl+Y", () => History(true)),
-            ("全选     Ctrl+A", SelectAll), ("复制     Ctrl+C", () => Copy(false)), ("剪切     Ctrl+X", () => Copy(true)),
-            ("粘贴     Ctrl+V", Paste), ("删除     Del", DeleteNotes), ("查找     Ctrl+F", () => Run(Search)));
-        var view = MenuGroup("视图", ("#工作区", () => { }), ("保存为启动布局", SaveLayout), ("恢复默认布局", ResetLayoutNow),
-            ("#预览与轨道", () => { }), ("全屏预览     F11", ToggleFull),
-            ("恢复默认轨道宽度", ResetLaneHeight),
-            ("显示所有轨道并解锁", () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }));
-        view.Items.Insert(1, LayoutMenu());
-        MenuGroup("配置", ("MaiForge 设置", () => Run(StudioPreferences)), ("#预览", () => { }), ("预览设置", () => Run(Preferences)), ("音量设置", () => Run(VolumeSettings)),
-            ("#音符皮肤", () => { }), ("默认", () => ApplySkin(LocalMedia.Installed("默认"))),
-            ("经典", () => ApplySkin(LocalMedia.ClassicSkin())), ("从目录载入…", () => Run(ChooseSkin)));
-        MenuGroup("谱面", ("#难度管理", () => { }), ("新增难度", () => Run(() => AddDifficulty(false))),
-            ("复制为新难度", () => Run(() => AddDifficulty(true))), ("删除当前难度", () => Run(RemoveDifficulty)),
-            ("#曲目与时间", () => { }), ("曲目信息与 BPM", ShowProject), ("插入或变化变速点", EditTempoAtCursor), ("音符统计", () => Run(Statistics)),
-            ("#背景素材", () => { }), ("导入背景图", () => Run(BackgroundImage)), ("导入背景视频", () => Run(BackgroundVideo)),
-            ("重新载入背景", ReloadBackground));
-        MenuGroup("工具", ("连续绘制星星     C", StartChain), ("切换星星端点编辑     L", ToggleEndpoints),
-            ("添加 / 删除标记     P", Marker), ("上个标记", () => JumpMarker(-1)), ("下个标记", () => JumpMarker(1)),
-            ("清除所有标记", () => { _marks.Clear(); TimelineChanged(); }
-        ),
-            ("清除循环区间", () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
-        ));
-        var warningsMenu = MenuGroup("无理", ("#当前难度", () => { }),
-            ("静态无理检测", () => ManualCheck(_staticCheck)), ("动态无理检测", () => ManualCheck(_dynamicCheck)),
-            ("#查看提示", () => { }), ("问题列表…", WarningList),
-            ("上一个问题", () => JumpWarning(-1)), ("下一个问题", () => JumpWarning(1)));
-        WireWarningControls(warningsMenu);
-        MenuGroup("帮助", ("操作与快捷键", () => Run(Help)));
+        RefreshCommandLabels();
+        WireWarningControls();
         WireCaption();
         Export.Click += (_, _) => Run(ExportDialog);
         BreakIcon.Draw = (d, w, h) => Playfield.LockIcon(d, _art, w, h, false);
@@ -106,15 +55,87 @@ public sealed partial class MainWindow
                 Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(height + y - e.GetPosition(this).Y, 170, Math.Max(170, Bounds.Height - 350)));
         };
         BottomSplit.PointerReleased += (_, e) => e.Pointer.Capture(null);
+        void FitCaption()
+        {
+            // Keep the title centered when possible, but give longer menu labels priority.
+            double menuWidth = Commands.Bounds.Right + 24;
+            CaptionGrid.ColumnDefinitions[0].MinWidth = menuWidth;
+            SongName.MaxWidth = Math.Max(128, Bounds.Width - 2 * menuWidth);
+        }
+        Commands.SizeChanged += (_, _) => FitCaption();
         SizeChanged += (_, _) =>
         {
             FitWarningNav();
-            SongName.MaxWidth = Math.Max(96, Bounds.Width - 820);
+            FitCaption();
             AxisTitle.IsVisible = Timeline.IsVisible && Bounds.Width >= 1100;
             Answer.IsVisible = Tick.IsVisible = Bounds.Width >= 1120;
             if (CodePane.IsVisible && Bounds.Width < 1200 && Workspace.ColumnDefinitions[1].ActualWidth > 225)
                 Workspace.ColumnDefinitions[1].Width = new GridLength(208);
         };
+    }
+
+    private void RefreshCommandLabels()
+    {
+        _names = ToolNames();
+        for (int i = 0; i < _buttons.Count; i++)
+        {
+            ToolTip.SetTip(_buttons[i], $"{_names[i]}    {KeysByTool[i]}");
+            Avalonia.Automation.AutomationProperties.SetName(_buttons[i], _names[i]);
+        }
+        ToolLabel.Text = _chain == null ? "◎   " + _names[(int)_tool] : Tr("◎   连续星星");
+        Commands.Items.Clear();
+        MenuItem MenuGroup(string label, params (string Label, Action Action)[] items)
+        {
+            var group = new MenuItem { Header = label };
+            Commands.Items.Add(group);
+            foreach (var item in items)
+            {
+                if (item.Label.StartsWith('#'))
+                {
+                    var heading = Pair(Label(item.Label[1..], 11, "#74DDC5"),
+                        new Border { Background = Brush.Parse("#444955"), Height = 1, Width = 125, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
+                    group.Items.Add(new MenuItem { Header = heading, IsEnabled = false, IsHitTestVisible = false, Height = 25 });
+                    continue;
+                }
+                var menu = new MenuItem { Header = item.Label };
+                menu.Click += (_, _) => Guard(item.Action);
+                group.Items.Add(menu);
+            }
+            return group;
+        }
+        MenuGroup(Tr("文件"), (Tr("#MaiForge  ·  工程"), () => { }), (Tr("新建空谱     Ctrl+N"), () => Run(NewSong)),
+            (Tr("打开谱面或压缩包     Ctrl+O"), () => Run(Open)),
+            (Tr("打开工程文件夹"), () => Run(OpenFolder)), (Tr("导入音频"), () => Run(Import)),
+            (Tr("#保存与交付"), () => { }), (Tr("保存工程     Ctrl+S"), () => Run(() => SaveProject(false))),
+            (Tr("另存为     Ctrl+Shift+S"), () => Run(() => SaveProject(true))), (Tr("导出…"), () => Run(ExportDialog)));
+        MenuGroup(Tr("编辑"), (Tr("撤销     Ctrl+Z"), () => History(false)), (Tr("重做     Ctrl+Y"), () => History(true)),
+            (Tr("全选     Ctrl+A"), SelectAll), (Tr("复制     Ctrl+C"), () => Copy(false)), (Tr("剪切     Ctrl+X"), () => Copy(true)),
+            (Tr("粘贴     Ctrl+V"), Paste), (Tr("删除     Del"), DeleteNotes), (Tr("查找     Ctrl+F"), () => Run(Search)));
+        var view = MenuGroup(Tr("视图"), (Tr("#工作区"), () => { }), (Tr("保存为启动布局"), SaveLayout), (Tr("恢复默认布局"), ResetLayoutNow),
+            (Tr("#预览与轨道"), () => { }), (Tr("全屏预览     F11"), ToggleFull),
+            (Tr("恢复默认轨道宽度"), ResetLaneHeight),
+            (Tr("显示所有轨道并解锁"), () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }));
+        view.Items.Insert(1, LayoutMenu());
+        MenuGroup(Tr("配置"), (Tr("MaiForge 设置"), () => Run(StudioPreferences)), (Tr("#预览"), () => { }), (Tr("预览设置"), () => Run(Preferences)), (Tr("音量设置"), () => Run(VolumeSettings)),
+            (Tr("#音符皮肤"), () => { }), (Tr("默认"), () => ApplySkin(LocalMedia.Installed("默认"))),
+            (Tr("经典"), () => ApplySkin(LocalMedia.ClassicSkin())), (Tr("从目录载入…"), () => Run(ChooseSkin)));
+        MenuGroup(Tr("谱面"), (Tr("#难度管理"), () => { }), (Tr("新增难度"), () => Run(() => AddDifficulty(false))),
+            (Tr("复制为新难度"), () => Run(() => AddDifficulty(true))), (Tr("删除当前难度"), () => Run(RemoveDifficulty)),
+            (Tr("#曲目与时间"), () => { }), (Tr("曲目信息与 BPM"), ShowProject), (Tr("插入或变化变速点"), EditTempoAtCursor), (Tr("音符统计"), () => Run(Statistics)),
+            (Tr("#背景素材"), () => { }), (Tr("导入背景图"), () => Run(BackgroundImage)), (Tr("导入背景视频"), () => Run(BackgroundVideo)),
+            (Tr("重新载入背景"), ReloadBackground));
+        MenuGroup(Tr("工具"), (Tr("连续绘制星星     C"), StartChain), (Tr("切换星星端点编辑     L"), ToggleEndpoints),
+            (Tr("添加 / 删除标记     P"), Marker), (Tr("上个标记"), () => JumpMarker(-1)), (Tr("下个标记"), () => JumpMarker(1)),
+            (Tr("清除所有标记"), () => { _marks.Clear(); TimelineChanged(); }
+        ),
+            (Tr("清除循环区间"), () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
+        ));
+        var warningsMenu = MenuGroup(Tr("无理"), (Tr("#当前难度"), () => { }),
+            (Tr("静态无理检测"), () => ManualCheck(_staticCheck)), (Tr("动态无理检测"), () => ManualCheck(_dynamicCheck)),
+            (Tr("#查看提示"), () => { }), (Tr("问题列表…"), WarningList),
+            (Tr("上一个问题"), () => JumpWarning(-1)), (Tr("下一个问题"), () => JumpWarning(1)));
+        BuildWarningMenu(warningsMenu);
+        MenuGroup(Tr("帮助"), (Tr("操作与快捷键"), () => Run(Help)));
     }
 
     private void SetTool(Tool tool)
@@ -128,17 +149,17 @@ public sealed partial class MainWindow
         Field.Focus();
         Info(tool switch
         {
-            Tool.Select => "单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除",
-            Tool.Hold or Tool.TouchHold => "单击起点，移动预览，再单击定尾   ·   圆盘上也可滚轮调时长   ·   右键或 Esc 取消",
-            Tool.Slide => "拖动或点击起终点   ·   按住 D 手绘形状   ·   C 连续绘制",
-            Tool.Wifi => "圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消",
-            Tool.Touch => "点击触区放置   ·   右键放置并前进一格",
-            Tool.Erase => "单击或框选删除   ·   Ctrl+Z 撤销",
-            Tool.Pan => "拖动平移时间轴   ·   Ctrl + 滚轮缩放时间   ·   Alt + 滚轮缩放轨道宽度",
-            _ => "点击圆盘或轨道放置，Shift 拖动铺 Tap   ·   Ctrl 绝赞   ·   Alt 保护套"
+            Tool.Select => Tr("单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除"),
+            Tool.Hold or Tool.TouchHold => Tr("单击起点，移动预览，再单击定尾   ·   圆盘上也可滚轮调时长   ·   右键或 Esc 取消"),
+            Tool.Slide => Tr("拖动或点击起终点   ·   按住 D 手绘形状   ·   C 连续绘制"),
+            Tool.Wifi => Tr("圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消"),
+            Tool.Touch => Tr("点击触区放置   ·   右键放置并前进一格"),
+            Tool.Erase => Tr("单击或框选删除   ·   Ctrl+Z 撤销"),
+            Tool.Pan => Tr("拖动平移时间轴   ·   Ctrl + 滚轮缩放时间   ·   Alt + 滚轮缩放轨道宽度"),
+            _ => Tr("点击圆盘或轨道放置，Shift 拖动铺 Tap   ·   Ctrl 绝赞   ·   Alt 保护套")
         });
     }
-    private void ToggleEndpoints() { _drawSlides = !_drawSlides; Info("拖动星星终点编辑" + (_drawSlides ? "已开启" : "已关闭")); }
+    private void ToggleEndpoints() { _drawSlides = !_drawSlides; Info(Tr("拖动星星终点编辑") + (_drawSlides ? Tr("已开启") : Tr("已关闭"))); }
     private void SelectAll() => SelectNotes(Chart.Notes.Where(n => !Hidden(n)));
     private double MarkerTime(double seconds)
     {
@@ -158,7 +179,7 @@ public sealed partial class MainWindow
         if (index >= 0) _marks.RemoveAt(index);
         else _marks.Add(target);
         TimelineChanged();
-        Info(index >= 0 ? "已移除标记" : $"已添加标记   {Clock(target)}   ·   再次右键移除");
+        Info(index >= 0 ? Tr("已移除标记") : Fmt($"已添加标记   {Clock(target)}   ·   再次右键移除"));
     }
     private void TimelineChanged()
     {
@@ -192,7 +213,7 @@ public sealed partial class MainWindow
         if (_hold != null && e.Key is Key.Escape or Key.Enter)
         {
             e.Handled = true;
-            if (e.Key == Key.Escape) { CancelGesture(); Info("已取消长条"); }
+            if (e.Key == Key.Escape) { CancelGesture(); Info(Tr("已取消长条")); }
             else Guard(() => CommitHold(_hold));
             return;
         }
@@ -231,7 +252,7 @@ public sealed partial class MainWindow
             e.Key is Key.Up or Key.Down or Key.Space or Key.F4)) return;
         if (_chain != null && (e.Key is Key.Escape or Key.Enter || !input))
         {
-            if (e.Key == Key.Escape) { CancelGesture(); Info("已取消连续绘制"); }
+            if (e.Key == Key.Escape) { CancelGesture(); Info(Tr("已取消连续绘制")); }
             else if (e.Key == Key.Enter) Guard(FinishChain);
             else if (e.Key == Key.Back || ctrl && e.Key == Key.Z) UndoChain();
             else if (e.Key is >= Key.D1 and <= Key.D8)
@@ -240,7 +261,7 @@ public sealed partial class MainWindow
                 Guard(() => AddChainStep(_chain, key, key, false, Modifiers(e.KeyModifiers)));
             }
             else if (e.Key is Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.Tab) return;
-            else Info("连续绘制中　·　Enter 确认　·　Esc 取消");
+            else Info(Tr("连续绘制中　·　Enter 确认　·　Esc 取消"));
             e.Handled = true;
             return;
         }
@@ -293,7 +314,7 @@ public sealed partial class MainWindow
             {
                 Place(Tool.Tap, CursorBeat, _key, _zone, Modifiers(e.KeyModifiers), _endKey, null, true);
                 _key = Notation.Wrap(_key + (e.Key == Key.Down ? 1 : -1));
-                Info($"下一格   ·   {_key} 号键");
+                Info(Fmt($"下一格   ·   {_key} 号键"));
             }
             ,
             Key.OemOpenBrackets => () => SetLoop(true),
@@ -313,7 +334,7 @@ public sealed partial class MainWindow
             {
                 if (_full) ToggleFull();
                 else if (input) Field.Focus();
-                else if (_gesture != null || _star != null) { CancelGesture(); Info("已取消操作"); }
+                else if (_gesture != null || _star != null) { CancelGesture(); Info(Tr("已取消操作")); }
                 else if (_preview) SetPreview(false);
                 else { SelectNotes([]); SetTool(Tool.Select); }
             }

@@ -5,6 +5,7 @@ using Avalonia.Automation;
 using Avalonia.Data;
 using Avalonia.Media;
 using System.Text.Json;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -25,20 +26,22 @@ public sealed partial class MainWindow
         {
             bool large = WindowState == WindowState.Maximized;
             WindowSizeIcon.Data = large ? restore : maximize;
-            AutomationProperties.SetName(MaximizeWindow, large ? "还原" : "最大化");
-            ToolTip.SetTip(MaximizeWindow, large ? "还原" : "最大化");
+            string title = large ? Tr("还原窗口") : Tr("最大化");
+            AutomationProperties.SetName(MaximizeWindow, title);
+            ToolTip.SetTip(MaximizeWindow, title);
         }
         MinimizeWindow.Click += (_, _) => WindowState = WindowState.Minimized;
         MaximizeWindow.Click += (_, _) => WindowState = WindowState == WindowState.Maximized
             ? WindowState.Normal : WindowState.Maximized;
         CloseWindow.Click += (_, _) => Close();
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) UpdateCaption(); };
+        _refreshLanguage += UpdateCaption;
         UpdateCaption();
     }
 
     private MenuItem LayoutMenu()
     {
-        var menu = new MenuItem { Header = "布局" };
+        var menu = new MenuItem { Header = Tr("布局") };
         void AddSwitch(string title, Control pane, Action<bool> set)
         {
             var toggle = new ToggleSwitch
@@ -55,13 +58,13 @@ public sealed partial class MainWindow
                 set(show);
                 if (_preview && pane != Timeline) SetPreview(false);
                 else ApplyPanels();
-                Info((show ? "已启用" : "已关闭") + title);
+                Info(title + (show ? Tr("已开启") : Tr("已关闭")));
             };
             menu.Items.Add(item);
         }
-        AddSwitch("Simai 编辑页", CodePane, show => _showCode = show);
-        AddSwitch("属性页", InspectorPane, show => _showInspector = show);
-        AddSwitch("时间轴", Timeline, show => _showTimeline = show);
+        AddSwitch(Tr("Simai 编辑页"), CodePane, show => _showCode = show);
+        AddSwitch(Tr("属性页"), InspectorPane, show => _showInspector = show);
+        AddSwitch(Tr("时间轴"), Timeline, show => _showTimeline = show);
         return menu;
     }
 
@@ -160,7 +163,7 @@ public sealed partial class MainWindow
             File.Move(temp, LayoutPath, true);
         }
         finally { File.Delete(temp); }
-        Info("已保存启动布局和预览设置");
+        Info(Tr("已保存启动布局和预览设置"));
     }
 
     private void LoadLayout()

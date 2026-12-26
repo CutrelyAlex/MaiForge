@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -39,14 +40,14 @@ public sealed partial class MainWindow
         if (g is not { Mode: Drag.Place, Right: false, Hit: { Tail: false } hit } ||
             _star != null || _chain != null || !SameKind(PlacementTool(g.OnField, g.From.Y), hit.Note)) return;
         StopPressDelay();
-        Info($"短按叠放   ·   保持 {_settings.MoveDelay:0.###} 秒后可移动");
+        Info(Fmt($"短按叠放   ·   保持 {_settings.MoveDelay:0.###} 秒后可移动"));
         _pressDelay = DispatcherTimer.RunOnce(() =>
         {
             _pressDelay = null;
             if (!ReferenceEquals(_gesture, g) || g.Revision != _editor.Revision || _busy) return;
             _gesture = g with { Mode = Drag.Move };
             SelectNotes([hit.Note]);
-            Info("已选中音符   ·   拖动移动，松手确认   ·   Esc 取消");
+            Info(Tr("已选中音符   ·   拖动移动，松手确认   ·   Esc 取消"));
         }, TimeSpan.FromSeconds((double)_settings.MoveDelay));
     }
 

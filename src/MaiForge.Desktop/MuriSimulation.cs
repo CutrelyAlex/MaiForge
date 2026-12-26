@@ -198,7 +198,7 @@ internal sealed partial class MuriAnalysis
 
     // Keep the conservative count. A simultaneous touch might be reached by the
     // hand starting a hold, but spanning both pads does not guarantee a clean release.
-    private static string? SharedHoldHint(List<Hand> actions, int hands)
+    private static FormattableString? SharedHoldHint(List<Hand> actions, int hands)
     {
         if (hands != 3) return null;
         var touches = actions.Where(h => h.Touch && h.Source.HoldLength == null).ToArray();
@@ -250,7 +250,7 @@ internal sealed partial class MuriAnalysis
             _issues.Add(new(MuriKind.多押, target.Source, distinct[0].Source, target.Pad, onset, null, time, detail, count)
             {
                 Participants = distinct.Select(h => h.Source).Distinct().ToArray(),
-                HandHint = SharedHoldHint(distinct, count)
+                Hint = SharedHoldHint(distinct, count)
             });
         }
     }

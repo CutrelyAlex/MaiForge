@@ -4,6 +4,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -19,9 +20,9 @@ public sealed partial class MainWindow
         public readonly List<SKPoint[]> Routes = [];
         public int LastKey => Steps.Count == 0 ? Head : Steps[^1].Path[^1] - '0';
         public bool Shared;
-        public readonly TextBox Length = new() { Text = Num(length) };
-        public readonly TextBox Wait = new() { Text = Num(wait) };
-        public readonly TextBlock Preview = Label("", 13, "#8EEBFA");
+        public TextBox Length = new() { Text = Num(length) };
+        public TextBox Wait = new() { Text = Num(wait) };
+        public TextBlock Preview = Label("", 13, "#8EEBFA");
         public Button Done = null!, Undo = null!;
     }
 
@@ -33,20 +34,19 @@ public sealed partial class MainWindow
         BeforeEdit();
         SetTool(Tool.Slide);
         _chain = new(CursorBeat, _shape == "w" ? "-" : _shape, _length, _wait);
-        var draft = _chain;
-        draft.Length.TextChanged += (_, _) => { if (_chain == draft) UpdateChain(draft); };
-        draft.Wait.TextChanged += (_, _) => { if (_chain == draft) UpdateChain(draft); };
-        ToolLabel.Text = "◎   连续星星";
+        ToolLabel.Text = Tr("◎   连续星星");
         RefreshInspector();
-        Info("点击起点和各段终点　·　右键撤回一段　·　Enter 确认　·　Esc 取消");
+        Info(Tr("点击起点和各段终点　·　右键撤回一段　·　Enter 确认　·　Esc 取消"));
     }
 
     private void ChainPanel(Chain chain)
     {
+        chain.Length.TextChanged += (_, _) => { if (_chain == chain) UpdateChain(chain); };
+        chain.Wait.TextChanged += (_, _) => { if (_chain == chain) UpdateChain(chain); };
         var shapes = Enumerable.Range(0, Notation.Shapes.Length).Where(i => Notation.Shapes[i] != "w").ToArray();
         var path = Choice(shapes.Select(i => ShapeNames[i]).ToArray(), Array.FindIndex(shapes, i => Notation.Shapes[i] == chain.Shape));
-        var turn = Choice(["自动", "1", "2", "3", "4", "5", "6", "7", "8"], chain.Turn);
-        var turnRow = RowOf("V 折点", turn);
+        var turn = Choice([Tr("自动"), "1", "2", "3", "4", "5", "6", "7", "8"], chain.Turn);
+        var turnRow = RowOf(Tr("V 折点"), turn);
         turnRow.IsVisible = chain.Shape == "V";
         path.SelectionChanged += (_, _) =>
         {
@@ -56,20 +56,20 @@ public sealed partial class MainWindow
             Field.InvalidateVisual();
         };
         turn.SelectionChanged += (_, _) => chain.Turn = turn.SelectedIndex;
-        var mode = Choice(["逐段计时", "共用总时长"], chain.Shared ? 1 : 0);
-        var caption = Label(chain.Shared ? "总时长 / 拍" : "下一段 / 拍", 12);
+        var mode = Choice([Tr("逐段计时"), Tr("共用总时长")], chain.Shared ? 1 : 0);
+        var caption = Label(chain.Shared ? Tr("总时长 / 拍") : Tr("下一段 / 拍"), 12);
         mode.SelectionChanged += (_, _) =>
         {
             chain.Shared = mode.SelectedIndex == 1;
-            caption.Text = chain.Shared ? "总时长 / 拍" : "下一段 / 拍";
+            caption.Text = chain.Shared ? Tr("总时长 / 拍") : Tr("下一段 / 拍");
             UpdateChain(chain);
         };
-        chain.Done = Btn("完成  Enter", FinishChain, true);
-        chain.Undo = Btn("撤回末段", UndoChain);
-        Add(Heading("连续星星"), RowOf("下一段", path), turnRow, RowOf("计时", mode),
-            RowOf("等待 / 拍", WithSteps(chain.Wait, "等待")), Pair(caption, WithSteps(chain.Length, "时长"), "72,*"),
-            chain.Preview, Label("按住 D 手绘，右键撤回末段。", 12),
-            Pair(chain.Undo, Btn("取消", CancelGesture)), chain.Done);
+        chain.Done = Btn(Tr("完成  Enter"), FinishChain, true);
+        chain.Undo = Btn(Tr("撤回末段"), UndoChain);
+        Add(Heading(Tr("连续星星")), RowOf(Tr("下一段"), path), turnRow, RowOf(Tr("计时"), mode),
+            RowOf(Tr("等待 / 拍"), WithSteps(chain.Wait, Tr("等待"))), Pair(caption, WithSteps(chain.Length, Tr("时长"), duration: true), "72,*"),
+            chain.Preview, Label(Tr("按住 D 手绘，右键撤回末段。"), 12),
+            Pair(chain.Undo, Btn(Tr("取消"), CancelGesture)), chain.Done);
         UpdateChain(chain);
     }
 
@@ -77,11 +77,11 @@ public sealed partial class MainWindow
     {
         chain.Done.IsEnabled = chain.Steps.Count > 0;
         chain.Undo.IsEnabled = chain.Head != 0;
-        if (chain.Head == 0) chain.Preview.Text = "请选择起点";
-        else if (chain.Steps.Count == 0) chain.Preview.Text = $"从 {chain.Head} 号键出发，选择终点";
+        if (chain.Head == 0) chain.Preview.Text = Tr("请选择起点");
+        else if (chain.Steps.Count == 0) chain.Preview.Text = Fmt($"从 {chain.Head} 号键出发，选择终点");
         else
         {
-            try { chain.Preview.Text = $"{chain.Steps.Count} 段　{ChainToken(chain)}"; }
+            try { chain.Preview.Text = Fmt($"{chain.Steps.Count} 段　{ChainToken(chain)}"); }
             catch (Exception e) when (e is ArgumentException or FormatException)
             {
                 chain.Preview.Text = e.Message;
@@ -94,7 +94,7 @@ public sealed partial class MainWindow
     private string ChainToken(Chain chain)
     {
         decimal wait = Number(chain.Wait.Text);
-        if (wait is < 0 or > 1000) throw new ArgumentException("等待时间应在 0 到 1000 拍之间。");
+        if (wait is < 0 or > 1000) throw new ArgumentException(Tr("等待时间应在 0 到 1000 拍之间。"));
         return SlideEditing.Compose(chain.Head, chain.Flags, chain.Steps,
             wait == 1 ? null : wait * 60 / Chart.Tempo.BpmAt(chain.Beat),
             chain.Shared ? Notation.Beats(Number(chain.Length.Text)) : null);
@@ -110,15 +110,15 @@ public sealed partial class MainWindow
             if (!drag) return;
         }
         if (drag && from != chain.LastKey)
-            throw new ArgumentException($"请从 {chain.LastKey} 号键拖出，或直接点击下一个终点。");
+            throw new ArgumentException(Fmt($"请从 {chain.LastKey} 号键拖出，或直接点击下一个终点。"));
         string path = drawnPath ?? Notation.Path(chain.LastKey, chain.Shape, to, chain.Turn);
         var length = Notation.Beats(Number(chain.Length.Text));
-        if (length.CompareTo(default) <= 0) throw new ArgumentException("时长必须大于零。");
+        if (length.CompareTo(default) <= 0) throw new ArgumentException(Tr("时长必须大于零。"));
         chain.Routes.Add(Route(chain.LastKey, path));
         chain.Steps.Add((path, length));
         chain.Hover = 0;
         UpdateChain(chain);
-        Info($"已画 {chain.Steps.Count} 段　·　从 {chain.LastKey} 号键继续　·　Enter 确认　·　右键撤回");
+        Info(Fmt($"已画 {chain.Steps.Count} 段　·　从 {chain.LastKey} 号键继续　·　Enter 确认　·　右键撤回"));
     }
 
     private void UndoChain()
@@ -132,14 +132,14 @@ public sealed partial class MainWindow
         else chain.Head = 0;
         chain.Hover = 0;
         UpdateChain(chain);
-        Info("已撤回　·　继续绘制或按 Esc 取消");
+        Info(Tr("已撤回　·　继续绘制或按 Esc 取消"));
     }
 
     private void FinishChain()
     {
         if (_chain is not { } chain) return;
         string token = ChainToken(chain);
-        Change([], [new(chain.Beat, token)], $"绘制连续星星，共 {chain.Steps.Count} 段");
+        Change([], [new(chain.Beat, token)], Fmt($"绘制连续星星，共 {chain.Steps.Count} 段"));
         SetTool(Tool.Select);
         Seek(At(_advance ? chain.Beat + Step : chain.Beat));
     }

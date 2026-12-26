@@ -2,17 +2,18 @@
 using Avalonia;
 using Avalonia.Input;
 using SkiaSharp;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private const string FreehandHint = "手绘星星   ·   按住 D 从圆盘外圈拖到终点   ·   松开鼠标识别";
+    private static string FreehandHint => Tr("手绘星星   ·   按住 D 从圆盘外圈拖到终点   ·   松开鼠标识别");
 
     private void ClearFreehandHint()
     {
         if (Status.Text == FreehandHint)
-            Info(_chain == null ? $"当前工具   ·   {_names[(int)_tool]}" : "连续绘制中   ·   Enter 确认   ·   Esc 取消");
+            Info(_chain == null ? Fmt($"当前工具   ·   {_names[(int)_tool]}") : Tr("连续绘制中   ·   Enter 确认   ·   Esc 取消"));
     }
 
     private Gesture NewDrawGesture(Point point, PointerPressedEventArgs e, double origin)
@@ -22,7 +23,7 @@ public sealed partial class MainWindow
         int key = FieldGeometry.KeyAt(Local(point));
         int? required = _chain is { LastKey: > 0 } chain ? chain.LastKey : _star?.Key;
         if (required.HasValue && key != required)
-            throw new ArgumentException($"请从 {required} 号键开始绘制。");
+            throw new ArgumentException(Fmt($"请从 {required} 号键开始绘制。"));
         gesture.Stroke.Add(Local(point));
         return gesture;
     }
@@ -33,7 +34,7 @@ public sealed partial class MainWindow
         _gesture = null;
         if (_chain != null) _chain.Hover = 0;
         if (active != null && active.Pointer.Captured == Field) active.Pointer.Capture(null);
-        Info("已取消本次手绘");
+        Info(Tr("已取消本次手绘"));
         Redraw();
     }
 
@@ -73,7 +74,7 @@ public sealed partial class MainWindow
     private void ReleaseFreehand(Gesture gesture)
     {
         var result = MatchStroke(gesture.Stroke)
-            ?? throw new ArgumentException("未识别到标准路径，请从外圈键位起笔并在外圈收笔。");
+            ?? throw new ArgumentException(Tr("未识别到标准路径，请从外圈键位起笔并在外圈收笔。"));
         if (_chain is { } chain)
         {
             AddChainStep(chain, result.Start, result.End, true, gesture.Flags, result.Path);
@@ -82,6 +83,6 @@ public sealed partial class MainWindow
         Place(Tool.Slide, _star?.Beat ?? CursorBeat, result.Start, _zone, gesture.Flags | (_star?.Flags ?? 0),
             result.End, drawnPath: result.Path);
         _star = null;
-        Info($"已识别星星 {result.Start}{result.Path}   ·   Ctrl+Z 撤销");
+        Info(Fmt($"已识别星星 {result.Start}{result.Path}   ·   Ctrl+Z 撤销"));
     }
 }

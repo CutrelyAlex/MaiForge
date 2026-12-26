@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -28,8 +29,7 @@ public sealed partial class MainWindow
         if (!_showTimeline) { _showTimeline = true; ApplyPanels(); }
         _tempoBeat = beat;
         Seek(At(beat));
-        var exists = Chart.Tempo.Changes.Any(c => c.Beat == beat);
-        TempoTitle.Text = $"{(exists ? "修改" : "插入")}变速点   ·   {Clock(_seconds)}";
+        RefreshTempoTitle();
         TempoValue.Text = Num(Chart.Tempo.BpmAt(beat));
         TempoError.IsVisible = false;
         TempoValue.Classes.Remove("invalidValue");
@@ -42,6 +42,12 @@ public sealed partial class MainWindow
             TempoValue.Focus();
             TempoValue.SelectAll();
         }, DispatcherPriority.Loaded);
+    }
+
+    private void RefreshTempoTitle()
+    {
+        var exists = Chart.Tempo.Changes.Any(c => c.Beat == _tempoBeat);
+        TempoTitle.Text = Fmt($"{(exists ? Tr("修改") : Tr("插入"))}变速点   ·   {Clock(At(_tempoBeat))}");
     }
 
     private void PositionTempo()
@@ -60,11 +66,11 @@ public sealed partial class MainWindow
             try
             {
                 var value = Number(TempoValue.Text);
-                if (value <= 0 || value > 1000000 || Num(value) == "0") throw new ArgumentException("BPM 必须大于 0 且不超过 1000000");
+                if (value <= 0 || value > 1000000 || Num(value) == "0") throw new ArgumentException(Tr("BPM 必须大于 0 且不超过 1000000"));
                 if (value != Chart.Tempo.BpmAt(_tempoBeat))
                 {
                     var text = ChartEdit.TempoAt(Doc, Chart, _tempoBeat, value);
-                    ReplaceDocument(text, "插入或修改变速点");
+                    ReplaceDocument(text, Tr("插入或修改变速点"));
                     Seek(At(_tempoBeat));
                 }
             }
@@ -102,9 +108,9 @@ public sealed partial class MainWindow
         IPointer? pointer = null;
         void Commit(decimal tempo)
         {
-            if (tempo is <= 0 or > 1000000) throw new ArgumentException("BPM 必须为有效正数。");
+            if (tempo is <= 0 or > 1000000) throw new ArgumentException(Tr("BPM 必须为有效正数。"));
             if (tempo == original) { UpdateCursor(false); return; }
-            ReplaceDocument(ChartEdit.TempoAt(Doc, Chart, segment, tempo), "修改当前速度段 BPM");
+            ReplaceDocument(ChartEdit.TempoAt(Doc, Chart, segment, tempo), Tr("修改当前速度段 BPM"));
             Seek(At(cursor));
         }
         BpmHandle.PointerPressed += (_, e) =>
@@ -169,7 +175,7 @@ public sealed partial class MainWindow
         var taps = new Queue<long>();
         var reading = Label("—   BPM", 36, "#7BE6D1");
         reading.HorizontalAlignment = HorizontalAlignment.Center;
-        var counter = Label("连续敲击至少两次，停顿三秒重新测量。", 12);
+        var counter = Label(Tr("连续敲击至少两次，停顿三秒重新测量。"), 12);
         decimal tempo = 0;
         void Tap()
         {
@@ -180,9 +186,9 @@ public sealed partial class MainWindow
             double seconds = Stopwatch.GetElapsedTime(taps.Peek(), now).TotalSeconds;
             tempo = taps.Count < 2 || seconds <= 0 ? 0 : Math.Round((decimal)(60 * (taps.Count - 1) / seconds), 2);
             reading.Text = tempo > 0 ? Num(tempo) + "  BPM" : "—   BPM";
-            counter.Text = $"已敲击 {taps.Count} 次   ·   停顿 3 秒重新测量";
+            counter.Text = Fmt($"已敲击 {taps.Count} 次   ·   停顿 3 秒重新测量");
         }
-        var button = Btn("敲击     Space", Tap);
+        var button = Btn(Tr("敲击     Space"), Tap);
         button.Height = 96;
         button.FontSize = 18;
         var stack = new StackPanel { Spacing = 14 };
@@ -196,7 +202,7 @@ public sealed partial class MainWindow
         AddHandler(KeyDownEvent, Down, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         try
         {
-            if (await Sheet("敲击测速", stack, ["填入起始 BPM", "取消"], accept: choice => choice != 1 || tempo > 0) == 1)
+            if (await Sheet(Tr("敲击测速"), stack, [Tr("填入起始 BPM"), Tr("取消")], accept: choice => choice != 1 || tempo > 0) == 1)
                 destination.Text = Num(tempo);
         }
         finally { RemoveHandler(KeyDownEvent, Down); _held.Remove(Key.Space); }

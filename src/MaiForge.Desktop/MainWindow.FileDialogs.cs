@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -19,10 +20,10 @@ public sealed partial class MainWindow
                 (await StorageProvider.OpenFolderPickerAsync(folder)).FirstOrDefault(),
             FilePickerSaveOptions save when StorageProvider.CanSave =>
                 await StorageProvider.SaveFilePickerAsync(save),
-            _ => throw new IOException("无法打开系统文件对话框。")
+            _ => throw new IOException(Tr("无法打开系统文件对话框。"))
         };
         if (selection == null) return null;
-        return selection.TryGetLocalPath() ?? throw new IOException("请选择可在本机访问的文件或文件夹。");
+        return selection.TryGetLocalPath() ?? throw new IOException(Tr("请选择可在本机访问的文件或文件夹。"));
     }
 
     private async Task<string?> PickPath(PickerOptions options)
@@ -38,13 +39,13 @@ public sealed partial class MainWindow
 
     private async Task<string?> ChooseFile(string title, string[] extensions)
     {
-        var filter = new FilePickerFileType("支持的文件") { Patterns = extensions.Select(e => "*" + e).ToArray() };
+        var filter = new FilePickerFileType(Tr("支持的文件")) { Patterns = extensions.Select(e => "*" + e).ToArray() };
         var path = await PickPath(new FilePickerOpenOptions
         {
             Title = title, FileTypeFilter = [filter], AllowMultiple = false
         });
         if (path != null && !extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
-            throw new IOException("请选择支持的文件格式。");
+            throw new IOException(Tr("请选择支持的文件格式。"));
         return path;
     }
 
@@ -54,16 +55,16 @@ public sealed partial class MainWindow
     private async Task<string?> ChooseOutput(string name)
     {
         string ext = Path.GetExtension(name);
-        var filter = new FilePickerFileType(ext[1..].ToUpperInvariant() + " 文件") { Patterns = ["*" + ext] };
+        var filter = new FilePickerFileType(ext[1..].ToUpperInvariant() + Tr(" 文件")) { Patterns = ["*" + ext] };
         var path = await PickPath(new FilePickerSaveOptions
         {
-            Title = "选择导出位置", SuggestedFileName = name, DefaultExtension = ext[1..],
+            Title = Tr("选择导出位置"), SuggestedFileName = name, DefaultExtension = ext[1..],
             FileTypeChoices = [filter], ShowOverwritePrompt = false
         });
         if (path == null) return null;
         if (!path.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) path += ext;
         if (File.Exists(path) || Directory.Exists(path))
-            throw new IOException("目标已存在，请更换导出文件名。");
+            throw new IOException(Tr("目标已存在，请更换导出文件名。"));
         return path;
     }
 
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
         if (!Directory.EnumerateFileSystemEntries(directory).Any() && Directory.GetParent(directory) != null)
             return directory;
         var name = new TextBox { Text = SafeName() };
-        var hint = Label("请为新建的子文件夹命名，原目录中的文件会保留。");
+        var hint = Label(Tr("请为新建的子文件夹命名，原目录中的文件会保留。"));
         var stack = new StackPanel { Spacing = 10 };
         stack.Children.Add(Label(directory));
         stack.Children.Add(name);
@@ -85,12 +86,12 @@ public sealed partial class MainWindow
             if (choice != 1) return true;
             var leaf = (name.Text ?? "").Trim();
             if (leaf is "" or "." or ".." || leaf.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || leaf.EndsWith('.'))
-            { hint.Text = "请填写有效的文件夹名。"; return false; }
+            { hint.Text = Tr("请填写有效的文件夹名。"); return false; }
             target = Path.Combine(directory, leaf);
             if (!File.Exists(target) && !Directory.Exists(target)) return true;
-            hint.Text = "同名文件或目录已存在。请更换名称。";
+            hint.Text = Tr("同名文件或目录已存在。请更换名称。");
             return false;
         }
-        return await Sheet("新建子文件夹", stack, ["继续", "取消"], accept: Validate) == 1 ? target : null;
+        return await Sheet(Tr("新建子文件夹"), stack, [Tr("继续"), Tr("取消")], accept: Validate) == 1 ? target : null;
     }
 }

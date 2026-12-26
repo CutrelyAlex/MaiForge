@@ -7,6 +7,7 @@ using Avalonia.Media;
 using MaiForge.Core;
 using MaiForge.Simai;
 using Transform = MaiForge.Simai.Transform;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -37,8 +38,8 @@ public sealed partial class MainWindow
         return row;
     }
     private static Grid RowOf(string label, Control content) => Pair(Label(label), content, "72,*");
-    private static readonly string[] ShapeNames = ["直线   −", "圆弧   >", "圆弧   <", "短弧   ^", "折线   v", "绕圈   p", "绕圈   q",
-            "大绕圈   pp", "大绕圈   qq", "闪电   s", "闪电   z", "扇形   w", "折返   V"];
+    private static string[] ShapeNames => [Tr("直线   −"), Tr("圆弧   >"), Tr("圆弧   <"), Tr("短弧   ^"), Tr("折线   v"), Tr("绕圈   p"), Tr("绕圈   q"),
+            Tr("大绕圈   pp"), Tr("大绕圈   qq"), Tr("闪电   s"), Tr("闪电   z"), Tr("扇形   w"), Tr("折返   V")];
     private static ComboBox Choice(string[] values, int selected = 0)
     {
         var box = new ComboBox { ItemsSource = values, SelectedIndex = Math.Max(0, selected), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -65,11 +66,11 @@ public sealed partial class MainWindow
     }
     private void TitleRow(string text) => Add(Label(text, 15, "#F3F5FB"),
         new Border { Height = 1, Background = Brush.Parse("#32353E") });
-    private TextBox Input(string label, string? value, bool stepper = false)
+    private TextBox Input(string label, string? value, bool stepper = false, bool duration = false)
     {
         var box = new TextBox { Text = value ?? "" };
         Avalonia.Automation.AutomationProperties.SetName(box, label);
-        Add(RowOf(label, stepper ? WithSteps(box, label) : box));
+        Add(RowOf(label, stepper ? WithSteps(box, label, duration) : box));
         return box;
     }
     private void RefreshInspector(bool explicitBatch = false)
@@ -77,6 +78,7 @@ public sealed partial class MainWindow
         // Keep the live drawing controls and their pending text when the active tab is reselected.
         if (_applyingProperty || _chain?.Preview.Parent != null) return;
         ClearShapePreview();
+        _projectInputs = null;
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
         InspectorFooter.IsVisible = false;
@@ -94,7 +96,7 @@ public sealed partial class MainWindow
         var items = Selection;
         if (items.Length > 1)
         {
-            var summary = Label($"已选 {items.Length} 个音符", 14, "#F3F5FB");
+            var summary = Label(Fmt($"已选 {items.Length} 个音符"), 14, "#F3F5FB");
             ToolTip.SetTip(summary, $"{Clock((double)items.Min(n => n.TimeSeconds))}   —   {Clock((double)items.Max(n => n.EndSeconds))}");
             Add(summary);
             BatchPanel();
@@ -109,11 +111,11 @@ public sealed partial class MainWindow
         int first = n == null ? _key : Notation.Key(n);
         int last = n != null && slide ? n.Branches[0].Segments[^1].Path[^1] - '0' : _endKey;
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
-        string Caption() => n == null ? "放置  " + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? "星星" : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}";
+        string Caption() => n == null ? Tr("放置  ") + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? Tr("星星") : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}";
         var caption = Label(Caption(), 15, "#F3F5FB");
         Add(caption, new Border { Height = 1, Background = Brush.Parse("#32353E") });
         TextBox? token = null;
-        if (n == null && _tool == Tool.Slide) Add(Btn("连续绘制    C", StartChain), Label("按住 D 在圆盘手绘形状。", 11));
+        if (n == null && _tool == Tool.Slide) Add(Btn(Tr("连续绘制    C"), StartChain), Label(Tr("按住 D 在圆盘手绘形状。"), 11));
         if (n != null)
         {
             token = new TextBox { Text = n.Token, FontFamily = new FontFamily("Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
@@ -122,7 +124,7 @@ public sealed partial class MainWindow
             {
                 string value = token.Text?.Trim() ?? "";
                 if (_applyingProperty || value == n.Token || !ReferenceEquals(Selection.FirstOrDefault(), n)) return;
-                Change([n], [n.At(value)], "修改音符写法");
+                Change([n], [n.At(value)], Tr("修改音符写法"));
             }
             token.KeyDown += (_, e) =>
             {
@@ -137,18 +139,18 @@ public sealed partial class MainWindow
         var end = Choice(keys, last - 1);
         var path = Choice(ShapeNames, Array.IndexOf(Notation.Shapes, shape));
         var zone = Choice(FieldGeometry.Zones, Array.IndexOf(FieldGeometry.Zones, n != null ? Notation.Zone(n) : _zone));
-        if (touch) Add(RowOf("触区", zone));
-        else if (slide && simple) Add(RowOf("起点 / 终点", Pair(origin, end)), RowOf("形状", path));
-        else if (!slide) Add(RowOf("键位", origin));
+        if (touch) Add(RowOf(Tr("触区"), zone));
+        else if (slide && simple) Add(RowOf(Tr("起点 / 终点"), Pair(origin, end)), RowOf(Tr("形状"), path));
+        else if (!slide) Add(RowOf(Tr("键位"), origin));
         if (!simple)
         {
-            Add(Btn("编辑分段与分支", () => Run(EditSegment)));
+            Add(Btn(Tr("编辑分段与分支"), () => Run(EditSegment)));
             if (n!.Branches.Any(b => b.Segments.Count > 1 || Notation.PathParts().Count(b.Segments[0].Path) > 1))
-                Add(Label("◆ 独立时值，可拖动调时　◇ 共用时值，按路径长度定位", 11));
+                Add(Label(Tr("◆ 独立时值，可拖动调时　◇ 共用时值，按路径长度定位"), 11));
         }
         int turnKey = shape == "V" && n != null ? Notation.PathParts().Match(n.Token).Value[1] - '0' : _turn;
-        var turn = Choice(["自动", .. keys], turnKey);
-        var turnRow = RowOf("V 折点", turn);
+        var turn = Choice([Tr("自动"), .. keys], turnKey);
+        var turnRow = RowOf(Tr("V 折点"), turn);
         if (slide && simple)
         {
             WireShapePreview(path, () => (origin.SelectedIndex + 1, end.SelectedIndex + 1, turn.SelectedIndex));
@@ -169,12 +171,12 @@ public sealed partial class MainWindow
             end.SelectionChanged += (_, _) => _endKey = end.SelectedIndex + 1;
             turn.SelectionChanged += (_, _) => _turn = turn.SelectedIndex;
         }
-        var start = n != null ? Input("起拍", Num(Math.Round(n.SlotBeat.ToDecimal(), 8))) : null;
+        var start = n != null ? Input(Tr("起拍"), Num(Math.Round(n.SlotBeat.ToDecimal(), 8))) : null;
         decimal Bpm() => Chart.Tempo.BpmAt(n?.Beat ?? CursorBeat);
         decimal Wait() => n == null ? _wait : Math.Round(n.Branches[0].WaitSeconds * Bpm() / 60, 6);
         decimal DurationBeats() => n == null ? _length : Math.Round((n.HoldLength?.Seconds ?? n.Branches[0].Segments[0].Duration.Seconds) * Bpm() / 60, 6);
-        var wait = slide && simple ? Input("等待 / 拍", Num(Wait()), true) : null;
-        var duration = timed && simple ? Input("时长 / 拍", Num(DurationBeats()), slide) : null;
+        var wait = slide && simple ? Input(Tr("等待 / 拍"), Num(Wait()), true) : null;
+        var duration = timed && simple ? Input(Tr("时长 / 拍"), Num(DurationBeats()), slide, duration: true) : null;
         bool syncing = false;
 
         void ChangeProperty(string value, Beat? at = null)
@@ -185,7 +187,7 @@ public sealed partial class MainWindow
             _applyingProperty = true;
             try
             {
-                Change([n], [new(beat, value, n.Stagger)], "修改属性");
+                Change([n], [new(beat, value, n.Stagger)], Tr("修改属性"));
                 n = Selection.Single();
                 caption.Text = Caption();
                 token!.Text = n.Token;
@@ -197,7 +199,7 @@ public sealed partial class MainWindow
         if (start != null)
             LiveNumber(start, () => Math.Round(n!.SlotBeat.ToDecimal(), 8), number =>
             {
-                if (number < 0) throw new ArgumentException("起拍不能小于 0。");
+                if (number < 0) throw new ArgumentException(Tr("起拍不能小于 0。"));
                 ChangeProperty(n!.Token, ChartEdit.Snap(number, Step));
                 if (wait != null) wait.Text = Num(Wait());
                 if (duration != null) duration.Text = Num(DurationBeats());
@@ -205,7 +207,7 @@ public sealed partial class MainWindow
         void Timing(decimal length, decimal delay)
         {
             if (length < 0 || slide && length == 0 || delay < 0 || length > 10000 || delay > 10000)
-                throw new ArgumentException("请检查等待和时长，星星时长必须大于 0。");
+                throw new ArgumentException(Tr("请检查等待和时长，星星时长必须大于 0。"));
             if (n == null) { _length = length; _wait = delay; return; }
             ChangeProperty(NoteActions.WithDuration(n, length, !slide || delay == 1 ? null : delay * 60 / Bpm()));
         }
@@ -213,16 +215,16 @@ public sealed partial class MainWindow
         if (duration != null) LiveNumber(duration, DurationBeats, value => Timing(value, slide ? Wait() : _wait));
         if (n == null)
         {
-            var advance = new CheckBox { Content = "放置后前进一格", IsChecked = _advance };
-            if (_tool == Tool.Tap) Add(Label("拖动调整落点，按住 Shift 拖动可连续铺 Tap。", 12));
+            var advance = new CheckBox { Content = Tr("放置后前进一格"), IsChecked = _advance };
+            if (_tool == Tool.Tap) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Tap。"), 12));
             if (_tool == Tool.Touch)
             {
-                var brush = new CheckBox { Content = "拖动连续放置 Touch", IsChecked = _paintTouch };
+                var brush = new CheckBox { Content = Tr("拖动连续放置 Touch"), IsChecked = _paintTouch };
                 brush.IsCheckedChanged += (_, _) => _paintTouch = brush.IsChecked == true;
                 Add(brush);
             }
             advance.IsCheckedChanged += (_, _) => _advance = advance.IsChecked == true;
-            Add(advance, Btn("在播放头放置", () =>
+            Add(advance, Btn(Tr("在播放头放置"), () =>
             {
                 Place(_tool, CursorBeat, _key, _zone, Modifiers(0), _endKey);
             }, true));
@@ -262,9 +264,9 @@ public sealed partial class MainWindow
                 }
                 foreach (var box in new[] { origin, end, path, turn }) Choose(box, ShapeToken);
             }
-            if (slide) Add(Btn("切换无头星", () => Flags(NoteFlags.Headless)),
-                Pair(Btn("反向", () => Map(Transform.Reverse)), Btn("续接星星", () => Run(AppendSlide))));
-            if (n.Kind == SimaiNoteKind.Tap) Add(Btn("切换星形 Tap", () => Flags(NoteFlags.Star)));
+            if (slide) Add(Btn(Tr("切换无头星"), () => Flags(NoteFlags.Headless)),
+                Pair(Btn(Tr("反向"), () => Map(Transform.Reverse)), Btn(Tr("续接星星"), () => Run(AppendSlide))));
+            if (n.Kind == SimaiNoteKind.Tap) Add(Btn(Tr("切换星形 Tap"), () => Flags(NoteFlags.Star)));
         }
     }
 
@@ -296,16 +298,16 @@ public sealed partial class MainWindow
             content.Children.Add(caption);
             btn.Content = content;
             if (on) { btn.BorderBrush = color; btn.Background = Brush.Parse("#353137"); }
-            string hint = $"{title}   {key}    ·    {(on ? "已启用，点击移除" : "点击添加")}";
+            string hint = $"{title}   {key}    ·    {(on ? Tr("已启用，点击移除") : Tr("点击添加"))}";
             ToolTip.SetTip(btn, hint);
             Avalonia.Automation.AutomationProperties.SetName(btn, hint);
             Grid.SetColumn(btn, grid.Children.Count);
             grid.Children.Add(btn);
         }
-        Icon(NoteFlags.Break, "绝赞", ToolIcons.Break, "B", "#FF9558");
-        Icon(NoteFlags.Ex, "保护套", ToolIcons.Ex, "X", "#7BDADC");
-        if (Notation.Key(n) == 0) Icon(NoteFlags.Firework, "烟花", ToolIcons.Firework, "F", "#FFD166");
-        if (slide) Icon(NoteFlags.SlideBreak, "星星绝赞", "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z", "S", "#FFB760");
+        Icon(NoteFlags.Break, Tr("绝赞"), ToolIcons.Break, "B", "#FF9558");
+        Icon(NoteFlags.Ex, Tr("保护套"), ToolIcons.Ex, "X", "#7BDADC");
+        if (Notation.Key(n) == 0) Icon(NoteFlags.Firework, Tr("烟花"), ToolIcons.Firework, "F", "#FFD166");
+        if (slide) Icon(NoteFlags.SlideBreak, Tr("星星绝赞"), "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z", "S", "#FFB760");
         return grid;
     }
 
@@ -357,15 +359,15 @@ public sealed partial class MainWindow
     {
         var notes = Selection;
         bool locked = notes.Any(Locked);
-        if (_tab == 1) Add(Label($"已选 {notes.Length} 个音符", 14, "#F3F5FB"));
-        if (locked) Add(Label("选区含锁定轨道，请先解锁。", 12, "#FFB78F"));
+        if (_tab == 1) Add(Label(Fmt($"已选 {notes.Length} 个音符"), 14, "#F3F5FB"));
+        if (locked) Add(Label(Tr("选区含锁定轨道，请先解锁。"), 12, "#FFB78F"));
         Button Operation(string name, Action action, bool available = true, string? hint = null)
         {
             var button = Btn(name, action);
             button.Classes.Add("operation");
             button.Padding = new Thickness(2, 3);
             button.IsEnabled = notes.Length > 0 && !locked && available;
-            string? tip = locked ? "请先解锁选中音符所在的轨道" : notes.Length == 0 ? "请先选择音符" : hint;
+            string? tip = locked ? Tr("请先解锁选中音符所在的轨道") : notes.Length == 0 ? Tr("请先选择音符") : hint;
             if (tip != null)
             {
                 ToolTip.SetTip(button, tip);
@@ -376,19 +378,19 @@ public sealed partial class MainWindow
 
         var markers = Section();
         markers.Spacing = 4;
-        foreach (var (flag, title) in new[] { (NoteFlags.Break, "绝赞"), (NoteFlags.Ex, "保护套"), (NoteFlags.SlideBreak, "星星绝赞"),
-            (NoteFlags.Firework, "烟花"), (NoteFlags.Star, "星头"), (NoteFlags.Headless, "无头星") })
+        foreach (var (flag, title) in new[] { (NoteFlags.Break, Tr("绝赞")), (NoteFlags.Ex, Tr("保护套")), (NoteFlags.SlideBreak, Tr("星星绝赞")),
+            (NoteFlags.Firework, Tr("烟花")), (NoteFlags.Star, Tr("星头")), (NoteFlags.Headless, Tr("无头星")) })
         {
             var eligible = notes.Where(n => NoteActions.Supports(n, flag)).ToArray();
             bool canAdd = eligible.Any(n => !NoteActions.FullyMarked(n, flag));
             bool canRemove = eligible.Any(n => Notation.Flags(n.Token).HasFlag(flag));
             string? reason = eligible.Length != 0 ? null : flag switch
             {
-                NoteFlags.Star => "仅适用于 Tap",
-                NoteFlags.Firework => "仅适用于 Touch 和 Touch Hold",
-                _ => "请选择星星"
+                NoteFlags.Star => Tr("仅适用于 Tap"),
+                NoteFlags.Firework => Tr("仅适用于 Touch 和 Touch Hold"),
+                _ => Tr("请选择星星")
             };
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("54,*,*,*"), ColumnSpacing = 4 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("62,*,*,*"), ColumnSpacing = 4 };
             row.Children.Add(Label(title, 12, eligible.Length == 0 ? "#777E8D" : "#C7CDDA"));
             void Mark(string verb, bool enabled, Action action, string tip)
             {
@@ -398,30 +400,30 @@ public sealed partial class MainWindow
                 Grid.SetColumn(button, row.Children.Count);
                 row.Children.Add(button);
             }
-            Mark("标记", canAdd, () => Flags(flag, true), canAdd ? $"统一标记{title}" : "已全部标记");
-            Mark("还原", canRemove, () => Flags(flag, false), canRemove ? $"清除{title}标记" : "没有可还原的标记");
-            Mark("反向", eligible.Length != 0, () => ApplyTo(n => NoteActions.Invert(n, flag), $"反向标记 · {title}"),
-                $"逐个切换{title}，已标记的还原，未标记的加上");
+            Mark(Tr("标记"), canAdd, () => Flags(flag, true), canAdd ? Fmt($"统一标记{title}") : Tr("已全部标记"));
+            Mark(Tr("还原"), canRemove, () => Flags(flag, false), canRemove ? Fmt($"清除{title}标记") : Tr("没有可还原的标记"));
+            Mark(Tr("反向"), eligible.Length != 0, () => ApplyTo(n => NoteActions.Invert(n, flag), Fmt($"反向标记 · {title}")),
+                Fmt($"逐个切换{title}，已标记的还原，未标记的加上"));
             markers.Children.Add(row);
         }
-        markers.Children.Add(Label("反向会逐个切换选中音符的标记。", 11));
+        markers.Children.Add(Label(Tr("反向会逐个切换选中音符的标记。"), 11));
 
         bool directional = notes.Any(n => n.Token[0] != 'C');
         bool simultaneous = notes.Any(n => n.Stagger != 0) || notes.GroupBy(n => n.SlotBeat).Any(g => g.Count() > 1);
-        Button MapButton(string name, Transform op) => Operation(name, () => Map(op), directional, "中心触区不参与旋转和镜像");
+        Button MapButton(string name, Transform op) => Operation(name, () => Map(op), directional, Tr("中心触区不参与旋转和镜像"));
         var position = Section(
-            Heading("旋转与镜像"),
-            Pair(MapButton("逆时针 45°", Transform.Counterclockwise), MapButton("顺时针 45°", Transform.Clockwise)),
-            Pair(MapButton("左右镜像", Transform.MirrorHorizontal), MapButton("上下镜像", Transform.MirrorVertical)),
-            Heading("时间与对齐"),
-            Pair(Operation("前移一格", () => Move(-1), notes.All(n => n.SlotBeat.CompareTo(Step) >= 0), "不能移到第 0 拍前"),
-                Operation("后移一格", () => Move(1))),
-            Pair(Operation("吸附网格", () => ApplyTo(n => n.Position() with { Beat = Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) }, "吸附网格"),
-                    notes.Any(n => Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) != n.SlotBeat), "按当前细分对齐最近的网格"),
-                Operation("对齐播放头", () => ApplyTo(n => n.Position() with { Beat = CursorBeat }, "对齐播放头"))),
-            Heading("音符转换"),
-            Pair(Operation("长按转连打", Jacks, notes.Any(n => n.HoldLength != null), "选择 Hold 或 Touch Hold"),
-                Operation("伪双押", Stagger, simultaneous, "选择同拍音符，或还原已有伪双押")));
+            Heading(Tr("旋转与镜像")),
+            Pair(MapButton(Tr("逆时针 45°"), Transform.Counterclockwise), MapButton(Tr("顺时针 45°"), Transform.Clockwise)),
+            Pair(MapButton(Tr("左右镜像"), Transform.MirrorHorizontal), MapButton(Tr("上下镜像"), Transform.MirrorVertical)),
+            Heading(Tr("时间与对齐")),
+            Pair(Operation(Tr("前移一格"), () => Move(-1), notes.All(n => n.SlotBeat.CompareTo(Step) >= 0), Tr("不能移到第 0 拍前")),
+                Operation(Tr("后移一格"), () => Move(1))),
+            Pair(Operation(Tr("吸附网格"), () => ApplyTo(n => n.Position() with { Beat = Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) }, Tr("吸附网格")),
+                    notes.Any(n => Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) != n.SlotBeat), Tr("按当前细分对齐最近的网格")),
+                Operation(Tr("对齐播放头"), () => ApplyTo(n => n.Position() with { Beat = CursorBeat }, Tr("对齐播放头")))),
+            Heading(Tr("音符转换")),
+            Pair(Operation(Tr("长按转连打"), Jacks, notes.Any(n => n.HoldLength != null), Tr("选择 Hold 或 Touch Hold")),
+                Operation(Tr("伪双押"), Stagger, simultaneous, Tr("选择同拍音符，或还原已有伪双押"))));
         position.Spacing = 3;
 
         var slides = notes.Where(Notation.IsSlide).ToArray();
@@ -431,17 +433,17 @@ public sealed partial class MainWindow
         bool singlePath = slides.Length > 0 && slides.All(n => n.Branches.Count == 1);
         string? connectIssue = SlideEditing.ConnectionIssue(notes);
         var paths = Section(
-            Heading("方向与等待"),
-            Pair(Operation("反转星星", () => Map(Transform.Reverse), singlePath, "同头星需要先拆分"),
-                Operation("等待 ¼ 拍", Quarter, singlePath && slides.All(n => n.Branches[0].Segments.Count == 1), "适用于只有一个时值的单分支星星")),
-            Heading("同头分支"),
-            Pair(Operation("合并同头星", () => Merge(false), merge, "选择同拍、同起点的多条星星"),
-                Operation("拆分同头星", () => Merge(true), split, "选择含多个分支的同头星")),
-            Heading("连续星星"),
-            Operation("合成连续星星", () => Run(ConnectSlides), connectIssue == null, connectIssue ?? "合成 FESTiVAL 连续星星"),
-            Operation("续接星星 / 添加分支", () => Run(AppendSlide), onlySlides && slides.Length == 1, "只选择一条星星"));
-        BatchTabs(("标记", markers), ("变换", position), ("星星", paths));
-        Add(new Border { Height = 1, Background = Brush.Parse("#32353E") }, Operation("删除选区", DeleteNotes));
+            Heading(Tr("方向与等待")),
+            Pair(Operation(Tr("反转星星"), () => Map(Transform.Reverse), singlePath, Tr("同头星需要先拆分")),
+                Operation(Tr("等待 ¼ 拍"), Quarter, singlePath && slides.All(n => n.Branches[0].Segments.Count == 1), Tr("适用于只有一个时值的单分支星星"))),
+            Heading(Tr("同头分支")),
+            Pair(Operation(Tr("合并同头星"), () => Merge(false), merge, Tr("选择同拍、同起点的多条星星")),
+                Operation(Tr("拆分同头星"), () => Merge(true), split, Tr("选择含多个分支的同头星"))),
+            Heading(Tr("连续星星")),
+            Operation(Tr("合成连续星星"), () => Run(ConnectSlides), connectIssue == null, connectIssue ?? Tr("合成 FESTiVAL 连续星星")),
+            Operation(Tr("续接星星 / 添加分支"), () => Run(AppendSlide), onlySlides && slides.Length == 1, Tr("只选择一条星星")));
+        BatchTabs((Tr("标记"), markers), (Tr("变换"), position), (Tr("星星"), paths));
+        Add(new Border { Height = 1, Background = Brush.Parse("#32353E") }, Operation(Tr("删除选区"), DeleteNotes));
     }
     private void SongPanel()
     {
@@ -454,18 +456,18 @@ public sealed partial class MainWindow
         int[] denominators = [1, 2, 4, 8, 16, 32];
         var count = Choice(Enumerable.Range(1, 32).Select(n => n.ToString()).ToArray(), _meter.Numerator - 1);
         var unit = Choice(denominators.Select(n => n.ToString()).ToArray(), Array.IndexOf(denominators, _meter.Denominator));
-        Avalonia.Automation.AutomationProperties.SetName(count, "每小节拍数");
-        Avalonia.Automation.AutomationProperties.SetName(unit, "拍号分母");
-        var signature = Pair(Label("拍号"), Pair(count, Pair(Label("/"), unit, "7,*"), "*,1.2*"), "48,*");
-        ToolTip.SetTip(signature, "每小节拍数 / 每拍音符时值。应用后调整网格与节拍器，保留原有音符时间。");
-        var song = Section(RowOf("曲名", title), RowOf("曲师", artist), RowOf("等级", level), RowOf("谱师", designer));
-        var timing = Section(RowOf("首拍 / 秒", first), RowOf("起始 BPM", bpm), signature,
-            Pair(Btn("此处设首拍", () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn("敲击测速", () => Run(() => TapTempo(bpm)))),
-            Btn("插入或变化变速点", EditTempoAtCursor), Label("Shift 拖动原曲可校准所有难度的首拍。", 12));
+        Avalonia.Automation.AutomationProperties.SetName(count, Tr("每小节拍数"));
+        Avalonia.Automation.AutomationProperties.SetName(unit, Tr("拍号分母"));
+        var signature = Pair(Label(Tr("拍号")), Pair(count, Pair(Label("/"), unit, "7,*"), "*,1.2*"), "48,*");
+        ToolTip.SetTip(signature, Tr("每小节拍数 / 每拍音符时值。应用后调整网格与节拍器，保留原有音符时间。"));
+        var song = Section(RowOf(Tr("曲名"), title), RowOf(Tr("曲师"), artist), RowOf(Tr("等级"), level), RowOf(Tr("谱师"), designer));
+        var timing = Section(RowOf(Tr("首拍 / 秒"), first), RowOf(Tr("起始 BPM"), bpm), signature,
+            Pair(Btn(Tr("此处设首拍"), () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn(Tr("敲击测速"), () => Run(() => TapTempo(bpm)))),
+            Btn(Tr("插入或变化变速点"), EditTempoAtCursor), Label(Tr("Shift 拖动原曲可校准所有难度的首拍。"), 12));
         var manage = Section(
-            Pair(Btn("新建难度", () => Run(() => AddDifficulty(false))), Btn("复制难度", () => Run(() => AddDifficulty(true)))),
-            Btn("更换音频", () => Run(Import)),
-            Pair(Btn("背景图片", () => Run(BackgroundImage)), Btn("背景视频", () => Run(BackgroundVideo))));
+            Pair(Btn(Tr("新建难度"), () => Run(() => AddDifficulty(false))), Btn(Tr("复制难度"), () => Run(() => AddDifficulty(true)))),
+            Btn(Tr("更换音频"), () => Run(Import)),
+            Pair(Btn(Tr("背景图片"), () => Run(BackgroundImage)), Btn(Tr("背景视频"), () => Run(BackgroundVideo))));
         void Apply()
         {
             var meter = new TimeSignature(count.SelectedIndex + 1, denominators[unit.SelectedIndex]);
@@ -476,7 +478,7 @@ public sealed partial class MainWindow
                 ("artist", artist.Text, Doc.Metadata.Artist), ("first", Num(Number(first.Text)), Num(Doc.Metadata.FirstBeatSeconds ?? 0)),
                 ("lv_" + _id, level.Text, Chart.Level), ("des_" + _id, designer.Text, Chart.Designer) })
                 if ((value ?? "") != (current ?? "")) text = ChartEdit.Field(text, key, value ?? "");
-            if (text != Doc.Text) ReplaceDocument(text, "修改工程信息");
+            if (text != Doc.Text) ReplaceDocument(text, Tr("修改工程信息"));
             if (_meter == meter) return;
             SetGridMeter(meter);
             if (_session != null) _session.SetMeter(meter);
@@ -485,11 +487,11 @@ public sealed partial class MainWindow
             RefreshHeader();
             RefreshInspector();
             UpdateCursor(false);
-            Info($"已应用拍号 {meter}   ·   每小节 {meter.Numerator} 拍，原有音符时间不变");
+            Info(Fmt($"已应用拍号 {meter}   ·   每小节 {meter.Numerator} 拍，原有音符时间不变"));
         }
 
-        var apply = Btn("应用工程信息", Apply);
-        ToolTip.SetTip(apply, "点击或在输入框中按 Enter 应用全部修改，再保存工程。");
+        var apply = Btn(Tr("应用工程信息"), Apply);
+        ToolTip.SetTip(apply, Tr("点击或在输入框中按 Enter 应用全部修改，再保存工程。"));
         var textFields = new[] { title, artist, level, designer }
             .Select(box => (Box: box, Original: box.Text ?? "")).ToArray();
         decimal originalFirst = Number(first.Text), originalBpm = Number(bpm.Text);
@@ -510,10 +512,10 @@ public sealed partial class MainWindow
             Mark(bpm, !validBpm || tempo != originalBpm, validBpm);
             Mark(count, count.SelectedIndex != originalCount);
             Mark(unit, unit.SelectedIndex != originalUnit);
-            string? problem = !validFirst ? "请填写有效的首拍秒数" : !validBpm ? "请检查起始 BPM" : null;
+            string? problem = !validFirst ? Tr("请填写有效的首拍秒数") : !validBpm ? Tr("请检查起始 BPM") : null;
             apply.IsEnabled = changes > 0 && problem == null;
             apply.Classes.Set("primary", apply.IsEnabled);
-            apply.Content = problem ?? (changes > 0 ? $"应用工程信息  ·  {changes} 项修改" : "应用工程信息");
+            apply.Content = problem ?? (changes > 0 ? Fmt($"应用工程信息  ·  {changes} 项修改") : Tr("应用工程信息"));
         }
         foreach (var box in new[] { title, artist, level, designer, first, bpm })
         {
@@ -527,8 +529,9 @@ public sealed partial class MainWindow
         }
         count.SelectionChanged += (_, _) => UpdatePending();
         unit.SelectionChanged += (_, _) => UpdatePending();
+        _projectInputs = new([title, artist, level, designer, first, bpm], count, unit);
         UpdatePending();
-        Add(Heading("曲目"), song, Heading("节奏"), timing, Heading("难度与媒体"), manage);
+        Add(Heading(Tr("曲目")), song, Heading(Tr("节奏")), timing, Heading(Tr("难度与媒体")), manage);
         InspectorFooter.Child = apply;
         InspectorFooter.IsVisible = true;
     }

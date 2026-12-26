@@ -5,6 +5,7 @@ using Avalonia.Media;
 using MaiForge.Simai;
 using Avalonia.Threading;
 using SkiaSharp;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -47,7 +48,7 @@ public sealed partial class MainWindow
     private void ManualCheck(AnalysisSlot slot)
     {
         FlushText();
-        if (Drafts.ContainsKey(_id)) { Error("请先修正当前难度的 Simai 错误"); return; }
+        if (Drafts.ContainsKey(_id)) { Error(Tr("请先修正当前难度的 Simai 错误")); return; }
         _ = CheckChart(slot, true, false);
     }
 
@@ -57,20 +58,20 @@ public sealed partial class MainWindow
         slot.Pending?.Cancel();
         using var job = slot.Pending = new CancellationTokenSource();
         RefreshWarningList();
-        string name = slot.Dynamic ? "动态" : "静态";
+        string name = slot.Dynamic ? Tr("动态") : Tr("静态");
         try
         {
-            if (manual) Info($"正在进行{name}无理检测…");
+            if (manual) Info(Fmt($"正在进行{name}无理检测…"));
             if (debounce) await Task.Delay(140, job.Token);
             var report = await Task.Run(() => MuriAnalysis.Run(scene, !slot.Dynamic, slot.Dynamic, job.Token), job.Token);
             if (job.IsCancellationRequested || _scene != scene || Drafts.ContainsKey(_id)) return;
             slot.Report = report;
             MergeWarnings();
-            if (manual) Info($"{name}检测完成   ·   {report.Issues.Length} 处提示   ·   无理 → 问题列表查看详情");
+            if (manual) Info(Fmt($"{name}检测完成   ·   {report.Issues.Length} 处提示   ·   无理 → 问题列表查看详情"));
             Redraw();
         }
         catch (OperationCanceledException) when (job.IsCancellationRequested) { }
-        catch (Exception e) { if (scene == _scene) Error($"{name}无理检测失败：{e.Message}"); }
+        catch (Exception e) { if (scene == _scene) Error(Fmt($"{name}无理检测失败：{e.Message}")); }
         finally
         {
             if (slot.Pending == job) { slot.Pending = null; RefreshWarningList(); }
@@ -95,13 +96,15 @@ public sealed partial class MainWindow
         RefreshWarnings();
     }
 
-    private readonly TextBlock _warningCheck = Label("✓", 15, "#74DDC5");
+    private TextBlock _warningCheck = null!;
     private static readonly IBrush RiskBrush = Brush.Parse("#FF8596"), CautionBrush = Brush.Parse("#FFB65E");
 
-    private void WireWarningControls(MenuItem menu)
+    private void BuildWarningMenu(MenuItem menu)
     {
-        var toggle = new MenuItem { Header = Pair(Label("显示 / 隐藏提示", 13, "#EBEDF4"), _warningCheck, "140,20"), StaysOpenOnClick = true };
-        Avalonia.Automation.AutomationProperties.SetName(toggle, "显示 / 隐藏提示");
+        _warningCheck = Label("✓", 15, "#74DDC5");
+        _warningCheck.IsVisible = _showWarnings;
+        var toggle = new MenuItem { Header = Pair(Label(Tr("显示 / 隐藏提示"), 13, "#EBEDF4"), _warningCheck, "140,20"), StaysOpenOnClick = true };
+        Avalonia.Automation.AutomationProperties.SetName(toggle, Tr("显示 / 隐藏提示"));
         toggle.Click += (_, _) =>
         {
             _showWarnings = !_showWarnings;
@@ -110,6 +113,10 @@ public sealed partial class MainWindow
             Redraw();
         };
         menu.Items.Add(toggle);
+    }
+
+    private void WireWarningControls()
+    {
         CodePane.SizeChanged += (_, _) => FitWarningNav();
         PrevWarning.Click += (_, _) => StepWarningPanel(-1);
         NextWarning.Click += (_, _) => StepWarningPanel(1);
@@ -125,10 +132,10 @@ public sealed partial class MainWindow
         Total.IsVisible = Bounds.Width >= (WarningNav.IsVisible ? 1340 : 1240);
         Volume.Width = compact ? 55 : 84;
         VolumeText.IsVisible = !compact;
-        OpenWarnings.Content = compact ? "无理" : $"无理 {_warnings.Length}";
+        OpenWarnings.Content = compact ? Tr("无理") : Fmt($"无理 {_warnings.Length}");
         bool narrow = CodePane.Bounds.Width is > 0 and < 222;
-        PrevError.Content = PrevWarning.Content = narrow ? "‹" : "上一个";
-        NextError.Content = NextWarning.Content = narrow ? "›" : "下一个";
+        PrevError.Content = PrevWarning.Content = narrow ? "‹" : Tr("上一个");
+        NextError.Content = NextWarning.Content = narrow ? "›" : Tr("下一个");
     }
 
     private void RefreshWarnings()
@@ -150,20 +157,20 @@ public sealed partial class MainWindow
         WarningPanel.Background = Brush.Parse(item.Caution ? "#342B21" : "#35212A");
         WarningChevron.Foreground = WarningCount.Foreground = WarningDetail.Foreground = item.Caution ? CautionBrush : RiskBrush;
         WarningCount.Text = $"{item.Severity}  {Array.IndexOf(_warnings, item) + 1}/{_warnings.Length}";
-        WarningDetail.Text = $"第 {loc.Line} 行 · 第 {loc.Column} 列　{item.Kind} {item.Pad}　{item.Delta}\n{item.HandHint ?? item.Reason}";
+        WarningDetail.Text = Fmt($"第 {loc.Line} 行 · 第 {loc.Column} 列　{item.KindLabel} {item.Pad}　{item.Delta}\n{item.HandHint ?? item.Reason}");
         ToolTip.SetTip(WarningJump, $"{WarningDetail.Text}\n{item.Detail}\n{EvidenceText(item)}");
         _presenter?.SetWarnings(_warnings.OrderByDescending(w => w.Caution).SelectMany(w =>
             (w.Participants.Length > 0 ? w.Participants : new[] { w.Target, w.Source }).Distinct()
             .Select(n => new WarningSpan(n.Span.Start - offset, n.Span.Length, w.Caution, w == item))).ToArray());
     }
 
-    private static string WarningTitle(MuriIssue x) => $"{x.Kind}   {x.Pad}    {x.Delta}";
+    private static string WarningTitle(MuriIssue x) => $"{x.KindLabel}   {x.Pad}    {x.Delta}";
     internal static string EvidenceText(MuriIssue x)
     {
-        if (x.Kind == MuriKind.多押) return $"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Actual ?? x.Time)}";
-        var text = $"期望 {Clock(x.Expected)}";
-        if (x.Candidate is double estimate) text += $"　静态 {(estimate - x.Expected) * 1000:+0;-0;0} ms";
-        if (x.Actual is double actual) text += $"　模拟 {Clock(actual)}（{x.Delta}）";
+        if (x.Kind == MuriKind.多押) return Fmt($"独立计数 {x.Hands} 押　·　模拟时间 {Clock(x.Actual ?? x.Time)}");
+        var text = Fmt($"期望 {Clock(x.Expected)}");
+        if (x.Candidate is double estimate) text += Fmt($"　静态 {(estimate - x.Expected) * 1000:+0;-0;0} ms");
+        if (x.Actual is double actual) text += Fmt($"　模拟 {Clock(actual)}（{x.Delta}）");
         return text;
     }
 
@@ -197,10 +204,10 @@ public sealed partial class MainWindow
     {
         if (_warningWindow == null) return;
         bool ready = !_pendingText && _draftAnalysis == null && !Drafts.ContainsKey(_id);
-        string status = _pendingText ? "正在解析 Simai…" :
-            !ready ? "请先修正当前难度的 Simai 错误" :
-            _staticCheck.Pending != null || _dynamicCheck.Pending != null ? "检测中…" :
-            _staticCheck.Report == null && _dynamicCheck.Report == null ? "当前难度尚未检测" : "已完成的检测没有发现风险";
+        string status = _pendingText ? Tr("正在解析 Simai…") :
+            !ready ? Tr("请先修正当前难度的 Simai 错误") :
+            _staticCheck.Pending != null || _dynamicCheck.Pending != null ? Tr("检测中…") :
+            _staticCheck.Report == null && _dynamicCheck.Report == null ? Tr("当前难度尚未检测") : Tr("已完成的检测没有发现风险");
         _warningWindow.Refresh(Difficulty(_id), ready ? _warnings : [], ready ? _locatedWarning : null, status, ready);
     }
 
@@ -214,7 +221,7 @@ public sealed partial class MainWindow
     private void JumpWarning(int direction)
     {
         FlushText();
-        if (_warnings.Length == 0) { Info("当前没有可定位的无理提示"); return; }
+        if (_warnings.Length == 0) { Info(Tr("当前没有可定位的无理提示")); return; }
         int i = _locatedWarning != null && Math.Abs(_seconds - _locatedWarning.Time) < .001
             ? Array.IndexOf(_warnings, _locatedWarning) : -1;
         if (i >= 0) i = (i + direction + _warnings.Length) % _warnings.Length;
@@ -279,7 +286,7 @@ public sealed partial class MainWindow
         d.Label(item.Severity + "   " + WarningTitle(item) + "   ·   " + item.Evidence, new(left + 12, Top + 15), 12, item.Caution ? 0xFFB65Eu : 0xFF9199u, SKTextAlign.Left);
         var detail = item.Detail.Length > 29 ? item.Detail[..28] + "…" : item.Detail;
         d.Label(detail, new(left + 12, Top + 33), 11, 0xF6E8E9, SKTextAlign.Left);
-        d.Label($"{Clock(item.Time)}   ·   单击定位音符", new(left + 12, Top + 50), 11, 0xC9BED0, SKTextAlign.Left);
+        d.Label(Fmt($"{Clock(item.Time)}   ·   单击定位音符"), new(left + 12, Top + 50), 11, 0xC9BED0, SKTextAlign.Left);
     }
 
     private void DrawWarningCard(Ink d, float w, float h)
@@ -291,7 +298,8 @@ public sealed partial class MainWindow
         var p = FieldGeometry.Zone(item.Pad);
         float scale = Playfield.Scale(w, h, _display.Zoom);
         var anchor = new SKPoint(w / 2 + p.X * scale, h / 2 + p.Y * scale);
-        const float width = 149, height = 56;
+        float width = InterfaceLanguage.Current == InterfaceLanguage.Default ? 149 : Math.Min(205, w - 24);
+        const float height = 56;
         bool left = p.X <= 0;
         float x = left ? 10 : w - width - 10;
         float y = Math.Clamp(anchor.Y - height / 2, left ? 10 : Math.Min(86, h - height - 10), h - height - 10);
@@ -303,7 +311,7 @@ public sealed partial class MainWindow
         d.Ring(anchor, 4, accent);
         d.Box(x, y, width, height, item.Caution ? 0xF12E251Au : 0xF1261B25u, 6);
         d.Box(x, y + 7, 3, height - 14, accent, 1);
-        d.Label($"{item.Severity}  {item.Kind}  {item.Delta}", new(x + 10, y + 16), 11, accent, SKTextAlign.Left);
+        d.Label($"{item.Severity}  {item.KindLabel}  {item.Delta}", new(x + 10, y + 16), 11, accent, SKTextAlign.Left);
         d.Label(item.Pad + " · " + item.Reason, new(x + 10, y + 37), 11, 0xFFEAF0, SKTextAlign.Left);
     }
 }

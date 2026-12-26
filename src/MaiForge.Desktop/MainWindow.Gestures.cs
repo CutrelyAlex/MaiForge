@@ -5,6 +5,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -122,7 +123,7 @@ public sealed partial class MainWindow
                         SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < Top;
                         surface.Cursor = overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
-                        if (overAudio && !_overAudio) Info("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐");
+                        if (overAudio && !_overAudio) Info(Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
                         _overAudio = overAudio;
                     }
                     return;
@@ -137,20 +138,20 @@ public sealed partial class MainWindow
                     return;
                 }
                 if (g.Mode == Drag.Audio)
-                    Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消");
+                    Info(Fmt($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消"));
                 else if (g.Mode == Drag.Marker)
                 {
-                    Info($"标记   {Clock(MovingMarkerTime(g))}   ·   松手移动，再次右键移除");
+                    Info(Fmt($"标记   {Clock(MovingMarkerTime(g))}   ·   松手移动，再次右键移除"));
                 }
                 else if (g.Mode == Drag.Scrub) Seek(g.ScrubTime, false);
                 else if (g.Mode == Drag.Pan) _origin = Math.Max(StartTime - 1, g.Origin - (g.To.X - g.From.X) / _pps);
                 else
                 {
-                    string target = field ? _tool is Tool.Touch or Tool.TouchHold ? ZoneAt(Local(g.To)) : $"{KeyAt(Local(g.To))} 号键"
-                        : $"拍位 {SnapAt(Time(g.To.X))}    轨道 {Row(g.To.Y)}";
+                    string target = field ? _tool is Tool.Touch or Tool.TouchHold ? ZoneAt(Local(g.To)) : Fmt($"{KeyAt(Local(g.To))} 号键")
+                        : Fmt($"拍位 {SnapAt(Time(g.To.X))}    轨道 {Row(g.To.Y)}");
                     if (_pressDelay == null)
                         Info(g.Mode == Drag.Place && PlacementTool(field, g.From.Y) is Tool.Hold or Tool.TouchHold
-                            ? "预览长条   ·   松手后再单击确定尾端   ·   Esc 取消" : $"{target}     ·     松手提交     Esc 取消");
+                            ? Tr("预览长条   ·   松手后再单击确定尾端   ·   Esc 取消") : Fmt($"{target}     ·     松手提交     Esc 取消"));
                 }
                 Redraw();
             };
@@ -194,7 +195,7 @@ public sealed partial class MainWindow
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
                 {
                     SetLaneHeight(RowHeight * (float)Math.Pow(1.2, e.Delta.Y), e.GetPosition(surface).Y);
-                    Info($"轨道宽度  {RowHeight / DefaultLaneHeight:P0}   ·   Alt + 滚轮缩放   ·   Shift + 滚轮上下滚动");
+                    Info(Fmt($"轨道宽度  {RowHeight / DefaultLaneHeight:P0}   ·   Alt + 滚轮缩放   ·   Shift + 滚轮上下滚动"));
                 }
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
                     LaneScroll.Value -= (e.Delta.Y + e.Delta.X) * RowHeight * 2;
@@ -256,7 +257,7 @@ public sealed partial class MainWindow
         e.Handled = true;
         if (_hold is { } draft)
         {
-            if (right) { CancelGesture(); Info("已取消长条"); return; }
+            if (right) { CancelGesture(); Info(Tr("已取消长条")); return; }
             if (buttons.IsLeftButtonPressed && (field && draft.FieldX != null || !field && p.Y >= Top && p.X >= Gutter))
                 CommitHold(HoldAt(draft, field, p));
             return;
@@ -269,7 +270,7 @@ public sealed partial class MainWindow
         if (_chain != null)
         {
             if (right && field) { UndoChain(); return; }
-            if (!field) { Info("正在绘制连续星星，Enter 确认，Esc 取消"); return; }
+            if (!field) { Info(Tr("正在绘制连续星星，Enter 确认，Esc 取消")); return; }
             if (Local(p).Length is < 320 or > 578 || !buttons.IsLeftButtonPressed) return;
         }
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
@@ -285,7 +286,7 @@ public sealed partial class MainWindow
         }
         if (field && !_preview && _held.Contains(Avalonia.Input.Key.D) && Record.IsChecked != true && buttons.IsLeftButtonPressed)
         {
-            if (Local(p).Length is < 320 or > 578) { Error("请从外圈键位起笔。"); return; }
+            if (Local(p).Length is < 320 or > 578) { Error(Tr("请从外圈键位起笔。")); return; }
             BeforeEdit();
             _gesture = NewDrawGesture(p, e, origin);
             if (_chain != null) _chain.Hover = 0;
@@ -316,7 +317,7 @@ public sealed partial class MainWindow
                 int lane = _rows[row - 1];
                 if (!list.Add(lane)) list.Remove(lane);
                 if (list == _locked) RefreshBatch();
-                Info(list == _locked ? "切换轨道锁定   ·   仅限制可视化编辑" : "已切换轨道可见性");
+                Info(list == _locked ? Tr("切换轨道锁定   ·   仅限制可视化编辑") : Tr("已切换轨道可见性"));
             }
             else SelectNotes(Chart.Notes.Where(n => Occupies(n, row)));
             Redraw();
@@ -340,14 +341,14 @@ public sealed partial class MainWindow
             tempoTarget = change.Seconds;
             Seek(change.Seconds, false);
             mode = Drag.Scrub;
-            Info($"变速   {change.Before:0.###} → {change.After:0.###} BPM   ·   {Clock(change.Seconds)}");
+            Info(Fmt($"变速   {change.Before:0.###} → {change.After:0.###} BPM   ·   {Clock(change.Seconds)}"));
         }
         else if (!field && p.Y < Ruler && (marker = ClosestMarker(p.X)) != -1)
         {
             if (right)
             {
                 _marks.RemoveAt(marker);
-                TimelineChanged(); Info("已移除标记"); return;
+                TimelineChanged(); Info(Tr("已移除标记")); return;
             }
             if (_transport.Running) PauseAndUpdate(false);
             mode = Drag.Marker;
@@ -355,9 +356,9 @@ public sealed partial class MainWindow
         else if (!field && p.Y < Ruler && (e.ClickCount >= 2 || right))
         {
             double time = MarkerTime(origin + (p.X - Gutter) / _pps);
-            if (MarkerAt(time) >= 0) { Info("该位置已有标记"); return; }
+            if (MarkerAt(time) >= 0) { Info(Tr("该位置已有标记")); return; }
             _marks.Add(time);
-            TimelineChanged(); Info("拖动标记移动，再次右键移除"); return;
+            TimelineChanged(); Info(Tr("拖动标记移动，再次右键移除")); return;
         }
         else if (!field && (p.Y < Top || _preview))
         {
@@ -402,7 +403,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 if (!allSelected) SelectNotes(picked);
-                if (picked.Length > 1) Info($"同拍 {n.Kind} 共 {picked.Length} 个，圆盘或 Simai 可单独选择。");
+                if (picked.Length > 1) Info(Fmt($"同拍 {n.Kind} 共 {picked.Length} 个，圆盘或 Simai 可单独选择。"));
                 mode = hit.Value.Tail && (_drawSlides || !Notation.IsSlide(n)) ? Drag.Stretch : Drag.Move;
             }
             else mode = Drag.Box;
@@ -418,7 +419,7 @@ public sealed partial class MainWindow
 
     private void Release(Gesture g)
     {
-        if (g.Revision != _editor.Revision) throw new InvalidOperationException("谱面已更新，请重新操作。");
+        if (g.Revision != _editor.Revision) throw new InvalidOperationException(Tr("谱面已更新，请重新操作。"));
         var a = g.From; var b = g.To;
         bool drag = Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 4;
         var area = new Rect(a, b).Normalize();
@@ -434,13 +435,13 @@ public sealed partial class MainWindow
                 if (g.AudioShift == 0) return;
                 var adjusted = (Doc.Metadata.FirstBeatSeconds ?? 0) - (decimal)g.AudioShift;
                 var next = SimaiDocument.Parse(ChartEdit.Field(Doc.Text, "first", Num(adjusted)), Doc.HasUtf8Bom);
-                if (_editor.Apply(next, _editor.Selected, "校准原曲"))
+                if (_editor.Apply(next, _editor.Selected, Tr("校准原曲")))
                 {
                     _draftRedo = null;
                     _origin = g.Origin - g.AudioShift;
                     _seconds = Math.Max(StartTime, _seconds - g.AudioShift);
                     Reload(followCursor: false);
-                    Info($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {Num(adjusted)} 秒   ·   Ctrl+Z 撤销");
+                    Info(Fmt($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {Num(adjusted)} 秒   ·   Ctrl+Z 撤销"));
                 }
                 return;
             case Drag.Scrub: Seek(g.ScrubTime, false); return;
@@ -455,12 +456,12 @@ public sealed partial class MainWindow
                 if (target == g.MarkerStart) return;
                 if (MarkerAt(target) >= 0)
                 {
-                    Info("该位置已有标记，已保留原位置");
+                    Info(Tr("该位置已有标记，已保留原位置"));
                     return;
                 }
                 _marks[g.MarkerIndex] = target;
                 TimelineChanged();
-                Info($"标记   {Clock(target)}   ·   再次右键移除");
+                Info(Fmt($"标记   {Clock(target)}   ·   再次右键移除"));
                 return;
             case Drag.Box:
             case Drag.Delete:
@@ -470,13 +471,13 @@ public sealed partial class MainWindow
                     : g.Hit is { } picked ? HitNotes(picked, g.OnField) : Array.Empty<SimaiNote>();
                 if (g.Mode == Drag.Delete)
                 {
-                    if (notes.Length > 0) Change(notes, [], "擦除音符");
+                    if (notes.Length > 0) Change(notes, [], Tr("擦除音符"));
                 }
                 else
                 {
                     SelectNotes(g.Mods.HasFlag(KeyModifiers.Control) ? Selection.Concat(notes) : notes);
                     if (!drag && !g.OnField) Seek(At(start), false);
-                    Info($"选中 {_selected.Count} 个音符   ·   B 绝赞   ·   X 保护套   ·   Delete 删除");
+                    Info(Fmt($"选中 {_selected.Count} 个音符   ·   B 绝赞   ·   X 保护套   ·   Delete 删除"));
                 }
                 return;
             case Drag.Draw:
@@ -512,7 +513,7 @@ public sealed partial class MainWindow
                 if (!g.OnField && tool is Tool.Tap or Tool.Touch)
                 {
                     var placements = TapTargets(g, tool).ToArray();
-                    if (placements.Length == 0) throw new ArgumentException("笔刷范围过长，请缩小选区。");
+                    if (placements.Length == 0) throw new ArgumentException(Tr("笔刷范围过长，请缩小选区。"));
                     if (placements.Length == 1)
                     {
                         var tap = placements[0];
@@ -522,7 +523,7 @@ public sealed partial class MainWindow
                     {
                         var run = placements.Select(t => new Placement(t.Beat,
                             Notation.SetFlags(tool == Tool.Touch ? _zone : t.Key.ToString(), g.Flags)));
-                        Change([], run, $"连续放置 {placements.Length} 个音符");
+                        Change([], run, Fmt($"连续放置 {placements.Length} 个音符"));
                         Seek(At(finish));
                     }
                     return;
@@ -532,7 +533,7 @@ public sealed partial class MainWindow
                     if (!drag && _star == null)
                     {
                         _star = (first, start, g.Flags);
-                        Info("星星起点 " + first + "    ·    单击终点，Esc 取消");
+                        Info(Tr("星星起点 ") + first + Tr("    ·    单击终点，Esc 取消"));
                         return;
                     }
                     if (_star is { } head)
@@ -567,7 +568,7 @@ public sealed partial class MainWindow
                         text = temp.Token;
                     }
                     return new Placement(n.SlotBeat + delta, text, n.Stagger);
-                }, "移动选区");
+                }, Tr("移动选区"));
                 Seek(At(note.SlotBeat + delta));
                 return;
             case Drag.Stretch when note != null:
@@ -579,12 +580,12 @@ public sealed partial class MainWindow
                         if (!drag) Seek(join.JoinTime);
                         if (!drag || Types || Row(b.Y) is < 1 or > 8 || Row(a.Y) == Row(b.Y))
                         {
-                            Info("空心节点共用总时长，按路径长度定位。在按键位视图上下拖动可换键。");
+                            Info(Tr("空心节点共用总时长，按路径长度定位。在按键位视图上下拖动可换键。"));
                             return;
                         }
                         var part = SlideEditing.Steps(token)[join.SharedStep];
                         token = SlideEditing.Edit(token, part, part.Shape, end, part.Turn, part.Suffix);
-                        Change([note], [note.At(token)], "调整连续星星中间键位");
+                        Change([note], [note.At(token)], Tr("调整连续星星中间键位"));
                         return;
                     }
                     int index = g.Hit!.Value.Segment;
@@ -595,7 +596,7 @@ public sealed partial class MainWindow
                     if (!g.OnField && Math.Abs(a.X - b.X) > 3)
                     {
                         decimal duration = Chart.Tempo.SecondsAt(finish) - segment.StartSeconds;
-                        if (duration <= 0) throw new ArgumentException("请将终点拖到等待或上段结束之后。");
+                        if (duration <= 0) throw new ArgumentException(Tr("请将终点拖到等待或上段结束之后。"));
                         var branch = note.Branches[step.Branch];
                         var bpm = Chart.Tempo.BpmAt(note.Beat);
                         time = Notation.Length(Notation.Beats(duration * bpm / 60));
@@ -612,7 +613,7 @@ public sealed partial class MainWindow
                     decimal beats = (Chart.Tempo.SecondsAt(finish) - note.TimeSeconds) * Chart.Tempo.BpmAt(note.Beat) / 60;
                     token = NoteActions.WithDuration(note, Math.Round(beats, 6));
                 }
-                Change([note], [note.At(token)], "调整终点");
+                Change([note], [note.At(token)], Tr("调整终点"));
                 return;
         }
     }

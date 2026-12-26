@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using MaiForge.Core;
 using MaiForge.Simai;
 using Transform = MaiForge.Simai.Transform;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -101,7 +102,7 @@ public sealed partial class MainWindow
             line++;
             start = i + 1;
         }
-        Caret.Text = $"行 {line}   列 {cursor - start + 1}";
+        Caret.Text = Fmt($"行 {line}   列 {cursor - start + 1}");
     }
     private void FollowText()
     {
@@ -139,11 +140,11 @@ public sealed partial class MainWindow
         try
         {
             var next = SimaiDocument.Parse(ChartEdit.ReplaceBody(Doc, SourceChart, body), Doc.HasUtf8Bom);
-            _editor.Apply(next, [], "Simai 文本");
+            _editor.Apply(next, [], Tr("Simai 文本"));
             Drafts.Remove(_id);
             Reload(true);
             if (Code.IsFocused) FollowText();
-            Info("文本已同步到圆盘和时间轴");
+            Info(Tr("文本已同步到圆盘和时间轴"));
         }
         catch (Exception ex)
         {
@@ -156,7 +157,7 @@ public sealed partial class MainWindow
     private void BeforeEdit()
     {
         FlushText();
-        if (Drafts.ContainsKey(_id)) throw new InvalidOperationException("请先修正本难度的文本，或撤销草稿。");
+        if (Drafts.ContainsKey(_id)) throw new InvalidOperationException(Tr("请先修正本难度的文本，或撤销草稿。"));
         if (_transport.Running) Pause();
     }
     private void History(bool redo)
@@ -174,11 +175,11 @@ public sealed partial class MainWindow
         {
             _draftRedo = (_id, draft);
             Reload();
-            Info("已回到上次有效文本");
+            Info(Tr("已回到上次有效文本"));
             return;
         }
         BeforeEdit();
-        if (Drafts.Count > 0) throw new InvalidOperationException("请先修复其他难度的草稿。");
+        if (Drafts.Count > 0) throw new InvalidOperationException(Tr("请先修复其他难度的草稿。"));
         var oldFirst = Doc.Metadata.FirstBeatSeconds ?? 0;
         if (!(redo ? _editor.Redo() : _editor.Undo())) return;
         if (_editor.ActiveDifficulty is { } id) _id = id;
@@ -187,7 +188,7 @@ public sealed partial class MainWindow
         _origin += shift;
         if (cursor.HasValue) _seconds = Math.Max(StartTime, cursor.Value);
         Reload(followCursor: shift == 0);
-        Info(redo ? "已重做" : "已撤销");
+        Info(redo ? Tr("已重做") : Tr("已撤销"));
     }
     private void ReplaceDocument(string text, string description, string? difficulty = null)
     {
@@ -205,20 +206,20 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         var old = remove.ToArray();
-        if (old.Any(n => Locked(n))) throw new InvalidOperationException("选区中有锁定轨道，请先解锁。");
+        if (old.Any(n => Locked(n))) throw new InvalidOperationException(Tr("选区中有锁定轨道，请先解锁。"));
         var additions = insert.ToArray();
-        if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException("目标轨道已锁定。");
+        if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         if (_editor.Change(_id, old, additions, message))
         {
             _draftRedo = null;
             Reload();
-            Info(message + "   ·   Ctrl+Z 撤销");
+            Info(message + Tr("   ·   Ctrl+Z 撤销"));
         }
     }
     private SimaiNote[] RequireNotes()
     {
         BeforeEdit();
-        return Selection.Length > 0 ? Selection : throw new InvalidOperationException("请先单击音符或在时间轴上拖框选择。");
+        return Selection.Length > 0 ? Selection : throw new InvalidOperationException(Tr("请先单击音符或在时间轴上拖框选择。"));
     }
     private void ApplyTo(Func<SimaiNote, Placement> action, string description)
     {
@@ -228,51 +229,51 @@ public sealed partial class MainWindow
     private void Flags(NoteFlags flag, bool? enabled = null)
     {
         var notes = RequireNotes();
-        Change(notes, NoteActions.Toggle(notes, flag, enabled), $"已转换 {notes.Length} 个音符");
+        Change(notes, NoteActions.Toggle(notes, flag, enabled), Fmt($"已转换 {notes.Length} 个音符"));
     }
-    private void Map(Transform transform) => ApplyTo(n => n.At(Notation.Map(n, transform, Chart.Tempo.BpmAt(n.Beat))), "已变换选区");
-    private void Move(int sign) => ApplyTo(n => n.Position() with { Beat = sign > 0 ? n.SlotBeat + Step : n.SlotBeat - Step }, "移动一格");
-    private void DeleteNotes() => Change(RequireNotes(), [], "删除选区");
+    private void Map(Transform transform) => ApplyTo(n => n.At(Notation.Map(n, transform, Chart.Tempo.BpmAt(n.Beat))), Tr("已变换选区"));
+    private void Move(int sign) => ApplyTo(n => n.Position() with { Beat = sign > 0 ? n.SlotBeat + Step : n.SlotBeat - Step }, Tr("移动一格"));
+    private void DeleteNotes() => Change(RequireNotes(), [], Tr("删除选区"));
     private void Copy(bool cut)
     {
         var notes = RequireNotes();
         var origin = notes.Min(n => n.SlotBeat);
         _clipboard = notes.Select(n => n.Position() with { Beat = n.SlotBeat - origin }).ToArray();
         if (cut) DeleteNotes();
-        Info($"{(cut ? "已剪切" : "已复制")} {notes.Length} 个音符   ·   移动播放头后 Ctrl+V 粘贴");
+        Info(Fmt($"{(cut ? Tr("已剪切") : Tr("已复制"))} {notes.Length} 个音符   ·   移动播放头后 Ctrl+V 粘贴"));
     }
     private void Paste()
     {
-        if (_clipboard.Length == 0) throw new ArgumentException("请先复制要粘贴的音符。");
+        if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
         var origin = CursorBeat;
-        Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), "粘贴选区");
+        Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区"));
     }
     private void Jacks()
     {
         var notes = RequireNotes();
-        Change(notes, notes.SelectMany(n => NoteActions.Jacks(n, Step, Chart.Tempo)), "长按转连打");
+        Change(notes, notes.SelectMany(n => NoteActions.Jacks(n, Step, Chart.Tempo)), Tr("长按转连打"));
     }
     private void Stagger()
     {
         var notes = RequireNotes();
-        Change(notes, NoteActions.PseudoEach(notes), "切换伪双押");
+        Change(notes, NoteActions.PseudoEach(notes), Tr("切换伪双押"));
     }
     private void Merge(bool split)
     {
         var notes = RequireNotes();
-        Change(notes, split ? notes.SelectMany(NoteActions.Split) : NoteActions.Merge(notes), split ? "拆分同头星" : "合并同头星");
+        Change(notes, split ? notes.SelectMany(NoteActions.Split) : NoteActions.Merge(notes), split ? Tr("拆分同头星") : Tr("合并同头星"));
     }
     private void Quarter()
     {
         ApplyTo(n => !Notation.IsSlide(n) ? n.Position() : n.At(NoteActions.WithDuration(n,
             n.Branches[0].Segments[0].Duration.Seconds * Chart.Tempo.BpmAt(n.Beat) / 60m,
-            15 / Chart.Tempo.BpmAt(n.Beat))), "星星等待 ¼ 拍");
+            15 / Chart.Tempo.BpmAt(n.Beat))), Tr("星星等待 ¼ 拍"));
     }
     private NoteFlags Modifiers(KeyModifiers mods) => Notation.Modifiers(mods.HasFlag(KeyModifiers.Control),
         mods.HasFlag(KeyModifiers.Alt), (BreakLock.IsChecked == true ? NoteFlags.Break : 0) | (ExLock.IsChecked == true ? NoteFlags.Ex : 0));
     private string DurationCode(decimal beats, Beat start, bool slide)
     {
-        if (beats < 0 || beats > 10000 || slide && beats == 0) throw new ArgumentException("请检查音符时长。");
+        if (beats < 0 || beats > 10000 || slide && beats == 0) throw new ArgumentException(Tr("请检查音符时长。"));
         var code = Notation.Length(Notation.Beats(beats));
         return slide && _wait != 1 ? $"[{Num(_wait * 60 / Chart.Tempo.BpmAt(start))}##" + code[1..] : code;
     }
@@ -290,7 +291,7 @@ public sealed partial class MainWindow
         };
         _key = key; _zone = zone; _endKey = end;
         token = Notation.SetFlags(token, flags);
-        Change([], [new(start, token, stagger)], "放置 " + token);
+        Change([], [new(start, token, stagger)], Tr("放置 ") + token);
         Seek(At(next || _advance ? start + Step : start));
     }
 }

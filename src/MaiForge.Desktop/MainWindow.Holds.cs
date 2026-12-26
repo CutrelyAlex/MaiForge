@@ -4,6 +4,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -45,8 +46,8 @@ public sealed partial class MainWindow
     {
         _hold = draft;
         var length = HoldBeats(draft);
-        Info(length > 0 ? $"长条  {length:0.###} 拍   ·   再次单击确定尾端   ·   右键或 Esc 取消"
-            : "请将尾端移至起点之后   ·   右键或 Esc 取消", length <= 0);
+        Info(length > 0 ? Fmt($"长条  {length:0.###} 拍   ·   再次单击确定尾端   ·   右键或 Esc 取消")
+            : Tr("请将尾端移至起点之后   ·   右键或 Esc 取消"), length <= 0);
         Redraw();
     }
 
@@ -97,6 +98,6 @@ public sealed partial class MainWindow
         d.Ring(p, 55, length > 0 ? 0xCF70F5DBu : 0xCFFF7D72u, 9);
         var at = new SKPoint(p.X * .62f, p.Y * .62f + (p.Length < 75 ? 95 : 0));
         d.Box(at.X - 114, at.Y - 28, 228, 56, 0xEE14202A, 8);
-        d.Label(length > 0 ? $"{length:0.###} 拍" : "无效时长", at, 38, 0xE4FBFF);
+        d.Label(length > 0 ? Fmt($"{length:0.###} 拍") : Tr("无效时长"), at, 38, 0xE4FBFF);
     }
 }

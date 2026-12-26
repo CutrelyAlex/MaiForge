@@ -4,6 +4,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using System.IO.Compression;
 using System.Text;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -17,7 +18,7 @@ public sealed partial class MainWindow
         FlushText();
         if (_take.Count > 0) Pause();
         if (!Dirty) return true;
-        int choice = await Dialog("有未保存的修改", [Label("继续前是否保存当前工程？放弃会同时删除本次恢复草稿。")], "保存", "放弃修改", "取消");
+        int choice = await Dialog(Tr("有未保存的修改"), [Label(Tr("继续前是否保存当前工程？放弃会同时删除本次恢复草稿。"))], Tr("保存"), Tr("放弃修改"), Tr("取消"));
         if (choice == 1) return await SaveProject(false);
         if (choice != 2) return false;
         if (_session != null) await _session.DiscardDraftAsync();
@@ -70,24 +71,24 @@ public sealed partial class MainWindow
         if (!await CanLeave()) return;
         ResetSong(new(SimaiDocument.Parse(Blank)), null, "新工程", null, null);
         SelectTab(2);
-        Info("新工程   ·   导入音频后可调整 BPM 和首拍偏移");
+        Info(Tr("新工程   ·   导入音频后可调整 BPM 和首拍偏移"));
     }
 
     private async Task Import()
     {
-        string? path = await ChooseFile("导入音频", AudioExtensions);
+        string? path = await ChooseFile(Tr("导入音频"), AudioExtensions);
         if (path == null) return;
         bool blank = _source == "内置练习" && !Dirty;
         if (!blank && Chart.Notes.Count > 0)
         {
-            int choice = await Dialog("导入音频", [Label(Path.GetFileName(path))], "用于当前谱面", "新建空谱", "取消");
+            int choice = await Dialog(Tr("导入音频"), [Label(Path.GetFileName(path))], Tr("用于当前谱面"), Tr("新建空谱"), Tr("取消"));
             if (choice is not (1 or 2)) return;
             blank = choice == 2;
         }
         if (blank && !await CanLeave()) return;
         Pause();
         Layout.IsEnabled = false;
-        Info("解码音频并生成波形…");
+        Info(Tr("解码音频并生成波形…"));
         var audio = await AudioTrack.Load(path);
         if (blank || _session == null && !_editor.IsDirty && _source == "新工程")
         {
@@ -97,27 +98,27 @@ public sealed partial class MainWindow
         _track = audio; _mediaDirty = true;
         SelectTab(2);
         RefreshHeader(); Redraw();
-        Info("音频已载入   ·   设置 BPM 和首拍后点击“应用工程信息”");
+        Info(Tr("音频已载入   ·   设置 BPM 和首拍后点击“应用工程信息”"));
     }
     private async Task ChooseSkin()
     {
-        var folder = await ChooseFolder("选择包含 tap.png 和 star.png 的皮肤目录");
+        var folder = await ChooseFolder(Tr("选择包含 tap.png 和 star.png 的皮肤目录"));
         if (folder == null) return;
         ApplySkin(folder);
     }
     private void ApplySkin(string? folder)
     {
-        if (folder == null) throw new IOException("皮肤尚未安装。请选择其他皮肤目录。");
+        if (folder == null) throw new IOException(Tr("皮肤尚未安装。请选择其他皮肤目录。"));
         _art.LoadSkin(folder);
         BreakIcon.InvalidateVisual();
         ExIcon.InvalidateVisual();
         Redraw();
         LocalMedia.RememberSkin(folder);
-        Info("皮肤  ·  " + Path.GetFileName(folder) + "    " + _art.Skin.Count + " 张贴图");
+        Info(Tr("皮肤  ·  ") + SkinLabel(folder) + "    " + _art.Skin.Count + Tr(" 张贴图"));
     }
     private async Task BackgroundImage()
     {
-        var file = await ChooseFile("导入背景图", ImageExtensions);
+        var file = await ChooseFile(Tr("导入背景图"), ImageExtensions);
         if (file == null) return;
         _art.LoadBackground(file); _background = file; _mediaDirty = true;
         Redraw(); RefreshHeader();
@@ -135,11 +136,11 @@ public sealed partial class MainWindow
     }
     private async Task BackgroundVideo()
     {
-        var file = await ChooseFile("导入背景视频（仅画面）", VideoExtensions);
+        var file = await ChooseFile(Tr("导入背景视频（仅画面）"), VideoExtensions);
         if (file == null) return;
         SetVideo(file); _mediaDirty = true;
         Redraw(); RefreshHeader();
-        Info("已载入背景视频。关闭判定区可查看完整背景。");
+        Info(Tr("已载入背景视频。关闭判定区可查看完整背景。"));
     }
 
     private static string? ResolveMedia(string root, string? name, string[] extensions, params string[] stems)
@@ -147,7 +148,7 @@ public sealed partial class MainWindow
         if (name != null)
         {
             if (Path.GetFileName(name) != name || !extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase))
-                throw new FormatException("工程的素材路径或类型无效。");
+                throw new FormatException(Tr("工程的素材路径或类型无效。"));
             var file = Path.Combine(root, name);
             return File.Exists(file) ? file : null;
         }
@@ -178,16 +179,16 @@ public sealed partial class MainWindow
     }
     private async Task Open()
     {
-        var file = await ChooseFile("打开谱面或压缩包", [".txt", ".zip", ".adx"]);
+        var file = await ChooseFile(Tr("打开谱面或压缩包"), [".txt", ".zip", ".adx"]);
         if (file == null || !await CanLeave()) return;
         await ImportProject(file);
     }
     private async Task OpenFolder()
     {
-        var folder = await ChooseFolder("打开包含 maidata.txt 的工程文件夹");
+        var folder = await ChooseFolder(Tr("打开包含 maidata.txt 的工程文件夹"));
         if (folder == null) return;
         if (!File.Exists(Path.Combine(folder, "maidata.txt")))
-            throw new IOException("所选目录中找不到 maidata.txt。");
+            throw new IOException(Tr("所选目录中找不到 maidata.txt。"));
         if (!await CanLeave()) return;
         await ImportProject(folder);
     }
@@ -200,7 +201,7 @@ public sealed partial class MainWindow
             try
             {
                 Layout.IsEnabled = false;
-                Info("正在读取 " + Path.GetFileName(path));
+                Info(Tr("正在读取 ") + Path.GetFileName(path));
                 var source = await ChartPackage.ExtractAsync(path, temp.FullName);
                 var previous = _editor;
                 await ReadSong(source, true);
@@ -208,7 +209,7 @@ public sealed partial class MainWindow
                 _archiveRoot = temp.FullName;
                 _source = Path.GetFileName(path);
                 RefreshHeader();
-                if (Drafts.Count == 0 && _track != null) Info("压缩包已打开   ·   保存时选择工程目录，原压缩包保持不变");
+                if (Drafts.Count == 0 && _track != null) Info(Tr("压缩包已打开   ·   保存时选择工程目录，原压缩包保持不变"));
             }
             finally
             {
@@ -233,7 +234,7 @@ public sealed partial class MainWindow
                 session = await MaiForgeProjectSession.OpenAsync(root);
                 if (session.HasPendingRecovery)
                 {
-                    int action = await Dialog("发现恢复草稿", [Label(file)], "恢复", "丢弃草稿", "取消");
+                    int action = await Dialog(Tr("发现恢复草稿"), [Label(file)], Tr("恢复"), Tr("丢弃草稿"), Tr("取消"));
                     if (action == 1) session.RestoreDraft();
                     else if (action == 2) await session.DiscardDraftAsync();
                     else return;
@@ -248,9 +249,9 @@ public sealed partial class MainWindow
             if (broken.Count == 0) throw;
             var first = broken.OrderBy(pair => snapshot.Difficulties.ToList().FindIndex(d => d.Id == pair.Key)).First();
             var issue = snapshot.AnalyzeBody(first.Key, first.Value).Errors.FirstOrDefault();
-            string detail = issue == null ? error.Message : $"{Difficulty(first.Key)} 正文第 {issue.Location.Line} 行第 {issue.Location.Column} 列　{issue.Message}";
-            if (await Dialog("部分难度需要修正", [Label(detail), Label("问题难度以原文草稿打开。预览会跳过错误音符并估算缺失的分隔，修复后请另存新工程。")],
-                "打开修复副本", "取消") != 1) return;
+            string detail = issue == null ? error.Message : Fmt($"{Difficulty(first.Key)} 正文第 {issue.Location.Line} 行第 {issue.Location.Column} 列　{issue.Message}");
+            if (await Dialog(Tr("部分难度需要修正"), [Label(detail), Label(Tr("问题难度以原文草稿打开。预览会跳过错误音符并估算缺失的分隔，修复后请另存新工程。"))],
+                Tr("打开修复副本"), Tr("取消")) != 1) return;
             session = null;
             editor = new SimaiDocumentEditor(snapshot);
             drafts = broken;
@@ -264,7 +265,7 @@ public sealed partial class MainWindow
             else if (choices.Length > 1)
             {
                 var box = Choice(choices.Select(f => Path.GetFileName(f)).ToArray());
-                if (await Dialog("选择工程音频", [box], "导入", "取消") != 1) return;
+                if (await Dialog(Tr("选择工程音频"), [box], Tr("导入"), Tr("取消")) != 1) return;
                 audio = choices[box.SelectedIndex];
             }
         }
@@ -275,11 +276,11 @@ public sealed partial class MainWindow
         string? warning = null;
         if (audio != null)
         {
-            Info("正在载入音频…");
+            Info(Tr("正在载入音频…"));
             try { decoded = await AudioTrack.Load(audio); }
             catch (Exception ex) { warning = ex.Message; }
         }
-        else if (session?.ProjectFile.AudioFile != null) warning = "找不到工程音频，请重新导入。";
+        else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
         ResetSong(editor, session, Path.GetFileName(file), decoded, background);
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
@@ -289,11 +290,11 @@ public sealed partial class MainWindow
         {
             foreach (var pair in drafts) Drafts.Add(pair.Key, pair.Value);
             _id = Doc.Difficulties.First(d => drafts.ContainsKey(d.Id)).Id; Reload();
-            Error("修复副本    ·    待修正难度 " + string.Join("、", drafts.Keys.Select(Difficulty)));
+            Error(Tr("修复副本    ·    待修正难度 ") + string.Join("、", drafts.Keys.Select(Difficulty)));
             return;
         }
         if (warning != null) Error(warning);
-        else Info("已打开 " + file);
+        else Info(Tr("已打开 ") + file);
     }
 
     private async Task<bool> SaveProject(bool copy)
@@ -303,22 +304,22 @@ public sealed partial class MainWindow
         string? target = null;
         if (_session == null || copy)
         {
-            target = await ChooseDestinationFolder("选择新建或空的工程文件夹");
+            target = await ChooseDestinationFolder(Tr("选择新建或空的工程文件夹"));
             if (target == null) return false;
         }
         string destination = target ?? _session!.RootDirectory;
-        if (await Dialog("确认保存工程", [Label("保存位置"), Label(Path.Combine(destination, "maidata.txt"), 14, "#71E2C7"),
-            Label(target == null ? "保存全部难度和工程信息，替换前备份旧谱面。" : "新工程会包含谱面、音频和背景素材。")], "保存", "取消") != 1) return false;
+        if (await Dialog(Tr("确认保存工程"), [Label(Tr("保存位置")), Label(Path.Combine(destination, "maidata.txt"), 14, "#71E2C7"),
+            Label(target == null ? Tr("保存全部难度和工程信息，替换前备份旧谱面。") : Tr("新工程会包含谱面、音频和背景素材。"))], Tr("保存"), Tr("取消")) != 1) return false;
         Layout.IsEnabled = false;
         await WriteProject(target);
-        Info("已保存   ·   " + _session!.ChartPath);
+        Info(Tr("已保存   ·   ") + _session!.ChartPath);
         return true;
     }
     private string SafeName() => string.Concat((Doc.Metadata.Title ?? "MaiForge").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
     private void CheckDrafts()
     {
         FlushText();
-        if (Drafts.Count > 0) throw new InvalidOperationException("请先修正以下难度的草稿 " + string.Join("、", Drafts.Keys.Select(Difficulty)));
+        if (Drafts.Count > 0) throw new InvalidOperationException(Tr("请先修正以下难度的草稿 ") + string.Join("、", Drafts.Keys.Select(Difficulty)));
     }
     private static async Task<string?> StageMedia(string? source, string directory, string stem)
     {
@@ -381,7 +382,7 @@ public sealed partial class MainWindow
             }
             await session.SaveAsync();
         }
-        else throw new InvalidOperationException("请选择工程目录。");
+        else throw new InvalidOperationException(Tr("请选择工程目录。"));
         _session = session;
         if (_track != null && session.ProjectFile.AudioFile is { } name)
             _track = _track with { Path = Path.Combine(session.RootDirectory, name) };
@@ -401,7 +402,7 @@ public sealed partial class MainWindow
     private static void RequireEmpty(string path)
     {
         if (File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
-            throw new IOException("目标目录非空，请选择空目录或新建目录。");
+            throw new IOException(Tr("目标目录非空，请选择空目录或新建目录。"));
     }
     private static void PublishDirectory(string staging, string target)
     {
@@ -443,7 +444,7 @@ public sealed partial class MainWindow
             await using var output = zip.CreateEntry("track.ogg", CompressionLevel.NoCompression).Open();
             await encoder.StandardOutput.BaseStream.CopyToAsync(output);
             await encoder.WaitForExitAsync();
-            if (encoder.ExitCode != 0) throw new IOException("ADX 音频转换失败  " + await log);
+            if (encoder.ExitCode != 0) throw new IOException(Tr("ADX 音频转换失败  ") + await log);
         }
         finally { Ffmpeg.Stop(encoder); }
     }

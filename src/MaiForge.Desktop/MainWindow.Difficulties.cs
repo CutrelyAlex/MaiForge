@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -47,7 +48,7 @@ public sealed partial class MainWindow
                 "2" => "#69DB95", "3" => "#FFD464", "4" => "#FF7780", "6" => "#F4F1FF", _ => "#C79AFF"
             };
             var level = string.IsNullOrWhiteSpace(chart.Level) ? "#" + id : chart.Level.Trim();
-            string hint = $"{Difficulty(id)}   {level}   ·   难度编号 {id}" + (current ? "   ·   当前难度" : "");
+            string hint = Fmt($"{Difficulty(id)}   {level}   ·   难度编号 {id}") + (current ? Tr("   ·   当前难度") : "");
             var button = new Button
             {
                 Tag = id, Height = 26, MinWidth = 42, MaxWidth = 82,
@@ -75,6 +76,6 @@ public sealed partial class MainWindow
         CancelGesture();
         Reload();
         Field.Focus();
-        Info($"已切换到 {Difficulty(id)}" + (Drafts.ContainsKey(id) ? "   ·   有待修正的文本" : ""));
+        Info(Fmt($"已切换到 {Difficulty(id)}") + (Drafts.ContainsKey(id) ? Tr("   ·   有待修正的文本") : ""));
     }
 }

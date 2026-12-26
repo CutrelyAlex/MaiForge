@@ -3,30 +3,35 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
 internal enum MuriKind { 外键, 撞尾, 叠键, 内屏, 多押 }
 
 internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Source, string Pad, double Expected,
-    double? Candidate, double? Actual, string Detail, int Hands = 0)
+    double? Candidate, double? Actual, string DetailText, int Hands = 0)
 {
     public SimaiNote[] Participants { get; init; } = [];
-    public string? HandHint { get; init; }
-    public bool Caution => Actual == null || HandHint != null;
-    public string Severity => Caution ? "警告" : "高风险";
+    public FormattableString? Hint { get; init; }
+    public string? HandHint => Hint == null ? null : Fmt(Hint);
+    public string Detail => Kind != MuriKind.内屏 ? DetailText : DetailText == "扇形三路提前完成"
+        ? Tr("扇形三路提前完成") : DetailText.Replace("(跳过)", Tr("(跳过)"));
+    public string KindLabel => Tr(Kind.ToString());
+    public bool Caution => Actual == null || Hint != null;
+    public string Severity => Caution ? Tr("警告") : Tr("高风险");
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
-    public string Evidence => Candidate.HasValue ? Actual.HasValue ? "静态 + 动态" : "静态候选" : "动态模拟";
-    public string Delta => Kind == MuriKind.多押 ? $"{Hands} 押" :
+    public string Evidence => Candidate.HasValue ? Actual.HasValue ? Tr("静态 + 动态") : Tr("静态候选") : Tr("动态模拟");
+    public string Delta => Kind == MuriKind.多押 ? Fmt($"{Hands} 押") :
         $"{((Actual ?? Candidate) - Expected) * 1000:+0;-0;0} ms";
     public string Reason => Kind switch
     {
-        MuriKind.外键 => "起滑可能误触按键",
-        MuriKind.撞尾 => "滑动途经按键",
-        MuriKind.叠键 => "同区按键间隔过短",
-        MuriKind.内屏 => "其他动作提前完成星星",
-        _ when HandHint != null => "大手或可合并触区",
-        _ => "模拟占手超过两只"
+        MuriKind.外键 => Tr("起滑可能误触按键"),
+        MuriKind.撞尾 => Tr("滑动途经按键"),
+        MuriKind.叠键 => Tr("同区按键间隔过短"),
+        MuriKind.内屏 => Tr("其他动作提前完成星星"),
+        _ when Hint != null => Tr("大手或可合并触区"),
+        _ => Tr("模拟占手超过两只")
     };
 }
 

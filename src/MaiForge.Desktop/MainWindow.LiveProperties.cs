@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -15,14 +16,14 @@ public sealed partial class MainWindow
     private bool _applyingProperty, _stepping;
     private (int Start, string Path)? _shapePreview;
 
-    private Grid WithSteps(TextBox box, string label)
+    private Grid WithSteps(TextBox box, string label, bool duration = false)
     {
         Button Stepper(int direction)
         {
             var button = Btn(direction < 0 ? "−" : "+", () =>
             {
                 decimal next = Number(box.Text) + direction;
-                if (next < 0 || next == 0 && label.Contains("时长")) return;
+                if (next < 0 || next == 0 && duration) return;
                 _stepping = true;
                 try { box.Text = Num(next); }
                 finally { _stepping = false; }
@@ -30,7 +31,7 @@ public sealed partial class MainWindow
             void Enable()
             {
                 bool valid = TryNumber(box.Text, out var value);
-                button.IsEnabled = valid && (direction < 0 ? (label.Contains("时长") ? value > 1 : value >= 1) : value < 10000);
+                button.IsEnabled = valid && (direction < 0 ? (duration ? value > 1 : value >= 1) : value < 10000);
             }
             box.TextChanging += (_, _) => Enable();
             Enable();
@@ -38,7 +39,7 @@ public sealed partial class MainWindow
             button.Focusable = false;
             button.FontSize = 16;
             button.Classes.Add("flat");
-            string tip = label.Split(' ')[0] + (direction > 0 ? "增加一拍" : "减少一拍");
+            string tip = label.Split(' ')[0] + (direction > 0 ? Tr("增加一拍") : Tr("减少一拍"));
             AutomationProperties.SetName(button, tip);
             ToolTip.SetTip(button, tip);
             return button;
@@ -150,7 +151,7 @@ public sealed partial class MainWindow
         };
         box.DropDownClosed += (_, _) => ClearShapePreview();
         box.DetachedFromVisualTree += (_, _) => ClearShapePreview();
-        ToolTip.SetTip(box, "悬停预览形状，单击确认");
+        ToolTip.SetTip(box, Tr("悬停预览形状，单击确认"));
     }
 
     private void DrawShapePreview(Ink d, int first, string shape)

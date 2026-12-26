@@ -5,13 +5,14 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MaiForge.Simai;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
     private DraftAnalysis? _draftAnalysis;
-    private string _draftFailure = "请检查谱面正文。";
+    private string _draftFailure = Tr("请检查谱面正文。");
     private int _issueIndex;
 
     // Preserve each fold across reparses without making a collapsed warning hide a new syntax error.
@@ -22,7 +23,7 @@ public sealed partial class MainWindow
             void Update()
             {
                 chevron.RenderTransform = new RotateTransform(details.IsVisible ? 0 : -90);
-                string action = (details.IsVisible ? "收起" : "展开") + name;
+                string action = (details.IsVisible ? Tr("收起") : Tr("展开")) + Tr(name);
                 AutomationProperties.SetName(header, action);
                 ToolTip.SetTip(header, action);
             }
@@ -31,6 +32,7 @@ public sealed partial class MainWindow
                 details.IsVisible = !details.IsVisible;
                 Update();
             };
+            _refreshLanguage += Update;
             Update();
         }
         Wire(FoldError, ErrorChevron, ErrorJump, "错误详情");
@@ -71,8 +73,8 @@ public sealed partial class MainWindow
         _presenter?.Track();
         var issues = _draftAnalysis.Errors;
         var issue = issues[_issueIndex];
-        ErrorCount.Text = $"错误 {_issueIndex + 1}/{issues.Count}";
-        ErrorDetail.Text = $"第 {issue.Location.Line} 行 · 第 {issue.Location.Column} 列　{issue.Message}";
+        ErrorCount.Text = Fmt($"错误 {_issueIndex + 1}/{issues.Count}");
+        ErrorDetail.Text = Fmt($"第 {issue.Location.Line} 行 · 第 {issue.Location.Column} 列　{issue.Message}");
         ToolTip.SetTip(Syntax, ErrorDetail.Text);
     }
 

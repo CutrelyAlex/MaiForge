@@ -5,6 +5,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -33,7 +34,7 @@ internal sealed partial class WarningWindow : Window
         Problems.ItemTemplate = new FuncDataTemplate<MuriIssue>((item, _) =>
         {
             if (item == null) return null; // A virtualized row may lose its data while being recycled.
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("54,82,*,Auto"), ColumnSpacing = 5 };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("67,82,*,Auto"), ColumnSpacing = 5 };
             void Cell(string text, string color, int column)
             {
                 var label = new TextBlock
@@ -46,7 +47,7 @@ internal sealed partial class WarningWindow : Window
             }
             Cell(item.Severity, item.Caution ? "#FFB65E" : "#FF8596", 0);
             Cell(MainWindow.Clock(item.Time), "#C5CDDD", 1);
-            Cell($"{item.Kind}    {item.Pad}", "#E9ECF4", 2);
+            Cell($"{item.KindLabel}    {item.Pad}", "#E9ECF4", 2);
             Cell(item.Delta, "#C5CDDD", 3);
             return grid;
         });
@@ -60,14 +61,21 @@ internal sealed partial class WarningWindow : Window
         };
     }
 
+    internal void InvalidateLabels()
+    {
+        _sync = true;
+        try { _items = []; Problems.ItemsSource = null; }
+        finally { _sync = false; }
+    }
+
     internal void Refresh(string difficulty, MuriIssue[] issues, MuriIssue? selected, string status, bool allowCheck)
     {
         _sync = true;
         try
         {
-            Heading.Text = $"无理问题列表    ·    {difficulty}";
-            Summary.Text = issues.Length == 0 ? "当前难度" :
-                $"高风险 {issues.Count(x => !x.Caution)}     警告 {issues.Count(x => x.Caution)}";
+            Heading.Text = Fmt($"无理问题列表    ·    {difficulty}");
+            Summary.Text = issues.Length == 0 ? Tr("当前难度") :
+                Fmt($"高风险 {issues.Count(x => !x.Caution)}     警告 {issues.Count(x => x.Caution)}");
             Empty.Text = status;
             Empty.IsVisible = issues.Length == 0;
             Scan.IsEnabled = Simulate.IsEnabled = allowCheck;
@@ -84,14 +92,14 @@ internal sealed partial class WarningWindow : Window
                 Reason.Text = selected.HandHint ?? selected.Reason;
                 Reason.Foreground = Brush.Parse(selected.Caution ? "#FFB65E" : "#FF8596");
                 Involved.Text = selected.Detail;
-                Evidence.Text = $"原谱 {loc.Line} 行 {loc.Column} 列   ·   {selected.Evidence}\n{MainWindow.EvidenceText(selected)}";
+                Evidence.Text = Fmt($"原谱 {loc.Line} 行 {loc.Column} 列   ·   {selected.Evidence}\n{MainWindow.EvidenceText(selected)}");
             }
             else
             {
                 Reason.Foreground = Brush.Parse("#C0C9D6");
-                Reason.Text = issues.Length == 0 ? "检测结果随当前难度更新" : "点选问题可同步查看 Simai、圆盘和时间轴";
+                Reason.Text = issues.Length == 0 ? Tr("检测结果随当前难度更新") : Tr("点选问题可同步查看 Simai、圆盘和时间轴");
                 Involved.Text = "";
-                Evidence.Text = "按双手操作估算，负值表示提前触发。";
+                Evidence.Text = Tr("按双手操作估算，负值表示提前触发。");
             }
             Involved.IsVisible = selected != null;
         }

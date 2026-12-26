@@ -3,8 +3,10 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -12,7 +14,7 @@ namespace MaiForge.Desktop;
 internal enum CheckTiming { Manual, Save, PlayOrPreview, Edit }
 
 internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, CheckTiming Dynamic = CheckTiming.PlayOrPreview,
-    decimal MoveDelay = StudioSettings.DefaultMoveDelay)
+    decimal MoveDelay = StudioSettings.DefaultMoveDelay, string Language = InterfaceLanguage.Default)
 {
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
@@ -23,7 +25,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
         var value = JsonSerializer.Deserialize<StudioSettings>(File.ReadAllText(SettingsPath)) ?? new();
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
-            value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay);
+            value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
+            InterfaceLanguage.Normalize(value.Language));
     }
 
     internal void Save()
@@ -43,72 +46,171 @@ public sealed partial class MainWindow
 {
     private StudioSettings _settings = new();
 
+    private static Border Rule() => new() { Height = 1, Background = Brush.Parse("#343740") };
+
+    private static TextBlock SettingTitle(string title) =>
+        new() { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#F1F4FA") };
+
+    private static TabItem SettingPage(string title, string icon, params Control[] children)
+    {
+        var glyph = new Avalonia.Controls.Shapes.Path
+        {
+            Width = 16, Height = 16, Data = Geometry.Parse(icon), Stretch = Stretch.Uniform,
+            StrokeThickness = 1.4, Stroke = Brush.Parse("#B5C3D1"), VerticalAlignment = VerticalAlignment.Center
+        };
+        var header = Pair(glyph, new TextBlock { Text = title, Margin = new Thickness(6, 0) }, "18,*");
+        var content = Section(children);
+        content.Spacing = 14;
+        var tab = new TabItem
+        {
+            Header = header, Padding = new Thickness(12, 10), Margin = new Thickness(0, 2, 12, 2),
+            Width = 170, FontSize = 14, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new Border
+            {
+                Padding = new Thickness(24, 6, 0, 4), BorderThickness = new Thickness(1, 0, 0, 0),
+                BorderBrush = Brush.Parse("#363A43"), Child = content, MinHeight = 282
+            }
+        };
+        AutomationProperties.SetName(tab, title);
+        return tab;
+    }
+
     private async Task StudioPreferences()
     {
-        string[] choices = ["仅手动", "保存时", "点击播放或预览时", "每次修改时"];
-        string[] explanations = ["只在「无理」菜单中手动运行。",
-            "手动运行或成功保存工程时检测。",
-            "手动、保存、启动播放或进入预览时检测。",
-            "包含前面所有时机，并在每次有效的谱面修改后检测。"];
-        var performance = Section(Heading("无理检测"));
-        performance.Spacing = 14;
-        ComboBox Timing(string name, CheckTiming current)
+        string language = _settings.Language;
+        var languages = new StackPanel { Spacing = 7 };
+        var options = new List<(string Code, ToggleButton Button, TextBlock Check)>();
+        void SelectLanguage(string code)
         {
-            var choice = Choice(choices, (int)current);
-            AutomationProperties.SetName(choice, name);
-            var detail = Label(explanations[(int)current], 12);
-            choice.SelectionChanged += (_, _) =>
+            language = code;
+            foreach (var item in options)
             {
-                if (choice.SelectedIndex >= 0) detail.Text = explanations[choice.SelectedIndex];
-            };
-            performance.Children.Add(Section(Pair(Label(name, 14, "#EDF2F8"), choice, "*,218"), detail));
-            return choice;
+                item.Button.IsChecked = item.Code == code;
+                item.Check.IsVisible = item.Code == code;
+            }
         }
-        var staticTime = Timing("静态检测时机", _settings.Static);
-        var dynamicTime = Timing("动态检测时机", _settings.Dynamic);
-        performance.Children.Add(Label("越靠后的选项包含越多触发时机。检测在后台进行，拖动预览不会反复检测。", 12));
+        foreach (var (code, name) in InterfaceLanguage.Choices)
+        {
+            var check = Label("✓", 16, "#78E8CD");
+            var label = new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeight.Medium };
+            var row = new ToggleButton
+            {
+                Tag = code, Height = 46, Padding = new Thickness(14, 0), CornerRadius = new CornerRadius(6),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = Pair(label, Pair(Label(code, 12, "#A6B3C1"), check, "56,18"), "*,Auto")
+            };
+            AutomationProperties.SetName(row, name);
+            row.Click += (_, _) => SelectLanguage(code);
+            languages.Children.Add(row);
+            options.Add((code, row, check));
+        }
+        SelectLanguage(language);
+        var general = SettingPage(Tr("常规"), "M10,1 A9,9 0 1 1 9.99,1 M1,10 H19 M10,1 C4,5 4,15 10,19 C16,15 16,5 10,1",
+            SettingTitle(Tr("界面语言")), Label(Tr("应用后立即切换，所有工程共用此设置。"), 13),
+            languages, Label(Tr("谱面正文、歌曲信息和文件名保持原样。"), 12, "#9EA9B9"));
 
-        var delay = new TextBox { Text = Num(_settings.MoveDelay), HorizontalContentAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(delay, "长按转移动时间");
+        var delay = new TextBox
+        {
+            Text = Num(_settings.MoveDelay), HorizontalContentAlignment = HorizontalAlignment.Center,
+            MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(delay, Tr("长按转移动时间"));
         var hint = Label("", 12);
         bool Valid()
         {
             bool ok = TryNumber(delay.Text, out decimal value) && value is >= StudioSettings.MinDelay and <= StudioSettings.MaxDelay;
-            hint.Text = ok ? "按住同类音符，保持鼠标稳定至设定时间后即可拖动。短按叠放，选中时也适用。"
-                : "请输入 0.1 到 5 秒之间的数值。";
-            hint.Foreground = Brush.Parse(ok ? "#BBC0CB" : "#FF9A76");
+            hint.Text = ok ? Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") : Tr("请输入 0.1 到 5 秒之间的数值。");
+            hint.Foreground = Brush.Parse(ok ? "#AAB5C5" : "#FF9A76");
             delay.Classes.Set("invalidValue", !ok);
             return ok;
         }
         delay.TextChanging += (_, _) => Valid();
         Valid();
-        var editing = Section(Heading("鼠标操作"), Pair(Label("长按转移动时间（秒）", 14, "#EDF2F8"), delay, "*,116"),
-            hint, Label($"默认 {Num(StudioSettings.DefaultMoveDelay)} 秒。选择工具与长条、星星的尾端均可直接拖动。", 12));
-        editing.Spacing = 14;
-        TabItem Page(string name, Control child) => new()
+        Button StepDelay(int direction)
         {
-            Header = name, FontSize = 15, Padding = new Thickness(14, 8),
-            Content = new Border { Padding = new Thickness(4, 14, 4, 0), Child = child }
+            var button = Btn(direction < 0 ? "−" : "+", () =>
+            {
+                decimal value = TryNumber(delay.Text, out var n) ? Math.Clamp(n, StudioSettings.MinDelay, StudioSettings.MaxDelay) : StudioSettings.DefaultMoveDelay;
+                delay.Text = Num(Math.Clamp(value + direction * .1m, StudioSettings.MinDelay, StudioSettings.MaxDelay));
+            });
+            button.Height = 32;
+            button.FontSize = 16;
+            AutomationProperties.SetName(button, direction < 0 ? Tr("减少 0.1 秒") : Tr("增加 0.1 秒"));
+            return button;
+        }
+        var decrease = StepDelay(-1);
+        var increase = StepDelay(1);
+        void UpdateSteps()
+        {
+            bool parsed = TryNumber(delay.Text, out var value);
+            decrease.IsEnabled = !parsed || value > StudioSettings.MinDelay;
+            increase.IsEnabled = !parsed || value < StudioSettings.MaxDelay;
+        }
+        delay.TextChanging += (_, _) => UpdateSteps();
+        UpdateSteps();
+        var stepper = Pair(decrease, Pair(delay, increase, "76,32"), "32,Auto");
+        var editing = SettingPage(Tr("制谱"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
+            SettingTitle(Tr("鼠标操作")),
+            Pair(Label(Tr("长按转移动时间（秒）"), 14, "#EDF2F8"), stepper, "*,Auto"), hint, Rule(),
+            Label(Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"), 13),
+            Label(Tr("选择工具可直接移动音符。拖动长条或星星的尾端可直接调整时长。"), 12, "#AAB5C5"));
+
+        string[] choices = [Tr("仅手动"), Tr("保存时"), Tr("播放或预览时"), Tr("每次修改时")];
+        string[] explanations = [Tr("仅从「无理」菜单启动检测。"), Tr("手动检测，或在成功保存工程后检测。"),
+            Tr("手动、保存、启动播放或进入预览时检测。"), Tr("包含前面所有时机，并在每次有效的谱面修改后检测。")];
+        StackPanel Timing(string name, CheckTiming current, out ComboBox choice)
+        {
+            var box = choice = Choice(choices, (int)current);
+            AutomationProperties.SetName(box, name);
+            var detail = Label(explanations[(int)current], 12, "#AAB5C5");
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex >= 0) detail.Text = explanations[box.SelectedIndex];
+            };
+            return Section(Pair(Label(name, 14, "#EDF2F8"), box, "*,214"), detail);
+        }
+        var performance = SettingPage(Tr("性能"), "M1,16 V11 H5 V16 Z M8,16 V6 H12 V16 Z M15,16 V1 H19 V16 Z",
+            SettingTitle(Tr("无理检测")),
+            Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
+            Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
+            Label(Tr("检测在后台进行。拖动预览时不会反复检测。"), 12, "#AAB5C5"));
+        var tabs = new TabControl
+        {
+            TabStripPlacement = Dock.Left, Items = { general, editing, performance }, SelectedIndex = 0,
+            Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        var tabs = new TabControl { Items = { Page("性能", performance), Page("制谱", editing) }, SelectedIndex = 0, MinHeight = 252 };
-        var defaults = Btn("恢复默认值", () =>
+        tabs.Classes.Add("preferences");
+        var defaults = Btn(Tr("恢复默认值"), () =>
         {
             var initial = new StudioSettings();
             staticTime.SelectedIndex = (int)initial.Static;
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             delay.Text = Num(initial.MoveDelay);
+            SelectLanguage(initial.Language);
         });
-        defaults.HorizontalAlignment = HorizontalAlignment.Right;
-        var content = Section(tabs, Pair(Label("适用于本机的所有工程", 12), defaults, "*,Auto"));
-        await Sheet("MaiForge 设置", content, ["应用", "取消"], 560, result =>
+        defaults.Classes.Add("flat");
+        defaults.HorizontalAlignment = HorizontalAlignment.Left;
+        ToolTip.SetTip(defaults, Tr("重置所有设置页，点击应用后生效。"));
+        var content = Section(Rule(), tabs, Rule());
+        content.Spacing = 16;
+        StudioSettings? saved = null;
+        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 728, result =>
         {
             if (result != 1) return true;
             if (!Valid()) { tabs.SelectedIndex = 1; delay.Focus(); return false; }
-            var next = new StudioSettings((CheckTiming)staticTime.SelectedIndex, (CheckTiming)dynamicTime.SelectedIndex, Number(delay.Text));
-            next.Save();
-            _settings = next;
-            Info("MaiForge 设置已应用");
+            var next = new StudioSettings((CheckTiming)staticTime.SelectedIndex, (CheckTiming)dynamicTime.SelectedIndex, Number(delay.Text), language);
+            try { next.Save(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Error(e.Message);
+                return false;
+            }
+            saved = next;
             return true;
-        });
+        }, footer: defaults);
+        if (saved == null) return;
+        _settings = saved;
+        if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
+        Info(Tr("MaiForge 设置已应用"));
     }
 }

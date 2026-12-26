@@ -3,6 +3,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -18,7 +19,7 @@ internal sealed class Artwork : IDisposable
     public Dictionary<string, SKImage> Skin { get; } = [];
     public void LoadBackground(string? path)
     {
-        var next = path == null ? null : SKBitmap.Decode(path) ?? throw new IOException("背景图片无法解码。");
+        var next = path == null ? null : SKBitmap.Decode(path) ?? throw new IOException(Tr("背景图片无法解码。"));
         Background?.Dispose();
         Background = next;
     }
@@ -44,7 +45,7 @@ internal sealed class Artwork : IDisposable
             if (folder != null)
             {
                 Read(folder);
-                if (next.Count == 0) throw new IOException("目录中未找到可用皮肤。");
+                if (next.Count == 0) throw new IOException(Tr("目录中未找到可用皮肤。"));
                 if (LocalMedia.Installed("默认") is { } fallback && folder != fallback) Read(fallback);
             }
         }

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MaiForge.Core;
 using NAudio.Wave;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
@@ -25,7 +26,7 @@ internal static class Ffmpeg
         try { return Process.Start(info)!; }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new IOException("无法启动 FFmpeg，请运行 tools\\setup-ffmpeg.ps1 或设置 MAIFORGE_FFMPEG。", ex);
+            throw new IOException(Tr("无法启动 FFmpeg，请运行 tools\\setup-ffmpeg.ps1 或设置 MAIFORGE_FFMPEG。"), ex);
         }
     }
 
@@ -53,11 +54,11 @@ internal sealed record AudioTrack(string Path, byte[] Pcm, float[] Peaks)
             int n;
             while ((n = await p.StandardOutput.BaseStream.ReadAsync(block, cancel).ConfigureAwait(false)) != 0)
             {
-                if (buffer.Length + n > 512 * 1024 * 1024) throw new IOException("解码后超过 512 MiB，请截取所需片段。");
+                if (buffer.Length + n > 512 * 1024 * 1024) throw new IOException(Tr("解码后超过 512 MiB，请截取所需片段。"));
                 buffer.Write(block, 0, n);
             }
             await p.WaitForExitAsync(cancel).ConfigureAwait(false);
-            if (p.ExitCode != 0 || buffer.Length < 4) throw new IOException("音频解码失败 " + await stderr);
+            if (p.ExitCode != 0 || buffer.Length < 4) throw new IOException(Tr("音频解码失败 ") + await stderr);
             var data = buffer.ToArray();
             return new AudioTrack(path, data, BuildPeaks(data));
         }
@@ -111,7 +112,7 @@ internal sealed class Transport : IDisposable
         _origin = seconds;
         _loopStart = loopStart; _loopEnd = loopEnd;
         _rate = rate;
-        string? warning = levels.Answer > 0 && LocalMedia.Answer.Length == 0 ? "未找到本地 answer.wav，正解音已静音。" : null;
+        string? warning = levels.Answer > 0 && LocalMedia.Answer.Length == 0 ? Tr("未找到本地 answer.wav，正解音已静音。") : null;
         if (track != null || levels.Answer > 0 || levels.Notes > 0 || metronome)
         {
             try
@@ -124,7 +125,7 @@ internal sealed class Transport : IDisposable
             catch (Exception e)
             {
                 Dispose();
-                warning = "音频设备不可用，继续静音预览 · " + e.Message;
+                warning = Tr("音频设备不可用，继续静音预览 · ") + e.Message;
             }
         }
         _clock.Restart();
