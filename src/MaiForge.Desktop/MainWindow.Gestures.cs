@@ -183,6 +183,8 @@ public sealed partial class MainWindow
             surface.PointerWheelChanged += (_, e) =>
             {
                 if (_gesture != null) { e.Handled = true; return; }
+                // Horizontal gestures on a trackpad should not step the cursor or resize a hold.
+                if (field && e.Delta.Y == 0) { e.Handled = true; return; }
                 if (_hold is { } pending && field)
                 {
                     var end = e.Delta.Y > 0 ? pending.End + Step : pending.End - Step;
@@ -190,7 +192,7 @@ public sealed partial class MainWindow
                     e.Handled = true;
                     return;
                 }
-                if (field && e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomField(e.Delta.Y > 0 ? .1f : -.1f);
+                if (field && e.KeyModifiers.HasFlag(Primary)) ZoomField(e.Delta.Y > 0 ? .1f : -.1f);
                 else if (field) StepCursor(e.Delta.Y > 0 ? -1 : 1);
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
                 {
@@ -199,7 +201,12 @@ public sealed partial class MainWindow
                 }
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
                     LaneScroll.Value -= (e.Delta.Y + e.Delta.X) * RowHeight * 2;
-                else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomTimeline(e.Delta.Y > 0 ? 1.2 : 1 / 1.2, e.GetPosition(surface).X);
+                else if (e.KeyModifiers.HasFlag(Primary))
+                {
+                    if (e.Delta.Y != 0)
+                        ZoomTimeline(OperatingSystem.IsMacOS() ? Math.Pow(1.2, Math.Clamp(e.Delta.Y, -1, 1)) :
+                            e.Delta.Y > 0 ? 1.2 : 1 / 1.2, e.GetPosition(surface).X);
+                }
                 else { _origin = Math.Max(StartTime - 1, _origin - (e.Delta.Y + e.Delta.X) * 100 / _pps); Redraw(); }
                 e.Handled = true;
             };
@@ -252,13 +259,15 @@ public sealed partial class MainWindow
         int marker = -1;
         double? tempoTarget = null;
         var buttons = e.GetCurrentPoint(surface).Properties;
-        bool right = buttons.IsRightButtonPressed;
+        bool right = buttons.IsRightButtonPressed || (OperatingSystem.IsMacOS() &&
+            buttons.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control));
+        bool left = buttons.IsLeftButtonPressed && !right;
         surface.Focus();
         e.Handled = true;
         if (_hold is { } draft)
         {
             if (right) { CancelGesture(); Info(Tr("已取消长条")); return; }
-            if (buttons.IsLeftButtonPressed && (field && draft.FieldX != null || !field && p.Y >= Top && p.X >= Gutter))
+            if (left && (field && draft.FieldX != null || !field && p.Y >= Top && p.X >= Gutter))
                 CommitHold(HoldAt(draft, field, p));
             return;
         }
@@ -271,7 +280,7 @@ public sealed partial class MainWindow
         {
             if (right && field) { UndoChain(); return; }
             if (!field) { Info(Tr("正在绘制连续星星，Enter 确认，Esc 取消")); return; }
-            if (Local(p).Length is < 320 or > 578 || !buttons.IsLeftButtonPressed) return;
+            if (Local(p).Length is < 320 or > 578 || !left) return;
         }
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
         {
@@ -279,12 +288,12 @@ public sealed partial class MainWindow
             OpenTempo(tempo.Beat);
             return;
         }
-        if (!field && buttons.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && WarningAt(p) is { } issue)
+        if (!field && left && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && WarningAt(p) is { } issue)
         {
             LocateWarning(issue);
             return;
         }
-        if (field && !_preview && _held.Contains(Avalonia.Input.Key.D) && Record.IsChecked != true && buttons.IsLeftButtonPressed)
+        if (field && !_preview && _held.Contains(Avalonia.Input.Key.D) && Record.IsChecked != true && left)
         {
             if (Local(p).Length is < 320 or > 578) { Error(Tr("请从外圈键位起笔。")); return; }
             BeforeEdit();
@@ -325,7 +334,7 @@ public sealed partial class MainWindow
         }
         Drag mode;
         Hit? hit = null;
-        if (!field && p.Y >= Ruler && p.Y < Top && _track != null && buttons.IsLeftButtonPressed
+        if (!field && p.Y >= Ruler && p.Y < Top && _track != null && left
             && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
             PauseAndUpdate(false);
@@ -334,7 +343,7 @@ public sealed partial class MainWindow
             mode = Drag.Audio;
         }
         else if (buttons.IsMiddleButtonPressed || _tool == Tool.Pan) mode = Drag.Pan;
-        else if (!field && p.Y < Ruler && buttons.IsLeftButtonPressed && TempoMarkerAt(p.X) is { } change &&
+        else if (!field && p.Y < Ruler && left && TempoMarkerAt(p.X) is { } change &&
                  (p.Y >= Ruler - 9 || ClosestMarker(p.X) == -1))
         {
             PauseAndUpdate(false);
@@ -383,7 +392,7 @@ public sealed partial class MainWindow
                 {
                     // Tail handles take priority, including an unselected note under its own drawing tool.
                     if (target.Tail && SameKind(tool, target.Note) &&
-                        (!field || _selected.Contains(target.Note.Id) || !e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+                        (!field || _selected.Contains(target.Note.Id) || !e.KeyModifiers.HasFlag(Primary)))
                     {
                         SelectNotes([target.Note]);
                         mode = Drag.Stretch;
@@ -397,7 +406,7 @@ public sealed partial class MainWindow
                 var n = hit.Value.Note;
                 var picked = HitNotes(hit.Value, field);
                 bool allSelected = picked.All(item => _selected.Contains(item.Id));
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                if (e.KeyModifiers.HasFlag(Primary))
                 {
                     SelectNotes(allSelected ? Selection.Except(picked) : Selection.Union(picked));
                     return;
@@ -475,7 +484,7 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    SelectNotes(g.Mods.HasFlag(KeyModifiers.Control) ? Selection.Concat(notes) : notes);
+                    SelectNotes(g.Mods.HasFlag(Primary) ? Selection.Concat(notes) : notes);
                     if (!drag && !g.OnField) Seek(At(start), false);
                     Info(Fmt($"选中 {_selected.Count} 个音符   ·   B 绝赞   ·   X 保护套   ·   Delete 删除"));
                 }

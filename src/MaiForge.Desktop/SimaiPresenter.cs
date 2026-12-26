@@ -150,7 +150,7 @@ internal sealed class LineNumbers : Control
                 int end = Text.AsSpan(logicalStart).IndexOfAny('\r', '\n');
                 bool current = CaretIndex >= logicalStart && (end < 0 || CaretIndex <= logicalStart + end);
                 var text = new FormattedText(row.ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface("Consolas"), 11, current ? Slide : Muted);
+                    new Typeface(OperatingSystem.IsMacOS() ? "Menlo" : "Consolas"), 11, current ? Slide : Muted);
                 context.DrawText(text, new Point(28 - text.Width, y + (line.Height - text.Height) / 2));
                 row++;
             }

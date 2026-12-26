@@ -19,10 +19,16 @@ internal sealed partial class WarningWindow : Window
     public WarningWindow()
     {
         InitializeComponent();
+        if (OperatingSystem.IsMacOS())
+        {
+            ExtendClientAreaToDecorationsHint = false;
+            ExtendClientAreaTitleBarHeightHint = -1;
+            CloseList.IsVisible = false;
+        }
         CloseList.Click += (_, _) => Close();
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) { e.Handled = true; Close(); }
+            if (e.Key == Key.Escape || OperatingSystem.IsMacOS() && e.Key == Key.W && e.KeyModifiers.HasFlag(KeyModifiers.Meta)) { e.Handled = true; Close(); }
             else if (e.Key == Key.Enter && Problems.SelectedItem is MuriIssue item)
             {
                 e.Handled = true;

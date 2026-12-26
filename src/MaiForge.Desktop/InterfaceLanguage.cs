@@ -31,11 +31,24 @@ internal static class InterfaceLanguage
         return entries;
     }
 
+    // Only translate static UI templates. Never rewrite a user's chart, title or file path.
+    internal static string MacShortcuts(string text) => text
+        .Replace("Ctrl+Z / Y", "⌘Z / ⇧⌘Z").Replace("Ctrl+Y", "⇧⌘Z")
+        .Replace("Ctrl+Shift+", "⇧⌘").Replace("Ctrl+", "⌘").Replace("Ctrl", "⌘")
+        .Replace("Alt+F4", "⌘W").Replace("Alt", "⌥").Replace("F11", "⌃⌘F")
+        .Replace("     Del", "     ⌫");
+
     internal static void Apply(string code)
     {
         code = Normalize(code);
         if (Current == code && _resources != null) return;
         var translations = code == Default ? null : Catalog(code);
+        if (OperatingSystem.IsMacOS())
+        {
+            var localized = translations;
+            translations = Catalog("en-US").Keys.ToDictionary(source => source,
+                source => MacShortcuts(localized?.GetValueOrDefault(source) ?? source));
+        }
         var resources = new ResourceDictionary();
         foreach (string source in Catalog("en-US").Keys)
             resources["ui." + source] = translations?.GetValueOrDefault(source) ?? source;

@@ -196,8 +196,13 @@ public sealed partial class MainWindow
         else Seek(_marks.Where(x => x < _seconds - .001).DefaultIfEmpty(StartTime).Max());
     }
 
+    private static KeyModifiers Primary => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+    private static bool PrimaryKey(Key key) => OperatingSystem.IsMacOS()
+        ? key is Key.LWin or Key.RWin : key is Key.LeftCtrl or Key.RightCtrl;
+    private static bool PlacementModifier(Key key) => PrimaryKey(key) || key is Key.LeftAlt or Key.RightAlt;
+
     private KeyModifiers HeldModifiers =>
-        (_held.Contains(Key.LeftCtrl) || _held.Contains(Key.RightCtrl) ? KeyModifiers.Control : 0) |
+        (_held.Any(PrimaryKey) ? Primary : 0) |
         (_held.Contains(Key.LeftAlt) || _held.Contains(Key.RightAlt) ? KeyModifiers.Alt : 0);
 
     private static bool InTextBox(object? focus) =>
@@ -209,13 +214,13 @@ public sealed partial class MainWindow
         bool placing = !_preview && _dismiss == null && !InTextBox(FocusManager?.GetFocusedElement()) &&
             (_tool is Tool.Tap or Tool.Hold or Tool.Slide or Tool.Wifi or Tool.Touch or Tool.TouchHold || _held.Contains(Key.D));
         var mods = placing ? HeldModifiers : KeyModifiers.None;
-        BreakLock.Classes.Set("momentary", mods.HasFlag(KeyModifiers.Control));
+        BreakLock.Classes.Set("momentary", mods.HasFlag(Primary));
         ExLock.Classes.Set("momentary", mods.HasFlag(KeyModifiers.Alt));
     }
 
     private void Keys(object? sender, KeyEventArgs e)
     {
-        if (e.Key is (Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt) && _held.Add(e.Key))
+        if (PlacementModifier(e.Key) && _held.Add(e.Key))
             RefreshModifierLights();
         if (_dismiss != null)
         {
@@ -230,7 +235,18 @@ public sealed partial class MainWindow
         }
         if (_busy || e.Handled || e.Source == BpmInput ||
             e.Source == Volume && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
-        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool ctrl = e.KeyModifiers.HasFlag(Primary), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (OperatingSystem.IsMacOS() && ctrl)
+        {
+            Action? mac = e.Key switch
+            {
+                Key.W => Close,
+                Key.OemComma => () => Run(StudioPreferences),
+                Key.F when e.KeyModifiers.HasFlag(KeyModifiers.Control) => ToggleFull,
+                _ => null
+            };
+            if (mac != null) { e.Handled = true; Guard(mac); return; }
+        }
         if (_hold != null && e.Key is Key.Escape or Key.Enter)
         {
             e.Handled = true;
@@ -267,7 +283,7 @@ public sealed partial class MainWindow
         if (_gesture is { Mode: Drag.Draw })
         {
             if (e.Key == Key.Escape) CancelStroke();
-            e.Handled = e.Key is not (Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LeftCtrl or Key.RightCtrl);
+            e.Handled = !PlacementModifier(e.Key) && e.Key is not (Key.LeftShift or Key.RightShift);
             return;
         }
         if (_chain != null && focused is ComboBox choice && (choice.IsDropDownOpen ||
@@ -282,7 +298,7 @@ public sealed partial class MainWindow
                 int key = e.Key - Key.D0 + 1;
                 Guard(() => AddChainStep(_chain, key, key, false, Modifiers(e.KeyModifiers)));
             }
-            else if (e.Key is Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.Tab) return;
+            else if (PlacementModifier(e.Key) || e.Key is Key.LeftShift or Key.RightShift or Key.Tab) return;
             else Info(Tr("连续绘制中　·　Enter 确认　·　Esc 取消"));
             e.Handled = true;
             return;

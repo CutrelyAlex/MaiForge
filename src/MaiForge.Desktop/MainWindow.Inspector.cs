@@ -118,7 +118,7 @@ public sealed partial class MainWindow
         if (n == null && _tool == Tool.Slide) Add(Btn(Tr("连续绘制    C"), StartChain), Label(Tr("按住 D 在圆盘手绘形状。"), 11));
         if (n != null)
         {
-            token = new TextBox { Text = n.Token, FontFamily = new FontFamily("Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
+            token = new TextBox { Text = n.Token, FontFamily = new FontFamily(OperatingSystem.IsMacOS() ? "Menlo" : "Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
             token.Classes.Add("noteInput");
             void ApplyToken()
             {

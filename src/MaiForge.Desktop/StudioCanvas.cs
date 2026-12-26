@@ -45,7 +45,7 @@ internal sealed class Ink(SKCanvas canvas) : IDisposable
 {
     public SKCanvas C { get; } = canvas;
     private readonly SKPaint _paint = new() { IsAntialias = true, StrokeCap = SKStrokeCap.Butt, StrokeJoin = SKStrokeJoin.Miter };
-    private static readonly SKTypeface Face = SKTypeface.FromFamilyName("Microsoft YaHei UI") ?? SKTypeface.Default;
+    private static readonly SKTypeface Face = SKTypeface.FromFamilyName(OperatingSystem.IsMacOS() ? "PingFang SC" : "Microsoft YaHei UI") ?? SKTypeface.Default;
     private readonly SKFont _font = new(Face, 12) { Edging = SKFontEdging.Antialias };
     public SKPaint Color(uint color, float stroke = 0)
     {

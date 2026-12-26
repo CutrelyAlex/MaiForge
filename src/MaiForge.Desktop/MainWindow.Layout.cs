@@ -20,6 +20,15 @@ public sealed partial class MainWindow
 
     private void WireCaption()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            ExtendClientAreaToDecorationsHint = false;
+            ExtendClientAreaTitleBarHeightHint = -1;
+            MinimizeWindow.IsVisible = MaximizeWindow.IsVisible = CloseWindow.IsVisible = false;
+            Code.FontFamily = new FontFamily("Menlo,PingFang SC,Hiragino Sans");
+            Timecode.FontFamily = Total.FontFamily = new FontFamily("Menlo");
+            return;
+        }
         var maximize = Geometry.Parse("M0 0H11V11H0Z M1 1V10H10V1Z");
         var restore = Geometry.Parse("M0 2H9V11H0Z M1 3V10H8V3Z M2 0H11V9H10V1H2Z");
         void UpdateCaption()

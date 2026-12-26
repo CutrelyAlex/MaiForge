@@ -140,7 +140,7 @@ public sealed partial class MainWindow : Window
         {
             if (!_held.Remove(e.Key)) return;
             if (e.Key == Key.D) ClearFreehandHint();
-            if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.D) RefreshModifierLights();
+            if (PlacementModifier(e.Key) || e.Key == Key.D) RefreshModifierLights();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         GotFocus += (_, _) => RefreshModifierLights();
         Deactivated += (_, _) =>
