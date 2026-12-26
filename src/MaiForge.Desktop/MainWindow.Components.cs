@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         if (!ComponentStatus.IsVisible) return;
         ComponentStatus.Content = progress switch
         {
-            { Stage: InstallStage.Download } p => $"FFmpeg  ↓  {p.Bytes * 100d / ComponentPackage.Windows.Bytes:0}%",
+            { Stage: InstallStage.Download } p => $"FFmpeg  ↓  {p.Bytes * 100d / ComponentPackage.Current.Bytes:0}%",
             { Stage: InstallStage.Reconnecting } => "FFmpeg  ·  " + Tr("正在重连"),
             null => "FFmpeg  ·  " + Tr("查看问题"),
             _ => "FFmpeg  ·  " + Tr("验证组件")
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         var detail = Label("", 12);
         var location = Label("", 12, "#AAB5C5");
         location.TextWrapping = TextWrapping.Wrap;
-        var progress = new ProgressBar { Height = 5, Maximum = ComponentPackage.Windows.Bytes };
+        var progress = new ProgressBar { Height = 5, Maximum = ComponentPackage.Current.Bytes };
         var notice = Label("", 13);
         var download = Btn("", () => _ = _components.Install());
         var choose = new Button { Content = Tr("选择本地文件…") };
@@ -100,7 +100,12 @@ public sealed partial class MainWindow
             pickerError = null;
             try
             {
-                var path = await ChooseFile(Tr("选择可信的 ffmpeg.exe"), [".exe"]);
+                var path = OperatingSystem.IsWindows()
+                    ? await ChooseFile(Tr("选择可信的 ffmpeg.exe"), [".exe"])
+                    : await PickPath(new Avalonia.Platform.Storage.FilePickerOpenOptions
+                    {
+                        Title = Tr("选择可信的 ffmpeg"), AllowMultiple = false
+                    });
                 if (path != null && choose.IsEffectivelyVisible) await _components.Select(path);
             }
             catch (Exception e) { pickerError = e.Message; Refresh(); }
@@ -122,7 +127,7 @@ public sealed partial class MainWindow
             var needs = (request ?? MediaFeature.All) & ~(tool?.Features ?? MediaFeature.None);
             bool ready = tool != null && needs == MediaFeature.None;
             bool busy = _components.Busy;
-            var package = ComponentPackage.Windows;
+            var package = ComponentPackage.Current;
             state.Text = busy ? activity?.Stage switch
             {
                 InstallStage.Download => Tr("正在下载"),
@@ -150,7 +155,7 @@ public sealed partial class MainWindow
             notice.Text = message;
             notice.IsVisible = !string.IsNullOrEmpty(message);
             notice.Foreground = Brush.Parse(_components.Failed || pickerError != null ? "#FFAB91" : "#C0CBDB");
-            download.IsVisible = !busy && (manage || !ready) && OperatingSystem.IsWindows() && Environment.Is64BitOperatingSystem;
+            download.IsVisible = !busy && (manage || !ready) && ComponentPackage.Supported;
             download.Content = (_components.Failed && !ready ? Tr("重试下载") : tool?.Source == ToolSource.Managed
                 ? Tr("重新安装") : Tr("下载安装")) + $"  ·  {package.Bytes / 1048576d:0.0} MiB";
             download.Classes.Set("primary", !ready);
@@ -158,7 +163,7 @@ public sealed partial class MainWindow
             cancel.IsVisible = activity != null;
             scan.IsVisible = !busy && (manage || !ready);
             reset.IsVisible = !busy && _components.Selected != null && (manage || !ready);
-            update.IsVisible = !busy && manage && tool != null;
+            update.IsVisible = !busy && manage && tool != null && ComponentPackage.Supported;
             reveal.IsVisible = !busy && manage && tool != null;
             buttons.IsVisible = buttons.Children.Any(b => b.IsVisible);
             maintenance.IsVisible = maintenance.Children.Any(b => b.IsVisible);

@@ -828,6 +828,7 @@
   "与此版本 MaiForge 内置的已校验版本清单比较。": "Compare with the verified catalog built into this version of MaiForge.",
   "自动查找": "Auto-detect",
   "打开目录": "Open folder",
+  "选择可信的 ffmpeg": "Choose a trusted ffmpeg executable",
   "选择可信的 ffmpeg.exe": "Choose a trusted ffmpeg.exe",
   "组件操作立即生效。自动查找顺序为环境变量、MaiForge 目录、系统 PATH。": "Changes take effect immediately. Auto-detect checks MAIFORGE_FFMPEG, MaiForge, then PATH.",
   "正在下载": "Downloading",

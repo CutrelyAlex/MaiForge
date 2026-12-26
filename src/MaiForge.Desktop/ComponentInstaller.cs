@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using static MaiForge.Core.Messages;
@@ -8,6 +9,21 @@ namespace MaiForge.Desktop;
 
 internal sealed record ComponentPackage(string Url, string Sha256, long Bytes, string Entry, string Version)
 {
+    public static readonly ComponentPackage MacArm64 = new(
+        "https://files.pythonhosted.org/packages/dc/4d/6dd3d55215c69761ffcdd5042ac761cc8b70f2777f363e0e7850336523d0/imageio_ffmpeg-0.8.2-py3-none-macosx_12_0_arm64.whl",
+        "113f7c0b6ea4bbc67005ddb0d8b63ed27a35b01c13c79ea9c459442f627aa4f3", 22_625_837,
+        "imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v9.0", "9.0");
+    public static readonly ComponentPackage MacIntel = new(
+        "https://files.pythonhosted.org/packages/9a/ba/3fec33193ac1ac28eb1a096d753955fa1db6cb09affc9eb935f3f6abbb2f/imageio_ffmpeg-0.8.2-py3-none-macosx_10_13_x86_64.whl",
+        "f9cbd6416cf0238f0e94167d91b3326b22d4588eeae1fd788c2e7cac9fc0c7c5", 26_974_745,
+        "imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v9.0.2", "9.0.2");
+
+    public static bool Supported => OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() && Environment.Is64BitOperatingSystem;
+    public static ComponentPackage Current => OperatingSystem.IsMacOS()
+        ? RuntimeInformation.OSArchitecture == Architecture.Arm64 ? MacArm64 : MacIntel
+        : Windows;
+    public static string Executable => OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
+
     // Same release as the optional PowerShell installer. No network-supplied executable paths or digests.
     public static readonly ComponentPackage Windows = new(
         "https://files.pythonhosted.org/packages/d9/07/73b19acba7237928a8199c5526d9370b842bf51db457c4cbe835d7d2b9cd/imageio_ffmpeg-0.8.2-py3-none-win_amd64.whl",
@@ -23,7 +39,7 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
     internal static readonly ComponentInstaller Default = new(new HttpClient
     {
         Timeout = TimeSpan.FromSeconds(30)
-    }, ComponentPackage.Windows);
+    }, ComponentPackage.Current);
 
     private async Task Download(string file, IProgress<InstallProgress> progress, CancellationToken token)
     {
@@ -109,7 +125,7 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         string partial = target + "." + Guid.NewGuid().ToString("N") + ".part";
-        string candidate = partial + ".exe";
+        string candidate = partial + (OperatingSystem.IsWindows() ? ".exe" : ".bin");
         try
         {
             await Download(partial, progress, token);
@@ -121,6 +137,8 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
                 await using var output = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
                 await source.CopyToAsync(output, token);
             }
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(candidate, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             progress.Report(new(InstallStage.Validate, package.Bytes));
             var tool = await Ffmpeg.Probe(candidate, ToolSource.Managed, token);
             if (!tool.Supports(MediaFeature.All)) throw new InvalidDataException(Tr("下载的组件缺少必要的编解码器。"));

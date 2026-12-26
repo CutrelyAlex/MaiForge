@@ -11,7 +11,7 @@ internal sealed class MediaComponents(string root, string? selected, Action<stri
     private CancellationTokenSource? _cancel;
     private Task _work = Task.CompletedTask;
     public event Action? Changed;
-    public string Target { get; } = Path.Combine(Path.GetFullPath(root), "tools", "ffmpeg.exe");
+    public string Target { get; } = Path.Combine(Path.GetFullPath(root), "tools", ComponentPackage.Executable);
     public Ffmpeg? Active { get; private set; }
     public Ffmpeg Tool => Active ?? throw new InvalidOperationException(Tr("需要音视频组件"));
     public string? Selected { get; private set; } = selected;
@@ -30,10 +30,17 @@ internal sealed class MediaComponents(string root, string? selected, Action<stri
         if (_env("MAIFORGE_FFMPEG") is { Length: > 0 } configured)
             yield return (configured.Trim('"'), ToolSource.Environment);
         yield return (Target, ToolSource.Managed);
+        // Finder-launched apps often have a minimal PATH. Prefer the native Homebrew prefix.
+        if (OperatingSystem.IsMacOS() && environment == null)
+        {
+            bool arm = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+            yield return (arm ? "/opt/homebrew/bin/ffmpeg" : "/usr/local/bin/ffmpeg", ToolSource.System);
+            yield return (arm ? "/usr/local/bin/ffmpeg" : "/opt/homebrew/bin/ffmpeg", ToolSource.System);
+        }
         foreach (var item in (_env("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             string folder = item.Trim().Trim('"');
-            if (Path.IsPathFullyQualified(folder)) yield return (Path.Combine(folder, "ffmpeg.exe"), ToolSource.System);
+            if (Path.IsPathFullyQualified(folder)) yield return (Path.Combine(folder, ComponentPackage.Executable), ToolSource.System);
         }
     }
 
@@ -113,7 +120,7 @@ internal sealed class MediaComponents(string root, string? selected, Action<stri
     // Only offer builds with a digest pinned in this version of MaiForge.
     internal static string UpdateStatus(string? version)
     {
-        var available = ComponentPackage.Windows.Version;
+        var available = ComponentPackage.Current.Version;
         if (version == null) return Fmt($"可安装版本  {available}");
         if (!Version.TryParse(version.TrimStart('n').Split('-')[0], out var current))
             return Fmt($"无法比较版本。内置清单提供 {available}。");
