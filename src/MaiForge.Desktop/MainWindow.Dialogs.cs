@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     private Action? _dismiss, _acceptSheet, _finishSheet;
     private async Task<int> Sheet(string title, Control content, string[] actions, double width = 460,
         Func<int, bool>? accept = null, Action? cancel = null, bool page = false, Control? footer = null,
-        Action<Action<int>>? onOpen = null, bool primaryFirst = true)
+        Action<Action<int>>? onOpen = null, bool primaryFirst = true, bool reverseButtons = false)
     {
         var signal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16, Margin = new Thickness(22) };
@@ -44,8 +44,9 @@ public sealed partial class MainWindow
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         for (int i = 0; i < actions.Length; ++i)
         {
-            int choice = i + 1;
-            var btn = Btn(actions[i], () => Finish(choice), primaryFirst && i == 0 && cancel == null);
+            // Keep the action IDs and default action independent of the visual order.
+            int choice = reverseButtons ? actions.Length - i : i + 1;
+            var btn = Btn(actions[choice - 1], () => Finish(choice), primaryFirst && choice == 1 && cancel == null);
             btn.Padding = new Thickness(14, 6);
             bar.Children.Add(btn);
         }

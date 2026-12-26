@@ -73,6 +73,13 @@ internal partial class Program
             await Task.Delay(130);
         }
         void Dismiss() => Field<Action>("_dismiss")();
+        void CheckNavigation(string next)
+        {
+            var back = ButtonFor("上一步")!;
+            var forward = ButtonFor(next)!;
+            Check(back.Bounds.Right < forward.Bounds.Left && forward.Classes.Contains("primary")
+                && !back.Classes.Contains("primary"), "back on left and primary action on right: " + next);
+        }
         async Task Page(string name)
         {
             await Task.Delay(120);
@@ -97,6 +104,7 @@ internal partial class Program
         await Until(() => tools.Checked && !tools.Busy, "missing FFmpeg");
         Check(tools.Active == null && downloads.Count == 0, "no implicit network");
         await Page("setup-missing");
+        CheckNavigation("下一步");
         await Press("上一步");
         await Press("跳过引导");
         w.Width = 1920 / scale;
@@ -122,6 +130,9 @@ internal partial class Program
         await Page("setup-install");
         await Press("下一步");
         await Page("setup-start");
+        CheckNavigation("进入编辑器");
+        await Press("上一步");
+        await Press("下一步");
         Check(tools.Busy && downloads.Count == 1, "continues after leaving component page");
         Buttons().Single(b => b.Tag is 4).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Until(() => !Field<bool>("_busy"), "practice");

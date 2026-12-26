@@ -133,7 +133,7 @@ public sealed partial class MainWindow
                 0 => [Tr("下一步")],
                 1 => [Tr("下一步"), Tr("上一步")],
                 _ => [Tr("进入编辑器"), Tr("上一步")]
-            }, 640, footer: step < 2 ? skip : null, onOpen: finish => close = finish);
+            }, 640, footer: step < 2 ? skip : null, onOpen: finish => close = finish, reverseButtons: true);
             if (language != null)
             {
                 Persist(_settings with { Language = language });
