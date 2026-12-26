@@ -11,7 +11,7 @@ using MaiForge.Simai;
 
 namespace MaiForge.Desktop;
 
-internal readonly record struct WarningSpan(int Start, int Length, bool Caution, bool Current);
+internal readonly record struct WarningSpan(int Start, int Length, bool Caution, bool Current, bool Informational = false);
 
 /// <summary>Keep Avalonia's own composition, cursor, selection and wrapping, adding Simai colour spans.</summary>
 internal sealed partial class SimaiPresenter : TextPresenter
@@ -96,8 +96,10 @@ internal sealed partial class SimaiPresenter : TextPresenter
 internal sealed class LineNumbers : Control
 {
     private static readonly IBrush Error = Brush.Parse("#FF897B"), ErrorBand = Brush.Parse("#36FF695A");
-    private static readonly IBrush Caution = Brush.Parse("#FFB65E"), Risk = Brush.Parse("#FF7387");
-    private static readonly IBrush CautionBand = Brush.Parse("#36FFA737"), RiskBand = Brush.Parse("#40FF456C");
+    private static readonly IBrush Caution = Brush.Parse("#FFB65E"), Risk = Brush.Parse("#FF7387"),
+        Information = Brush.Parse("#83CFFF");
+    private static readonly IBrush CautionBand = Brush.Parse("#36FFA737"), RiskBand = Brush.Parse("#40FF456C"),
+        InformationBand = Brush.Parse("#3383CFFF");
     private static readonly Pen Underline = new(Error, 2);
     private static readonly IBrush Playing = Brush.Parse("#5766EAC9");
     private static readonly IBrush Muted = Brush.Parse("#858B9B"), Slide = Brush.Parse("#65E4CD");
@@ -119,11 +121,11 @@ internal sealed class LineNumbers : Control
         foreach (var span in editor.Warnings)
         {
             if (span.Start < 0 || span.Start + span.Length > Text.Length) continue;
-            var color = span.Caution ? Caution : Risk;
+            var color = span.Informational ? Information : span.Caution ? Caution : Risk;
             foreach (var part in TextLayout.HitTestTextRange(span.Start, span.Length))
             {
                 var rect = part.Translate(origin);
-                if (span.Current) context.FillRectangle(span.Caution ? CautionBand : RiskBand, rect);
+                if (span.Current) context.FillRectangle(span.Informational ? InformationBand : span.Caution ? CautionBand : RiskBand, rect);
                 context.FillRectangle(color, new Rect(rect.Left, rect.Bottom - 2, Math.Max(rect.Width, 4), 2));
                 context.FillRectangle(color, new Rect(2, rect.Top + 3, 3, Math.Max(1, rect.Height - 6)));
             }

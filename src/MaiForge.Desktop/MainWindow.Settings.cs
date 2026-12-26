@@ -15,9 +15,12 @@ internal enum CheckTiming { Manual, Save, PlayOrPreview, Edit }
 
 internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, CheckTiming Dynamic = CheckTiming.PlayOrPreview,
     decimal MoveDelay = StudioSettings.DefaultMoveDelay, string Language = InterfaceLanguage.Default,
-    bool SetupComplete = false, string? FfmpegPath = null, int TouchWarning = 0, int TouchRisk = 1)
+    bool SetupComplete = false, string? FfmpegPath = null, int TouchWarning = 0, int TouchRisk = 1,
+    double TouchSwipeSpeed = TouchLimits.DefaultSwipeSpeed,
+    double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
+    double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds)
 {
-    internal TouchLimits Reach => new(TouchWarning, TouchRisk);
+    internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
@@ -29,7 +32,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
-            InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk);
+            InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk,
+            reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds);
     }
 
     internal void Save()
@@ -197,7 +201,7 @@ public sealed partial class MainWindow
         });
         defaults.Classes.Add("flat");
         defaults.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(defaults, Tr("恢复界面语言、制谱、检测时机和跨度分界默认值，不更改已安装组件。"));
+        ToolTip.SetTip(defaults, Tr("恢复所有设置的默认值，保留已安装的组件。"));
         var content = Section(Rule(), tabs, Rule());
         content.Spacing = 16;
         StudioSettings? saved = null;
@@ -205,12 +209,16 @@ public sealed partial class MainWindow
         {
             if (result != 1) return true;
             if (!Valid()) { tabs.SelectedIndex = 1; delay.Focus(); return false; }
+            if (!validateReach()) { tabs.SelectedIndex = 4; return false; }
             var chosen = readReach();
             var next = _settings with
             {
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 MoveDelay = Number(delay.Text), Language = language,
-                TouchWarning = chosen.Warning, TouchRisk = chosen.Risk
+                TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
+                TouchSwipeSpeed = chosen.SwipeSpeed,
+                TailWarningSeconds = chosen.TailWarningSeconds,
+                TailSevereSeconds = chosen.TailSevereSeconds
             };
             try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -223,7 +231,7 @@ public sealed partial class MainWindow
         }, footer: defaults);
         if (saved == null) return;
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
-        if (saved.Reach != original.Reach) RefreshTouchSeverity();
+        if (saved.Reach != original.Reach) RefreshAnalysisLimits();
         Info(Tr("MaiForge 设置已应用"));
     }
 }

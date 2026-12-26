@@ -40,7 +40,7 @@ internal sealed partial class WarningWindow : Window
         Problems.ItemTemplate = new FuncDataTemplate<MuriIssue>((item, _) =>
         {
             if (item == null) return null; // A virtualized row may lose its data while being recycled.
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("67,82,*,Auto"), ColumnSpacing = 5 };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("82,82,*,Auto"), ColumnSpacing = 5 };
             void Cell(string text, string color, int column)
             {
                 var label = new TextBlock
@@ -51,7 +51,21 @@ internal sealed partial class WarningWindow : Window
                 Grid.SetColumn(label, column);
                 grid.Children.Add(label);
             }
-            Cell(item.Severity, item.Caution ? "#FFB65E" : "#FF8596", 0);
+            if (item.Informational)
+            {
+                var icon = new Border
+                {
+                    Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left, Background = Brush.Parse("#69B7F0"), CornerRadius = new(8),
+                    Child = new TextBlock
+                    {
+                        Text = "i", FontWeight = FontWeight.Bold, Foreground = Brushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                    }
+                };
+                ToolTip.SetTip(icon, item.Severity);
+                grid.Children.Add(icon);
+            }
+            else Cell(item.Severity, item.Caution ? "#FFB65E" : "#FF8596", 0);
             Cell(MainWindow.Clock(item.Time), "#C5CDDD", 1);
             Cell($"{item.KindLabel}    {item.Pad}", "#E9ECF4", 2);
             Cell(item.Delta, "#C5CDDD", 3);
@@ -81,7 +95,9 @@ internal sealed partial class WarningWindow : Window
         {
             Heading.Text = Fmt($"无理问题列表    ·    {difficulty}");
             Summary.Text = issues.Length == 0 ? Tr("当前难度") :
-                Fmt($"高风险 {issues.Count(x => !x.Caution)}     警告 {issues.Count(x => x.Caution)}");
+                $"{Tr("高风险")} {issues.Count(x => !x.Caution && !x.Informational)}     " +
+                $"{Tr("警告")} {issues.Count(x => x.Caution)}     " +
+                $"{Tr("手法提示")} {issues.Count(x => x.Informational)}";
             Empty.Text = status;
             Empty.IsVisible = issues.Length == 0;
             Scan.IsEnabled = Simulate.IsEnabled = allowCheck;
@@ -96,7 +112,7 @@ internal sealed partial class WarningWindow : Window
                 Problems.ScrollIntoView(selected);
                 var loc = selected.Target.Location;
                 Reason.Text = selected.HandHint ?? selected.Reason;
-                Reason.Foreground = Brush.Parse(selected.Caution ? "#FFB65E" : "#FF8596");
+                Reason.Foreground = Brush.Parse(selected.Informational ? "#83CFFF" : selected.Caution ? "#FFB65E" : "#FF8596");
                 Involved.Text = selected.Detail;
                 Evidence.Text = Fmt($"原谱 {loc.Line} 行 {loc.Column} 列   ·   {selected.Evidence}\n{MainWindow.EvidenceText(selected)}");
             }

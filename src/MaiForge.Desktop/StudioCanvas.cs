@@ -58,6 +58,11 @@ internal sealed class Ink(SKCanvas canvas) : IDisposable
     public void Line(SKPoint a, SKPoint b, uint color, float width) => C.DrawLine(a, b, Color(color, width));
     public void Box(float x, float y, float w, float h, uint color, float corner = 0) =>
         C.DrawRoundRect(new SKRect(x, y, x + w, y + h), corner, corner, Color(color));
+    public float TextWidth(string text, float size)
+    {
+        _font.Size = size;
+        return _font.MeasureText(text);
+    }
     public void Label(string text, SKPoint at, float size, uint color = 0xD7DEEB, SKTextAlign align = SKTextAlign.Center)
     {
         _font.Size = size;

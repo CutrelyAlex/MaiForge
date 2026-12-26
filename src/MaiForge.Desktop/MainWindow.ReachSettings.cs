@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         };
     }
 
-    private TabItem ReachPage(TouchLimits initial, out Func<TouchLimits> read, out Action reset)
+    private TabItem ReachPage(TouchLimits initial, out Func<TouchLimits> read, out Action reset, out Func<bool> validate)
     {
         var limits = initial;
         var examples = TouchLimits.Examples;
@@ -116,12 +116,73 @@ public sealed partial class MainWindow
             Place(risks[i] = Choice(i, true, pads), 2, i + 1);
         }
         Refresh(initial);
-        read = () => limits;
-        reset = () => Refresh(new());
+        var swipeSpeed = NumberBox(initial.SwipeSpeed);
+        var tailWarning = NumberBox(initial.TailWarningSeconds);
+        var tailSevere = NumberBox(initial.TailSevereSeconds);
+        AutomationProperties.SetName(swipeSpeed, Tr("最大速度（毫米/秒）"));
+        AutomationProperties.SetName(tailWarning, Tr("撞尾阈值（秒）"));
+        AutomationProperties.SetName(tailSevere, Tr("严重撞尾阈值（秒）"));
+        var valuesHint = Label("", 12);
+        bool ReadValue(TextBox box, double min, double max, out double value)
+        {
+            value = 0;
+            bool valid = TryNumber(box.Text, out decimal parsed) && parsed >= (decimal)min && parsed <= (decimal)max;
+            if (valid) value = (double)parsed;
+            box.Classes.Set("invalidValue", !valid);
+            return valid;
+        }
+        bool ValidateValues()
+        {
+            bool speedOk = ReadValue(swipeSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out _);
+            bool warningOk = ReadValue(tailWarning, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double warningValue);
+            bool severeOk = ReadValue(tailSevere, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double severeValue);
+            bool orderOk = warningOk && severeOk && severeValue <= warningValue;
+            if (warningOk && severeOk && !orderOk) tailSevere.Classes.Set("invalidValue", true);
+            valuesHint.Text = !speedOk ? Tr("请输入 100 到 5000 毫米每秒之间的扫击速度。") :
+                !warningOk || !severeOk ? Tr("撞尾阈值须在 0.02 到 0.4 秒之间。") :
+                !orderOk ? Tr("严重撞尾阈值不能大于撞尾阈值。") : "";
+            valuesHint.IsVisible = !(speedOk && orderOk);
+            valuesHint.Foreground = Brush.Parse("#FF9A76");
+            return speedOk && orderOk;
+        }
+        validate = ValidateValues;
+        swipeSpeed.TextChanging += (_, _) => ValidateValues();
+        tailWarning.TextChanging += (_, _) => ValidateValues();
+        tailSevere.TextChanging += (_, _) => ValidateValues();
+        ValidateValues();
+        ToolTip.SetTip(swipeSpeed, Tr("按触区几何距离与判定窗口估算移动速度。速度上限越高，可采用的快速手法越多。") +
+            "\n" + Fmt($"范围 {TouchLimits.MinSwipeSpeed}–{TouchLimits.MaxSwipeSpeed} mm/s  ·  默认 {TouchLimits.DefaultSwipeSpeed} mm/s"));
+        ToolTip.SetTip(tailWarning, Tr("撞尾阈值须在 0.02 到 0.4 秒之间。"));
+        ToolTip.SetTip(tailSevere, Tr("严重撞尾阈值不能大于撞尾阈值。"));
+        var movement = Section(SettingTitle(Tr("Touch 快速横扫")),
+            Pair(Label(Tr("最大速度（毫米/秒）"), 14, "#EDF2F8"), swipeSpeed, "*,102"),
+            Rule(), SettingTitle(Tr("星星途经按键")),
+            Pair(Label(Tr("撞尾阈值（秒）"), 14, "#EDF2F8"), tailWarning, "*,102"),
+            Pair(Label(Tr("严重撞尾阈值（秒）"), 14, "#EDF2F8"), tailSevere, "*,102"),
+            valuesHint);
+        movement.Spacing = 10;
+        read = () => new(limits.Warning, limits.Risk,
+            ReadValue(swipeSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double speed) ? speed : TouchLimits.DefaultSwipeSpeed,
+            ReadValue(tailWarning, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double warning) ? warning : TouchLimits.DefaultTailWarningSeconds,
+            ReadValue(tailSevere, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double severe) ? severe : TouchLimits.DefaultTailSevereSeconds);
+        reset = () =>
+        {
+            Refresh(new());
+            swipeSpeed.Text = Num((decimal)TouchLimits.DefaultSwipeSpeed);
+            tailWarning.Text = Num((decimal)TouchLimits.DefaultTailWarningSeconds);
+            tailSevere.Text = Num((decimal)TouchLimits.DefaultTailSevereSeconds);
+            ValidateValues();
+        };
+        var title = SettingTitle(Tr("单手跨度"));
+        ToolTip.SetTip(title, Tr("一手打 5 号键，另一手同时点中青色连线两端。选择下方字母设置分界，所选示例也计入该等级。"));
         return SettingPage(Tr("无理检测"), "M10,1 A9,9 0 1 1 9.99,1 M10,5 V11 M10,15 V15.5",
-            SettingTitle(Tr("单手跨度")),
-            Label(Tr("一手打 5 号键，另一手同时点中青色连线两端。选择下方字母设置分界，所选示例也计入该等级。"), 12),
-            grid, Rule(),
-            Label(Tr("动态检测会给出黄色分手建议。达到红线时标为高风险。兼顾 TouchHold 时也按此分级。"), 12, "#AAB5C5"));
+            title, grid, Rule(), movement);
+
+        static TextBox NumberBox(double value) => new()
+        {
+            Text = Num((decimal)value), MinHeight = 32, Width = 102,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
     }
 }
