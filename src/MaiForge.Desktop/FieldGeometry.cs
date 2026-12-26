@@ -165,6 +165,44 @@ internal sealed class Scene(SimaiDifficulty chart)
     public Impact[] Impacts { get; } = Impact.Build(chart);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
     public double End { get; } = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
+    // Preserve source order even for staggered notes. Discard only prefixes
+    // that have completely ended and suffixes that have yet to start.
+    private readonly (double End, double Start)[] _bounds = Bounds(chart);
+
+    private static (double, double)[] Bounds(SimaiDifficulty chart)
+    {
+        var notes = chart.Notes;
+        var bounds = new (double End, double Start)[notes.Count];
+        double end = double.NegativeInfinity, start = double.PositiveInfinity;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            int j = notes.Count - 1 - i;
+            bounds[i].End = end = Math.Max(end, (double)notes[i].EndSeconds);
+            bounds[j].Start = start = Math.Min(start, (double)notes[j].TimeSeconds);
+        }
+        return bounds;
+    }
+
+    public ReadOnlySpan<VisualNote> Candidates(double from, double to)
+    {
+        int lo = 0, hi = Notes.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_bounds[mid].End < from) lo = mid + 1;
+            else hi = mid;
+        }
+        int first = lo;
+        hi = Notes.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_bounds[mid].Start <= to) lo = mid + 1;
+            else hi = mid;
+        }
+        return Notes.AsSpan(first, lo - first);
+    }
+
     private static VisualNote[] Build(SimaiDifficulty chart)
     {
         var groups = chart.Notes.ToLookup(n => n.Beat);

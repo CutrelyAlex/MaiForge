@@ -66,7 +66,7 @@ public sealed partial class MainWindow
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
-                _pendingText ? null : _dynamicCheck.Report);
+                _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
             if (g is { OnField: true } || _star.HasValue || _chain != null || _hold != null || _shapePreview != null)
             {
                 d.C.Save();
@@ -229,26 +229,37 @@ public sealed partial class MainWindow
                 .Select(b => (Hit?)b.Head).FirstOrDefault();
         }
         var p = Local(point);
-        foreach (var v in _scene.Notes.OrderBy(n => Math.Abs((double)n.Note.TimeSeconds - _seconds)))
+        Hit? nearest = null;
+        double best = double.PositiveInfinity;
+        foreach (var v in _scene.Candidates(_seconds - .051, _seconds + _display.LookAhead + .001))
         {
             var n = v.Note;
             if (Hidden(n)) continue;
             int key = Notation.Key(n);
             double lead = (double)n.TimeSeconds - _seconds;
             double approach = key == 0 ? _display.TouchApproach : _display.Approach;
-            if (lead > approach || _seconds > (double)n.EndSeconds + .05) continue;
+            if (Math.Abs(lead) >= best || lead > approach || _seconds > (double)n.EndSeconds + .05) continue;
             var center = key == 0 ? Zone(Notation.Zone(n)) : Key(key, _display.Radius(lead));
             if ((center - p).Length < 64 && (n.Branches.Count == 0 || lead >= -.05))
-                return new Hit(n, center.X, center.Y, false);
-            if (!_display.ShowSlide((double)n.TimeSeconds, _seconds)) continue;
+            {
+                nearest = new Hit(n, center.X, center.Y, false);
+                best = Math.Abs(lead);
+                continue;
+            }
+            if (n.Branches.Count == 0 || !_display.ShowSlide((double)n.TimeSeconds, _seconds)) continue;
             int index = 0;
             foreach (var segment in n.Branches.SelectMany(b => b.Segments))
             {
-                if (_seconds <= (double)segment.EndSeconds && (Key(segment.Path[^1] - '0') - p).Length < 55) return new Hit(n, 0, 0, true, index);
+                if (_seconds <= (double)segment.EndSeconds && (Key(segment.Path[^1] - '0') - p).Length < 55)
+                {
+                    nearest = new Hit(n, 0, 0, true, index);
+                    best = Math.Abs(lead);
+                    break;
+                }
                 index++;
             }
         }
-        return null;
+        return nearest;
     }
 
     private void Press(StudioCanvas surface, bool field, PointerPressedEventArgs e)

@@ -24,9 +24,40 @@ internal sealed class Artwork : IDisposable
         Background = next;
     }
     public string? SkinFolder { get; private set; }
+    public Dictionary<string, SKPath> BeatMasks { get; } = [];
+
+    // Beat rings are large and mostly transparent. Compute conservative bounds
+    // from the actual skin once, so solid or nonstandard skins still work.
+    private static SKPath? BeatMask(SKBitmap image)
+    {
+        if (image.AlphaType == SKAlphaType.Opaque || image.ColorType is not (SKColorType.Bgra8888 or SKColorType.Rgba8888) ||
+            image.Width != image.Height || image.Width < 256) return null;
+        float center = image.Width / 2f;
+        float inner = float.PositiveInfinity, outer = 0;
+        var bytes = image.GetPixelSpan();
+        for (int y = 0; y < image.Height; y++)
+        {
+            float dy = y + .5f - center;
+            for (int x = 0; x < image.Width; x++)
+            {
+                if (bytes[y * image.RowBytes + 4 * x + 3] == 0) continue;
+                float dx = x + .5f - center;
+                float r2 = dx * dx + dy * dy;
+                inner = Math.Min(inner, r2);
+                outer = Math.Max(outer, r2);
+            }
+        }
+        if (outer == 0 || inner < center * center * .36f) return null;
+        var mask = new SKPath { FillType = SKPathFillType.EvenOdd };
+        mask.AddCircle(0, 0, MathF.Sqrt(outer) + 6);
+        mask.AddCircle(0, 0, MathF.Sqrt(inner) - 6);
+        return mask;
+    }
+
     public void LoadSkin(string? folder)
     {
         Dictionary<string, SKImage> next = [];
+        Dictionary<string, SKPath> masks = [];
         void Read(string source)
         {
             foreach (var path in Directory.EnumerateFiles(source, "*.png"))
@@ -36,6 +67,7 @@ internal sealed class Artwork : IDisposable
                 if (next.ContainsKey(name)) continue;
                 using var bitmap = SKBitmap.Decode(path);
                 if (bitmap == null) continue;
+                if (name.StartsWith("beat_line", StringComparison.Ordinal) && BeatMask(bitmap) is { } mask) masks[name] = mask;
                 bitmap.SetImmutable();
                 next[name] = SKImage.FromBitmap(bitmap);
             }
@@ -52,11 +84,15 @@ internal sealed class Artwork : IDisposable
         catch
         {
             foreach (var image in next.Values) image.Dispose();
+            foreach (var mask in masks.Values) mask.Dispose();
             throw;
         }
         foreach (var bitmap in Skin.Values) bitmap.Dispose();
         Skin.Clear();
         foreach (var entry in next) Skin.Add(entry.Key, entry.Value);
+        foreach (var mask in BeatMasks.Values) mask.Dispose();
+        BeatMasks.Clear();
+        foreach (var entry in masks) BeatMasks.Add(entry.Key, entry.Value);
         SkinFolder = folder;
     }
     public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); }
@@ -77,6 +113,7 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
     public double TouchApproach => 3.2093856f * MathF.Pow((float)TouchSpeed, -.9549622f);
     public const double MinStarLead = -3, MaxStarLead = 3;
     public double StarSeconds => StarLead == 0 ? 3.926913f / Velocity : StarLead;
+    public double LookAhead => Math.Max(Approach, Math.Max(TouchApproach, StarSeconds));
     public bool ShowSlide(double hit, double seconds) => seconds >= hit - StarSeconds;
     public float Radius(double lead) => 100 * (Ring - Math.Clamp((float)lead * Velocity, 0, Travel));
     public float Growth(double lead)
@@ -100,17 +137,14 @@ internal static partial class Playfield
         };
 
     public static void Draw(Ink d, float width, float height, Scene scene, double seconds, Display options,
-        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null)
+        Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null,
+        SimaiNote? focus = null)
     {
         int target = 0;
-        if (selected != null)
+        if (focus != null)
         {
-            var focus = scene.Notes.FirstOrDefault(v => selected.Contains(v.Note.Id));
-            if (focus != null)
-            {
-                active = Notation.Key(focus.Note);
-                if (focus.Note.Branches.Count > 0) target = focus.Note.Branches[0].Segments[^1].Path[^1] - '0';
-            }
+            active = Notation.Key(focus);
+            if (focus.Branches.Count > 0) target = focus.Branches[0].Segments[^1].Path[^1] - '0';
         }
         DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target);
         DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden, judgement);

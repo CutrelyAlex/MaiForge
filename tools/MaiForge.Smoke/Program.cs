@@ -124,6 +124,12 @@ internal partial class Program
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         CheckAnalysis();
+        CheckFrameRanges();
+        if (args is ["--bench-frames", var chartPath])
+        {
+            BenchmarkFrames(chartPath);
+            return;
+        }
         if (args is ["--analysis", .. var sources])
         {
             foreach (var source in sources)

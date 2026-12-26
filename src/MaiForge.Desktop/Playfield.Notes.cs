@@ -45,6 +45,7 @@ internal static partial class Playfield
         c.Translate(p);
         c.RotateDegrees(rotation);
         c.Scale(mirror ? -scale : scale, scale);
+        if (name[0] == 'b' && art.BeatMasks.TryGetValue(name, out var mask)) c.ClipPath(mask);
         var paint = d.Color(0xffffff);
         paint.Color = paint.Color.WithAlpha((byte)Math.Clamp(255 * opacity, 0, 255));
         paint.ColorFilter = tint;
@@ -192,7 +193,9 @@ internal static partial class Playfield
     private static void Notes(Ink d, Scene scene, double seconds, Display options, Artwork art, ISet<string>? selected,
         Func<SimaiNote, bool>? hidden, MuriReport? judgement)
     {
-        var list = scene.Notes;
+        // Include firework decay and allow for the float clock used by note heads.
+        double slack = (1 + Math.Abs(seconds) + options.LookAhead) * 2e-7;
+        var list = scene.Candidates(seconds - .12 - slack, seconds + options.LookAhead + slack);
         for (int i = list.Length - 1; i >= 0; i--)
         {
             var v = list[i];

@@ -82,7 +82,13 @@ public sealed partial class MainWindow : Window
     private SimaiDocument Doc => _editor.Document;
     private SimaiDifficulty SourceChart => Doc.Difficulties.First(d => d.Id == _id);
     private SimaiDifficulty Chart => _draftAnalysis?.Preview ?? SourceChart;
-    private SimaiNote[] Selection => Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
+    private SimaiNote[] Selection { get; set; } = [];
+    private void SyncSelection(bool clear = false)
+    {
+        _selected.Clear();
+        if (!clear) _selected.UnionWith(_editor.Selected);
+        Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
+    }
     private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || _mediaDirty || _pendingText || Drafts.Count > 0;
     private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
@@ -214,8 +220,7 @@ public sealed partial class MainWindow : Window
         _editor.ActiveDifficulty = _id;
         RefreshDifficulties();
         _sync = false;
-        _selected.Clear();
-        if (draft == null) _selected.UnionWith(_editor.Selected);
+        SyncSelection(draft != null);
         if (!keepCode && draft == null) Highlight();
         RefreshHeader();
         RefreshInspector();
@@ -249,8 +254,7 @@ public sealed partial class MainWindow : Window
             InspectorScroll.Offset = default;
         }
         _editor.SelectMany(notes.Select(n => n.Id));
-        _selected.Clear();
-        _selected.UnionWith(_editor.Selected);
+        SyncSelection();
         if (reveal) Highlight();
         RefreshHeader();
         RefreshInspector();

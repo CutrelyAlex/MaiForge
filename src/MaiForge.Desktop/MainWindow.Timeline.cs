@@ -237,7 +237,7 @@ public sealed partial class MainWindow
         c.Save();
         c.ClipRect(new SKRect(Gutter, Top, width, height));
         float radius = Math.Min(14, rh * .31f);
-        foreach (var v in _scene.Notes)
+        foreach (var v in _scene.Candidates(Time(Gutter - 21), Time(width + 21)))
         {
             var n = v.Note;
             float x = X((double)n.TimeSeconds), end = X((double)n.EndSeconds);
