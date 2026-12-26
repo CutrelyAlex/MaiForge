@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     private Action? _dismiss, _acceptSheet, _finishSheet;
     private async Task<int> Sheet(string title, Control content, string[] actions, double width = 460,
         Func<int, bool>? accept = null, Action? cancel = null, bool page = false, Control? footer = null,
-        Action<Action<int>>? onOpen = null)
+        Action<Action<int>>? onOpen = null, bool primaryFirst = true)
     {
         var signal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16, Margin = new Thickness(22) };
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         for (int i = 0; i < actions.Length; ++i)
         {
             int choice = i + 1;
-            var btn = Btn(actions[i], () => Finish(choice), i == 0 && cancel == null);
+            var btn = Btn(actions[i], () => Finish(choice), primaryFirst && i == 0 && cancel == null);
             btn.Padding = new Thickness(14, 6);
             bar.Children.Add(btn);
         }

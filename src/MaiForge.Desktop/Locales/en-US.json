@@ -867,5 +867,9 @@
   "下一步": "Next",
   "上一步": "Back",
   "进入编辑器": "Go to editor",
-  "使用向导…": "Setup wizard…"
+  "使用向导…": "Setup wizard…",
+  "安装或选择可用的 FFmpeg 后会自动继续。": "This action will resume after you install or select a compatible FFmpeg.",
+  "已找到可用组件，无需下载。": "FFmpeg is ready. No download needed.",
+  "正在重连": "Reconnecting",
+  "查看问题": "View issue"
 }

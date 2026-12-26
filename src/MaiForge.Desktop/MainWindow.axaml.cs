@@ -125,6 +125,7 @@ public sealed partial class MainWindow : Window
         InterfaceLanguage.Apply(_settings.Language);
         _editor = new(SimaiDocument.Parse(Blank));
         InitializeComponent();
+        WireComponentStatus();
         Speed.ItemsSource = _rates.Select(x => x.ToString("0.##", CultureInfo.InvariantCulture) + "×").ToArray();
         Speed.SelectedIndex = 4;
         SetGridMeter(TimeSignature.CommonTime);

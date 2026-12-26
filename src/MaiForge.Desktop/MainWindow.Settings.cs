@@ -76,7 +76,9 @@ public sealed partial class MainWindow
         return tab;
     }
 
-    private async Task StudioPreferences()
+    private Task StudioPreferences() => ShowPreferences(0);
+
+    private async Task ShowPreferences(int page)
     {
         string language = _settings.Language;
         var languages = new StackPanel { Spacing = 7 };
@@ -178,7 +180,7 @@ public sealed partial class MainWindow
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true)) }, SelectedIndex = 0,
+                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true)) }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");

@@ -15,7 +15,7 @@ internal sealed record ComponentPackage(string Url, string Sha256, long Bytes, s
         "imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe", "9.0.2");
 }
 
-internal enum InstallStage { Download, Verify, Validate }
+internal enum InstallStage { Download, Reconnecting, Verify, Validate }
 internal readonly record struct InstallProgress(InstallStage Stage, long Bytes = 0, double Rate = 0);
 
 internal sealed class ComponentInstaller(HttpClient client, ComponentPackage package)
@@ -27,35 +27,72 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
 
     private async Task Download(string file, IProgress<InstallProgress> progress, CancellationToken token)
     {
-        using var response = await client.GetAsync(package.Url, HttpCompletionOption.ResponseHeadersRead, token);
-        response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength is long length && length != package.Bytes)
-            throw new InvalidDataException(Tr("下载大小不符，请重试。"));
-        await using var input = await response.Content.ReadAsStreamAsync(token);
-        await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
-        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var timer = Stopwatch.StartNew();
-        var buffer = new byte[81920];
-        long received = 0, last = 0;
-        while (true)
+        await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true);
+        for (int attempt = 0; ; attempt++)
         {
-            idle.CancelAfter(TimeSpan.FromSeconds(30));
-            int size = await input.ReadAsync(buffer, idle.Token);
-            if (size == 0) break;
-            received += size;
-            if (received > package.Bytes) throw new InvalidDataException(Tr("下载大小不符，请重试。"));
-            await output.WriteAsync(buffer.AsMemory(0, size), token);
-            hash.AppendData(buffer, 0, size);
-            if (timer.ElapsedMilliseconds - last >= 100 || received == package.Bytes)
+            try
             {
-                last = timer.ElapsedMilliseconds;
-                progress.Report(new(InstallStage.Download, received, received / Math.Max(.001, timer.Elapsed.TotalSeconds)));
+                await Transfer(output, progress, token);
+                break;
+            }
+            catch (Exception e) when (attempt < 2 && !token.IsCancellationRequested &&
+                (e is OperationCanceledException or HttpRequestException { StatusCode: null } ||
+                 e is HttpRequestException http && (int?)http.StatusCode >= 500))
+            {
+                progress.Report(new(InstallStage.Reconnecting, output.Position));
+                await Task.Delay(TimeSpan.FromSeconds(1 << attempt), token);
             }
         }
-        progress.Report(new(InstallStage.Verify));
-        if (received != package.Bytes || !Convert.ToHexString(hash.GetHashAndReset()).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+
+        progress.Report(new(InstallStage.Verify, output.Length));
+        output.Position = 0;
+        var digest = await SHA256.HashDataAsync(output, token);
+        if (output.Length != package.Bytes || !Convert.ToHexString(digest).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException(Tr("下载校验失败，未安装任何文件。请重试。"));
+    }
+
+    private async Task Transfer(FileStream output, IProgress<InstallProgress> progress, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, package.Url);
+        if (output.Position > 0) request.Headers.Range = new(output.Position, null);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        response.EnsureSuccessStatusCode();
+        var headers = response.Content.Headers;
+        if (response.StatusCode == System.Net.HttpStatusCode.PartialContent)
+        {
+            if (headers.ContentRange is not { } range || range.From != output.Position || range.Length != package.Bytes)
+                throw new InvalidDataException(Tr("下载大小不符，请重试。"));
+        }
+        else
+        {
+            // A mirror can ignore Range. Restart instead of appending a second copy.
+            output.SetLength(0);
+            output.Position = 0;
+        }
+        long start = output.Position;
+        if (headers.ContentLength is long length && start + length != package.Bytes)
+            throw new InvalidDataException(Tr("下载大小不符，请重试。"));
+        await using var input = await response.Content.ReadAsStreamAsync(token);
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var timer = Stopwatch.StartNew();
+        var buffer = new byte[81920];
+        long last = 0;
+        while (output.Position < package.Bytes)
+        {
+            idle.CancelAfter(TimeSpan.FromSeconds(30));
+            int size;
+            try { size = await input.ReadAsync(buffer, idle.Token); }
+            catch (IOException e) { throw new HttpRequestException(e.Message, e); }
+            if (size == 0) throw new HttpRequestException(Tr("下载大小不符，请重试。"));
+            if (output.Position + size > package.Bytes) throw new InvalidDataException(Tr("下载大小不符，请重试。"));
+            await output.WriteAsync(buffer.AsMemory(0, size), token);
+            if (timer.ElapsedMilliseconds - last >= 100 || output.Position == package.Bytes)
+            {
+                last = timer.ElapsedMilliseconds;
+                progress.Report(new(InstallStage.Download, output.Position,
+                    (output.Position - start) / Math.Max(.001, timer.Elapsed.TotalSeconds)));
+            }
+        }
     }
 
     // Stage next to the destination so that the final rename never crosses volumes.
@@ -75,7 +112,7 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
                 await using var output = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
                 await source.CopyToAsync(output, token);
             }
-            progress.Report(new(InstallStage.Validate));
+            progress.Report(new(InstallStage.Validate, package.Bytes));
             var tool = await Ffmpeg.Probe(candidate, ToolSource.Managed, token);
             if (!tool.Supports(MediaFeature.All)) throw new InvalidDataException(Tr("下载的组件缺少必要的编解码器。"));
             token.ThrowIfCancellationRequested();

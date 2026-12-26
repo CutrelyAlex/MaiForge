@@ -95,6 +95,20 @@ public sealed partial class MainWindow
         return Section(grid, Label(Tr("按 Q 选择星星，按住 D 在圆盘上手绘。空格播放或暂停。"), 13));
     }
 
+    private Control SetupComponents()
+    {
+        var hint = Label("", 12);
+        void Refresh()
+        {
+            hint.Text = _components.Active?.Supports(MediaFeature.All) == true && !_components.Busy
+                ? Tr("已找到可用组件，无需下载。")
+                : Tr("可继续下一步。下载会在后台进行，也可以等首次使用时再安装。");
+        }
+        hint.AttachedToVisualTree += (_, _) => { _components.Changed += Refresh; Refresh(); };
+        hint.DetachedFromVisualTree += (_, _) => _components.Changed -= Refresh;
+        return Section(ComponentPanel(), hint);
+    }
+
     private async Task SetupWizard()
     {
         Pause();
@@ -106,7 +120,7 @@ public sealed partial class MainWindow
             var content = step switch
             {
                 0 => Welcome(code => { language = code; close?.Invoke(7); }),
-                1 => Section(ComponentPanel(), Label(Tr("可继续下一步。下载会在后台进行，也可以等首次使用时再安装。"), 12)),
+                1 => SetupComponents(),
                 _ => QuickStart(action => close?.Invoke(action))
             };
             var body = Section(SetupSteps(step), content);

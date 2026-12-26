@@ -12,6 +12,26 @@ public sealed partial class MainWindow
 {
     private readonly MediaComponents _components;
 
+    private void WireComponentStatus()
+    {
+        ComponentStatus.Click += (_, _) => Run(() => ShowPreferences(3));
+        _components.Changed += () =>
+        {
+            var progress = _components.Progress;
+            ComponentStatus.IsVisible = progress != null || _components.Failed;
+            if (!ComponentStatus.IsVisible) return;
+            ComponentStatus.Content = progress switch
+            {
+                { Stage: InstallStage.Download } p => $"FFmpeg  ↓  {p.Bytes * 100d / ComponentPackage.Windows.Bytes:0}%",
+                { Stage: InstallStage.Reconnecting } => "FFmpeg  ·  " + Tr("正在重连"),
+                null => "FFmpeg  ·  " + Tr("查看问题"),
+                _ => "FFmpeg  ·  " + Tr("验证组件")
+            };
+            ComponentStatus.Foreground = Brush.Parse(_components.Failed ? "#FFAB91" : "#70E1C5");
+            ToolTip.SetTip(ComponentStatus, _components.Message ?? Tr("组件"));
+        };
+    }
+
     private void Persist(StudioSettings next)
     {
         next.Save();
@@ -42,7 +62,7 @@ public sealed partial class MainWindow
         _ => "PATH"
     };
 
-    private Control ComponentPanel(bool manage = false, MediaFeature required = MediaFeature.All)
+    private Control ComponentPanel(bool manage = false, MediaFeature? request = null)
     {
         var title = SettingTitle(Tr("FFmpeg 音视频组件"));
         var state = Label("", 13);
@@ -53,7 +73,7 @@ public sealed partial class MainWindow
         var progress = new ProgressBar { Height = 5, Maximum = ComponentPackage.Windows.Bytes };
         var notice = Label("", 13);
         var download = Btn("", () => _ = _components.Install());
-        var choose = Btn(Tr("选择本地文件…"), () => { });
+        var choose = new Button { Content = Tr("选择本地文件…") };
         var cancel = Btn(Tr("取消下载"), () => _ = _components.Cancel());
         var scan = Btn(Tr("重新检测"), () => _ = _components.Scan());
         var update = Btn(Tr("检查更新"), () => _ = _components.Scan(updates: true));
@@ -65,11 +85,12 @@ public sealed partial class MainWindow
             Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
         });
         var buttons = new WrapPanel();
+        var maintenance = new WrapPanel();
         foreach (var button in new[] { download, choose, cancel, scan, update, reset, reveal })
         {
             button.Margin = new Thickness(0, 0, 7, 6);
             button.Padding = new Thickness(11, 6);
-            buttons.Children.Add(button);
+            (!manage || button == download || button == choose || button == cancel ? buttons : maintenance).Children.Add(button);
         }
         string? pickerError = null;
         choose.Click += async (_, _) =>
@@ -88,7 +109,7 @@ public sealed partial class MainWindow
         {
             Background = Brush.Parse("#16191F"), Padding = new Thickness(16, 14), CornerRadius = new CornerRadius(7),
             Child = statusBox
-        }, progress, notice, buttons);
+        }, progress, notice, Section(buttons, maintenance));
         panel.Spacing = 11;
         if (manage) panel.Children.Add(Label(Tr("组件操作立即生效。自动查找顺序为环境变量、MaiForge 目录、系统 PATH。"), 12, "#AAB5C5"));
 
@@ -96,13 +117,14 @@ public sealed partial class MainWindow
         {
             var tool = _components.Active;
             var activity = _components.Progress;
-            var needs = required & ~(tool?.Features ?? MediaFeature.None);
+            var needs = (request ?? MediaFeature.All) & ~(tool?.Features ?? MediaFeature.None);
             bool ready = tool != null && needs == MediaFeature.None;
             bool busy = _components.Busy;
             var package = ComponentPackage.Windows;
             state.Text = busy ? activity?.Stage switch
             {
                 InstallStage.Download => Tr("正在下载"),
+                InstallStage.Reconnecting => Tr("正在重连"),
                 InstallStage.Verify => Tr("校验并解压"),
                 InstallStage.Validate => Tr("验证组件"),
                 _ => Tr("正在检测")
@@ -110,14 +132,16 @@ public sealed partial class MainWindow
             state.Foreground = Brush.Parse(busy ? "#B1C6D9" : ready ? "#75E6C9" : "#FFBC89");
             info.Text = tool == null ? Tr("导入音乐、预览背景视频和导出 MP4 时需要 FFmpeg。")
                 : $"{tool.Version}   ·   {ComponentSource(tool.Source)}   ·   {tool.Size / 1048576d:0.0} MiB";
-            detail.Text = tool == null ? Tr("仅编辑谱面和使用内置练习时可跳过。")
+            detail.Text = tool == null ? request == null ? Tr("仅编辑谱面和使用内置练习时可跳过。")
+                    : Tr("安装或选择可用的 FFmpeg 后会自动继续。")
                 : ready ? Capabilities(tool.Features) : Tr("缺少能力  ") + Capabilities(needs);
             detail.Foreground = Brush.Parse(tool != null && !ready ? "#FFBC89" : "#AAB5C5");
             location.IsVisible = tool != null && manage;
             location.Text = tool?.Executable;
             progress.IsVisible = activity != null;
             progress.Value = activity?.Bytes ?? 0;
-            string? message = _components.Message ?? pickerError;
+            if (busy) pickerError = null;
+            string? message = pickerError ?? _components.Message;
             if (activity is { Stage: InstallStage.Download } transfer)
                 message = $"{transfer.Bytes * 100d / package.Bytes:0}%    {transfer.Bytes / 1048576d:0.0} / {package.Bytes / 1048576d:0.0} MiB     {transfer.Rate / 1048576d:0.00} MiB/s";
             else if (busy) message = null;
@@ -135,6 +159,7 @@ public sealed partial class MainWindow
             update.IsVisible = !busy && manage && tool != null;
             reveal.IsVisible = !busy && manage && tool != null;
             buttons.IsVisible = buttons.Children.Any(b => b.IsVisible);
+            maintenance.IsVisible = maintenance.Children.Any(b => b.IsVisible);
             if (download.IsVisible)
                 location.Text = (location.IsVisible ? tool?.Executable + "\n" : "") + $"PyPI   ·   imageio-ffmpeg   /   FFmpeg {package.Version}   ·   SHA-256";
             location.IsVisible |= download.IsVisible;
@@ -161,11 +186,11 @@ public sealed partial class MainWindow
         if (!_components.Busy && !_components.Ready(required)) await _components.Scan();
         if (editor != _editor) throw new OperationCanceledException();
         if (_components.Ready(required)) return true;
-        var content = Section(Label(Tr("本次操作需要  ") + Capabilities(required)), ComponentPanel(required: required));
+        var content = Section(Label(Tr("本次操作需要  ") + Capabilities(required)), ComponentPanel(request: required));
         content.Spacing = 14;
         Action<int>? finish = null;
         var prompt = Sheet(Tr("需要音视频组件"), content,
-            chartOnly ? [Tr("仅打开谱面"), Tr("取消")] : [Tr("取消")], 586, onOpen: action => finish = action);
+            chartOnly ? [Tr("仅打开谱面"), Tr("取消")] : [Tr("取消")], 586, onOpen: action => finish = action, primaryFirst: false);
         void ContinueWhenReady()
         {
             if (!_components.Busy && _components.Ready(required) && !prompt.IsCompleted)

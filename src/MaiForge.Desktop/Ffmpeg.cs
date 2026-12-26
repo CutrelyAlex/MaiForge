@@ -96,7 +96,7 @@ internal sealed record Ffmpeg(string Executable, ToolSource Source, string Versi
             if (columns.Length >= 2 && columns[0].Length == 6) names.Add(columns[1].TrimEnd());
         }
         bool Decoder(char type) => decoders.Split('\n').Any(line =>
-            line.TrimStart() is [var first, ..] flags && first == type && flags.Length > 7 && flags[6] == ' ' && flags[7] != '=');
+            line.TrimStart() is [var first, _, _, _, _, _, ' ', not '=', ..] && first == type);
         var result = MediaFeature.None;
         if (names.Contains("pcm_s16le") && Decoder('A')) result |= MediaFeature.Audio;
         if (names.Contains("rawvideo") && Decoder('V')) result |= MediaFeature.Video;
