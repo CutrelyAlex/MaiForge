@@ -1,0 +1,67 @@
+name: macOS
+on:
+  workflow_dispatch:
+    inputs:
+      upload_to_draft:
+        description: Attach verified packages to an existing draft for this tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test chart engine
+        run: dotnet test --solution MaiForge.slnx
+      - name: Build and verify native app
+        run: bash tools/package-macos.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: artifacts/macos/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  attach:
+    needs: build
+    if: inputs.upload_to_draft && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: macos-*
+          merge-multiple: true
+      - name: Upload to matching draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = true
+          for arch in arm64 x64; do
+            file="MaiForge-${TAG#v}-macos-$arch.zip"
+            sha256sum "$file"
+            gh release upload "$TAG" "$file"
+          done

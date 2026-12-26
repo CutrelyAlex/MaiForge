@@ -1,0 +1,77 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Run from a clean checkout on a Mac matching the requested architecture.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+arch="${1:-$(uname -m)}"
+case "$arch:$(uname -s):$(uname -m)" in
+  arm64:Darwin:arm64) cpu=arm64 ;;
+  x64:Darwin:x86_64|x86_64:Darwin:x86_64) arch=x64; cpu=x86_64 ;;
+  *) echo "Build on a matching Mac (arm64 or x64)" >&2; exit 1 ;;
+esac
+version=$(dotnet msbuild src/MaiForge.Desktop -nologo -getProperty:Version)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+if [[ "${GITHUB_REF_TYPE:-}" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+out="$PWD/artifacts/macos"
+mkdir -p "$out"
+work=$(mktemp -d "${TMPDIR:-/tmp}/maiforge.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+app="$work/MaiForge.app"
+bin="$app/Contents/MacOS"
+resources="$app/Contents/Resources"
+icons="$work/MaiForge.iconset"
+mkdir -p "$resources" "$icons"
+dotnet publish src/MaiForge.Desktop -c Release -r "osx-$arch" --self-contained true \
+  -p:DebugSymbols=false -p:DebugType=None -p:PublishTrimmed=false -o "$bin"
+mv "$bin/Assets" "$bin/Example" "$resources/"
+cp LICENSE README*.md "$resources/"
+for size in 16 32 128 256 512; do
+  for scale in 1 2; do
+    pixels=$((size * scale))
+    suffix=""
+    if [[ "$scale" == 2 ]]; then suffix="@2x"; fi
+    sips -z "$pixels" "$pixels" src/MaiForge.Desktop/Brand/App.png \
+      --out "$icons/icon_${size}x${size}${suffix}.png" >/dev/null
+  done
+done
+iconutil -c icns "$icons" -o "$resources/MaiForge.icns"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>io.github.cutrelyalex.maiforge</string>
+  <key>CFBundleName</key><string>MaiForge</string>
+  <key>CFBundleDisplayName</key><string>MaiForge</string>
+  <key>CFBundleExecutable</key><string>MaiForge.Desktop</string>
+  <key>CFBundleIconFile</key><string>MaiForge.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+# Ad-hoc only. These builds do not carry Developer ID or Apple notarization.
+for f in "$bin"/*.dylib "$bin"/createdump "$bin"/MaiForge.Desktop; do
+  [[ -f "$f" ]] || continue
+  lipo -verify_arch "$cpu" "$f"
+  codesign --force --sign - "$f"
+done
+codesign --force --sign - "$app"
+codesign --verify --strict --deep "$app"
+archive="$out/MaiForge-$version-macos-$arch.zip"
+ditto -c -k --keepParent --norsrc "$app" "$archive"
+ditto -x -k "$archive" "$work/verify"
+installed="$work/verify/MaiForge.app"
+codesign --verify --deep --strict "$installed"
+test -f "$installed/Contents/Resources/Example/maidata.txt"
+test -s "$installed/Contents/Resources/Assets/Audio/answer.wav"
+MAIFORGE_SETTINGS="$work/profile" "$installed/Contents/MacOS/MaiForge.Desktop" &
+pid=$!
+sleep 7
+kill -0 "$pid"
+kill -TERM "$pid"
+wait "$pid" || test "$?" = 143
+shasum -a 256 "$archive"
