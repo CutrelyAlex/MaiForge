@@ -12,7 +12,7 @@ using MaiForge.Simai;
 using MaiForge.Core;
 using System.Reflection;
 
-internal class Program
+internal partial class Program
 {
     private static void CheckAnalysis()
     {
@@ -137,6 +137,13 @@ internal class Program
                 }
                 CheckModeBar();
                 Snapshot("studio", scale);
+                if (args.Contains("--languages"))
+                {
+                    await CheckLanguages(w, Snapshot, scale);
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 var art = Get<object>("_art");
                 var skin = art.GetType().GetProperty("SkinFolder")!.GetValue(art);
                 var cue = (short[])AppType("LocalMedia").GetProperty("Answer")!.GetValue(null)!;
@@ -1417,6 +1424,9 @@ internal class Program
                 var settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(120);
                 var tabs = modal.GetVisualDescendants().OfType<TabControl>().Single();
+                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 3, "general, editor and performance pages");
+                tabs.SelectedIndex = 2;
+                await Task.Delay(100);
                 var timings = modal.GetVisualDescendants().OfType<ComboBox>().ToArray();
                 Assert(timings.Length == 2 && timings[0].SelectedIndex == 3 && timings[1].SelectedIndex == 2, "default check frequencies");
                 Snapshot("settings-performance", scale);

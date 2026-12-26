@@ -27,6 +27,12 @@
 
 ## 快速开始
 
+**界面语言（开发版）**　在「配置 → MaiForge 设置 → 常规」选择简体中文、English 或日本語，点击「应用」即可切换。语言偏好保存在本机，所有工程共用。已有谱面正文和曲目信息保持原样。
+
+| English | 日本語 |
+| --- | --- |
+| Settings → MaiForge settings → General → English → Apply | 設定 → MaiForge 設定 → 一般 → 日本語 → 適用 |
+
 **Windows x64 免安装版**　从 [最新发布页](https://github.com/CutrelyAlex/MaiForge/releases/latest) 下载以 `-win-x64.zip` 结尾的压缩包，完整解压后双击 `MaiForge.Desktop.exe`。压缩包已包含 .NET 运行时。
 
 **从源码启动**　首次启动需要联网还原 NuGet 依赖。完成后，基本制谱流程可以离线使用。
