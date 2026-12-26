@@ -60,12 +60,28 @@ internal partial class Program
             ToggleButton Language(string choice) => modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == choice);
             Require(Language(lang).IsChecked == true, "initial choice " + lang);
             snapshot("settings-" + lang, scale);
-            foreach (int index in new[] { 1, 2, 3, 0 })
+            foreach (int index in new[] { 1, 2, 3, 4, 0 })
             {
                 tabs.SelectedIndex = index;
                 await Task.Delay(110);
                 CheckLabels();
                 if (index > 0) snapshot($"settings-{lang}-{index}", scale);
+                if (index == 4)
+                {
+                    ToggleButton Choice(string name) => modal.GetVisualDescendants().OfType<ToggleButton>()
+                        .Single(button => (string?)button.Tag == name);
+                    Choice("warning-4").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Require(Choice("warning-4").IsChecked == true && Choice("risk-5").IsChecked == true,
+                        "warning selection pushes red threshold");
+                    if (lang == "zh-CN")
+                    {
+                        await Task.Delay(80);
+                        snapshot("reach-adjusted", scale);
+                    }
+                    Choice("risk-1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Require(Choice("warning-0").IsChecked == true && Choice("risk-1").IsChecked == true,
+                        "red selection keeps ordered limits");
+                }
                 if (index == 1)
                 {
                     var delay = modal.GetVisualDescendants().OfType<TextBox>().Single();
@@ -111,6 +127,11 @@ internal partial class Program
             await Task.Delay(140);
             Require(Language(next).IsChecked == true, "reopened " + next);
             CheckLabels();
+            modal.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 4;
+            await Task.Delay(90);
+            CheckLabels();
+            Require(modal.GetVisualDescendants().OfType<StudioCanvas>().Count(c => c.Bounds.Width > 70) == 6,
+                "all six reach examples fit at minimum width");
             ActionField("_dismiss");
             await again;
             window.Width = initialSize.Width;
@@ -139,10 +160,41 @@ internal partial class Program
             "open issue list follows language");
         list.Close();
         Call("ChangeLanguage", "zh-CN");
+        // Changing only the reach limits refreshes a completed dynamic report and the Simai spans.
+        code.Text = "(150){4}5/A1/A2,5/B1/B3,E";
+        await Task.Delay(460);
+        MuriIssue[] Issues() => (MuriIssue[])window.GetType().GetField("_warnings", flags)!.GetValue(window)!;
+        Call("SetPreview", true);
+        await Task.Delay(180);
+        Call("SetPreview", false);
+        Require(Issues() is [{ Caution: true }, { ReachRisk: true }], "default reach classification");
+        async Task AdjustReach(bool cancel, bool reset)
+        {
+            var sheet = (Task)Call("ShowPreferences", 4)!;
+            await Task.Delay(100);
+            var choice = reset
+                ? modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值")
+                : modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == "warning-1");
+            choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ActionField(cancel ? "_dismiss" : "_acceptSheet");
+            await sheet;
+            await Task.Delay(150);
+        }
+        await AdjustReach(false, false);
+        Require(StudioSettings.Load().Reach == new TouchLimits(1, 2) &&
+            Issues() is [{ Caution: true, Pad: "B3" }] &&
+            ((SimaiPresenter)window.GetType().GetField("_presenter", flags)!.GetValue(window)!).Warnings.Length == 3,
+            "apply reach settings and update current issues");
+        await AdjustReach(true, true);
+        Require(StudioSettings.Load().Reach == new TouchLimits(1, 2) && Issues().Length == 1, "cancel reach reset");
+        await AdjustReach(false, true);
+        Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 2, "restore reach defaults");
         window.GetType().GetField("_closeAllowed", flags)!.SetValue(window, true);
         var path = Path.Combine(LocalMedia.Root, "settings.json");
         File.WriteAllText(path, """{"Static":0,"Dynamic":1,"MoveDelay":0.55}""");
         Require(StudioSettings.Load() == new StudioSettings(CheckTiming.Manual, CheckTiming.Save, .55m), "legacy settings");
+        new StudioSettings(TouchWarning: -1, TouchRisk: 90).Save();
+        Require(StudioSettings.Load().Reach == new TouchLimits(), "invalid reach settings");
         new StudioSettings(Language: "xx").Save();
         Require(StudioSettings.Load().Language == "zh-CN", "unknown language");
         new StudioSettings(MoveDelay: .55m, Language: "en-US", SetupComplete: true).Save();

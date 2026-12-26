@@ -52,6 +52,15 @@ public sealed partial class MainWindow
         _ = CheckChart(slot, true, false);
     }
 
+    private void RefreshTouchSeverity()
+    {
+        if (_dynamicCheck.Pending == null && _dynamicCheck.Report == null) return;
+        _dynamicCheck.Clear();
+        MergeWarnings();
+        Redraw();
+        if (!_pendingText && !Drafts.ContainsKey(_id)) _ = CheckChart(_dynamicCheck, false, false);
+    }
+
     private async Task CheckChart(AnalysisSlot slot, bool manual, bool debounce)
     {
         var scene = _scene;
@@ -59,11 +68,12 @@ public sealed partial class MainWindow
         using var job = slot.Pending = new CancellationTokenSource();
         RefreshWarningList();
         string name = slot.Dynamic ? Tr("动态") : Tr("静态");
+        var limits = _settings.Reach;
         try
         {
             if (manual) Info(Fmt($"正在进行{name}无理检测…"));
             if (debounce) await Task.Delay(140, job.Token);
-            var report = await Task.Run(() => MuriAnalysis.Run(scene, !slot.Dynamic, slot.Dynamic, job.Token), job.Token);
+            var report = await Task.Run(() => MuriAnalysis.Run(scene, !slot.Dynamic, slot.Dynamic, job.Token, limits), job.Token);
             if (job.IsCancellationRequested || _scene != scene || Drafts.ContainsKey(_id)) return;
             slot.Report = report;
             MergeWarnings();

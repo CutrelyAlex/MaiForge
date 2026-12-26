@@ -47,6 +47,16 @@
       <Setter Property="Foreground" Value="#76F3D4"/>
       <Setter Property="BorderBrush" Value="#427A6E"/>
     </Style>
+    <Style Selector="ToggleButton.reachWarning:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#493621"/>
+      <Setter Property="Foreground" Value="#FFD388"/>
+      <Setter Property="BorderBrush" Value="#E7AA53"/>
+    </Style>
+    <Style Selector="ToggleButton.reachRisk:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="#462832"/>
+      <Setter Property="Foreground" Value="#FFA1AC"/>
+      <Setter Property="BorderBrush" Value="#EA7485"/>
+    </Style>
     <Style Selector="Border#LayerMenus CheckBox">
       <Setter Property="Height" Value="26"/>
       <Setter Property="MinHeight" Value="26"/>

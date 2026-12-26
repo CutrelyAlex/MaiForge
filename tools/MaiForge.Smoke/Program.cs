@@ -1542,7 +1542,7 @@ internal partial class Program
                 var settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(120);
                 var tabs = modal.GetVisualDescendants().OfType<TabControl>().Single();
-                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 4, "general, editor, performance and component pages");
+                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 5, "general, editor, performance, component and reach pages");
                 tabs.SelectedIndex = 2;
                 await Task.Delay(100);
                 var timings = modal.GetVisualDescendants().OfType<ComboBox>().ToArray();

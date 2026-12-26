@@ -855,7 +855,6 @@
   "仅打开了谱面。素材绑定已保留，可从文件菜单重新载入音视频。": "Chart opened without playback. Media links are kept. Reload audio and video from File.",
   "重新载入音视频": "Reload audio and video",
   "组件": "Components",
-  "恢复语言、制谱和性能默认值，不更改已安装组件。": "Reset language, editing and performance. Components are unaffected.",
   "音视频组件": "Media tools",
   "快速开始": "Quick start",
   "欢迎使用 MaiForge": "Welcome to MaiForge",
@@ -876,5 +875,13 @@
   "安装或选择可用的 FFmpeg 后会自动继续。": "This action will resume after you install or select a compatible FFmpeg.",
   "已找到可用组件，无需下载。": "FFmpeg is ready. No download needed.",
   "正在重连": "Reconnecting",
-  "查看问题": "View issue"
+  "查看问题": "View issue",
+  "恢复界面语言、制谱、检测时机和跨度分界默认值，不更改已安装组件。": "Restore language, editing, check timing and reach limits. Components are unaffected.",
+  "单手跨度": "One-hand reach",
+  "开始标黄": "Yellow from",
+  "开始标红": "Red from",
+  "跨度示例": "Examples",
+  "不提示": "No alert",
+  "一手打 5 号键，另一手同时点中青色连线两端。选择下方字母设置分界，所选示例也计入该等级。": "Hit key 5 with one hand and both mint targets with the other. Pick the first example for each level below.",
+  "动态检测会给出黄色分手建议。达到红线时标为高风险。兼顾 TouchHold 时也按此分级。": "Dynamic checks suggest a hand split in yellow and flag high risk in red. The same limits apply while holding a TouchHold."
 }

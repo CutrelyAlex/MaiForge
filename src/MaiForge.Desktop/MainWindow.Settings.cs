@@ -15,8 +15,9 @@ internal enum CheckTiming { Manual, Save, PlayOrPreview, Edit }
 
 internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, CheckTiming Dynamic = CheckTiming.PlayOrPreview,
     decimal MoveDelay = StudioSettings.DefaultMoveDelay, string Language = InterfaceLanguage.Default,
-    bool SetupComplete = false, string? FfmpegPath = null)
+    bool SetupComplete = false, string? FfmpegPath = null, int TouchWarning = 0, int TouchRisk = 1)
 {
+    internal TouchLimits Reach => new(TouchWarning, TouchRisk);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
@@ -24,10 +25,11 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     {
         if (!File.Exists(SettingsPath)) return new();
         var value = JsonSerializer.Deserialize<StudioSettings>(File.ReadAllText(SettingsPath)) ?? new();
+        var reach = value.Reach.Valid ? value.Reach : new();
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
-            InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath);
+            InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk);
     }
 
     internal void Save()
@@ -50,7 +52,7 @@ public sealed partial class MainWindow
     private static Border Rule() => new() { Height = 1, Background = Brush.Parse("#343740") };
 
     private static TextBlock SettingTitle(string title) =>
-        new() { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#F1F4FA") };
+        new() { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#F1F4FA") };
 
     private static TabItem SettingPage(string title, string icon, params Control[] children)
     {
@@ -61,15 +63,15 @@ public sealed partial class MainWindow
         };
         var header = Pair(glyph, new TextBlock { Text = title, Margin = new Thickness(6, 0) }, "18,*");
         var content = Section(children);
-        content.Spacing = 14;
+        content.Spacing = 12;
         var tab = new TabItem
         {
             Header = header, Padding = new Thickness(12, 10), Margin = new Thickness(0, 2, 12, 2),
-            Width = 170, FontSize = 14, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Width = 170, FontSize = 13, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = new Border
             {
-                Padding = new Thickness(24, 6, 0, 4), BorderThickness = new Thickness(1, 0, 0, 0),
-                BorderBrush = Brush.Parse("#363A43"), Child = content, MinHeight = 282
+                Padding = new Thickness(18, 6, 0, 4), BorderThickness = new Thickness(1, 0, 0, 0),
+                BorderBrush = Brush.Parse("#363A43"), Child = content, MinHeight = 336
             }
         };
         AutomationProperties.SetName(tab, title);
@@ -80,6 +82,7 @@ public sealed partial class MainWindow
 
     private async Task ShowPreferences(int page)
     {
+        var original = _settings;
         string language = _settings.Language;
         var languages = new StackPanel { Spacing = 7 };
         var options = new List<(string Code, ToggleButton Button, TextBlock Check)>();
@@ -177,10 +180,11 @@ public sealed partial class MainWindow
             Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
             Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
             Label(Tr("检测在后台进行。拖动预览时不会反复检测。"), 12, "#AAB5C5"));
+        var reach = ReachPage(original.Reach, out var readReach, out var resetReach);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true)) }, SelectedIndex = page,
+                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true)), reach }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
@@ -191,21 +195,24 @@ public sealed partial class MainWindow
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             delay.Text = Num(initial.MoveDelay);
             SelectLanguage(initial.Language);
+            resetReach();
         });
         defaults.Classes.Add("flat");
         defaults.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(defaults, Tr("恢复语言、制谱和性能默认值，不更改已安装组件。"));
+        ToolTip.SetTip(defaults, Tr("恢复界面语言、制谱、检测时机和跨度分界默认值，不更改已安装组件。"));
         var content = Section(Rule(), tabs, Rule());
         content.Spacing = 16;
         StudioSettings? saved = null;
-        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 728, result =>
+        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 940, result =>
         {
             if (result != 1) return true;
             if (!Valid()) { tabs.SelectedIndex = 1; delay.Focus(); return false; }
+            var chosen = readReach();
             var next = _settings with
             {
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
-                MoveDelay = Number(delay.Text), Language = language
+                MoveDelay = Number(delay.Text), Language = language,
+                TouchWarning = chosen.Warning, TouchRisk = chosen.Risk
             };
             try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -218,6 +225,7 @@ public sealed partial class MainWindow
         }, footer: defaults);
         if (saved == null) return;
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
+        if (saved.Reach != original.Reach) RefreshTouchSeverity();
         Info(Tr("MaiForge 设置已应用"));
     }
 }
