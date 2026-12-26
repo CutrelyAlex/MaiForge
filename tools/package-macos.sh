@@ -57,9 +57,11 @@ plutil -lint "$app/Contents/Info.plist"
 for f in "$bin"/*.dylib "$bin"/createdump "$bin"/MaiForge.Desktop; do
   [[ -f "$f" ]] || continue
   lipo "$f" -verify_arch "$cpu"
-  codesign --force --sign - "$f"
+  if ! codesign --verify --strict "$f" 2>/dev/null; then
+    codesign --timestamp=none --force --sign - "$f"
+  fi
 done
-codesign --force --sign - "$app"
+codesign --timestamp=none --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 archive="$out/MaiForge-$version-macos-$arch.zip"
 ditto -c -k --keepParent --norsrc "$app" "$archive"
