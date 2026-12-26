@@ -20,7 +20,7 @@
 
 Download the file ending in `-win-x64.zip`, extract the entire archive, and run `MaiForge.Desktop.exe`. Open the practice chart and press <kbd>Space</kbd> to hear the notes.
 
-Audio import and MP4 export require FFmpeg. The development build can install it or use a local copy. For **v0.2.0**, first run the included [`tools/setup-ffmpeg.ps1`](tools/setup-ffmpeg.ps1) in PowerShell or add FFmpeg to `PATH`.
+Audio import and MP4 export require FFmpeg. When prompted, select **Install** or **Choose local file**. MaiForge will then resume the operation automatically. You can skip installation if you only want to edit charts.
 
 ## From a blank chart to export
 

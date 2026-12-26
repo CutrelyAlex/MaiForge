@@ -20,7 +20,7 @@
 
 下载以 `-win-x64.zip` 结尾的压缩包，完整解压后双击 `MaiForge.Desktop.exe`。在内置练习中按 <kbd>空格</kbd>，即可试听音符。
 
-导入音乐和导出 MP4 需要 FFmpeg。开发版可按提示安装或选择本地程序。使用 **v0.2.0** 时，请先用 PowerShell 运行包内的 [`tools/setup-ffmpeg.ps1`](tools/setup-ffmpeg.ps1)，或将 FFmpeg 加入 `PATH`。
+导入音乐和导出 MP4 需要 FFmpeg。首次使用时，按提示选择「下载安装」或「选择本地文件」，完成后会自动继续。只编辑谱面可以跳过安装。
 
 ## 从空谱到导出
 
