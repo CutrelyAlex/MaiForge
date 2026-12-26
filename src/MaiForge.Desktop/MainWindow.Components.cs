@@ -15,21 +15,23 @@ public sealed partial class MainWindow
     private void WireComponentStatus()
     {
         ComponentStatus.Click += (_, _) => Run(() => ShowPreferences(3));
-        _components.Changed += () =>
+        _components.Changed += RefreshComponentStatus;
+    }
+
+    private void RefreshComponentStatus()
+    {
+        var progress = _components.Progress;
+        ComponentStatus.IsVisible = progress != null || _components.Failed;
+        if (!ComponentStatus.IsVisible) return;
+        ComponentStatus.Content = progress switch
         {
-            var progress = _components.Progress;
-            ComponentStatus.IsVisible = progress != null || _components.Failed;
-            if (!ComponentStatus.IsVisible) return;
-            ComponentStatus.Content = progress switch
-            {
-                { Stage: InstallStage.Download } p => $"FFmpeg  ↓  {p.Bytes * 100d / ComponentPackage.Windows.Bytes:0}%",
-                { Stage: InstallStage.Reconnecting } => "FFmpeg  ·  " + Tr("正在重连"),
-                null => "FFmpeg  ·  " + Tr("查看问题"),
-                _ => "FFmpeg  ·  " + Tr("验证组件")
-            };
-            ComponentStatus.Foreground = Brush.Parse(_components.Failed ? "#FFAB91" : "#70E1C5");
-            ToolTip.SetTip(ComponentStatus, _components.Message ?? Tr("组件"));
+            { Stage: InstallStage.Download } p => $"FFmpeg  ↓  {p.Bytes * 100d / ComponentPackage.Windows.Bytes:0}%",
+            { Stage: InstallStage.Reconnecting } => "FFmpeg  ·  " + Tr("正在重连"),
+            null => "FFmpeg  ·  " + Tr("查看问题"),
+            _ => "FFmpeg  ·  " + Tr("验证组件")
         };
+        ComponentStatus.Foreground = Brush.Parse(_components.Failed ? "#FFAB91" : "#70E1C5");
+        ToolTip.SetTip(ComponentStatus, _components.Message ?? Tr("组件"));
     }
 
     private void Persist(StudioSettings next)

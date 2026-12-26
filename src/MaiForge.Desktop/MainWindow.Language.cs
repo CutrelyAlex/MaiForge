@@ -21,6 +21,7 @@ public sealed partial class MainWindow
         try
         {
             RefreshCommandLabels();
+            RefreshComponentStatus();
             _refreshLanguage?.Invoke();
             SetGridMeter(_meter, refreshLabels: true);
             RefreshDifficulties();

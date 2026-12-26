@@ -207,7 +207,7 @@ public sealed partial class MainWindow
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 MoveDelay = Number(delay.Text), Language = language
             };
-            try { next.Save(); }
+            try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Error(e.Message);
@@ -217,7 +217,6 @@ public sealed partial class MainWindow
             return true;
         }, footer: defaults);
         if (saved == null) return;
-        _settings = saved;
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
         Info(Tr("MaiForge 设置已应用"));
     }

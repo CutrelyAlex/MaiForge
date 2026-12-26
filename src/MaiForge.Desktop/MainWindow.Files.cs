@@ -406,8 +406,18 @@ public sealed partial class MainWindow
             _background = Path.Combine(session.RootDirectory, image);
         if (_art.Video is { } previous && session.ProjectFile.VideoFile is { } clip)
         {
-            SetVideo(Path.Combine(session.RootDirectory, clip));
-            if (_archiveRoot != null) await previous.Completion;
+            var savedVideo = Path.Combine(session.RootDirectory, clip);
+            if (!string.Equals(previous.Path, savedVideo, StringComparison.OrdinalIgnoreCase))
+            {
+                // A save must still succeed if the preview executable disappeared or changed.
+                if (_components.Ready(MediaFeature.Video)) SetVideo(savedVideo);
+                else
+                {
+                    _art.SetVideo(null);
+                    _pendingVideo = savedVideo;
+                }
+                if (_archiveRoot != null) await previous.Completion;
+            }
         }
         ReleaseArchive();
         _source = "maidata.txt"; _mediaDirty = false;
