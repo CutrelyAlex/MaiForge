@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Text.Json;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -11,7 +12,7 @@ public static class MaiForgeSettingsStore
         var bytes = await VerifiedFile.ReadOptionalAsync(path, token).ConfigureAwait(false);
         var settings = bytes is null ? new MaiForgeUserSettings()
             : JsonSerializer.Deserialize<MaiForgeUserSettings>(bytes, VerifiedFile.Json)
-                ?? throw new FormatException("用户设置为空。");
+                ?? throw new FormatException(Tr("用户设置为空。"));
         settings.Validate();
         return settings;
     }

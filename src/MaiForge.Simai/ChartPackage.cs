@@ -2,6 +2,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -17,9 +18,9 @@ public static class ChartPackage
         var entries = zip.Entries.Select(e => (File: e, Name: e.FullName.Replace('\\', '/')))
             .Where(x => !x.Name.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)).ToArray();
         var charts = entries.Where(e => Path.GetFileName(e.Name).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (charts.Count != 1) throw new FormatException("压缩包内需要且只能有一份 maidata.txt。");
+        if (charts.Count != 1) throw new FormatException(Tr("压缩包内需要且只能有一份 maidata.txt。"));
         string prefix = charts[0].Name[..^"maidata.txt".Length];
-        if (prefix.StartsWith('/') || prefix.Contains(':') || prefix.Split('/').Contains("..")) throw new FormatException("谱面目录名无效。");
+        if (prefix.StartsWith('/') || prefix.Contains(':') || prefix.Split('/').Contains("..")) throw new FormatException(Tr("谱面目录名无效。"));
         long total = 0;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Directory.CreateDirectory(destination);
@@ -31,15 +32,15 @@ public static class ChartPackage
             bool chart = name.Equals("maidata.txt", StringComparison.OrdinalIgnoreCase);
             if (!chart && !Media.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)) continue;
             if (name.Contains(':') || name.Contains('\\') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !names.Add(name))
-                throw new FormatException("素材名称无效或重复。");
+                throw new FormatException(Tr("素材名称无效或重复。"));
             total += file.Length;
             if (file.Length < 0 || chart && file.Length > 32L * 1024 * 1024 || total > 4L * 1024 * 1024 * 1024 || names.Count > 256)
-                throw new IOException("压缩包内容超出工程读取上限。");
+                throw new IOException(Tr("压缩包内容超出工程读取上限。"));
             string output = Path.Combine(destination, chart ? "maidata.txt" : name);
             await using var source = file.Open();
             await using var target = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             await source.CopyToAsync(target, token);
-            if (target.Length != file.Length) throw new InvalidDataException("素材长度校验失败。");
+            if (target.Length != file.Length) throw new InvalidDataException(Tr("素材长度校验失败。"));
         }
         return Path.Combine(destination, "maidata.txt");
     }

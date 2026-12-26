@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using static MaiForge.Core.Messages;
+
 namespace MaiForge.Core;
 
 public readonly record struct TempoChange(Beat Beat, decimal Bpm);
@@ -16,13 +18,13 @@ public sealed class TempoMap
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(change.Bpm);
             if (_segments.Count == 0 && change.Beat != default ||
                 _segments.Count > 0 && change.Beat.CompareTo(_segments[^1].Beat) <= 0)
-                throw new ArgumentException("变速表必须从第 0 拍开始并严格递增。", nameof(changes));
+                throw new ArgumentException(Tr("变速表必须从第 0 拍开始并严格递增。"), nameof(changes));
 
             var seconds = _segments.Count == 0 ? offsetSeconds : SecondsAt(change.Beat);
             _segments.Add(new Segment(change.Beat, seconds, change.Bpm));
         }
         if (_segments.Count == 0)
-            throw new ArgumentException("缺少起始 BPM。", nameof(changes));
+            throw new ArgumentException(Tr("缺少起始 BPM。"), nameof(changes));
     }
 
     private Segment At(Beat beat)

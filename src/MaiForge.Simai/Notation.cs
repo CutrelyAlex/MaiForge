@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -24,7 +25,7 @@ public static partial class Notation
     public static string Length(Beat length) => $"[{length.Denominator * 4}:{length.Numerator}]";
     public static Beat Beats(decimal value)
     {
-        if (value is < 0 or > 10000) throw new ArgumentException("拍数应在 0 到 10000 之间。");
+        if (value is < 0 or > 10000) throw new ArgumentException(Tr("拍数应在 0 到 10000 之间。"));
         // Recover simple musical fractions after crossing the decimal seconds boundary.
         for (int i = 1; i <= 384; i++)
         {
@@ -41,19 +42,19 @@ public static partial class Notation
     {
         int d = (end - start + 8) % 8;
         if (start is < 1 or > 8 || end is < 1 or > 8 || !Shapes.Contains(shape))
-            throw new ArgumentException("请指定有效的起点、路径和终点。");
+            throw new ArgumentException(Tr("请指定有效的起点、路径和终点。"));
         if (shape == "-" && d is < 2 or > 6)
-            throw new ArgumentException("直线至少需要跨两个键位，请选择更远的终点。");
+            throw new ArgumentException(Tr("直线至少需要跨两个键位，请选择更远的终点。"));
         if (shape == "^" && d is 0 or 4 || shape == "v" && d == 4)
-            throw new ArgumentException("该路径不能连接这两个键位。");
+            throw new ArgumentException(Tr("该路径不能连接这两个键位。"));
         if (shape is "s" or "z" or "w" && d != 4)
-            throw new ArgumentException($"该路径需落到对侧 {Wrap(start + 4)} 号键。");
+            throw new ArgumentException(Fmt($"该路径需落到对侧 {Wrap(start + 4)} 号键。"));
         if (shape == "V")
         {
             if (turn == 0) turn = Wrap(start + (d <= 4 ? -2 : 2));
             if (!(turn == Wrap(start - 2) && d is >= 1 and <= 4 ||
                   turn == Wrap(start + 2) && d is >= 4 and <= 7))
-                throw new ArgumentException("V 折点需相距两个键，终点在折点相反一侧。");
+                throw new ArgumentException(Tr("V 折点需相距两个键，终点在折点相反一侧。"));
             return $"V{turn}{end}";
         }
         return shape + end;
@@ -151,7 +152,7 @@ public static partial class Notation
     private static string Reverse(SimaiNote note, decimal bpm)
     {
         if (!IsSlide(note)) return note.Token;
-        if (note.Branches.Count > 1) throw new InvalidOperationException("请先拆分同头星，再反转单条路径。");
+        if (note.Branches.Count > 1) throw new InvalidOperationException(Tr("请先拆分同头星，再反转单条路径。"));
         var steps = SlideEditing.Steps(note.Token);
         string flags = note.Token[1..steps[0].Offset];
         var output = new StringBuilder().Append(steps[^1].End).Append(flags);
@@ -168,7 +169,7 @@ public static partial class Notation
             if (part.Turn > 0) output.Append(part.Turn);
             output.Append(part.Start);
             if (shared) continue;
-            if (steps.Count != branch.Segments.Count) throw new InvalidOperationException("分段时值不一致，不能反转。");
+            if (steps.Count != branch.Segments.Count) throw new InvalidOperationException(Tr("分段时值不一致，不能反转。"));
             if (!custom) output.Append(part.Suffix.Replace("b", ""));
             else if (i == steps.Count - 1)
                 output.Append('[').Append(Decimal(branch.WaitSeconds)).Append("##")

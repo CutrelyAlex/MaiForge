@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Text.Json;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -31,7 +32,7 @@ public sealed class MaiForgeProjectSession
     {
         foreach (var name in new[] { audio, background, video })
             if (name != null && (Path.GetFileName(name) != name || name is "" or "." or ".."))
-                throw new ArgumentException("工程素材需在工程目录内。");
+                throw new ArgumentException(Tr("工程素材需在工程目录内。"));
         ProjectFile = ProjectFile with { AudioFile = audio, BackgroundFile = background, VideoFile = video };
     }
 
@@ -73,23 +74,23 @@ public sealed class MaiForgeProjectSession
         var draft = await VerifiedFile.ReadOptionalAsync(Path.Combine(state, "recovery.json"), token).ConfigureAwait(false);
         var project = sidecar is null ? new MaiForgeProjectFile()
             : JsonSerializer.Deserialize<MaiForgeProjectFile>(sidecar, VerifiedFile.Json)
-                ?? throw new FormatException("工程信息为空。");
+                ?? throw new FormatException(Tr("工程信息为空。"));
         if (project.SchemaVersion != 1)
-            throw new NotSupportedException("工程版本不受支持，已停止写入。");
+            throw new NotSupportedException(Tr("工程版本不受支持，已停止写入。"));
         return new MaiForgeProjectSession(root, chart, settings, project, sidecar, draft);
     }
 
     public void SelectDifficulty(string? id)
     {
         if (id is not null && Editor.Document.Difficulties.All(d => d.Id != id))
-            throw new ArgumentException($"谱面中不存在难度 {id}。", nameof(id));
+            throw new ArgumentException(Fmt($"谱面中不存在难度 {id}。"), nameof(id));
         ProjectFile = ProjectFile with { SelectedDifficulty = id };
     }
 
     public void AttachSavedEditor(SimaiDocumentEditor editor)
     {
         if (!_original.AsSpan().SequenceEqual(editor.Document.GetEncodedBytes()) || HasPendingRecovery)
-            throw new InvalidOperationException("另存时谱面已发生变化。");
+            throw new InvalidOperationException(Tr("另存时谱面已发生变化。"));
         Editor = editor;
         Editor.MarkSaved(editor.Document);
     }
@@ -98,15 +99,15 @@ public sealed class MaiForgeProjectSession
     public void RestoreDraft()
     {
         if (!HasPendingRecovery || _draft is null || IsDirty)
-            throw new InvalidOperationException("请在打开工程后、编辑之前恢复草稿。");
+            throw new InvalidOperationException(Tr("请在打开工程后、编辑之前恢复草稿。"));
         var draft = JsonSerializer.Deserialize<Draft>(_draft, VerifiedFile.Json);
         if (draft is not { SchemaVersion: 1, Project.SchemaVersion: 1, Chart: not null, Original: not null })
-            throw new FormatException("恢复草稿损坏或版本不受支持。");
+            throw new FormatException(Tr("恢复草稿损坏或版本不受支持。"));
         if (!_original.AsSpan().SequenceEqual(draft.Original) && !_original.AsSpan().SequenceEqual(draft.Chart))
-            throw new IOException("原谱面已变化，无法直接恢复。草稿已保留。");
+            throw new IOException(Tr("原谱面已变化，无法直接恢复。草稿已保留。"));
         if (!_sidecar.AsSpan().SequenceEqual(draft.PreviousSidecar) &&
             !_sidecar.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(draft.Project, VerifiedFile.Json)))
-            throw new IOException("工程信息已变化，无法直接恢复。草稿已保留。");
+            throw new IOException(Tr("工程信息已变化，无法直接恢复。草稿已保留。"));
         var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart), _settings.UndoLimit);
         recovered.MarkSaved(Editor.Document);
         Editor = recovered;
@@ -143,13 +144,13 @@ public sealed class MaiForgeProjectSession
         try
         {
             if (HasPendingRecovery)
-                throw new InvalidOperationException("请先恢复或放弃上次的草稿。");
+                throw new InvalidOperationException(Tr("请先恢复或放弃上次的草稿。"));
             var document = Editor.Document;
             var project = ProjectFile;
             var bytes = document.GetEncodedBytes();
             bool changed = !_original.AsSpan().SequenceEqual(bytes);
             if (!draftOnly && TextDrafts.Count > 0)
-                throw new InvalidOperationException("请先修复未完成的文本草稿。");
+                throw new InvalidOperationException(Tr("请先修复未完成的文本草稿。"));
             if (changed || project != _savedProject || TextDrafts.Count > 0)
             {
                 var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts), VerifiedFile.Json);
@@ -198,7 +199,7 @@ public sealed class MaiForgeProjectSession
     {
         string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
         if (Directory.Exists(target) || File.Exists(target))
-            throw new IOException("导出目标已存在，请指定一个新目录。");
+            throw new IOException(Tr("导出目标已存在，请指定一个新目录。"));
         var bytes = Editor.Document.GetEncodedBytes();
         string staging = Path.Combine(Path.GetDirectoryName(target)!, $".export-{Guid.NewGuid():N}");
         try

@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -63,7 +64,7 @@ public sealed class SimaiDocument
             drafts.Add(name[6..], partial.Text[start..end]);
             builder.Remove(start, end - start).Insert(start, "E\n");
         }
-        if (drafts.Count != invalid.Count) throw new FormatException("不能安全拆分难度，请保留原件并修正字段。");
+        if (drafts.Count != invalid.Count) throw new FormatException(Tr("不能安全拆分难度，请保留原件并修正字段。"));
         return (Parse(builder.ToString(), partial.HasUtf8Bom), drafts);
     }
 
@@ -79,7 +80,7 @@ public sealed class SimaiDocument
                 continue;
             int equals = line.IndexOf('=');
             if (equals < 0)
-                throw source.Error(start + line.Length, "字段缺少等号。");
+                throw source.Error(start + line.Length, Tr("字段缺少等号。"));
 
             var name = line[..equals].Trim()[1..].Trim();
             var value = line[(equals + 1)..].TrimStart();
@@ -99,7 +100,7 @@ public sealed class SimaiDocument
             const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign;
             if (!decimal.TryParse(value, styles, CultureInfo.InvariantCulture, out var number) ||
                 Math.Abs(number) > 1000000 || key == "wholebpm" && number < 0.001m)
-                throw source.Error(fields[key].ValueStart, $"&{key} 的数值无效，请检查小数点和取值范围。");
+                throw source.Error(fields[key].ValueStart, Fmt($"&{key} 的数值无效，请检查小数点和取值范围。"));
             return number;
         }
 
@@ -114,9 +115,9 @@ public sealed class SimaiDocument
                 continue;
             string id = header.Name[6..];
             if (id.Length == 0 || id[0] == '0' || !id.All(char.IsAsciiDigit))
-                throw source.Error(header.Start, "请使用正整数作为 &inote_ 的难度编号。");
+                throw source.Error(header.Start, Tr("请使用正整数作为 &inote_ 的难度编号。"));
             if (!seen.Add(id))
-                throw source.Error(header.Start, $"难度 {id} 已有谱面，请检查重复的 &inote_{id}。");
+                throw source.Error(header.Start, Fmt($"难度 {id} 已有谱面，请检查重复的 &inote_{id}。"));
 
             int end = i + 1 == headers.Count ? text.Length : headers[i + 1].Start;
             var span = new SourceSpan(header.ValueStart, end - header.ValueStart);
@@ -131,7 +132,7 @@ public sealed class SimaiDocument
             }
         }
         if (seen.Count == 0)
-            throw source.Error(0, "未找到 &inote_ 难度字段，请选择完整的 maidata.txt。");
+            throw source.Error(0, Tr("未找到 &inote_ 难度字段，请选择完整的 maidata.txt。"));
 
         return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties, bpm);
     }
@@ -152,12 +153,12 @@ public sealed class SimaiDocument
 
     public SimaiNote FindNote(string noteId) =>
         Difficulties.SelectMany(d => d.Notes).FirstOrDefault(n => n.Id == noteId)
-            ?? throw new KeyNotFoundException($"找不到音符 {noteId}。");
+            ?? throw new KeyNotFoundException(Fmt($"找不到音符 {noteId}。"));
 
     internal SimaiDocument WithTapKey(SimaiNote note, int key)
     {
         if (note.Kind != SimaiNoteKind.Tap)
-            throw new InvalidOperationException("当前命令只能移动 Tap。");
+            throw new InvalidOperationException(Tr("当前命令只能移动 Tap。"));
         ArgumentOutOfRangeException.ThrowIfLessThan(key, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(key, 8);
         if (note.Token[0] == '0' + key)

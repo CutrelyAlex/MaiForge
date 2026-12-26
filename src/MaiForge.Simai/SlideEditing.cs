@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -37,8 +38,8 @@ public static class SlideEditing
     public static string Compose(int key, NoteFlags flags, IReadOnlyList<(string Path, Beat Length)> steps,
         decimal? waitSeconds = null, Beat? total = null)
     {
-        if (steps.Count == 0) throw new ArgumentException("请至少绘制一段。");
-        if (key is < 1 or > 8 || waitSeconds < 0) throw new ArgumentException("请检查起点和等待时间。");
+        if (steps.Count == 0) throw new ArgumentException(Tr("请至少绘制一段。"));
+        if (key is < 1 or > 8 || waitSeconds < 0) throw new ArgumentException(Tr("请检查起点和等待时间。"));
         var text = new StringBuilder().Append(key);
         for (int i = 0; i < steps.Count; i++)
         {
@@ -46,11 +47,11 @@ public static class SlideEditing
             var match = Notation.PathParts().Match(path);
             if (!match.Success || match.Value != path || path.Contains('w') ||
                 path.Length != match.Groups[1].Length + (path[0] == 'V' ? 2 : 1))
-                throw new ArgumentException("请选择可续接的星星路径。");
+                throw new ArgumentException(Tr("请选择可续接的星星路径。"));
             text.Append(path);
             if (total != null && i < steps.Count - 1) continue;
             var length = total ?? steps[i].Length;
-            if (length.CompareTo(default) <= 0) throw new ArgumentException("时长必须大于零。");
+            if (length.CompareTo(default) <= 0) throw new ArgumentException(Tr("时长必须大于零。"));
             var suffix = Notation.Length(length);
             if (waitSeconds.HasValue && (total != null || i == 0))
                 suffix = "[" + Notation.Decimal(waitSeconds.Value) + "##" + suffix[1..];
@@ -64,10 +65,10 @@ public static class SlideEditing
         foreach (var branch in Steps(token).GroupBy(s => s.Branch))
         {
             if (branch.Count() > 1 && branch.Any(s => s.Shape == "w"))
-                throw new ArgumentException("Wifi 不能续接，请改用同头分支。");
+                throw new ArgumentException(Tr("Wifi 不能续接，请改用同头分支。"));
             int times = branch.Count(s => s.Suffix.Contains('['));
             if (times != branch.Count() && times != 1)
-                throw new ArgumentException("连续星星需要逐段填写时长，或只在末段指定总时长。");
+                throw new ArgumentException(Tr("连续星星需要逐段填写时长，或只在末段指定总时长。"));
             foreach (var part in branch)
                 _ = Notation.Path(part.Start, part.Shape, part.End, part.Turn);
         }
@@ -78,7 +79,7 @@ public static class SlideEditing
     {
         string part = Notation.Path(step.Start, shape, end, turn);
         if (!Regex.IsMatch(suffix, @"^(?:b?\[[0-9.:#]+\]b?)?$"))
-            throw new ArgumentException("请填写时长，如 [8:3]。共用时长的中间段留空。");
+            throw new ArgumentException(Tr("请填写时长，如 [8:3]。共用时长的中间段留空。"));
         string next = token.Remove(step.Offset, step.Length).Insert(step.Offset, part + suffix);
         return Validate(next);
     }
@@ -89,7 +90,7 @@ public static class SlideEditing
         var last = steps.Last();
         if (last.Index == 0)
         {
-            if (last.Branch == 0) throw new ArgumentException("只剩一段，请使用删除。");
+            if (last.Branch == 0) throw new ArgumentException(Tr("只剩一段，请使用删除。"));
             return token[..token.LastIndexOf('*')];
         }
         string suffix = steps[^2].Suffix == "" ? last.Suffix : "";
@@ -103,22 +104,22 @@ public static class SlideEditing
         string path = Notation.Path(branch ? Notation.Key(n) : last.End, shape, end, turn);
         if (branch) return Validate(n.Token + "*" + path + Notation.Length(length));
         if (last.Index > 0 && parts[^2].Suffix == "")
-            throw new ArgumentException("当前连续星星共用时长，请先按段分配时值。");
+            throw new ArgumentException(Tr("当前连续星星共用时长，请先按段分配时值。"));
         return Validate(n.Token + path + Notation.Length(length));
     }
 
     public static string? ConnectionIssue(IReadOnlyList<SimaiNote> selected)
     {
         if (selected.Count < 2 || selected.Any(n => n.Branches.Count != 1))
-            return "请选择至少两条没有分支的星星。";
+            return Tr("请选择至少两条没有分支的星星。");
         int? end = null;
         foreach (var note in selected.OrderBy(n => n.TimeSeconds))
         {
-            if (end != null && Notation.Key(note) != end) return "相邻两条星星的终点和起点需要相同。";
+            if (end != null && Notation.Key(note) != end) return Tr("相邻两条星星的终点和起点需要相同。");
             foreach (var segment in note.Branches[0].Segments)
             {
-                if (segment.Path.Contains('w')) return "Wifi 不能续接，请改用同头分支。";
-                if (Notation.PathParts().Count(segment.Path) > 1) return "请选择逐段计时的星星。";
+                if (segment.Path.Contains('w')) return Tr("Wifi 不能续接，请改用同头分支。");
+                if (Notation.PathParts().Count(segment.Path) > 1) return Tr("请选择逐段计时的星星。");
                 end = segment.Path[^1] - '0';
             }
         }

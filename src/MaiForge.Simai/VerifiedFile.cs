@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Text.Json;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -19,7 +20,7 @@ internal static class VerifiedFile
     {
         var disk = await ReadOptionalAsync(path, token).ConfigureAwait(false);
         if (disk is null != (expected is null) || !disk.AsSpan().SequenceEqual(expected))
-            throw new IOException($"{Path.GetFileName(path)} 已被外部修改，请先导出副本或重新打开。");
+            throw new IOException(Fmt($"{Path.GetFileName(path)} 已被外部修改，请先导出副本或重新打开。"));
     }
 
     public static async Task WriteAsync(string path, byte[] data, byte[]? expected, CancellationToken token,
@@ -35,7 +36,7 @@ internal static class VerifiedFile
                 await stream.WriteAsync(data, token).ConfigureAwait(false);
             var bytes = await File.ReadAllBytesAsync(temp, token).ConfigureAwait(false);
             if (!bytes.AsSpan().SequenceEqual(data))
-                throw new IOException("写入校验失败，已保留原文件。");
+                throw new IOException(Tr("写入校验失败，已保留原文件。"));
             if (chart)
                 _ = SimaiDocument.FromBytes(bytes);
 

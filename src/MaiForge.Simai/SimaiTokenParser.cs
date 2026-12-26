@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Globalization;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -36,14 +37,14 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
         var modifiers = _token[flags.._cursor];
         var discrete = modifiers.Replace("$$", "$", StringComparison.Ordinal);
         if (discrete.Distinct().Count() != discrete.Length || modifiers.Count(c => "!?@".Contains(c)) > 1)
-            throw source.Error(span.Start + flags, "音符修饰符重复。");
+            throw source.Error(span.Start + flags, Tr("音符修饰符重复。"));
 
         NoteLength? length = null;
         SimaiNoteKind kind;
         if (modifiers.Contains('h'))
         {
             if (modifiers.IndexOfAny(['$', '!', '?', '@']) >= 0)
-                throw Error("长按不能使用星头标记。");
+                throw Error(Tr("长按不能使用星头标记。"));
             kind = touch ? SimaiNoteKind.TouchHold : SimaiNoteKind.Hold;
             length = Current == '[' ? ReadDuration(false).Length : new NoteLength(default(Beat), 0);
         }
@@ -58,12 +59,12 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
         else
         {
             if (modifiers.IndexOfAny(['!', '?', '@']) >= 0)
-                throw source.Error(span.Start + flags + modifiers.IndexOfAny(['!', '?', '@']), "无头或替换星头标记后缺少星星。");
+                throw source.Error(span.Start + flags + modifiers.IndexOfAny(['!', '?', '@']), Tr("无头或替换星头标记后缺少星星。"));
             kind = touch ? SimaiNoteKind.Touch : SimaiNoteKind.Tap;
         }
 
         if (_cursor != _token.Length)
-            throw Error($"不支持的音符写法，检查字符「{Current}」。");
+            throw Error(Fmt($"不支持的音符写法，检查字符「{Current}」。"));
         return new SimaiNote($"{difficulty}:{index}", difficulty, _token, span, source.Locate(span.Start),
             kind, beat, start, length, branches.AsReadOnly());
     }
@@ -79,7 +80,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
     private void ReadKey()
     {
         if (Current is < '1' or > '8')
-            throw Error("请填写 1 到 8 的键位或有效触区。");
+            throw Error(Tr("请填写 1 到 8 的键位或有效触区。"));
         _cursor++;
     }
 
@@ -91,7 +92,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
         do
         {
             if (!IsPath)
-                throw Error("星星缺少路径。");
+                throw Error(Tr("星星缺少路径。"));
             int pathStart = _cursor;
             while (IsPath)
             {
@@ -113,7 +114,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
                 time += wait;
             }
             else if (duration.Wait is not null)
-                throw Error("同一条连续星星只能在首段设置等待时间。");
+                throw Error(Tr("同一条连续星星只能在首段设置等待时间。"));
 
             var segment = new SlideSegment(path, time, duration.Length);
             segments.Add(segment);
@@ -127,10 +128,10 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
     {
         int open = _cursor;
         if (!Take('['))
-            throw Error("星星缺少 [时长]。");
+            throw Error(Tr("星星缺少 [时长]。"));
         int close = _token.IndexOf(']', _cursor);
         if (close < 0)
-            throw source.Error(span.Start + open, "时值缺少右方括号 ]。");
+            throw source.Error(span.Start + open, Tr("时值缺少右方括号 ]。"));
         var value = _token[_cursor..close];
 
         decimal? wait = null;
@@ -139,7 +140,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
         if (separator >= 0)
         {
             if (!slide)
-                throw Error("长按不支持星星等待时间。");
+                throw Error(Tr("长按不支持星星等待时间。"));
             wait = Number(value[..separator]);
             value = value[(separator + 2)..];
             int custom = value.IndexOf('#');
@@ -148,20 +149,20 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
                 referenceBpm = Number(value[..custom]);
                 value = value[(custom + 1)..];
                 if (referenceBpm < 0.001m || !value.Contains(':'))
-                    throw Error("等待秒数后可指定 BPM 和拍长，例如 [0.25##150#8:3]。");
+                    throw Error(Tr("等待秒数后可指定 BPM 和拍长，例如 [0.25##150#8:3]。"));
             }
         }
         else if ((separator = value.IndexOf('#')) >= 0)
         {
             if (separator == 0 && (slide || value.Contains(':')))
-                throw Error("长按秒长写作 [#0.5]，星星秒长需指定等待时间或 BPM。");
+                throw Error(Tr("长按秒长写作 [#0.5]，星星秒长需指定等待时间或 BPM。"));
             if (!slide && separator > 0 && !value.Contains(':'))
-                throw Error("指定长按 BPM 时需填写拍长，例如 [150#4:1]。");
+                throw Error(Tr("指定长按 BPM 时需填写拍长，例如 [150#4:1]。"));
             if (separator > 0)
             {
                 referenceBpm = Number(value[..separator]);
                 if (referenceBpm < 0.001m)
-                    throw Error("时值中的 BPM 必须为正数。");
+                    throw Error(Tr("时值中的 BPM 必须为正数。"));
                 if (slide)
                     wait = 60m / referenceBpm;
             }
@@ -175,17 +176,17 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
             if (!int.TryParse(value.AsSpan(0, colon), NumberStyles.None, CultureInfo.InvariantCulture, out var division)
                 || !int.TryParse(value.AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var count)
                 || division <= 0 || count == 0 && slide)
-                throw Error("时值应为「细分:数量」，例如 [8:3]。只有长按允许零拍。");
+                throw Error(Tr("时值应为「细分:数量」，例如 [8:3]。只有长按允许零拍。"));
             var beats = new Beat(4L * count, division);
             length = new NoteLength(beats, beats.ToDecimal() * 60m / referenceBpm);
         }
         else
         {
             if (separator < 0)
-                throw Error("请填写拍长 [4:1] 或秒长 [#0.5]。");
+                throw Error(Tr("请填写拍长 [4:1] 或秒长 [#0.5]。"));
             decimal seconds = Number(value);
             if (seconds <= 0)
-                throw Error("时长必须大于零。");
+                throw Error(Tr("时长必须大于零。"));
             length = new NoteLength(null, seconds);
         }
         _cursor = close + 1;
@@ -196,7 +197,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
     {
         if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var result)
             || result > 1000000)
-            throw Error("时值中的数字无效，请检查 # 两侧的数值。");
+            throw Error(Tr("时值中的数字无效，请检查 # 两侧的数值。"));
         return result;
     }
 }

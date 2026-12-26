@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
 using System.Text.RegularExpressions;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -25,7 +26,7 @@ public static class NoteActions
     public static IEnumerable<Placement> Toggle(IReadOnlyList<SimaiNote> notes, NoteFlags flag, bool? enable = null)
     {
         var eligible = notes.Where(n => Supports(n, flag)).ToArray();
-        if (eligible.Length == 0) throw new ArgumentException("选区中没有适用的音符。");
+        if (eligible.Length == 0) throw new ArgumentException(Tr("选区中没有适用的音符。"));
         bool add = enable ?? eligible.Any(n => !FullyMarked(n, flag));
         return notes.Select(n => !Supports(n, flag) || (add ? FullyMarked(n, flag) : !Notation.Flags(n.Token).HasFlag(flag))
             ? n.Position() : n.At(add ? Notation.SetFlags(n.Token, flag) : Notation.SetFlags(n.Token, 0, flag)));
@@ -56,7 +57,7 @@ public static class NoteActions
         var at = note.Beat;
         for (int i = 0; i == 0 || tempo.SecondsAt(at) <= note.EndSeconds; i++, at += step)
         {
-            if (i > 20000) throw new ArgumentException("连打数量过多，请调低细分。");
+            if (i > 20000) throw new ArgumentException(Tr("连打数量过多，请调低细分。"));
             yield return new Placement(at, token);
         }
     }
@@ -75,7 +76,7 @@ public static class NoteActions
     {
         foreach (var group in notes.GroupBy(n => (n.Beat, Key: Notation.Key(n))))
         {
-            if (!group.All(Notation.IsSlide)) throw new ArgumentException("请仅选择同拍、同起点的星星。");
+            if (!group.All(Notation.IsSlide)) throw new ArgumentException(Tr("请仅选择同拍、同起点的星星。"));
             var first = group.First();
             string tail = string.Concat(group.Skip(1).Select(n => "*" + n.Token[Notation.PathParts().Match(n.Token).Index..]));
             yield return first.At(first.Token + tail);
@@ -91,12 +92,12 @@ public static class NoteActions
 
     public static string WithDuration(SimaiNote note, decimal beats, decimal? waitSeconds = null)
     {
-        if (beats < 0 || beats > 10000 || beats == 0 && Notation.IsSlide(note)) throw new ArgumentException("请填写有效的时长。");
+        if (beats < 0 || beats > 10000 || beats == 0 && Notation.IsSlide(note)) throw new ArgumentException(Tr("请填写有效的时长。"));
         string duration = Notation.Length(Notation.Beats(beats));
         if (Notation.IsSlide(note) && waitSeconds.HasValue)
             duration = "[" + Notation.Decimal(waitSeconds.Value) + "##" + duration[1..];
         if (note.Branches.Count > 1 || note.Branches.Any(b => b.Segments.Count > 1))
-            throw new ArgumentException("多段或分支时长请直接编辑 Simai 写法。");
+            throw new ArgumentException(Tr("多段或分支时长请直接编辑 Simai 写法。"));
         int start = note.Token.IndexOf('[');
         return start < 0 ? note.Token + duration : note.Token[..start] + duration + note.Token[(note.Token.IndexOf(']') + 1)..];
 
@@ -104,14 +105,14 @@ public static class NoteActions
 
     public static string AddDifficulty(SimaiDocument doc, string id, string body)
     {
-        if (!Regex.IsMatch(id, @"^[1-9][0-9]*$") || doc.Difficulties.Any(d => d.Id == id)) throw new ArgumentException("难度编号必须是未使用的正整数。");
+        if (!Regex.IsMatch(id, @"^[1-9][0-9]*$") || doc.Difficulties.Any(d => d.Id == id)) throw new ArgumentException(Tr("难度编号必须是未使用的正整数。"));
         string nl = doc.Text.Contains("\r\n") ? "\r\n" : "\n";
         return doc.Text + nl + $"&lv_{id}=" + nl + $"&inote_{id}=" + body + nl;
     }
 
     public static string RemoveDifficulty(SimaiDocument doc, SimaiDifficulty chart)
     {
-        if (doc.Difficulties.Count == 1) throw new InvalidOperationException("请保留至少一个难度。");
+        if (doc.Difficulties.Count == 1) throw new InvalidOperationException(Tr("请保留至少一个难度。"));
         string key = chart.Id;
         string rest = doc.Text.Remove(chart.BodySpan.Start, chart.BodySpan.Length).Insert(chart.BodySpan.Start, "\n");
         return Regex.Replace(rest, @"(?im)^[ \t]*&(?:inote|lv|des)_" + key + @"[ \t]*=[^\r\n]*\r?\n?", "");

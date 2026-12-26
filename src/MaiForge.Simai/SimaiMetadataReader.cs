@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Globalization;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -38,7 +39,7 @@ public static class SimaiMetadataReader
                 case "&first":
                     const NumberStyles styles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
                     if (!decimal.TryParse(value, styles, CultureInfo.InvariantCulture, out var offset))
-                        throw new FormatException($"第 {lineNumber} 行的 &first 应为以秒为单位的数字。");
+                        throw new FormatException(Fmt($"第 {lineNumber} 行的 &first 应为以秒为单位的数字。"));
 
                     firstBeat = offset;
                     break;
@@ -46,7 +47,7 @@ public static class SimaiMetadataReader
         }
 
         if (title is null && artist is null && firstBeat is null)
-            throw new FormatException("未找到可预览的 &title、&artist 或 &first 字段。");
+            throw new FormatException(Tr("未找到可预览的 &title、&artist 或 &first 字段。"));
 
         return new ChartMetadata(title, artist, firstBeat);
     }

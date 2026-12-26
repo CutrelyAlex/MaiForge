@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -44,9 +45,9 @@ public sealed class SimaiDocumentEditor
     public bool MoveTap(string id, int key, long? expectedRevision = null)
     {
         if (expectedRevision.HasValue && expectedRevision != Revision)
-            throw new InvalidOperationException("谱面已更新，请重新选择音符。");
+            throw new InvalidOperationException(Tr("谱面已更新，请重新选择音符。"));
         var note = Document.FindNote(id);
-        return Apply(Document.WithTapKey(note, key), [id], $"移动 Tap 到 {key} 号键");
+        return Apply(Document.WithTapKey(note, key), [id], Fmt($"移动 Tap 到 {key} 号键"));
     }
 
     public bool Apply(SimaiDocument next, IEnumerable<string> selection, string description)
@@ -68,7 +69,7 @@ public sealed class SimaiDocumentEditor
         _redo.Push(Capture(old.Description));
         _undo.RemoveLast();
         (ActiveDifficulty, CursorSeconds) = (old.Difficulty, old.Cursor);
-        Commit(next, old.Selection, $"撤销 · {old.Description}");
+        Commit(next, old.Selection, Fmt($"撤销 · {old.Description}"));
         return true;
     }
 
@@ -79,7 +80,7 @@ public sealed class SimaiDocumentEditor
         _undo.AddLast(Capture(old.Description));
         _redo.Pop();
         (ActiveDifficulty, CursorSeconds) = (old.Difficulty, old.Cursor);
-        Commit(next, old.Selection, $"重做 · {old.Description}");
+        Commit(next, old.Selection, Fmt($"重做 · {old.Description}"));
         return true;
     }
 

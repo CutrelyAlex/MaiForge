@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Globalization;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -47,14 +48,14 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             }
             if (ended)
             {
-                Report(_position, "结束符 E 后仍有谱面内容。");
+                Report(_position, Tr("结束符 E 后仍有谱面内容。"));
                 break;
             }
 
             if (ch is '/' or '`')
             {
                 if (!hasNote || needsNote)
-                    Report(_position, "同押分隔符前缺少音符。");
+                    Report(_position, Tr("同押分隔符前缺少音符。"));
                 else
                 {
                     if (ch == '`') stagger++;
@@ -64,14 +65,14 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             }
             else if (ch == ',')
             {
-                if (needsNote) Report(_position, "同押分隔符后缺少音符。", 0);
+                if (needsNote) Report(_position, Tr("同押分隔符后缺少音符。"), 0);
                 Advance(_position++);
             }
             else if (ch is '(' or '{')
             {
                 if (hasNote)
                 {
-                    Report(issues == null ? _position : lastEnd, "请先用逗号结束当前拍。", 0);
+                    Report(issues == null ? _position : lastEnd, Tr("请先用逗号结束当前拍。"), 0);
                     Advance(lastEnd);
                 }
                 try { ParseMarker(ch); }
@@ -89,7 +90,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
                 var token = _text.AsSpan(start, _position - start);
                 if (hasNote && !needsNote)
                 {
-                    Report(issues == null ? start : lastEnd, "两个音符之间缺少逗号或同押分隔符 /。", 0);
+                    Report(issues == null ? start : lastEnd, Tr("两个音符之间缺少逗号或同押分隔符 /。"), 0);
                     Advance(lastEnd);
                 }
                 if (token.SequenceEqual("E") && !hasNote)
@@ -112,7 +113,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             }
         }
         if (needsNote)
-            Report(_position, "同押分隔符后缺少音符。", 0);
+            Report(_position, Tr("同押分隔符后缺少音符。"), 0);
 
         if (!ended)
             _slots.Add(new BeatSlot(_beat, _step, span.End, _division));
@@ -145,7 +146,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
     private void EnsureTempo()
     {
         if (_changes.Count > 0) return;
-        Report(span.Start, "请在第一拍前指定 (BPM) 或 &wholebpm。", 0);
+        Report(span.Start, Tr("请在第一拍前指定 (BPM) 或 &wholebpm。"), 0);
         SetTempo(120);
     }
 
@@ -165,7 +166,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
         while (_position < span.End && _text[_position] != close && _text[_position] is not (',' or '\n' or '\r'))
             _position++;
         if (_position == span.End || _text[_position] != close)
-            throw source.Error(start, $"标记缺少 {close}。");
+            throw source.Error(start, Fmt($"标记缺少 {close}。"));
         var content = _text.AsSpan(start + 1, _position - start - 1).Trim();
         _position++;
         if (open == '{') _division = _text[start.._position];
@@ -173,7 +174,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
         {
             if (!decimal.TryParse(content, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var bpm) ||
                 bpm is < 0.001m or > 1000000m)
-                throw source.Error(start + 1, "BPM 必须是有效的正数。");
+                throw source.Error(start + 1, Tr("BPM 必须是有效的正数。"));
             SetTempo(bpm);
         }
         else if (content.StartsWith("#"))
@@ -181,14 +182,14 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             EnsureTempo();
             if (!decimal.TryParse(content[1..], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds)
                 || seconds is <= 0 or > 1000000)
-                throw source.Error(start + 2, "请在 # 后填写正数秒长。");
+                throw source.Error(start + 2, Tr("请在 # 后填写正数秒长。"));
             // The marker fixes a musical subdivision at the current tempo, even across later changes.
             _step = Beat.FromInterval(seconds, _changes[^1].Bpm);
         }
         else
         {
             if (!int.TryParse(content, NumberStyles.None, CultureInfo.InvariantCulture, out int division) || division <= 0)
-                throw source.Error(start + 1, "请在花括号内填写正整数细分值。");
+                throw source.Error(start + 1, Tr("请在花括号内填写正整数细分值。"));
             _step = new Beat(4, division);
         }
     }

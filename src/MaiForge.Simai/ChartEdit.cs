@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using MaiForge.Core;
+using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
@@ -31,11 +32,11 @@ public static class ChartEdit
         var removed = remove.ToHashSet();
         var add = additions.ToList();
         if (removed.Count > 0 && !removed.IsSubsetOf(chart.Notes))
-            throw new InvalidOperationException("选区已变化，请重新选择。");
+            throw new InvalidOperationException(Tr("选区已变化，请重新选择。"));
         var slots = chart.Slots;
         int Slot(Beat beat)
         {
-            if (beat.CompareTo(default) < 0) throw new ArgumentException("音符不能移到第 0 拍前。");
+            if (beat.CompareTo(default) < 0) throw new ArgumentException(Tr("音符不能移到第 0 拍前。"));
             int lo = 0, hi = slots.Count;
             while (hi - lo > 1)
             {
@@ -79,13 +80,13 @@ public static class ChartEdit
             foreach (var p in entries)
             {
                 if (!Regex.IsMatch(p.Token, @"^[1-8A-E][^\s,/&|`,(){}]*$"))
-                    throw new ArgumentException("属性只能填写单个音符。");
+                    throw new ArgumentException(Tr("属性只能填写单个音符。"));
             }
 
             int start = originals.Count == 0 ? slot.End : originals[0].Span.Start;
             int end = originals.Count == 0 ? start : originals[^1].Span.End;
             if (doc.Text[start..end].Contains("||"))
-                throw new InvalidOperationException("同拍内部有行注释，请用文本编辑以保留注释。");
+                throw new InvalidOperationException(Tr("同拍内部有行注释，请用文本编辑以保留注释。"));
             var output = new StringBuilder();
             if (terminal && start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E'))
             {
@@ -108,7 +109,7 @@ public static class ChartEdit
             {
                 var division = BigInteger.DivRem(4 * step.Denominator * multiplier, step.Numerator, out var remainder);
                 if (remainder != 0 || division > 100000 || multiplier > 100000)
-                    throw new ArgumentException("当前秒长细分无法安全拆分，请使用文本调整。");
+                    throw new ArgumentException(Tr("当前秒长细分无法安全拆分，请使用文本调整。"));
                 output.Append('{').Append(division).Append('}');
                 step = new Beat(4, division);
             }
@@ -119,7 +120,7 @@ public static class ChartEdit
                 int last = -1;
                 foreach (var p in group)
                 {
-                    if (p.Stagger > last + 1) throw new ArgumentException("伪双押不能单独移开，请整组选择。");
+                    if (p.Stagger > last + 1) throw new ArgumentException(Tr("伪双押不能单独移开，请整组选择。"));
                     if (last >= 0) output.Append(last == p.Stagger ? '/' : '`');
                     output.Append(p.Token);
                     last = p.Stagger;
@@ -145,9 +146,9 @@ public static class ChartEdit
                 if (rem != 0)
                 {
                     // A subdivision change must precede the notes of its slot.
-                    throw new InvalidOperationException("当前细分无法表示这个位置。");
+                    throw new InvalidOperationException(Tr("当前细分无法表示这个位置。"));
                 }
-                if (times > 250000) throw new ArgumentException("目标拍位过远，请检查 BPM 和细分。");
+                if (times > 250000) throw new ArgumentException(Tr("目标拍位过远，请检查 BPM 和细分。"));
                 for (int j = 0; j < (int)times - (reserveComma ? 1 : 0); ++j)
                 {
                     output.Append(',');
@@ -163,16 +164,16 @@ public static class ChartEdit
         var wanted = add.ToHashSet();
         var updated = next.Difficulties.First(d => d.Id == difficulty);
         if (!wanted.IsSubsetOf(updated.Notes.Select(n => new Placement(n.SlotBeat, n.Token, n.Stagger))))
-            throw new InvalidOperationException("无法保留目标拍位，修改已取消。");
+            throw new InvalidOperationException(Tr("无法保留目标拍位，修改已取消。"));
         if (updated.Notes.Count != chart.Notes.Count - removed.Count + add.Count)
-            throw new InvalidOperationException("音符数量发生意外变化，修改已取消。");
+            throw new InvalidOperationException(Tr("音符数量发生意外变化，修改已取消。"));
         var selected = updated.Notes.Where((_, i) => selectedIndices.Contains(i)).Select(n => n.Id);
         return editor.Apply(next, selected, description);
     }
 
     public static string Field(string text, string name, string value)
     {
-        if (value.IndexOfAny(['\r', '\n']) >= 0) throw new ArgumentException("元信息不能换行。");
+        if (value.IndexOfAny(['\r', '\n']) >= 0) throw new ArgumentException(Tr("元信息不能换行。"));
         var pattern = new Regex(@"(?im)^([ \t]*&" + Regex.Escape(name) + @"[ \t]*=[ \t]*)[^\r\n]*");
         return pattern.IsMatch(text) ? pattern.Replace(text, m => m.Groups[1].Value + value)
             : $"&{name}={value}" + (text.Contains("\r\n") ? "\r\n" : "\n") + text;
@@ -180,7 +181,7 @@ public static class ChartEdit
 
     public static string TempoAt(SimaiDocument doc, SimaiDifficulty chart, Beat beat, decimal bpm)
     {
-        if (bpm <= 0 || bpm > 1000000) throw new ArgumentException("BPM 应为有效正数。");
+        if (bpm <= 0 || bpm > 1000000) throw new ArgumentException(Tr("BPM 应为有效正数。"));
         // Preserve the original grid, comments, compact chords and staggered notes at existing slots.
         string marker = $"({Notation.Decimal(bpm)})";
         int prior = chart.BodySpan.Start;
@@ -199,7 +200,7 @@ public static class ChartEdit
         }
         // Reuse the slot splitter in a scratch snapshot, including for a change past the last comma.
         var scratch = new SimaiDocumentEditor(doc);
-        scratch.Change(chart.Id, [], [new(beat, "C")], "定位变速点");
+        scratch.Change(chart.Id, [], [new(beat, "C")], Tr("定位变速点"));
         var placeholder = scratch.Document.FindNote(scratch.Selection!);
         return scratch.Document.Text.Remove(placeholder.Span.Start, placeholder.Span.Length).Insert(placeholder.Span.Start, marker);
     }
@@ -207,7 +208,7 @@ public static class ChartEdit
     public static string ReplaceBody(SimaiDocument doc, SimaiDifficulty chart, string body)
     {
         var span = chart.BodySpan;
-        if (Regex.IsMatch(body, @"(?m)^\s*&")) throw new FormatException("谱面正文中不能插入 & 字段，请在工程信息中修改。");
+        if (Regex.IsMatch(body, @"(?m)^\s*&")) throw new FormatException(Tr("谱面正文中不能插入 & 字段，请在工程信息中修改。"));
         if (span.End < doc.Text.Length && !body.EndsWith('\n')) body += "\n";
         return doc.Text[..span.Start] + body + doc.Text[span.End..];
     }
