@@ -8,7 +8,12 @@ internal static class LocalMedia
 {
     internal static string Root => Environment.GetEnvironmentVariable("MAIFORGE_SETTINGS") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiForge");
-    private static string Bundled => Path.Combine(AppContext.BaseDirectory, "Assets");
+    // In a signed .app, read-only resources live alongside MacOS, never in the writable profile.
+    private static string ContentRoot => OperatingSystem.IsMacOS() &&
+        Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) == "MacOS"
+        ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources")) : AppContext.BaseDirectory;
+    public static string PracticeChart => Path.Combine(ContentRoot, "Example", "maidata.txt");
+    private static string Bundled => Path.Combine(ContentRoot, "Assets");
     private static string SkinChoice => Path.Combine(Root, "skin.txt");
     public static string? Installed(string name)
     {

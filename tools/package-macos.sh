@@ -56,7 +56,7 @@ plutil -lint "$app/Contents/Info.plist"
 # Ad-hoc only. These builds do not carry Developer ID or Apple notarization.
 for f in "$bin"/*.dylib "$bin"/createdump "$bin"/MaiForge.Desktop; do
   [[ -f "$f" ]] || continue
-  lipo -verify_arch "$cpu" "$f"
+  lipo "$f" -verify_arch "$cpu"
   codesign --force --sign - "$f"
 done
 codesign --force --sign - "$app"
@@ -74,4 +74,5 @@ sleep 7
 kill -0 "$pid"
 kill -TERM "$pid"
 wait "$pid" || test "$?" = 143
+dotnet run --project tools/MaiForge.Smoke -- --platform
 shasum -a 256 "$archive"

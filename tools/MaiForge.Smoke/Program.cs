@@ -146,6 +146,14 @@ internal partial class Program
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
                 }
+                if (args.Contains("--platform"))
+                {
+                    await CheckPlatform();
+                    CheckModeBar();
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (setup)
                 {
                     await CheckSetup(w, downloads, file => nextPath = file, Snapshot, scale);

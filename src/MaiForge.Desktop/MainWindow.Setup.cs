@@ -156,7 +156,7 @@ public sealed partial class MainWindow
 
     private async Task Practice()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Example", "maidata.txt");
+        var path = LocalMedia.PracticeChart;
         var practice = SimaiDocument.FromBytes(await File.ReadAllBytesAsync(path));
         if (!await CanLeave()) return;
         ResetSong(new(practice), null, "内置练习", null, null);

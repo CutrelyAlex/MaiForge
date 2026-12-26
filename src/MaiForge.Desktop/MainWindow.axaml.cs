@@ -160,7 +160,7 @@ public sealed partial class MainWindow : Window
         };
         Opened += (_, _) =>
         {
-            string file = Path.Combine(AppContext.BaseDirectory, "Example", "maidata.txt");
+            string file = LocalMedia.PracticeChart;
             if (File.Exists(file)) _editor = new(SimaiDocument.FromBytes(File.ReadAllBytes(file)));
             _source = "内置练习";
             ResetLayoutNow();
