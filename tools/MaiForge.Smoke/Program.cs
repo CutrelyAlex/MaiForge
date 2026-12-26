@@ -60,6 +60,11 @@ internal partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--setup-live"])
+        {
+            CheckDownload().GetAwaiter().GetResult();
+            return;
+        }
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         CheckAnalysis();
         if (args is ["--analysis", .. var sources])
@@ -104,7 +109,10 @@ internal partial class Program
                     nextPath = null;
                     return Task.FromResult(path);
                 }
-                var w = new MainWindow(SelectPath)
+                var downloads = new TestDownload(args.SkipWhile(s => s != "--setup").Skip(1).FirstOrDefault());
+                using var client = new HttpClient(downloads);
+                var w = new MainWindow(SelectPath, setup ? new ComponentInstaller(client, ComponentPackage.Windows) : null,
+                    setup ? _ => null : null)
                 {
                     WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),
                     ShowInTaskbar = false, ShowActivated = false
@@ -142,6 +150,12 @@ internal partial class Program
                         buttons.Where((button, i) => w.InputHitTest(centers[i]) is not Visual hit ||
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
+                }
+                if (setup)
+                {
+                    await CheckSetup(w, downloads, file => nextPath = file, Snapshot, scale);
+                    Environment.ExitCode = 0;
+                    return;
                 }
                 CheckModeBar();
                 Snapshot("studio", scale);
