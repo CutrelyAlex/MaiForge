@@ -232,11 +232,12 @@
           </Grid>
         </Grid>
         <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
+          <ToggleButton x:Name="PrepareMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.预处理'}"/>
           <ToggleButton x:Name="EditMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.制谱'}" IsChecked="True"/>
           <ToggleButton x:Name="ViewMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.预览'}"/>
           <ToggleButton x:Name="Export" Focusable="False" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.导出'}" ToolTip.Tip="{DynamicResource 'ui.导出谱面或视频'}"/>
         </StackPanel>
-        <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
+        <StackPanel x:Name="EditSettings" Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <Grid Width="108">
             <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"
                     ToolTip.Tip="{DynamicResource 'ui.拖动调整当前 BPM，每格 1。双击键入。'}">
@@ -427,7 +428,22 @@
       </Border>
     </Grid>
     <Border x:Name="BottomSplit" Grid.Row="3" Cursor="SizeNorthSouth" Background="#101115"/>
-    <Border Grid.Row="4" Background="#202126" Padding="9,0">
+    <Grid Grid.Row="4" x:Name="OutputBar" IsVisible="False" Background="#20222B" ColumnDefinitions="*,Auto,*">
+      <TextBlock x:Name="OutputClock" Foreground="#9DE6D6" Margin="16,0" FontSize="13"/>
+      <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
+        <Button x:Name="OutputHome" Classes="flat" Content="{DynamicResource 'ui.从头'}"/>
+        <Button x:Name="OutputPlay" Classes="transport" AutomationProperties.Name="{DynamicResource 'ui.播放或暂停'}">
+          <Grid>
+            <PathIcon x:Name="OutputTriangle" Width="12" Height="14" Data="M0,0 L12,7 L0,14 Z"/>
+            <PathIcon x:Name="OutputPause" IsVisible="False" Width="12" Height="14" Data="M0 0H4V14H0Z M8 0H12V14H8Z"/>
+          </Grid>
+        </Button>
+        <Button x:Name="OutputMain" Classes="flat" Content="{DynamicResource 'ui.正片'}"/>
+      </StackPanel>
+      <TextBlock Grid.Column="2" x:Name="OutputFormat" HorizontalAlignment="Right" Classes="dim" Margin="0,0,16,0"/>
+    </Grid>
+    <local:StudioCanvas Grid.Row="5" x:Name="OutputTimeline" IsVisible="False" AutomationProperties.Name="{DynamicResource 'ui.成片时间轴'}"/>
+    <Border x:Name="TransportBar" Grid.Row="4" Background="#202126" Padding="9,0">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Classes="bar">
           <TextBlock x:Name="AxisTitle" Text="{DynamicResource 'ui.时间轴'}" Margin="3,0,7,0"/>

@@ -70,12 +70,9 @@ public sealed partial class MainWindow
                 d.C.Translate(frame.Left, frame.Top);
                 w = frame.Width; h = frame.Height;
                 d.C.ClipRect(SKRect.Create(w, h));
-                if (_tryout || _exportTab == 4)
-                {
-                    DrawOutputPreview(d, w, h);
-                    d.C.Restore();
-                    return;
-                }
+                DrawOutputPreview(d, w, h);
+                d.C.Restore();
+                return;
             }
             int active = _chain?.LastKey ?? _star?.Key ?? 0;
             var g = _gesture;
@@ -107,11 +104,6 @@ public sealed partial class MainWindow
                 d.C.Restore();
             }
             else DrawWarningCard(d, w, h);
-            if (HasExportFrame)
-            {
-                d.C.DrawRect(1, 1, w - 2, h - 2, d.Color(0x786BDFC2, 1));
-                d.C.Restore();
-            }
         };
         foreach (var surface in new[] { Timeline, Field })
         {
@@ -145,7 +137,7 @@ public sealed partial class MainWindow
                         HoverVideo(pos);
                         SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < AudioBottom;
-                        surface.Cursor = VideoHit(pos).Mode is Drag.VideoLeft or Drag.VideoRight || RangeHandle(pos) != null || overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
+                        surface.Cursor = VideoHit(pos).Mode is Drag.VideoLeft or Drag.VideoRight || overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
                         if (overAudio && !_overAudio) Info(Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
                         _overAudio = overAudio;
                     }
@@ -164,11 +156,6 @@ public sealed partial class MainWindow
                 {
                     var clip = DragVideo(g);
                     Info(Clock(clip.StartMs / 1000d) + "   —   " + Clock(clip.EndMs / 1000d) + "    ·    " + clip.DurationMs + " ms");
-                }
-                else if (g.Mode is Drag.InPoint or Drag.OutPoint && _band is { } range)
-                {
-                    var current = AdjustRange(g, range);
-                    Info(Clock(current.Start) + "   —   " + Clock(current.End));
                 }
                 else if (g.Mode == Drag.Audio)
                     Info(Fmt($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消"));
@@ -216,6 +203,12 @@ public sealed partial class MainWindow
             surface.PointerWheelChanged += (_, e) =>
             {
                 if (_gesture != null) { e.Handled = true; return; }
+                if (OutputView)
+                {
+                    if (e.Delta.Y != 0) OutputKey(e.Delta.Y > 0 ? Avalonia.Input.Key.Left : Avalonia.Input.Key.Right);
+                    e.Handled = true;
+                    return;
+                }
                 // Horizontal gestures on a trackpad should not step the cursor or resize a hold.
                 if (field && e.Delta.Y == 0) { e.Handled = true; return; }
                 if (_hold is { } pending && field)
@@ -308,8 +301,7 @@ public sealed partial class MainWindow
         bool left = buttons.IsLeftButtonPressed && !right;
         surface.Focus();
         e.Handled = true;
-        if (field && ExportPane.IsVisible && _exportTab == 4) return;
-        if (field && _tryout) { if (left) Run(Audition); return; }
+        if (OutputView) { if (left && (OutputBar.IsVisible || _full)) TogglePlay(); return; }
         if (_hold is { } draft)
         {
             if (right) { CancelGesture(); Info(Tr("已取消长条")); return; }
@@ -334,14 +326,6 @@ public sealed partial class MainWindow
             return;
         }
         if (!field && right && ShareMenu(p)) return;
-        if (!field && left && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && RangeHandle(p) is { } handle)
-        {
-            StopAudition();
-            _gesture = new Gesture(handle, false, p, e.KeyModifiers, default, null, origin, _editor.Revision, e.Pointer, false)
-                { PixelsPerSecond = _pps };
-            e.Pointer.Capture(surface);
-            return;
-        }
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
         {
             BeforeEdit();
@@ -506,14 +490,6 @@ public sealed partial class MainWindow
         var note = g.Hit?.Note;
         switch (g.Mode)
         {
-            case Drag.InPoint:
-            case Drag.OutPoint:
-                if (_band is { } range && drag)
-                {
-                    var adjustedRange = AdjustRange(g, range);
-                    SetExportRange(adjustedRange.Start, adjustedRange.End);
-                }
-                return;
             case Drag.Pan: return;
             case Drag.Audio:
                 if (g.AudioShift == 0) return;

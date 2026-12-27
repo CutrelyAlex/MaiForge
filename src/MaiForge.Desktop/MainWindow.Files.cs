@@ -46,6 +46,8 @@ public sealed partial class MainWindow
     }
     private void ResetSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background)
     {
+        CloseExport();
+        if (_preview) SetPreview(false);
         Pause(); CancelGesture();
         _looseDrafts.Clear();
         _draftRedo = null;
@@ -103,6 +105,7 @@ public sealed partial class MainWindow
             var text = ChartEdit.Field(Blank, "title", Path.GetFileNameWithoutExtension(path));
             ResetSong(new(SimaiDocument.Parse(text)), null, "新工程", audio, null);
         }
+        _previousAudio = null;
         _track = audio; _pendingAudio = null; _mediaDirty = true;
         SelectTab(2);
         RefreshHeader(); Redraw();
@@ -131,7 +134,7 @@ public sealed partial class MainWindow
         _art.LoadBackground(file); _background = file; _mediaDirty = true;
         Redraw(); RefreshHeader();
     }
-    private int PreviewWidth => HasExportFrame ? 540 * OutputSize.Width / OutputSize.Height : 960;
+    private int PreviewWidth => HasExportFrame ? 540 * OutputFrameSize.Width / OutputFrameSize.Height : 960;
     private void UpdatePreviewAspect()
     {
         if (_art.Video is { } video && video.Width != PreviewWidth && _components.Active is not null) RefreshVideo(true);
@@ -414,8 +417,8 @@ public sealed partial class MainWindow
         if (_background != null && session.ProjectFile.BackgroundFile is { } image)
             _background = Path.Combine(session.RootDirectory, image);
         RebindVideos(session, names);
-        // A removed archive clip may still be referenced by Undo. Keep its lease until the next song.
-        if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null) ReleaseArchive();
+        // Keep extracted files while video history, clipboard or audio restore can still use them.
+        if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null && _previousAudio == null) ReleaseArchive();
         _source = "maidata.txt"; _mediaDirty = false;
         AnalyzeOn(CheckTiming.Save);
         RefreshHeader();

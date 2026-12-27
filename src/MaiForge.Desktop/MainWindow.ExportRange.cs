@@ -51,15 +51,14 @@ public sealed partial class MainWindow
         _customEnd = RangeTime(end);
         _exportError = null;
         _refreshExport?.Invoke();
-        Timeline.InvalidateVisual();
+        OutputTimeline.InvalidateVisual();
     }
 
-    private Action BuildRangeControls(StackPanel body, Button audition, Action changed)
+    private Action BuildRangeControls(StackPanel body, Action changed)
     {
-        var choice = Choice([Tr("整曲"), Tr("当前选区"), Tr("A/B 区间"), Tr("自定义")], _rangeMode);
-        var row = Pair(Label(Tr("范围")), choice, "58,*");
+        var choice = Options([Tr("整曲"), Tr("当前选区"), Tr("A/B 区间"), Tr("自定义")], _rangeMode, SwitchRange);
         ToolTip.SetTip(choice, Tr("当前选区包含完整尾部，并保留 0.25 秒尾音。可拖动波形上的两端调整范围。"));
-        body.Children.Add(row);
+        body.Children.Add(choice);
         var from = new TextBox();
         var to = new TextBox();
         bool syncing = false;
@@ -82,14 +81,15 @@ public sealed partial class MainWindow
             var set = Btn(start ? "↤" : "↦", () =>
             {
                 var range = _band ?? ExportRange.Whole(_scene, _track);
+                double at = Math.Max(_outputPosition, _band?.Start ?? StartTime);
                 if (_rangeMode == 3)
                 {
-                    if (start) _customStart = RangeTime(_seconds);
-                    else _customEnd = RangeTime(_seconds);
+                    if (start) _customStart = RangeTime(at);
+                    else _customEnd = RangeTime(at);
                     StopAudition();
                     changed();
                 }
-                else SetExportRange(start ? _seconds : range.Start, start ? range.End : _seconds);
+                else SetExportRange(start ? at : range.Start, start ? range.End : at);
             });
             string hint = start ? Tr("以播放头为起点") : Tr("以播放头为终点");
             ToolTip.SetTip(set, hint);
@@ -98,10 +98,8 @@ public sealed partial class MainWindow
         }
         var times = Pair(Endpoint(from, true), Endpoint(to, false));
         body.Children.Add(times);
-        choice.SelectionChanged += (_, _) =>
+        void SwitchRange(int mode)
         {
-            if (syncing || choice.SelectedIndex < 0) return;
-            var mode = choice.SelectedIndex;
             StopAudition();
             if (mode == 3 && (_rangeMode != 0 || _customStart.Length == 0))
             {
@@ -109,19 +107,18 @@ public sealed partial class MainWindow
                 _customStart = RangeTime(source.Start);
                 _customEnd = RangeTime(source.End);
             }
+            bool switchLead = (_rangeMode == 0) != (mode == 0);
             _rangeMode = mode;
+            if (switchLead) _band = null;
             changed();
-        };
+        }
         return () =>
         {
             syncing = true;
-            choice.SelectedIndex = _rangeMode;
+            SelectOption(choice, _rangeMode);
             times.IsVisible = _rangeMode != 0;
             from.IsReadOnly = to.IsReadOnly = _rangeMode != 3;
-            audition.Content = _auditionEnd == null ? Tr("试听区间") : Tr("停止");
-            try { _band = ResolveRange(); }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException) { _band = null; }
-            audition.IsEnabled = _band.HasValue;
+            SyncOutputRange();
             string a = _rangeMode == 3 ? _customStart : _band is { } first ? Clock(first.Start) : "";
             string b = _rangeMode == 3 ? _customEnd : _band is { } last ? Clock(last.End) : "";
             if (from.Text != a) from.Text = a;
@@ -140,69 +137,43 @@ public sealed partial class MainWindow
         if (_auditionEnd != null) { Pause(); return; }
         CheckDrafts();
         if (Record.IsChecked == true) throw new InvalidOperationException(Tr("请先结束实时录入。"));
-        if (_pendingAudio != null)
+        if (_pendingVideo != null && !_editor.Video.Hidden)
+        {
+            await RequireMedia(MediaFeature.Video);
+            await SetVideo(_pendingVideo);
+        }
+        if (!IsGif && _pendingAudio != null)
         {
             await RequireMedia(MediaFeature.Audio);
             _track = await AudioTrack.Load(_pendingAudio, _components.Tool);
             _pendingAudio = null;
             RefreshHeader();
         }
-        var range = ResolveRange();
-        Pause();
-        _seconds = range.Start;
+        SyncOutputRange();
+        var range = _band ?? ResolveRange();
+        if (_outputPosition >= range.End || _outputPosition < OutputStart) _outputPosition = OutputStart;
         _auditionEnd = range.End;
-        var warning = _transport.Start(_seconds, 1, _track, Chart, OutputMix ?? ExportRange.Original, false, 0,
-            0, 0, _meter, range.Limit);
+        var warning = _transport.Start(_outputPosition, 1, IsGif ? null : _track, Chart, FinalMix, false, 0,
+            0, 0, _meter, range.Limit, OutputIntro, range.First, OutputLead, UseClock ? ClockCues.For(Doc, Chart) : default);
         if (warning != null) Error(warning);
-        PlaySymbol.IsVisible = false;
-        PauseSymbol.IsVisible = true;
         _timer.Start();
-        _refreshExport?.Invoke();
-        UpdateCursor();
+        UpdateOutput();
     }
 
-    private bool HasExportFrame => ExportPane.IsVisible && _exportTab is 1 or 3 or 4;
+    private bool OutputView => _preview || ExportPane.IsVisible;
+    private bool MovieView => ExportPane.IsVisible ? _exportTab == 1 : _preview;
+    private bool IsGif => ExportPane.IsVisible && _exportTab == 3;
+    private bool HasExportFrame => OutputView;
+    private (int Width, int Height) OutputFrameSize => MovieView ? Resolutions[_videoSize] : OutputSize;
+    private SoundMix FinalMix => IsGif || !MovieView && _exportTab != 2 ? ExportRange.Original : OutputMix ?? ExportRange.Original;
 
     // Draw, hit testing and clean preview all use the same centered crop.
     private SKRect FieldFrame(float w, float h)
     {
         if (!HasExportFrame) return SKRect.Create(w, h);
-        var (width, height) = OutputSize;
+        var (width, height) = OutputFrameSize;
         float scale = Math.Min(w / width, h / height);
         return SKRect.Create((w - width * scale) / 2, (h - height * scale) / 2, width * scale, height * scale);
-    }
-
-    private bool ShowBand => ExportPane.IsVisible && _exportTab is >= 1 and <= 3 && _rangeMode > 0 && _band.HasValue;
-    private Drag? RangeHandle(Point p)
-    {
-        if (!ShowBand || p.X < Gutter || p.Y < Ruler || p.Y >= AudioBottom) return null;
-        var range = _band!.Value;
-        double a = Math.Abs(X(range.Start) - p.X), b = Math.Abs(X(range.End) - p.X);
-        return Math.Min(a, b) <= 8 ? a < b ? Drag.InPoint : Drag.OutPoint : null;
-    }
-
-    private ExportRange AdjustRange(Gesture g, ExportRange range)
-    {
-        double time = g.ToTime(g.To.X);
-        return g.Mode == Drag.InPoint
-            ? new(Math.Min(range.End - .001, Math.Max(StartTime, time)), range.End)
-            : new(range.Start, Math.Max(range.Start + .001, Math.Min(Duration, time)));
-    }
-
-    private void DrawExportBand(Ink ink, float height)
-    {
-        if (!ShowBand || _band is not { } range) return;
-        if (_gesture is { Mode: Drag.InPoint or Drag.OutPoint } gesture) range = AdjustRange(gesture, range);
-        float left = X(range.Start), right = X(range.End);
-        const uint color = 0xFFBF72;
-        ink.Box(left, Ruler, right - left, height - Ruler, 0x13FFB561);
-        ink.Box(left, AudioBottom - 3, right - left, 3, color);
-        foreach (float x in new[] { left, right })
-        {
-            ink.Line(new(x, Ruler), new(x, height), color, 1.3f);
-            ink.Box(x - 5, AudioBottom - 18, 10, 18, color, 2);
-            ink.Line(new(x, AudioBottom - 14), new(x, AudioBottom - 5), 0x483828, 1.5f);
-        }
     }
 
     private bool ShareMenu(Point point)
@@ -210,11 +181,15 @@ public sealed partial class MainWindow
         if (point.X < Gutter || point.Y < Ruler || point.Y >= AudioBottom) return false;
         double time = Time(point.X);
         ExportRange range;
-        if (ShowBand && _band is { } band && time >= band.Start && time < band.End) range = band;
-        else if (Selection.Length != 0 && ExportRange.Selection(Selection, Duration) is var selected &&
+        if (Selection.Length != 0 && ExportRange.Selection(Selection, Duration) is var selected &&
             time >= selected.Start && time < selected.End) range = selected;
         else if (_loopB > _loopA && time >= _loopA && time < _loopB) range = new(_loopA, _loopB);
         else return false;
+        return OpenShareMenu(Timeline, range);
+    }
+
+    private bool OpenShareMenu(Control host, ExportRange range)
+    {
         var editor = _editor;
         long revision = editor.Revision;
         var difficulty = _id;
@@ -229,7 +204,7 @@ public sealed partial class MainWindow
         });
         var menu = new ContextMenu();
         menu.Items.Add(item);
-        menu.Open(Timeline);
+        menu.Open(host);
         return true;
     }
 }

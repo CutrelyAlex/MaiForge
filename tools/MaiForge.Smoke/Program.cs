@@ -316,9 +316,9 @@ internal partial class Program
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
                 void CheckModeBar()
                 {
-                    var buttons = new[] { Find<Button>("EditMode"), Find<Button>("ViewMode"), Find<Button>("Export") };
+                    var buttons = new[] { Find<Button>("PrepareMode"), Find<Button>("EditMode"), Find<Button>("ViewMode"), Find<Button>("Export") };
                     var centers = buttons.Select(b => b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value).ToArray();
-                    if (Math.Abs(centers[1].X - w.Bounds.Width / 2) > 1 || centers[0].X >= centers[1].X || centers[1].X >= centers[2].X ||
+                    if (Math.Abs((centers[0].X + centers[^1].X) / 2 - w.Bounds.Width / 2) > 1 || !centers.Select(c => c.X).SequenceEqual(centers.Select(c => c.X).Order()) ||
                         centers.Any(p => Math.Abs(p.Y - centers[0].Y) > 1) ||
                         buttons.Where((button, i) => w.InputHitTest(centers[i]) is not Visual hit ||
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
@@ -347,7 +347,7 @@ internal partial class Program
                 }
                 if (args.Contains("--exports"))
                 {
-                    await CheckExports(w, Snapshot, scale, path => nextPath = path, (a, b) => Gesture(timeline, a, b));
+                    await CheckExports(w, Snapshot, scale, path => nextPath = path, (a, b) => Gesture(Find<Control>("OutputTimeline"), a, b));
                     w.Close();
                     Environment.ExitCode = 0;
                     return;

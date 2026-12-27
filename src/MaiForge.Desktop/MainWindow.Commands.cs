@@ -150,7 +150,12 @@ public sealed partial class MainWindow
         SelectTab(0);
         Field.Focus();
         RefreshModifierLights();
-        Info(tool switch
+        ShowToolHint();
+    }
+
+    private void ShowToolHint()
+    {
+        Info(_tool switch
         {
             Tool.Select => Tr("单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除"),
             Tool.Hold or Tool.TouchHold => Tr("单击起点，移动预览，再单击定尾   ·   圆盘上也可滚轮调时长   ·   右键或 Esc 取消"),
@@ -271,6 +276,16 @@ public sealed partial class MainWindow
         }
         var focused = FocusManager?.GetFocusedElement();
         bool input = InTextBox(focused);
+        if (OutputView && e.Key is not (Key.Escape or Key.F11) && !(ctrl && e.Key is Key.S or Key.O))
+        {
+            if (input || focused is ComboBox { IsDropDownOpen: true }) return;
+            if (e.Key is Key.Space or Key.Home or Key.End or Key.Left or Key.Right && !ctrl && (OutputBar.IsVisible || _full))
+            {
+                e.Handled = true;
+                Guard(() => OutputKey(e.Key));
+            }
+            return;
+        }
         if (e.Key == Key.D && !ctrl && !input && !_preview && Record.IsChecked != true)
         {
             if (_held.Add(Key.D))
@@ -376,7 +391,7 @@ public sealed partial class MainWindow
                 if (_full) ToggleFull();
                 else if (input) Field.Focus();
                 else if (_gesture != null || _star != null) { CancelGesture(); Info(Tr("已取消操作")); }
-                else if (ExportPane.IsVisible) ToggleExport();
+                else if (ExportPane.IsVisible) CloseExport();
                 else if (_preview) SetPreview(false);
                 else { SelectNotes([]); SetTool(Tool.Select); }
             }

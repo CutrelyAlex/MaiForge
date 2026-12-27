@@ -81,23 +81,61 @@ public sealed partial class MainWindow
             _coverPreview?.Dispose();
             _coverPreview = next;
         }
+        rebuild |= _coverLayout.Transparent != layout.Transparent || _coverLayout.UsesCard != layout.UsesCard ||
+            _coverLayout.UsesFrame != layout.UsesFrame || _coverLayout.Layers.Length != layout.Layers.Length ||
+            layout.Layers.Length == 1 && layout.Layers[0].Locked != _coverLayout.Layers[0].Locked;
         _coverLayout = layout;
         _coverLayerIndex = Math.Clamp(_coverLayerIndex, 0, layout.Layers.Length - 1);
         _exportError = null;
         _coverDirty = true;
-        if (rebuild && ExportPane.IsVisible && _exportTab == 4) BuildExportPanel();
-        else _refreshExport?.Invoke();
+        if (rebuild && ExportPane.IsVisible && _exportTab == 4) RefreshCoverPanel();
+        else { _refreshExport?.Invoke(); if (_exportTab == 4 && ExportPane.IsVisible) ApplyPanels(); }
         if (rebuild || layersChanged) BuildLayerWindow();
         Redraw();
     }
 
+    private void RefreshCoverPanel()
+    {
+        double at = _outputPosition;
+        BuildExportPanel();
+        SeekOutput(at);
+    }
+
     private void DrawOutputPreview(Ink ink, float width, float height)
     {
-        bool cover = _exportTab == 4;
-        bool overlay = _exportTab == 1 && _videoOverlay;
+        if (ExportPane.IsVisible && _exportTab == -1 && _mediaMode > 0)
+        {
+            Playfield.DrawBackdrop(ink.C, width, height, _art.Video?.Current ?? _art.Background);
+            return;
+        }
+        bool cover = ExportPane.IsVisible && _exportTab == 4;
+        bool overlay = MovieView && _videoOverlay;
+        if (MovieView && _band.HasValue && _outputPosition < AfterIntro && OutputIntro.Duration > 0)
+        {
+            _coverPreview ??= new CoverRenderer(_coverLayout);
+            _coverPreview.DrawIntro(ink, width, height, CoverData(), _art.Background, OutputIntro,
+                _outputPosition - OutputStart, _art.Video?.Current, () =>
+                {
+                    Playfield.DrawBase(ink, width, height, _display, null);
+                    Playfield.DrawNotes(ink, width, height, _scene, AfterIntro, _display, _art);
+                });
+            return;
+        }
+        if (MovieView && _band is { } r && _outputPosition < r.Start && OutputLead.Duration > 0)
+        {
+            double at = OutputVideoTime, remaining = r.Start - _outputPosition;
+            OutputLead.Draw(ink, width, height, _scene, _display, _art, _art.Video?.Current ?? _art.Background, at, remaining);
+            if (overlay)
+            {
+                _coverPreview ??= new CoverRenderer(_coverLayout);
+                _coverPreview.Draw(ink, width, height, CoverData(), at, _art.Background, overlay: true);
+            }
+            OutputLead.DrawIndicator(ink, width, height, remaining);
+            return;
+        }
         var display = cover && _coverLayout.Brightness is int b
             ? _display with { Brightness = b } : _display;
-        void SceneFrame() => Playfield.Draw(ink, width, height, _scene, _seconds, display, _art);
+        void SceneFrame() => Playfield.Draw(ink, width, height, _scene, _outputPosition, display, _art);
         if (!cover) SceneFrame();
         else if (TransparentCover)
         {
@@ -109,7 +147,7 @@ public sealed partial class MainWindow
         else ink.Box(0, 0, width, height, 0x131519);
         if (!cover && !overlay) return;
         _coverPreview ??= new CoverRenderer(_coverLayout);
-        _coverPreview.Draw(ink, width, height, CoverData(), _seconds, _art.Background,
+        _coverPreview.Draw(ink, width, height, CoverData(), _outputPosition, _art.Background,
             cover && !TransparentCover ? SceneFrame : null, overlay);
     }
 
@@ -130,11 +168,11 @@ public sealed partial class MainWindow
         SetCoverLayout(preset.Layout, layersChanged: true);
         _coverSize = preset.Size;
         _coverJpeg = false;
-        if (ExportPane.IsVisible) BuildExportPanel();
+        if (ExportPane.IsVisible) RefreshCoverPanel();
         UpdatePreviewAspect();
     }
 
-    private static Control CoverCheck(string name, bool value, Action<bool> onClick)
+    private static Grid CoverCheck(string name, bool value, Action<bool> onClick)
     {
         var check = new CheckBox { IsChecked = value, HorizontalAlignment = HorizontalAlignment.Right, MinHeight = 24 };
         Avalonia.Automation.AutomationProperties.SetName(check, name);
@@ -310,48 +348,37 @@ public sealed partial class MainWindow
 
     private void BuildCoverPanel(StackPanel body, Action changed)
     {
-        var size = Choice(CoverResolutions.Select(x => $"{x.Width} × {x.Height}").ToArray(), _coverSize);
-        var format = Choice(["PNG", "JPEG"], _coverJpeg ? 1 : 0);
-        size.SelectionChanged += (_, _) =>
+        var size = ResolutionPicker(_coverSize, true, i =>
         {
-            if (size.SelectedIndex < 0) return;
-            _coverSize = size.SelectedIndex;
+            _coverSize = i;
             _coverDirty = true;
             UpdatePreviewAspect();
             changed();
-        };
+        });
         var transparent = CoverCheck(Tr("透明背景"), _coverLayout.Transparent,
             value => SetCoverLayout(_coverLayout with { Transparent = value }));
         transparent.IsEnabled = !_coverJpeg;
         ToolTip.SetTip(transparent, Tr("透明 PNG 隐藏谱面帧，保留上方图层。"));
-        format.SelectionChanged += (_, _) =>
-        {
-            _coverJpeg = format.SelectedIndex == 1;
-            transparent.IsEnabled = !_coverJpeg;
-            transparent.IsVisible = !_coverJpeg;
-            changed();
-        };
+        var format = Options(["PNG", "JPEG"], _coverJpeg ? 1 : 0, i => { _coverJpeg = i == 1; RefreshCoverPanel(); });
         body.Children.Add(Pair(Heading(Tr("封面")), Btn(Tr("编辑图层"), ShowLayerWindow), "*,Auto"));
-        body.Children.Add(Pair(size, format, "*,90"));
+        body.Children.Add(size);
+        body.Children.Add(RowOf(Tr("格式"), format));
         transparent.IsVisible = !_coverJpeg;
         body.Children.Add(transparent);
         if (_coverLayout.Layers is [{ Kind: CoverElement.Card or CoverElement.Frame, Locked: false } single])
         {
-            var source = Choice([Tr("难度卡"), Tr("播放头取帧")], single.Kind == CoverElement.Card ? 0 : 1);
-            source.SelectionChanged += (_, _) =>
+            var source = Options([Tr("难度卡"), Tr("播放头取帧")], single.Kind == CoverElement.Card ? 0 : 1, i =>
             {
-                if (source.SelectedIndex < 0) return;
-                var kind = source.SelectedIndex == 0 ? CoverElement.Card : CoverElement.Frame;
-                SetCoverLayout(_coverLayout with { Layers = [single with { Kind = kind }],
+                var kind = i == 0 ? CoverElement.Card : CoverElement.Frame;
+                SetCoverLayout(_coverLayout with { Layers = [_coverLayout.Layers[0] with { Kind = kind }],
                     Transparent = kind != CoverElement.Frame && _coverLayout.Transparent }, true);
-            };
+            });
             body.Children.Add(RowOf(Tr("图层"), source));
         }
         if (_coverLayout.UsesCard)
         {
-            var mode = Choice([Tr("自动"), "DX", "SD"], _coverLayout.Mode switch { "DX" => 1, "SD" => 2, _ => 0 });
-            mode.SelectionChanged += (_, _) => SetCoverLayout(_coverLayout with
-                { Mode = mode.SelectedIndex switch { 1 => "DX", 2 => "SD", _ => "" } });
+            var mode = Options([Tr("自动"), "DX", "SD"], _coverLayout.Mode switch { "DX" => 1, "SD" => 2, _ => 0 },
+                i => SetCoverLayout(_coverLayout with { Mode = i switch { 1 => "DX", 2 => "SD", _ => "" } }));
             body.Children.Add(RowOf(Tr("谱面类型"), mode));
         }
         var fonts = CoverRenderer.Fonts.Value;
@@ -371,14 +398,42 @@ public sealed partial class MainWindow
             if (font.SelectedIndex >= 0) SetCoverLayout(_coverLayout with { Font = font.SelectedIndex == 0 ? "" : fonts[font.SelectedIndex - 1] });
         };
         bool jacketBackground = _coverLayout.UsesCard && !_coverLayout.UsesFrame;
-        if (jacketBackground)
+        if (jacketBackground && !TransparentCover)
             body.Children.Add(CoverCheck(Tr("模糊背景"), _coverLayout.Blur, v => SetCoverLayout(_coverLayout with { Blur = v })));
-        int[] values = [.. new[] { 0, 15, 25, 35, 45, 50, 65, 80, 95, _coverLayout.Brightness ?? 0 }.Distinct().Order()];
-        var light = Choice([jacketBackground ? Tr("默认") + " (45%)" : Tr("跟随预览"), .. values.Select(v => v + "%")],
-            Array.IndexOf(values, _coverLayout.Brightness ?? -1) + 1);
-        light.SelectionChanged += (_, _) => SetCoverLayout(_coverLayout with
-            { Brightness = light.SelectedIndex <= 0 ? null : values[light.SelectedIndex - 1] });
-        body.Children.Add(RowOf(Tr("背景亮度"), light));
+        if (!TransparentCover)
+        {
+            int fallback = jacketBackground ? 45 : _display.Brightness;
+            var light = new Slider
+            {
+                Minimum = 0, Maximum = 95, TickFrequency = 1, IsSnapToTickEnabled = true,
+                Value = _coverLayout.Brightness ?? fallback, MinWidth = 48
+            };
+            Avalonia.Automation.AutomationProperties.SetName(light, Tr("背景亮度"));
+            var value = Label($"{light.Value:0}%", 12);
+            bool resetting = false;
+            var reset = new Button
+            {
+                Content = jacketBackground ? Tr("默认") : Tr("跟随预览"),
+                IsEnabled = _coverLayout.Brightness.HasValue, Padding = new Thickness(6, 2)
+            };
+            reset.Click += (_, _) =>
+            {
+                resetting = true;
+                light.Value = fallback;
+                resetting = false;
+                reset.IsEnabled = false;
+                SetCoverLayout(_coverLayout with { Brightness = null });
+            };
+            light.ValueChanged += (_, _) =>
+            {
+                int level = (int)Math.Round(light.Value);
+                value.Text = $"{level}%";
+                if (resetting) return;
+                reset.IsEnabled = true;
+                SetCoverLayout(_coverLayout with { Brightness = level });
+            };
+            body.Children.Add(RowOf(Tr("背景亮度"), Pair(Pair(light, value, "*,34"), reset, "*,Auto")));
+        }
         body.Children.Add(Heading(Tr("布局预设")));
         body.Children.Add(Pair(Btn(Tr("导入预设"), () => Run(LoadCoverPreset)), Btn(Tr("保存预设"), () => Run(SaveCoverPreset))));
         body.Children.Add(Btn(Tr("恢复默认"), () =>
@@ -389,24 +444,63 @@ public sealed partial class MainWindow
         }));
     }
 
-    private void ConfigureVideoCover(StackPanel body, Action changed)
+    private Action ConfigureVideoCover(StackPanel body, Action changed)
     {
-        var panel = Section(CoverCheck(Tr("视频叠层"), _videoOverlay, value => { _videoOverlay = value; changed(); }));
-        var kind = Choice([Tr("关闭"), Tr("静音倒数"), Tr("播放头预告")], _introSeconds == 0 ? 0 : _introTrailer ? 2 : 1);
-        double[] durations = [1, 1.5, 2, 3, 4, 5, 6, 8, 10];
-        var length = Choice(durations.Select(t => $"{t} s").ToArray(), Array.IndexOf(durations, _introSeconds == 0 ? 2 : _introSeconds));
-        length.IsEnabled = _introSeconds > 0;
-        void Sync()
+        body.Children.Add(Pair(Heading(Tr("片头")), CoverCheck(Tr("视频叠层"), _videoOverlay,
+            value => { _videoOverlay = value; changed(); }), "*,Auto"));
+        var source = new TextBox { Text = RangeTime(TrailerStart), PlaceholderText = Tr("起点") };
+        var row = Pair(RowOf(Tr("预告起点"), source), Btn(Tr("取播放头"), () =>
         {
-            length.IsEnabled = kind.SelectedIndex > 0;
-            _introSeconds = length.IsEnabled ? durations[Math.Max(0, length.SelectedIndex)] : 0;
-            _introTrailer = kind.SelectedIndex == 2;
+            _introSource = Math.Clamp(OutputVideoTime, 0, Duration - .001);
+            source.Text = RangeTime(TrailerStart);
+            ResetOutput();
+            changed();
+        }), "*,Auto");
+
+        source.LostFocus += (_, _) =>
+        {
+            try
+            {
+                double t = ParseExportTime(source.Text ?? "");
+                if (t < 0 || t >= Duration) throw new ArgumentException(Tr("区间超出工程时长。"));
+                if (t != TrailerStart) { _introSource = t; ResetOutput(); changed(); }
+            }
+            catch (ArgumentException ex) { Error(ex.Message); }
+            source.Text = RangeTime(TrailerStart);
+        };
+        source.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Field.Focus(); };
+        var intro = Options([Tr("关闭"), Tr("经典片头"), Tr("PV 预告")], _introSeconds == 0 ? 0 : _introTrailer ? 2 : 1, i =>
+        {
+            _introTrailer = i == 2;
+            _introSeconds = i switch { 1 => IntroSequence.Classic, 2 => IntroSequence.Preview, _ => 0 };
+            if (_introTrailer) _introSource ??= TrailerStart;
+            ResetOutput();
+            changed();
+        });
+        body.Children.Add(intro);
+        body.Children.Add(row);
+        var lead = CoverCheck(Tr("倒数") + "  2 s", _leadIn, ToggleLead);
+        var freeze = CoverCheck(Tr("起点定格") + "  1.5 s", _freezeStart, ToggleLead);
+        var clock = CoverCheck(Tr("开场数拍"), _countBeats, value => { _countBeats = value; StopAudition(); changed(); });
+        ToolTip.SetTip(clock, Tr("按谱面的 clock_count 和初始 BPM 数拍。"));
+        var timing = Pair(lead, clock);
+        timing.ColumnSpacing = 19;
+        body.Children.Add(timing);
+        body.Children.Add(freeze);
+        void ToggleLead(bool value)
+        {
+            if (_rangeMode == 0) _leadIn = value; else _freezeStart = value;
+            ResetOutput();
             changed();
         }
-        kind.SelectionChanged += (_, _) => Sync();
-        length.SelectionChanged += (_, _) => Sync();
-        ToolTip.SetTip(kind, Tr("片头使用封面布局。预告从加入队列时的播放头截取原曲和画面。"));
-        panel.Children.Add(Pair(kind, length, "*,78"));
-        body.Children.Add(new Expander { Header = Tr("封面与片头"), Content = panel, HorizontalAlignment = HorizontalAlignment.Stretch });
+        return () =>
+        {
+            bool whole = _rangeMode == 0;
+            intro.IsVisible = timing.IsVisible = whole;
+            row.IsVisible = whole && _introTrailer;
+            freeze.IsVisible = !whole;
+            clock.IsEnabled = Doc.ClockCount > 0;
+            ((TextBlock)clock.Children[0]).Text = Tr("开场数拍") + $"  {Doc.ClockCount}";
+        };
     }
 }

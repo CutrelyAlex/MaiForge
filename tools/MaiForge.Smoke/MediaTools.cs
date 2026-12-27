@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Desktop;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using System.Reflection;
 using NAudio.Wave;
 using SkiaSharp;
@@ -52,10 +55,47 @@ internal partial class Program
             Check(bitmap.GetPixel(100,100).Red < 10, "black lead");
             try { await MediaProcessing.Align(At("source.wav"), At("small.mp4"), tool, default); throw new Exception("silent video accepted"); }
             catch (IOException) { }
-            Call("OpenMediaTools");
+            void Set(string name, object value) => typeof(MainWindow).GetField(name, flags)!.SetValue(w, value);
+            T Get<T>(string name) => (T)typeof(MainWindow).GetField(name, flags)!.GetValue(w)!;
+            var original = await AudioTrack.Load(At("source.wav"), tool);
+            Set("_track", original);
+            await (Task)Call("SetVideo", At("source.mp4"))!;
+            w.FindControl<Button>("PrepareMode")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(120);
+            var pane = w.FindControl<Border>("ExportPane")!;
+            void Click(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            async Task Apply()
+            {
+                Click("应用到工程");
+                for (int i = 0; i < 300 && Get<bool>("_applyingMedia"); i++) await Task.Delay(50);
+                await Task.Delay(85);
+            }
             snapshot("media-tools", scale);
+            Call("SeekOutput", 1d);
+            Click("以播放头为起点");
+            await Apply();
+            var changed = Get<AudioTrack>("_track");
+            Check(changed.Path != original.Path && Math.Abs(changed.Duration - 7) < .01 && File.Exists(original.Path),
+                "apply new audio " + w.FindControl<TextBlock>("Status")!.Text);
+            Click("恢复上一版原曲");
+            Check(Get<AudioTrack>("_track") == original, "restore audio");
+            await Task.Delay(80);
+            var videoMode = pane.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Single(b => b.Content as string == "处理视频");
+            videoMode.IsChecked = true;
+            Click("处理视频");
+            await Task.Delay(110);
+            snapshot("media-video", scale);
+            Call("SeekOutput", 4d);
+            Click("以播放头为终点");
+            await Apply();
+            var video = (string?)typeof(MainWindow).GetProperty("VideoPath", flags)!.GetValue(w);
+            Check(video != null && video != At("source.mp4") && File.Exists(At("source.mp4")) &&
+                Math.Abs(await BackgroundReader.DurationMs(video, tool) - 4000) < 80, "apply video");
             Call("CloseExport");
+            Call("History", false);
+            Check((string?)typeof(MainWindow).GetProperty("VideoPath", flags)!.GetValue(w) == At("source.mp4"), "undo video");
             Console.WriteLine("Media processing, measured loudness, silence, black, two-pass and missing audio OK");
         }
         finally { root.Delete(true); }

@@ -62,8 +62,13 @@ internal partial class Program
             Check(warning.IsVisible, "missing font warning");
             font.SelectedIndex = 0;
             Check(!warning.IsVisible && Get<CoverLayout>("_coverLayout").Font == "", "choose system font");
-            var size = pane.GetVisualDescendants().OfType<ComboBox>().First();
-            size.SelectedIndex = 2;
+            var light = pane.GetVisualDescendants().OfType<Slider>().Single();
+            light.Value = 64;
+            Check(Get<CoverLayout>("_coverLayout").Brightness == 64, "live brightness");
+            Click(pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "默认"));
+            Check(Get<CoverLayout>("_coverLayout").Brightness == null && light.Value == 45, "restore brightness");
+            Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "1 ∶ 1"));
+            Check(Get<int>("_coverSize") == 2, "square card size");
             await Task.Delay(60);
             snapshot("publish-square", scale);
             Call("ShowLayerWindow");
@@ -86,6 +91,19 @@ internal partial class Program
             await Task.Delay(70);
             Check(Get<CoverLayout>("_coverLayout").Layers.Length == 3, "duplicate");
             layers.Close();
+            Call("SetCoverLayout", CoverLayout.Default, true, false);
+            await Task.Delay(90);
+            void Choose(string name) => Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == name));
+            Choose("视频");
+            await Task.Delay(90);
+            Choose("经典片头");
+            foreach (var (name, at) in new[] { ("card", 1.2), ("transition", 4.7), ("countdown", IntroSequence.Classic + 1.6), ("main", IntroSequence.Classic + 2.25) })
+            {
+                Call("SeekOutput", at - IntroSequence.Classic - 2);
+                await Task.Delay(80);
+                snapshot("intro-" + name, scale);
+            }
+            Choose("关闭");
             Check(doc.ClockCount == 4, "read clock_count");
             var ticks = ClockCues.For(doc, doc.Difficulties[0]);
             Transport.WriteRange(At("ticks.wav"), null, doc.Difficulties[0], new(0, 2), ExportRange.Original, default,

@@ -7,7 +7,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private bool HasAudioOutput => AudioPath != null || OutputMix != null || _alsoWave;
+    private bool HasAudioOutput => AudioPath != null || OutputMix != null || _alsoWave || OutputIntro.Duration > 0 || UseClock;
     private double EstimateMB(double seconds)
     {
         if (_rateMode == 2) return _videoTargetMB ?? 0;
@@ -19,11 +19,12 @@ public sealed partial class MainWindow
 
     private Control EncodingControls(Action changed)
     {
-        var mode = Choice([Tr("画质"), "kbps", "MB"], _rateMode);
+
         int[] qualityValues = [18, 22, 26], audioRates = [128, 192, 256, 320];
-        var quality = Choice([Tr("高画质"), Tr("均衡"), Tr("小体积")], Array.IndexOf(qualityValues, _videoQuality));
-        var encoder = Choice([Tr("自动硬件回退"), Tr("软件编码")], (int)_videoEncoder);
-        var aac = Choice(audioRates.Select(v => v + " kbps").ToArray(), Array.IndexOf(audioRates, _aacKbps));
+        var quality = Options([Tr("高画质"), Tr("均衡"), Tr("小体积")], Array.IndexOf(qualityValues, _videoQuality),
+            i => { _videoQuality = qualityValues[i]; changed(); });
+        var encoder = Options([Tr("自动硬件回退"), Tr("软件编码")], (int)_videoEncoder, i => { _videoEncoder = (ExportEncoder)i; changed(); });
+        var aac = Options(audioRates.Select(v => v.ToString()).ToArray(), Array.IndexOf(audioRates, _aacKbps), i => { _aacKbps = audioRates[i]; changed(); });
         var target = new TextBox();
         var control = new Grid();
         control.Children.Add(quality);
@@ -53,16 +54,13 @@ public sealed partial class MainWindow
             Validate();
         }
         Sync();
-        mode.SelectionChanged += (_, _) => { if (mode.SelectedIndex >= 0) { _rateMode = mode.SelectedIndex; Sync(); changed(); } };
+        var mode = Options([Tr("画质"), "kbps", "MB"], _rateMode, i => { _rateMode = i; Sync(); changed(); });
         target.TextChanging += (_, _) => { Validate(); changed(); };
-        quality.SelectionChanged += (_, _) => { if (quality.SelectedIndex >= 0) { _videoQuality = qualityValues[quality.SelectedIndex]; changed(); } };
-        encoder.SelectionChanged += (_, _) => { if (encoder.SelectedIndex >= 0) { _videoEncoder = (ExportEncoder)encoder.SelectedIndex; changed(); } };
-        aac.SelectionChanged += (_, _) => { if (aac.SelectedIndex >= 0) { _aacKbps = audioRates[aac.SelectedIndex]; changed(); } };
         ToolTip.SetTip(encoder, Tr("硬件编码不可用时自动回退到软件编码。两遍目标大小使用软件编码。"));
-        return Section(Pair(mode, control, "92,*"), new Expander
+        return Section(mode, control, new Expander
         {
             Header = Tr("编码器") + "  /  AAC", HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = Section(RowOf(Tr("编码器"), encoder), RowOf(Tr("音频码率"), aac))
+            Content = Section(RowOf(Tr("编码器"), encoder), RowOf("kbps", aac))
         });
     }
 }

@@ -2,8 +2,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Layout;
-using Avalonia.Media;
 using MaiForge.Core;
 using static MaiForge.Core.Messages;
 
@@ -13,48 +11,137 @@ public sealed partial class MainWindow
 {
     private int _mediaMode;
     private CancellationTokenSource? _analysisStop;
+    private AudioTrack? _previousAudio;
+    private bool _applyingMedia;
+    private Button? _activeApply;
+
+    private void UseAudio(AudioTrack track)
+    {
+        Pause();
+        _previousAudio = _track;
+        _track = track;
+        _pendingAudio = null;
+        _mediaDirty = true;
+        RefreshHeader();
+        RefreshInspector();
+        if (OutputView) ResetOutput();
+        Redraw();
+    }
+
+    private async Task ApplyProcessed(MediaEdit edit, bool video, VideoClip? clip, string file, Button apply, Action<string> Report)
+    {
+        var owner = _editor;
+        int mode = _mediaMode;
+        var oldTrack = owner.Video;
+        var oldAudio = AudioPath;
+        var oldVideo = VideoPath;
+        string directory = Directory.CreateDirectory(Path.Combine(LocalMedia.Root, "Processed")).FullName;
+        var targetPath = Path.Combine(directory, Guid.NewGuid().ToString("N") + (video ? ".mp4" : ".wav"));
+        _applyingMedia = true;
+        apply.IsEnabled = false;
+        Report(Tr("正在处理…"));
+        try
+        {
+            var job = await SubmitExport(targetPath, new(ExportKind.Media, Edit: edit));
+            Layout.IsEnabled = true;
+            _ = BindResult(job);
+        }
+        catch { _applyingMedia = false; apply.IsEnabled = true; throw; }
+        async Task BindResult(ExportJob job)
+        {
+            bool applied = false;
+            try
+            {
+                await _exports.WaitFor(job);
+                if (job.State != ExportState.Completed) throw new IOException(job.Error ?? Tr("已取消"));
+                void CheckOwner()
+                {
+                    if (owner != _editor || !IsVisible || (video
+                        ? _videoLocked || oldTrack != owner.Video || oldVideo != VideoPath
+                        : oldAudio != AudioPath))
+                        throw new InvalidOperationException(Tr("工程或素材已更改，处理结果保留在任务列表。"));
+                }
+                CheckOwner();
+                if (video)
+                {
+                    long ms = await BackgroundReader.DurationMs(job.Target, _components.Tool);
+                    CheckOwner();
+                    var next = clip == null ? new VideoClip(job.Target, ms, 0, 0, ms, VideoTail.Hold)
+                        : clip with { Source = job.Target, SourceMs = ms, InMs = 0, DurationMs = ms };
+                    var track = owner.Video.Replace(clip, next);
+                    CommitVideo(track, next, property: true);
+                    _pendingVideo = null;
+                    RefreshVideo(true);
+                    if (_exportTab == -1) { SyncOutputRange(); SeekOutput(next.StartMs / 1000d); }
+                }
+                else
+                {
+                    var decoded = await AudioTrack.Load(job.Target, _components.Tool);
+                    CheckOwner();
+                    UseAudio(decoded);
+                }
+                applied = true;
+                Info(Tr("已应用到工程") + "  ·  " + Path.GetFileName(file));
+            }
+            catch (Exception ex)
+            {
+                if (_activeApply == apply) Report(ex.Message);
+                Error(ex.Message);
+            }
+            finally
+            {
+                _applyingMedia = false;
+                if (ExportPane.IsVisible && _exportTab == -1)
+                {
+                    if (applied && owner == _editor && mode == _mediaMode && _activeApply == apply) BuildMediaPanel();
+                    else if (_activeApply != null) _activeApply.IsEnabled = _mediaMode == 0 || !_videoLocked;
+                }
+            }
+        }
+    }
+
     private void OpenMediaTools()
     {
+        if (ExportPane.IsVisible && _exportTab == -1) { PrepareMode.IsChecked = true; return; }
         if (!ExportPane.IsVisible) ToggleExport();
-        StopAudition();
-        _layerWindow?.Close();
-        _tryout = false;
-        _band = null;
         _refreshExport = null;
-        _refreshBatch = null;
-        Overlay.IsVisible = !_full;
         _exportTab = -1;
         UpdatePreviewAspect();
-        BuildMediaPanel();
-        Redraw();
+        BuildExportPanel();
     }
 
     private void BuildMediaPanel()
     {
-        var panel = new StackPanel { Margin = new Thickness(12, 9), Spacing = 7 };
-        var mode = Choice([Tr("处理原曲"), Tr("处理视频"), Tr("批量压缩 PV"), Tr("音画对齐")], _mediaMode);
-        mode.SelectionChanged += (_, _) =>
+        var panel = new StackPanel { Margin = new Thickness(16, 12), Spacing = 9 };
+        panel.Children.Add(Heading(Tr("预处理")));
+        Field.InvalidateVisual();
+        panel.Children.Add(Options([Tr("处理原曲"), Tr("处理视频"), Tr("批量压缩 PV"), Tr("音画对齐")], _mediaMode, i =>
         {
-            if (mode.SelectedIndex < 0) return;
-            _mediaMode = mode.SelectedIndex;
+            _mediaMode = i;
             BuildMediaPanel();
-        };
-        panel.Children.Add(Pair(Heading(Tr("音视频工具")), Btn(Tr("返回导出"), () =>
-        {
-            _exportTab = 1;
-            BuildExportPanel();
-        }), "*,Auto"));
-        panel.Children.Add(mode);
+        }, 2));
         var scroll = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        ExportPane.Child = scroll;
-        panel.DetachedFromVisualTree += (_, _) => _analysisStop?.Cancel();
+        var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        grid.Children.Add(scroll);
+        ExportPane.Child = grid;
+        panel.DetachedFromVisualTree += (_, _) =>
+        {
+            _analysisStop?.Cancel();
+            _activeApply = null;
+        };
         bool video = _mediaMode > 0, batch = _mediaMode == 2, align = _mediaMode == 3;
-        var clip = _videoSelection ?? _editor.Video.Clips.FirstOrDefault();
+        var clip = _videoSelection ?? _editor.Video.Clips.FirstOrDefault(c =>
+            c.StartMs <= _outputPosition * 1000 && c.EndMs > _outputPosition * 1000) ?? _editor.Video.Clips.FirstOrDefault();
         string? path = batch ? null : video ? clip?.Source ?? VideoPath : AudioPath;
         var source = new TextBox { Text = path, IsReadOnly = true, PlaceholderText = Tr("选择素材") };
         var result = Label("", 12, "#8ADDC7");
+        result.MaxLines = 3;
         result.IsVisible = false;
         void Report(string message) { result.IsVisible = true; result.Text = message; }
+        var begin = new TextBox { Text = "0" };
+        var end = new TextBox { PlaceholderText = Tr("至末尾") };
+        var prepend = new TextBox { Text = "0" };
+        panel.Children.Add(Heading(Tr("选择素材")));
         if (!align)
         {
             panel.Children.Add(Pair(source, Btn(Tr("选择"), () => Run(async () =>
@@ -62,7 +149,10 @@ public sealed partial class MainWindow
                 var file = batch ? await ChooseFolder(Tr("选择视频目录")) :
                     await ChooseFile(Tr("选择素材"), video ? VideoExtensions : AudioExtensions);
                 if (file == null) return;
+                begin.Text = "0";
+                end.Text = "";
                 source.Text = path = file;
+                ToolTip.SetTip(source, path);
                 source.CaretIndex = file.Length;
                 result.IsVisible = false;
             })), "*,Auto"));
@@ -73,25 +163,35 @@ public sealed partial class MainWindow
             panel.Children.Add(source);
         }
         source.CaretIndex = path?.Length ?? 0;
-        var begin = new TextBox { Text = "0" };
-        var end = new TextBox { PlaceholderText = Tr("至末尾") };
-        var prepend = new TextBox { Text = "0" };
-        var unit = Choice([Tr("秒"), Tr("拍")]);
+        ToolTip.SetTip(source, path);
+        int units = 0, sampleRate = 48000;
+        var unit = Options([Tr("秒"), Tr("拍")], 0, v => units = v);
         var fadeIn = new TextBox { Text = "0" };
         var fadeOut = new TextBox { Text = "0" };
         var gain = new TextBox { Text = "0" };
-        var rate = Choice(["48 kHz", "44.1 kHz"]);
+        var rate = Options(["48 kHz", "44.1 kHz"], 0, v => sampleRate = v == 0 ? 48000 : 44100);
         var loudness = new TextBox { PlaceholderText = Tr("不调整") };
         var target = new TextBox { Text = batch ? "19.5" : "", PlaceholderText = "CRF 18" };
         if (!batch && !align)
         {
             panel.Children.Add(Heading(Tr("裁切") + "   ·   s"));
-            panel.Children.Add(Pair(begin, end));
-            panel.Children.Add(Btn(Tr("使用 A/B 区间"), () =>
+            if (video && clip != null && (clip.InMs != 0 || clip.SourceMs != clip.DurationMs))
+            {
+                begin.Text = RangeTime(clip.InMs / 1000d);
+                end.Text = RangeTime((clip.InMs + clip.DurationMs) / 1000d);
+            }
+            panel.Children.Add(Pair(Pair(Label(Tr("开始")), begin, "Auto,*"), Pair(Label(Tr("结束")), end, "Auto,*")));
+            double SourceTime(double at) => video && clip != null && path == clip.Source
+                ? Math.Clamp(at + (clip.InMs - clip.StartMs) / 1000d, 0, clip.SourceMs / 1000d) : Math.Max(0, at);
+            panel.Children.Add(Pair(Btn(Tr("以播放头为起点"), () => begin.Text = RangeTime(SourceTime(_outputPosition))),
+                Btn(Tr("以播放头为终点"), () => end.Text = RangeTime(SourceTime(_outputPosition)))));
+            var loop = Btn(Tr("使用 A/B 区间"), () =>
             {
                 if (_loopB <= _loopA) throw new InvalidOperationException(Tr("请先设置 A/B 区间。"));
-                begin.Text = RangeTime(Math.Max(0, _loopA)); end.Text = RangeTime(_loopB);
-            }));
+                begin.Text = RangeTime(SourceTime(_loopA)); end.Text = RangeTime(SourceTime(_loopB));
+            });
+            loop.IsEnabled = _loopB > _loopA;
+            panel.Children.Add(loop);
             panel.Children.Add(Heading(Tr("片头与渐变")));
             panel.Children.Add(RowOf(video ? Tr("补黑屏") : Tr("补静音"), Pair(prepend, unit)));
             panel.Children.Add(RowOf(Tr("淡入") + " / s", fadeIn));
@@ -113,7 +213,14 @@ public sealed partial class MainWindow
         }
         double Read(TextBox box) => TryNumber(box.Text ?? "", out var n) ? (double)n :
             throw new ArgumentException(Tr("请检查裁切范围、淡入淡出和输出参数。"));
-        var action = Btn(align ? Tr("分析对齐") : Tr("导出副本"), () => Run(async () =>
+        var apply = new Button { Content = Tr("应用到工程"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+        _activeApply = batch || align ? null : apply;
+        apply.Classes.Add("primary");
+        apply.Click += (_, _) => Run(() => ProcessMedia(true));
+        var action = Btn(align ? Tr("分析对齐") : Tr("导出副本"), () => Run(() => ProcessMedia(false)), batch || align);
+        apply.IsEnabled = !_applyingMedia && (!video || !_videoLocked);
+        ToolTip.SetTip(apply, Tr("使用处理后的新文件，保留原素材。"));
+        async Task ProcessMedia(bool bind)
         {
             try
             {
@@ -146,7 +253,7 @@ public sealed partial class MainWindow
                     panel.Children.Add(confirm);
                     return;
                 }
-                double pad = Read(prepend) * (unit.SelectedIndex == 1 ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)_seconds).Bpm : 1);
+                double pad = Read(prepend) * (units == 1 ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)_outputPosition).Bpm : 1);
                 string? folder = batch ? await ChooseFolder(Tr("选择输出目录")) : null;
                 if (batch && folder == null) return;
                 string[] sources = batch ? await Task.Run(() => Directory.EnumerateFiles(path, "*",
@@ -156,9 +263,15 @@ public sealed partial class MainWindow
                 foreach (var file in sources)
                 {
                     var edit = new MediaEdit(ExportFile.Capture(file)!, video, Read(begin), string.IsNullOrWhiteSpace(end.Text) ? null : Read(end),
-                        pad, Read(gain), Read(fadeIn), Read(fadeOut), rate.SelectedIndex == 0 ? 48000 : 44100,
+                        pad, Read(gain), Read(fadeIn), Read(fadeOut), sampleRate,
                         string.IsNullOrWhiteSpace(loudness.Text) ? null : Read(loudness), string.IsNullOrWhiteSpace(target.Text) ? null : Read(target));
                     string name = Path.GetFileNameWithoutExtension(file) + (video ? "-pv.mp4" : "-edit.wav");
+                    if (bind)
+                    {
+                        if (_applyingMedia) return;
+                        await ApplyProcessed(edit, video, clip, file, apply, Report);
+                        return;
+                    }
                     string? output = batch ? Path.Combine(folder!, Path.GetDirectoryName(Path.GetRelativePath(path, file))!, name)
                         : await ChooseOutput(name, Path.GetDirectoryName(path));
                     if (output == null) return;
@@ -173,8 +286,14 @@ public sealed partial class MainWindow
             catch (OperationCanceledException) { Report(Tr("已取消")); }
             catch (Exception ex) { Report(ex.Message); }
             finally { _analysisStop = null; }
-        }), true);
-        panel.Children.Add(action);
-        panel.Children.Add(result);
+        }
+        var actions = new StackPanel { Margin = new Thickness(15, 9, 15, 12), Spacing = 7 };
+        actions.Children.Add(result);
+        if (!video && _previousAudio is { } previous)
+            actions.Children.Add(Btn(Tr("恢复上一版原曲"), () => { UseAudio(previous); BuildMediaPanel(); }));
+        action.MinHeight = apply.MinHeight = 34;
+        actions.Children.Add(batch || align ? action : Pair(action, apply));
+        Grid.SetRow(actions, 1);
+        grid.Children.Add(actions);
     }
 }

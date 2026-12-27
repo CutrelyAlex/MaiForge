@@ -39,7 +39,7 @@ public sealed partial class MainWindow : Window
     private double _seconds, _pps = 175, _origin = -.15, _loopA, _loopB;
     private double _offsetMs, _answerDelayMs;
     private SoundMix _mix = SoundMix.Default;
-    private SoundMix PlaybackMix => _auditionEnd.HasValue ? OutputMix ?? ExportRange.Original : Answer.IsChecked == true ? _mix : _mix with { Answer = 0 };
+    private SoundMix PlaybackMix => _auditionEnd.HasValue ? FinalMix : Answer.IsChecked == true ? _mix : _mix with { Answer = 0 };
     private readonly double[] _rates = [.25, .5, .75, .9, 1, 1.25, 1.5, 2];
     private const int WholeBar = 0, WholePulse = -1;
     private TimeSignature _meter = TimeSignature.CommonTime;
@@ -248,6 +248,7 @@ public sealed partial class MainWindow : Window
         AudioInfo.MaxWidth = 220;
         ToolTip.SetTip(AudioInfo, AudioPath);
         Total.Text = "/ " + Clock(Duration);
+        if (_preview && !ExportPane.IsVisible) SyncOutputRange();
         _refreshExport?.Invoke();
         SelectionCount.Text = Fmt($"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符");
         UpdateCaret();
@@ -272,6 +273,7 @@ public sealed partial class MainWindow : Window
     private void Redraw() { PositionTempo(); Field.InvalidateVisual(); Timeline.InvalidateVisual(); }
     private void UpdateCursor(bool follow = true)
     {
+        if (OutputView) { UpdateOutput(); return; }
         _editor.CursorSeconds = _seconds;
         _updateVideoPanel?.Invoke();
         TrackPlayback();
@@ -290,6 +292,7 @@ public sealed partial class MainWindow : Window
 
     private void WireTransport()
     {
+        WireOutput();
         Play.Click += (_, _) => TogglePlay();
         Record.Click += (_, _) => Guard(() => Arm(Record.IsChecked == true));
         Previous.Click += (_, _) => Jump(-1);
@@ -377,9 +380,13 @@ public sealed partial class MainWindow : Window
     private void Pause() => PauseAndUpdate(true);
     private void PauseAndUpdate(bool follow)
     {
-        if (_transport.Running) _seconds = _transport.Position;
+        if (_transport.Running)
+        {
+            if (_auditionEnd is double limit) _outputPosition = Math.Min(_transport.Position, limit);
+            else _seconds = _transport.Position;
+        }
         _transport.Dispose(); _timer.Stop();
-        if (_auditionEnd != null) { _auditionEnd = null; _refreshExport?.Invoke(); }
+        _auditionEnd = null;
         PlaySymbol.IsVisible = true;
         PauseSymbol.IsVisible = false;
         if (_take.Count > 0)
@@ -435,6 +442,7 @@ public sealed partial class MainWindow : Window
     private void Restart() { if (_transport.Running && !_auditionEnd.HasValue) { Pause(); Start(); } }
     private void TogglePlay()
     {
+        if (OutputView) { Run(Audition); return; }
         if (_hold != null) { Info(Tr("请先单击确认长条尾端，或按 Esc 取消")); return; }
         if (_chain != null) { Info(Tr("请先完成连续绘制")); return; }
         FlushText();
@@ -448,12 +456,15 @@ public sealed partial class MainWindow : Window
     }
     private void PlaybackTick()
     {
-        _seconds = _transport.Position;
         if (_auditionEnd is double end)
         {
-            if (_seconds >= end) { Pause(); _seconds = end; }
+            _outputPosition = _transport.Position;
+            if (_outputPosition >= end) Pause();
+            else UpdateOutput();
+            return;
         }
-        else if (Repeat.IsChecked != true && _seconds >= Duration)
+        _seconds = _transport.Position;
+        if (Repeat.IsChecked != true && _seconds >= Duration)
         {
             Pause();
             _seconds = Duration;

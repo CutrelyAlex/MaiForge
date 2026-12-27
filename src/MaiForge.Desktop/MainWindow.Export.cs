@@ -46,7 +46,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<ExportKind, string> _destinations = [];
     private readonly Dictionary<ExportKind, string?> _exportFolders = [];
     private int _exportTab, _chartFormat, _videoSize, _videoFps;
-    private bool _alsoWave, _mixAnswer, _mixNotes, _tryout;
+    private bool _alsoWave, _mixAnswer = true, _mixNotes;
     private static readonly (int Width, int Height)[] Resolutions = [(1920,1080), (1280,720), (1080,1080), (720,720),
         (2560,1440), (1440,1080), (1280,960), (960,720), (1440,1440)];
     private static readonly (int Width, int Height)[] CoverResolutions = [.. Resolutions, (832, 1288)];
@@ -72,10 +72,20 @@ public sealed partial class MainWindow
 
     private void ToggleExport()
     {
-        if (ExportPane.IsVisible) { CloseExport(); return; }
+        if (ExportPane.IsVisible)
+        {
+            if (_exportTab == -1) { _exportTab = 1; BuildExportPanel(); }
+            else CloseExport();
+            return;
+        }
+        Pause();
+        FlushText();
+        CancelGesture();
+        Record.IsChecked = false;
+        if (_preview) _exportTab = 1;
         _exportFocus = FocusManager?.GetFocusedElement();
         _inspectorWidth = Workspace.ColumnDefinitions[5].Width;
-        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .26, 304, 360));
+        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .27, 342, 396));
         ExportPane.IsVisible = true;
         if (_exportFocus is Control c && InspectorPane.IsVisualAncestorOf(c)) Field.Focus();
         Export.IsChecked = true;
@@ -90,19 +100,19 @@ public sealed partial class MainWindow
         StopAudition();
         _layerWindow?.Close();
         if (_exportTab < 0) _exportTab = 1;
-        _tryout = false;
-        Overlay.IsVisible = !_full;
         ExportPane.IsVisible = false;
         ExportPane.Child = null;
         _refreshExport = null;
         _refreshBatch = null;
         _band = null;
-        Export.IsChecked = false;
+        PrepareMode.IsChecked = Export.IsChecked = false;
         ViewMode.IsChecked = _preview;
         EditMode.IsChecked = !_preview;
         if (_inspectorWidth is { } width) Workspace.ColumnDefinitions[5].Width = width;
         _inspectorWidth = null;
         ApplyPanels();
+        if (_preview) ResetOutput(); else UpdateCursor(false);
+        ShowOutputHint();
         UpdatePreviewAspect();
         if (_exportFocus is Control { IsEffectivelyVisible: true } c && c.IsAttachedToVisualTree()) c.Focus();
         else Field.Focus();
@@ -111,12 +121,13 @@ public sealed partial class MainWindow
 
     private void ResetExportSong()
     {
+        _introSource = null;
+        _previousAudio = null;
+        _peakKey = default;
         _destinations.Clear();
         _exportError = null;
         _rangeMode = 0;
         _customStart = _customEnd = "";
-        _tryout = false;
-        Overlay.IsVisible = !_full;
         if (ExportPane.IsVisible) BuildExportPanel();
     }
 
@@ -157,11 +168,11 @@ public sealed partial class MainWindow
             var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : VideoFps,
                 _exportTab is 1 or 2 ? OutputMix : null, _exportTab is 0 or 4 || _rangeMode == 0 ? null : ResolveRange(),
                 CopyGif: _exportTab == 3, Encoder: _videoEncoder, Quality: _videoQuality, AudioKbps: _aacKbps,
-                TargetMegabytes: _exportTab == 1 && _rateMode == 2 ? _videoTargetMB : null, FrameSeconds: _seconds,
+                TargetMegabytes: _exportTab == 1 && _rateMode == 2 ? _videoTargetMB : null, FrameSeconds: _exportTab == 1 ? TrailerStart : _outputPosition,
                 VideoKbps: _rateMode == 1 ? _videoRate : null,
-                Card: _exportTab == 4 || _exportTab == 1 && (_videoOverlay || _introSeconds > 0) ? CoverData() : null,
-                Overlay: _exportTab == 1 && _videoOverlay, Intro: _exportTab == 1 ? _introSeconds : 0,
-                Trailer: _introTrailer);
+                Card: _exportTab == 4 || _exportTab == 1 && (_videoOverlay || OutputIntro.Duration > 0) ? CoverData() : null,
+                Overlay: _exportTab == 1 && _videoOverlay, Intro: OutputIntro.Duration,
+                Trailer: OutputIntro.IsPreview, Lead: OutputLead, CountBeats: UseClock);
             await SubmitExport(target, options);
             _destinations.Remove(options.Kind);
             Info(Tr("已加入导出队列") + "   ·   " + Path.GetFileName(target));
@@ -171,13 +182,46 @@ public sealed partial class MainWindow
         finally { _refreshExport?.Invoke(); }
     }
 
+    private static StackPanel ResolutionPicker(int selected, bool cover, Action<int> changed)
+    {
+        // Keep the resolution tier when switching aspect ratios. The portrait card has one native size.
+        int[][] presets = [[1, 0, 4], [3, 2, 8], [7, 6, 5]];
+        string[] ratios = ["16 ∶ 9", "1 ∶ 1", "4 ∶ 3"];
+        int aspect = selected == PortraitSize ? 3 : Array.FindIndex(presets, p => p.Contains(selected));
+        int tier = aspect == 3 ? 1 : Array.IndexOf(presets[aspect], selected);
+        string Dimension(int column)
+        {
+            var (width, height) = Resolutions[presets[aspect == 3 ? 0 : aspect][column]];
+            return $"{width} × {height}";
+        }
+        var sizes = Options([Dimension(0), Dimension(1), Dimension(2)], tier, i =>
+        {
+            tier = i;
+            changed(presets[aspect][tier]);
+        });
+        sizes.IsVisible = aspect != 3;
+        var formats = Options(cover ? [.. ratios, "832 × 1288"] : ratios, aspect, i =>
+        {
+            aspect = i;
+            sizes.IsVisible = aspect != 3;
+            if (aspect != 3)
+                for (int j = 0; j < 3; j++) ((ToggleButton)sizes.Children[j]).Content = Dimension(j);
+            changed(aspect == 3 ? PortraitSize : presets[aspect][tier]);
+        });
+        return new StackPanel { Spacing = 5, Children = { formats, sizes } };
+    }
+
     private void BuildExportPanel()
     {
         _refreshBatch = null;
         if (_exportTab != 4) _layerWindow?.Close();
+        PrepareMode.IsChecked = _exportTab == -1;
+        Export.IsChecked = _exportTab != -1;
+        ApplyPanels();
+        ResetOutput();
+        ShowOutputHint();
         if (_exportTab == -1) { BuildMediaPanel(); return; }
-        Overlay.IsVisible = !_full && !_tryout && _exportTab != 4;
-        var layout = new Grid { RowDefinitions = new RowDefinitions("34,*,Auto") };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("42,*,Auto") };
         var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), Margin = new Thickness(10, 0) };
         string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面"), Tr("批量")];
         for (int i = 0; i < names.Length; i++)
@@ -191,8 +235,6 @@ public sealed partial class MainWindow
                 if (_exportTab == index) { tab.IsChecked = true; return; }
                 StopAudition();
                 _exportTab = index;
-                _tryout = false;
-                Overlay.IsVisible = !_full;
                 _exportError = null;
                 BuildExportPanel();
             };
@@ -200,7 +242,7 @@ public sealed partial class MainWindow
             tabs.Children.Add(tab);
         }
         layout.Children.Add(tabs);
-        var body = new StackPanel { Margin = new Thickness(13, 5, 13, 5), Spacing = 4 };
+        var body = new StackPanel { Margin = new Thickness(16, 4, 16, 12), Spacing = 5 };
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         layout.Children.Add(scroll);
@@ -241,12 +283,11 @@ public sealed partial class MainWindow
         var details = Label("", 12);
         var header = Label("", 13, "#DDE5EE");
         var levels = new StackPanel { Spacing = 4 };
-        Action? updateRange = null;
+        Action? updateRange = null, updateIntro = null;
         if (_exportTab == 0)
         {
-            var format = Choice([Tr("文件夹"), "ZIP   ·   .zip", "ADX   ·   .adx", Tr("仅谱面文本   ·   .txt")], _chartFormat);
-            format.SelectionChanged += (_, _) => { _chartFormat = format.SelectedIndex; Changed(); };
-            body.Children.Add(RowOf(Tr("格式"), format));
+            body.Children.Add(Heading(Tr("格式")));
+            body.Children.Add(Options([Tr("文件夹"), "ZIP", "ADX", "TXT"], _chartFormat, i => { _chartFormat = i; Changed(); }));
             body.Children.Add(Heading(Tr("全部难度")));
             body.Children.Add(levels);
             body.Children.Add(Rule());
@@ -254,31 +295,21 @@ public sealed partial class MainWindow
         }
         else if (_exportTab != 4)
         {
-            var audition = Btn(Tr("试听区间"), () => Run(Audition));
-            var tryout = new ToggleButton { Content = Tr("试看"), IsChecked = _tryout, IsVisible = _exportTab is 1 or 3 };
-            tryout.Click += (_, _) =>
-            {
-                _tryout = tryout.IsChecked == true;
-                Overlay.IsVisible = !_tryout;
-                Redraw();
-            };
-            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            controls.Children.Add(tryout); controls.Children.Add(audition);
-            body.Children.Add(Pair(header, controls, "*,Auto"));
-            updateRange = BuildRangeControls(body, audition, Changed);
+            body.Children.Add(Pair(Heading(Tr("范围")), header, "*,Auto"));
+            updateRange = BuildRangeControls(body, Changed);
             if (_exportTab == 1)
             {
-                var size = Choice(Resolutions.Select(r => $"{r.Width} × {r.Height}").ToArray(), _videoSize);
-                var fps = Choice(["60 fps", "30 fps", "120 fps"], _videoFps);
-                size.SelectionChanged += (_, _) => { if (size.SelectedIndex >= 0) { _videoSize = size.SelectedIndex; UpdatePreviewAspect(); Changed(); } };
-                fps.SelectionChanged += (_, _) => { if (fps.SelectedIndex >= 0) { _videoFps = fps.SelectedIndex; Changed(); } };
-                ToolTip.SetTip(size, Tr("画面"));
-                ToolTip.SetTip(fps, Tr("帧率"));
-                body.Children.Add(Rule());
-                body.Children.Add(Pair(size, fps, "*,100"));
-                body.Children.Add(EncodingControls(Changed));
-                body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
-                ConfigureVideoCover(body, Changed);
+                body.Children.Add(Heading(Tr("画面")));
+                body.Children.Add(ResolutionPicker(_videoSize, false, i =>
+                {
+                    _videoSize = i;
+                    UpdatePreviewAspect();
+                    Changed();
+                }));
+                var frames = Options(["30 fps", "60 fps", "120 fps"], _videoFps switch { 0 => 1, 1 => 0, _ => 2 },
+                    i => { _videoFps = i switch { 0 => 1, 1 => 0, _ => 2 }; Changed(); });
+                body.Children.Add(frames);
+                updateIntro = ConfigureVideoCover(body, Changed);
             }
             if (_exportTab == 3)
             {
@@ -298,6 +329,12 @@ public sealed partial class MainWindow
                 var switches = Pair(notes, answer);
                 switches.ColumnSpacing = 19;
                 body.Children.Add(switches);
+                if (_exportTab == 1)
+                {
+                    body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
+                    body.Children.Add(Heading(Tr("编码")));
+                    body.Children.Add(EncodingControls(Changed));
+                }
             }
         }
         SimaiDocument? shown = null;
@@ -336,11 +373,12 @@ public sealed partial class MainWindow
             else
             {
                 header.Text = Difficulty(_id) + "   " + Chart.Level;
+                updateIntro?.Invoke();
                 updateRange?.Invoke();
                 try
                 {
                     var range = ResolveRange();
-                    var seconds = range.Duration + (_exportTab == 1 ? _introSeconds : 0);
+                    var seconds = range.Duration + OutputIntro.Duration + OutputLead.Duration;
                     string size = _exportTab == 2 ? $"  ·  {seconds * 192000 / 1048576:0.0} MiB" : "";
                     if (_exportTab == 1)
                     {

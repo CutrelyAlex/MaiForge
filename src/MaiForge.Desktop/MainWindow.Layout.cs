@@ -69,9 +69,9 @@ public sealed partial class MainWindow
             item.Click += (_, _) =>
             {
                 bool show = !pane.IsVisible;
-                if (pane == InspectorPane) CloseExport();
+                CloseExport();
                 set(show);
-                if (_preview && pane != Timeline) SetPreview(false);
+                if (_preview) SetPreview(false);
                 else ApplyPanels();
                 Info(title + (show ? Tr("已开启") : Tr("已关闭")));
             };
@@ -101,16 +101,27 @@ public sealed partial class MainWindow
             column.MaxWidth = visible ? double.PositiveInfinity : 0;
             control.IsVisible = visible;
         }
-        bool code = _showCode && !_preview, inspector = _showInspector && !_preview;
-        bool timeline = _showTimeline && !_full;
-        Column(0, ToolsPane, !_preview);
+        bool editing = !OutputView;
+        bool code = _showCode && editing, inspector = _showInspector && editing;
+        bool timeline = _showTimeline && !_full && editing;
+        bool still = ExportPane.IsVisible && _exportTab == 4 && !_coverLayout.UsesFrame &&
+            !_coverLayout.Layers.Any(l => l.Visible && l.Text.Contains("{time}"));
+        bool strip = !_full && OutputView && !still && (MovieView || _exportTab is -1 or 2 or 3 or 4);
+        OutputBar.IsVisible = OutputTimeline.IsVisible = strip;
+        NewLevel.IsVisible = editing;
+        LevelArea.IsVisible = editing || _preview || _exportTab is 1 or 2 or 3 or 4;
+        TransportBar.IsVisible = SelectionCount.IsVisible = editing && !_full;
+        Overlay.IsVisible = EditSettings.IsVisible = editing && !_full;
+        Column(0, ToolsPane, editing);
         Column(1, CodePane, code, 150);
         Column(2, LeftSplit, code);
         bool exporting = ExportPane.IsVisible;
         Column(4, RightSplit, inspector || exporting);
         Column(5, exporting ? ExportPane : InspectorPane, inspector || exporting, exporting ? 284 : 218);
         InspectorPane.IsVisible = inspector && !exporting;
-        Layout.RowDefinitions[3].MaxHeight = Layout.RowDefinitions[5].MaxHeight = timeline ? double.PositiveInfinity : 0;
+        Layout.RowDefinitions[3].MaxHeight = timeline ? double.PositiveInfinity : 0;
+        Layout.RowDefinitions[4].MaxHeight = strip || TransportBar.IsVisible ? double.PositiveInfinity : 0;
+        Layout.RowDefinitions[5].MaxHeight = strip ? 106 : timeline ? double.PositiveInfinity : 0;
         BottomSplit.IsVisible = TimelinePane.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
         ByKey.IsVisible = ByType.IsVisible = timeline;
         AxisTitle.IsVisible = timeline && Bounds.Width >= 1100;
@@ -142,12 +153,18 @@ public sealed partial class MainWindow
         CloseExport();
         if (_preview != preview)
         {
+            Pause();
             if (preview) { FlushText(); AnalyzeOn(CheckTiming.PlayOrPreview); }
+            Record.IsChecked = false;
             _preview = preview;
+            if (preview) ResetOutput();
+            else { _band = null; UpdateCursor(false); }
+            UpdatePreviewAspect();
             RefreshModifierLights();
             CancelGesture();
         }
         ApplyPanels();
+        ShowOutputHint();
         EditMode.IsChecked = !preview;
         ViewMode.IsChecked = preview;
         if (!restore) Field.Focus();
