@@ -26,9 +26,9 @@ public sealed partial class MainWindow
         return selection.TryGetLocalPath() ?? throw new IOException(Tr("请选择可在本机访问的文件或文件夹。"));
     }
 
-    private async Task<string?> PickPath(PickerOptions options)
+    private async Task<string?> PickPath(PickerOptions options, string? preferred = null)
     {
-        var start = Directory.Exists(_lastDirectory) ? _lastDirectory : _session?.RootDirectory;
+        var start = Directory.Exists(preferred) ? preferred : Directory.Exists(_lastDirectory) ? _lastDirectory : _session?.RootDirectory;
         using var folder = Directory.Exists(start) ? await StorageProvider.TryGetFolderFromPathAsync(start) : null;
         options.SuggestedStartLocation = folder;
         var path = await _showPicker(options);
@@ -49,10 +49,10 @@ public sealed partial class MainWindow
         return path;
     }
 
-    private Task<string?> ChooseFolder(string title) =>
-        PickPath(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+    private Task<string?> ChooseFolder(string title, string? preferred = null) =>
+        PickPath(new FolderPickerOpenOptions { Title = title, AllowMultiple = false }, preferred);
 
-    private async Task<string?> ChooseOutput(string name)
+    private async Task<string?> ChooseOutput(string name, string? preferred)
     {
         string ext = Path.GetExtension(name);
         var filter = new FilePickerFileType(ext[1..].ToUpperInvariant() + Tr(" 文件")) { Patterns = ["*" + ext] };
@@ -60,7 +60,7 @@ public sealed partial class MainWindow
         {
             Title = Tr("选择导出位置"), SuggestedFileName = name, DefaultExtension = ext[1..],
             FileTypeChoices = [filter], ShowOverwritePrompt = false
-        });
+        }, preferred);
         if (path == null) return null;
         if (!path.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) path += ext;
         if (File.Exists(path) || Directory.Exists(path))
@@ -68,9 +68,9 @@ public sealed partial class MainWindow
         return path;
     }
 
-    private async Task<string?> ChooseDestinationFolder(string title)
+    private async Task<string?> ChooseDestinationFolder(string title, string? preferred = null)
     {
-        var directory = await ChooseFolder(title);
+        var directory = await ChooseFolder(title, preferred);
         if (directory == null) return null;
         if (!Directory.EnumerateFileSystemEntries(directory).Any() && Directory.GetParent(directory) != null)
             return directory;

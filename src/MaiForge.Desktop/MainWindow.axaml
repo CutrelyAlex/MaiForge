@@ -234,7 +234,7 @@
         <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
           <ToggleButton x:Name="EditMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.制谱'}" IsChecked="True"/>
           <ToggleButton x:Name="ViewMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.预览'}"/>
-          <Button x:Name="Export" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.导出'}" ToolTip.Tip="{DynamicResource 'ui.导出谱面或视频'}"/>
+          <ToggleButton x:Name="Export" Focusable="False" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.导出'}" ToolTip.Tip="{DynamicResource 'ui.导出谱面或视频'}"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <Grid Width="108">
@@ -411,6 +411,7 @@
         </Grid>
       </Grid>
       <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="#141519" ResizeDirection="Columns"/>
+      <Border Grid.Column="5" Classes="pane" x:Name="ExportPane" IsVisible="False" ClipToBounds="True"/>
       <Border Grid.Column="5" Classes="pane" x:Name="InspectorPane">
         <Grid RowDefinitions="34,*,Auto">
           <UniformGrid Rows="1" Margin="9,0">
@@ -517,15 +518,32 @@
                  Minimum="0" IsVisible="False" AutomationProperties.Name="{DynamicResource 'ui.上下滚动音符轨道'}"/>
     </Grid>
     <Border Grid.Row="6" Background="#1A1B20" Padding="14,0" BorderBrush="#33353F" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="15">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
         <TextBlock x:Name="SelectionCount" Classes="mint" FontSize="12"/>
         <TextBlock Grid.Column="1" x:Name="Status" Classes="dim" FontSize="12"/>
         <Button Grid.Column="2" x:Name="ComponentStatus" Classes="flat" IsVisible="False"
                 MinHeight="0" Padding="4,0" FontSize="12" Foreground="#70E1C5"/>
-        <TextBlock Grid.Column="3" x:Name="AudioInfo" Classes="dim" FontSize="12"/>
+        <Button Grid.Column="3" x:Name="ExportStatus" Classes="flat" IsVisible="False" Focusable="False"
+                MinHeight="0" Padding="4,0" FontSize="12" ToolTip.Tip="{DynamicResource 'ui.导出任务'}"/>
+        <TextBlock Grid.Column="4" x:Name="AudioInfo" Classes="dim" FontSize="12"/>
       </Grid>
     </Border>
   </Grid>
+  <Border x:Name="ExportTasks" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,30"
+          IsVisible="False" Background="#202229" CornerRadius="8" BorderBrush="#424855" BorderThickness="1"
+          Padding="15,9,15,13" Width="390" MaxHeight="408">
+    <Grid RowDefinitions="Auto,*" RowSpacing="6">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Text="{DynamicResource 'ui.导出任务'}" FontWeight="Medium" FontSize="15"/>
+        <Button Grid.Column="1" x:Name="ClearJobs" Classes="flat" Content="{DynamicResource 'ui.清除记录'}" Focusable="False"/>
+        <Button Grid.Column="2" x:Name="CloseJobs" Classes="flat" Content="×" FontSize="17" Focusable="False"
+                AutomationProperties.Name="{DynamicResource 'ui.关闭'}"/>
+      </Grid>
+      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="JobList" Spacing="9" Margin="0,0,6,0"/>
+      </ScrollViewer>
+    </Grid>
+  </Border>
   <Grid x:Name="ModalLayer" IsVisible="False" Background="#AC06080C"/>
   </Grid>
 </Window>

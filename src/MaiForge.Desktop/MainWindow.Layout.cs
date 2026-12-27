@@ -69,6 +69,7 @@ public sealed partial class MainWindow
             item.Click += (_, _) =>
             {
                 bool show = !pane.IsVisible;
+                if (pane == InspectorPane) CloseExport();
                 set(show);
                 if (_preview && pane != Timeline) SetPreview(false);
                 else ApplyPanels();
@@ -84,6 +85,7 @@ public sealed partial class MainWindow
 
     private void ShowProject()
     {
+        CloseExport();
         _showInspector = true;
         SelectTab(2);
         ApplyPanels();
@@ -104,8 +106,10 @@ public sealed partial class MainWindow
         Column(0, ToolsPane, !_preview);
         Column(1, CodePane, code, 150);
         Column(2, LeftSplit, code);
-        Column(4, RightSplit, inspector);
-        Column(5, InspectorPane, inspector, 218);
+        bool exporting = ExportPane.IsVisible;
+        Column(4, RightSplit, inspector || exporting);
+        Column(5, exporting ? ExportPane : InspectorPane, inspector || exporting, exporting ? 284 : 218);
+        InspectorPane.IsVisible = inspector && !exporting;
         Layout.RowDefinitions[3].MaxHeight = Layout.RowDefinitions[5].MaxHeight = timeline ? double.PositiveInfinity : 0;
         BottomSplit.IsVisible = TimelinePane.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
         ByKey.IsVisible = ByType.IsVisible = timeline;
@@ -118,6 +122,7 @@ public sealed partial class MainWindow
     private void ResetLayoutNow()
     {
         if (_full) ToggleFull();
+        CloseExport();
         if (_preview) SetPreview(false);
         _showCode = _showInspector = _showTimeline = true;
         MarkerSnap.IsChecked = true;
@@ -133,6 +138,8 @@ public sealed partial class MainWindow
 
     private void SetPreview(bool preview)
     {
+        bool restore = ExportPane.IsVisible && _preview == preview;
+        CloseExport();
         if (_preview != preview)
         {
             if (preview) { FlushText(); AnalyzeOn(CheckTiming.PlayOrPreview); }
@@ -143,11 +150,12 @@ public sealed partial class MainWindow
         ApplyPanels();
         EditMode.IsChecked = !preview;
         ViewMode.IsChecked = preview;
-        Field.Focus();
+        if (!restore) Field.Focus();
     }
 
     private void ToggleFull()
     {
+        ExportTasks.IsVisible = false;
         if (!_full) { _previousState = WindowState; _beforeFull = _preview; }
         _full = !_full;
         foreach (var child in Layout.Children)
@@ -167,7 +175,7 @@ public sealed partial class MainWindow
     private void SaveLayout()
     {
         var cols = Workspace.ColumnDefinitions;
-        var state = new WorkspaceSettings(cols[1].Width.Value, cols[5].Width.Value, Layout.RowDefinitions[5].Height.Value,
+        var state = new WorkspaceSettings(cols[1].Width.Value, (_inspectorWidth ?? cols[5].Width).Value, Layout.RowDefinitions[5].Height.Value,
             _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs,
             _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true, RowHeight);
         Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);

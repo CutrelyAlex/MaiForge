@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.IO.Compression;
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using MaiForge.Desktop;
+using MaiForge.Simai;
+using NAudio.Wave;
+
+internal partial class Program
+{
+    private static ExportQueue QueueOf(MainWindow w) =>
+        (ExportQueue)typeof(MainWindow).GetField("_exports", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+
+    private static Task<ExportJob> Submit(MainWindow w, string path, ExportOptions options) =>
+        (Task<ExportJob>)typeof(MainWindow).GetMethod("SubmitExport", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(w, [path, options])!;
+
+    private static async Task ExportAndWait(MainWindow w, string path, ExportOptions options)
+    {
+        var job = await Submit(w, path, options);
+        await QueueOf(w).Idle;
+        if (job.State != ExportState.Completed) throw new Exception(job.Error ?? job.State.ToString());
+    }
+
+    private static async Task CheckCancelledExport(MainWindow w, string path)
+    {
+        var queue = QueueOf(w);
+        var job = await Submit(w, path, new(ExportKind.Mp4, 640, 360, 30, SoundMix.Default, new(0, 12)));
+        void Interrupt()
+        {
+            if (job.Progress.Step == ExportStep.Render && job.Progress.Percent >= 15 && job.Stop?.IsCancellationRequested == false)
+                queue.Cancel(job);
+        }
+        queue.Changed += Interrupt;
+        try { await queue.Idle.WaitAsync(TimeSpan.FromSeconds(15)); }
+        finally { queue.Changed -= Interrupt; }
+        if (job.State != ExportState.Cancelled || File.Exists(path) ||
+            Directory.EnumerateDirectories(Path.GetDirectoryName(path)!, ".maiforge-*").Any())
+            throw new Exception("Partial output on cancellation " + job.Error);
+        queue.Clear();
+    }
+
+    private static async Task CheckExports(MainWindow w, Action<string, double> snapshot, double scale, Action<string> choose, Action<Point, Point> drag)
+    {
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        T Get<T>(string name) => (T)typeof(MainWindow).GetField(name, flags)!.GetValue(w)!;
+        object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, flags)!.Invoke(w, args);
+        T Find<T>(string name) where T : Control => w.FindControl<T>(name)!;
+        static void Check(bool ok, string why) { if (!ok) throw new Exception("Export: " + why); }
+        static void Click(Button b)
+        {
+            if (b is ToggleButton toggle) toggle.IsChecked = toggle.IsChecked != true;
+            b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        var pane = Find<Border>("ExportPane");
+        Button PanelButton(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
+        var queue = QueueOf(w);
+        string root = Directory.CreateTempSubdirectory("MaiForge-ExportTest-").FullName;
+        string FileAt(string name) => Path.Combine(root, name);
+        var tools = Get<MediaComponents>("_components");
+        await tools.Scan();
+        Check(tools.Ready(MediaFeature.All | MediaFeature.Gif), "local FFmpeg missing");
+        async Task<string> Tool(params string[] args)
+        {
+            using var p = tools.Tool.Start(args);
+            var report = p.StandardError.ReadToEndAsync();
+            await p.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+            await p.WaitForExitAsync();
+            if (p.ExitCode != 0) throw new IOException(await report);
+            return await report;
+        }
+        try
+        {
+            const string text = "&title=Snapshot\n&lv_5=13+\n&inote_5=(120){4}1h[4:4]/Ch[4:4]/2-6[4:3],,,5,E";
+            var doc = SimaiDocument.Parse(text);
+            var chart = doc.Difficulties[0];
+            var sample = new ExportRange(.75, 1.25);
+            Check(ExportRange.Selection(chart.Notes, 3).End == 2.25 && sample.Frames(24) == 12, "selection tails");
+            Transport.WriteMix(FileAt("full.wav"), null, chart, 3, SoundMix.Default, default);
+            using (var silence = new WaveFileWriter(FileAt("track.wav"), new WaveFormat(48000, 16, 2)))
+                silence.Write(new byte[48000 * 4 * 3], 0, 48000 * 4 * 3);
+            await Tool("-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=1.5",
+                "-threads", "2", "-c:v", "libx264", FileAt("pv.mp4"));
+            File.WriteAllText(FileAt("maidata.txt"), text);
+            using (var zip = ZipFile.Open(FileAt("input.zip"), ZipArchiveMode.Create))
+                foreach (var file in new[] { "track.wav", "pv.mp4", "maidata.txt" }) zip.CreateEntryFromFile(FileAt(file), file);
+            await (Task)Call("ImportProject", FileAt("input.zip"))!;
+            Find<Grid>("Layout").IsEnabled = true;
+            var archiveRoot = Get<string>("_archiveRoot");
+            await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30));
+            var entire = await Tool("-nostdin", "-i", FileAt("whole.mp4"), "-f", "null", "-");
+            Check(entire.Contains("Duration: 00:00:03.00") && entire.Contains("Audio: aac"), "full song video");
+            await ExportAndWait(w, FileAt("tail.mp4"), new(ExportKind.Mp4, 320, 180, 30, Range: new(2.5, 2.7)));
+            Check(new FileInfo(FileAt("tail.mp4")).Length > 1000, "clip starting past last PV frame");
+            var editor = Get<SimaiDocumentEditor>("_editor");
+            Call("SelectNotes", editor.Document.Difficulties[0].Notes.Take(3).ToArray(), true);
+            Call("Seek", .2, true); Call("SetLoop", true); Call("Seek", .6, true); Call("SetLoop", false);
+            var repeat = Find<ToggleButton>("Repeat");
+            repeat.IsChecked = true;
+            var workspace = Find<Grid>("Workspace");
+            var width = workspace.ColumnDefinitions[5].Width;
+            Click(Find<Button>("Export"));
+            await Task.Delay(90);
+            Check(pane.IsVisible && !Find<Grid>("ModalLayer").IsVisible && !Get<bool>("_busy"), "nonmodal sidebar");
+            snapshot("export-chart", scale);
+            Click(PanelButton("视频"));
+            await Task.Delay(90);
+            var choice = pane.GetVisualDescendants().OfType<ComboBox>().First();
+            choice.SelectedIndex = 1;
+            Check(((ExportRange)Call("ResolveRange")!).End == 2.25, "UI selection");
+            choice.SelectedIndex = 2;
+            Check(((ExportRange)Call("ResolveRange")!).Start == .2, "A/B import");
+            choice.SelectedIndex = 3;
+            var inputs = pane.GetVisualDescendants().OfType<TextBox>().Where(t => !t.IsReadOnly).ToArray();
+            inputs.Single(t => t.PlaceholderText == "开始").Text = "00:00.750";
+            inputs.Single(t => t.PlaceholderText == "结束").Text = "1.25";
+            Check((ExportRange)Call("ResolveRange")! == sample, "manual seconds and timecode");
+            Point Handle(double t) => new((float)Call("X", t)!, 38);
+            drag(Handle(.75), Handle(.85));
+            Check(Math.Abs(((ExportRange)Call("ResolveRange")!).Start - .85) < .001, "drag start");
+            drag(Handle(1.25), Handle(1.5));
+            Check(Math.Abs(((ExportRange)Call("ResolveRange")!).End - 1.5) < .001, "drag end");
+            Call("SetExportRange", sample.Start, sample.End);
+            Call("Seek", sample.Start, true);
+            Click(PanelButton("试看"));
+            await Task.Delay(100);
+            Check(!Find<Grid>("Overlay").IsVisible, "clean frame hides overlays");
+            snapshot("export-range", scale);
+            Click(PanelButton("试听区间"));
+            await Task.Delay(740);
+            Check(!Get<Transport>("_transport").Running && repeat.IsChecked == true &&
+                Get<double>("_loopA") == .2 && Get<double>("_loopB") == .6, "audition stops without touching loop");
+            Click(PanelButton("试看"));
+            Check(Find<Grid>("Overlay").IsVisible, "exit preview");
+            Click(PanelButton("音频"));
+            await Task.Delay(80);
+            choose(FileAt("alone.wav"));
+            Click(PanelButton("选择位置"));
+            await Task.Delay(60);
+            Click(PanelButton("加入队列"));
+            await Task.Delay(70);
+            await queue.Idle;
+            Check(File.Exists(FileAt("alone.wav")), "standalone WAV via sidebar");
+            Click(PanelButton("视频"));
+            await Task.Delay(60);
+            snapshot("export-sidebar", scale);
+            Click(Find<Button>("Export"));
+            Check(width == workspace.ColumnDefinitions[5].Width && editor.Selected.Count == 3, "restore layout and selection");
+            Check(!pane.IsVisible && Find<Border>("InspectorPane").IsVisible, "restore inspector");
+            await CheckCancelledExport(w, FileAt("cancel.mp4"));
+            var mix = SoundMix.Default;
+            var main = await Submit(w, FileAt("dual.mp4"), new(ExportKind.Mp4AndWav, 320, 180, 24, mix, sample));
+            mix.Detail[10] = 0;
+            var bundle = await Submit(w, FileAt("out.zip"), new(ExportKind.Zip));
+            var adx = await Submit(w, FileAt("out.adx"), new(ExportKind.Adx));
+            var folder = await Submit(w, FileAt("folder"), new(ExportKind.Folder));
+            var gif = await Submit(w, FileAt("out.gif"), new(ExportKind.Gif, 480, 270, 24, Range: sample));
+            var queued = await Submit(w, FileAt("out.txt"), new(ExportKind.Text));
+            Check(main.State == ExportState.Running && queued.State == ExportState.Waiting, "FIFO");
+            queue.Cancel(queued);
+            Check(queued.CanRetry && !File.Exists(queued.Target), "cancel queued task");
+            queue.Add(queued);
+            var conflict = await Submit(w, FileAt("conflict.mp4"), new(ExportKind.Mp4AndWav, 320, 180, 24, Range: sample));
+            File.WriteAllText(FileAt("conflict.wav"), "existing");
+            var after = await Submit(w, FileAt("after.txt"), new(ExportKind.Text));
+            Click(Find<Button>("ExportStatus"));
+            editor.Apply(SimaiDocument.Parse("&inote_5=(180){4}3,E"), [], "change");
+            Call("ApplySkin", LocalMedia.ClassicSkin());
+            Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse("&title=Other\n&inote_5=(150){4}3,E")),
+                null, "Other", null, null);
+            Check(Directory.Exists(archiveRoot), "extracted sources retained");
+            await Task.Delay(100);
+            w.UpdateLayout();
+            snapshot("export-queue", scale);
+            await queue.Idle.WaitAsync(TimeSpan.FromSeconds(20));
+            foreach (var job in new[] { main, bundle, adx, folder, gif, queued, after })
+                Check(job.State == ExportState.Completed, job.Target + " " + job.Error);
+            Check(conflict.State == ExportState.Failed && !File.Exists(conflict.Target) &&
+                File.ReadAllText(FileAt("conflict.wav")) == "existing", "sibling output protected");
+            Check(File.ReadAllText(queued.Target) == text && File.ReadAllText(Path.Combine(folder.Target, "maidata.txt")) == text, "frozen source");
+            using (var packed = ZipFile.OpenRead(bundle.Target))
+                Check(packed.GetEntry("track.wav") != null && packed.GetEntry("pv.mp4") != null, "ZIP media");
+            using (var packed = ZipFile.OpenRead(adx.Target))
+                Check(packed.GetEntry("track.ogg") != null && packed.GetEntry("chart.json") != null, "ADX media");
+            static byte[] Pcm(string path)
+            {
+                using var reader = new WaveFileReader(path);
+                var data = new byte[reader.Length];
+                reader.ReadExactly(data);
+                return data;
+            }
+            var probe = new AudioTrack("probe", [1, 2, 3, 4, 5, 6, 7, 8], []);
+            Transport.WriteRange(FileAt("padded.wav"), probe, chart, new(-1d / 48000, 3d / 48000), ExportRange.Original, default);
+            Check(Pcm(FileAt("padded.wav")).SequenceEqual(new byte[] { 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0 }),
+                "unmixed audio is sample-exact with padding on both sides");
+            var slice = Pcm(FileAt("dual.wav"));
+            Check(slice.Length == 96000 && slice.Any(x => x != 0) &&
+                slice.AsSpan().SequenceEqual(Pcm(FileAt("full.wav")).AsSpan(144000, 96000)), "mid-hold PCM");
+            var log = await Tool("-nostdin", "-i", main.Target, "-f", "null", "-");
+            Check(log.Contains("00:00:00.50") && log.Contains("Audio: aac") && log.Contains("320x180"), "MP4 timing");
+            log = await Tool("-nostdin", "-i", gif.Target, "-f", "null", "-");
+            Check(log.Contains("480x270") && log.Contains("00:00:00.50"), "GIF format");
+            await Task.Delay(70);
+            Check(Find<StackPanel>("JobList").Children.Count == queue.Jobs.Count, "queue entries visible");
+            snapshot("export-finished", scale);
+            File.Move(FileAt("conflict.wav"), FileAt("preserved.wav"));
+            queue.Add(conflict);
+            await queue.Idle;
+            Check(conflict.State == ExportState.Completed, "retry after conflict");
+            queue.Clear();
+            var cut = new ExportRange(.241, .754);
+            await ExportAndWait(w, FileAt("partial.mp4"), new(ExportKind.Mp4AndWav, 320, 180, 24, SoundMix.Default, cut));
+            log = await Tool("-nostdin", "-i", FileAt("partial.mp4"), "-f", "null", "-");
+            Check(log.Contains("Duration: 00:00:00.51") && Pcm(FileAt("partial.wav")).Length == 24624 * 4, "partial final frame");
+            for (int i = 0; i < 20 && Directory.Exists(archiveRoot); ++i) await Task.Delay(100);
+            Check(!Directory.Exists(archiveRoot), "extraction cleanup");
+            var menus = Find<Menu>("Commands");
+            var layout = menus.Items.OfType<MenuItem>().Single(m => m.Header as string == "视图")
+                .Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");
+            var hide = (MenuItem)layout.Items[1]!;
+            hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Click(Find<Button>("Export"));
+            Click(Find<Button>("Export"));
+            Check(!Find<Border>("InspectorPane").IsVisible && width == workspace.ColumnDefinitions[5].Width,
+                "opening export does not turn a hidden inspector back on");
+            hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Click(Find<Button>("Export"));
+            await Task.Delay(70);
+            w.Width = 920; w.Height = 610;
+            foreach (string code in new[] { "en-US", "ja-JP" })
+            {
+                Call("ChangeLanguage", code);
+                await Task.Delay(130);
+                snapshot("export-" + code, scale);
+                Check(pane.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary")).Bounds.Height >= 26,
+                    "primary action available in compact mode");
+            }
+            Call("ChangeLanguage", "zh-CN");
+            Call("CloseExport");
+            var active = await Submit(w, FileAt("stopped.mp4"), new(ExportKind.Mp4, 640, 360, 30, Range: new(0, 30)));
+            var waiting = await Submit(w, FileAt("waiting.txt"), new(ExportKind.Text));
+            await queue.Shutdown();
+            Check(!queue.Busy && queue.Jobs.Count == 0 && !File.Exists(active.Target) && !File.Exists(waiting.Target)
+                && !Directory.EnumerateDirectories(root, ".maiforge-*").Any(), "shutdown cancels active and pending exports");
+            Console.WriteLine("Export queue, ZIP lifetime, retry, cancellation, WAV samples, MP4/GIF decode, sidebar and languages OK");
+        }
+        finally
+        {
+            await queue.Shutdown();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+}

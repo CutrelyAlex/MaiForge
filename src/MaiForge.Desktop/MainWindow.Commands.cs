@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         RefreshCommandLabels();
         WireWarningControls();
         WireCaption();
-        Export.Click += (_, _) => Run(ExportDialog);
+        WireExports();
         BreakIcon.Draw = (d, w, h) => Playfield.LockIcon(d, _art, w, h, false);
         ExIcon.Draw = (d, w, h) => Playfield.LockIcon(d, _art, w, h, true);
         WireDifficultyBar();
@@ -108,7 +108,7 @@ public sealed partial class MainWindow
             (Tr("打开工程文件夹"), () => Run(OpenFolder)), (Tr("导入音频"), () => Run(Import)),
             (Tr("重新载入音视频"), () => Run(ReloadMedia)),
             (Tr("#保存与交付"), () => { }), (Tr("保存工程     Ctrl+S"), () => Run(() => SaveProject(false))),
-            (Tr("另存为     Ctrl+Shift+S"), () => Run(() => SaveProject(true))), (Tr("导出…"), () => Run(ExportDialog)));
+            (Tr("另存为     Ctrl+Shift+S"), () => Run(() => SaveProject(true))), (Tr("导出…"), ToggleExport));
         MenuGroup(Tr("编辑"), (Tr("撤销     Ctrl+Z"), () => History(false)), (Tr("重做     Ctrl+Y"), () => History(true)),
             (Tr("全选     Ctrl+A"), SelectAll), (Tr("复制     Ctrl+C"), () => Copy(false)), (Tr("剪切     Ctrl+X"), () => Copy(true)),
             (Tr("粘贴     Ctrl+V"), Paste), (Tr("删除     Del"), DeleteNotes), (Tr("查找     Ctrl+F"), () => Run(Search)));
@@ -254,6 +254,7 @@ public sealed partial class MainWindow
             else Guard(() => CommitHold(_hold));
             return;
         }
+        if (e.Key == Key.Escape && ExportTasks.IsVisible) { ExportTasks.IsVisible = false; RefreshJobs(); e.Handled = true; return; }
         if (e.Key == Key.Escape && CloseLayerMenus()) { e.Handled = true; return; }
         if (e.Key == Key.F8 && ErrorPanel.IsVisible)
         {
@@ -373,6 +374,7 @@ public sealed partial class MainWindow
                 if (_full) ToggleFull();
                 else if (input) Field.Focus();
                 else if (_gesture != null || _star != null) { CancelGesture(); Info(Tr("已取消操作")); }
+                else if (ExportPane.IsVisible) ToggleExport();
                 else if (_preview) SetPreview(false);
                 else { SelectNotes([]); SetTool(Tool.Select); }
             }

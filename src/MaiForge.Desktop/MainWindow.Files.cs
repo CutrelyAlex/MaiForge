@@ -2,8 +2,6 @@
 using Avalonia.Controls;
 using MaiForge.Core;
 using MaiForge.Simai;
-using System.IO.Compression;
-using System.Text;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -31,13 +29,16 @@ public sealed partial class MainWindow
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
         FlushText();
-        if (!_busy && !Dirty && !_components.Busy) return;
+        if (!_busy && !Dirty && !_components.Busy && !_exports.Busy) return;
         e.Cancel = true;
         if (_busy) return;
         Run(async () =>
         {
             await Task.Yield();
+            if (_exports.Busy && await Dialog(Tr("导出任务"), [Label(Tr("仍有任务未完成，退出将取消这些任务。"))],
+                Tr("取消任务并退出"), Tr("继续导出")) != 1) return;
             if (!await CanLeave()) return;
+            await _exports.Shutdown();
             await _components.Cancel();
             _closeAllowed = true;
             Close();
@@ -62,6 +63,7 @@ public sealed partial class MainWindow
         _seconds = 0; _origin = -.15;
         LaneScroll.Value = 0;
         SetGridMeter(session?.ProjectFile.Meter ?? TimeSignature.CommonTime);
+        ResetExportSong();
         BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
         Reload();
         SetTool(Tool.Select);
@@ -125,9 +127,15 @@ public sealed partial class MainWindow
         _art.LoadBackground(file); _background = file; _mediaDirty = true;
         Redraw(); RefreshHeader();
     }
+    private bool SquarePreview => HasExportFrame && OutputSize.Width == OutputSize.Height;
+    private void UpdatePreviewAspect()
+    {
+        if (_art.Video is { } video && video.Square != SquarePreview && _components.Active is not null) SetVideo(video.Path);
+    }
+
     private void SetVideo(string? file)
     {
-        _art.SetVideo(file == null ? null : new BackgroundPreview(file, _components.Tool, Field.InvalidateVisual, Error));
+        _art.SetVideo(file == null ? null : new BackgroundPreview(file, _components.Tool, Field.InvalidateVisual, Error, SquarePreview));
         _pendingVideo = null;
         _art.Video?.Seek(_seconds);
     }
@@ -160,11 +168,16 @@ public sealed partial class MainWindow
         return stems.SelectMany(stem => extensions.Select(e => Path.Combine(root, stem + e))).FirstOrDefault(File.Exists);
     }
     private string? _archiveRoot;
+    private SharedAsset? _archive;
     private void ReleaseArchive()
     {
-        var root = _archiveRoot;
         _archiveRoot = null;
-        if (root == null) return;
+        _archive?.Dispose();
+        _archive = null;
+    }
+
+    private static void CleanupArchive(string root)
+    {
         try { Directory.Delete(root, true); }
         catch (IOException) { _ = RetryCleanup(root); }
         catch (UnauthorizedAccessException) { _ = RetryCleanup(root); }
@@ -212,6 +225,7 @@ public sealed partial class MainWindow
                 await ReadSong(source, true);
                 if (previous == _editor) return;
                 _archiveRoot = temp.FullName;
+                _archive = new SharedAsset(() => CleanupArchive(temp.FullName));
                 _source = Path.GetFileName(path);
                 RefreshHeader();
                 if (Drafts.Count == 0 && _track != null) Info(Tr("压缩包已打开   ·   保存时选择工程目录，原压缩包保持不变"));
@@ -436,69 +450,5 @@ public sealed partial class MainWindow
         if (!Directory.Exists(target)) { Directory.Move(staging, target); return; }
         foreach (string file in Directory.GetFiles(staging)) File.Move(file, Path.Combine(target, Path.GetFileName(file)));
         foreach (string dir in Directory.GetDirectories(staging)) Directory.Move(dir, Path.Combine(target, Path.GetFileName(dir)));
-    }
-    private async Task ExportFolder(string target)
-    {
-        RequireEmpty(target);
-        var staging = Path.Combine(Path.GetDirectoryName(target)!, ".studio-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(staging);
-        try
-        {
-            await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), Doc.GetEncodedBytes());
-            await StageMedia(AudioPath, staging, "track");
-            await StageMedia(_background, staging, "bg");
-            await StageMedia(VideoPath, staging, "pv");
-            PublishDirectory(staging, target);
-        }
-        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
-    }
-
-    private async Task AddAudio(ZipArchive zip, string trackPath, bool adx)
-    {
-        string ext = Path.GetExtension(trackPath).ToLowerInvariant();
-        if (!adx || ext is ".mp3" or ".ogg")
-        {
-            await zip.CreateEntryFromFileAsync(trackPath, "track" + ext, CompressionLevel.NoCompression);
-            return;
-        }
-        // The ADX package reader looks for track.mp3, then track.ogg.
-        using var encoder = _components.Tool.Start(["-v", "error", "-nostdin", "-i", trackPath, "-map", "0:a:0",
-            "-ac", "2", "-ar", "48000", "-c:a", "libvorbis", "-q:a", "8", "-f", "ogg", "pipe:1"]);
-        var log = encoder.StandardError.ReadToEndAsync();
-        try
-        {
-            await using var output = zip.CreateEntry("track.ogg", CompressionLevel.NoCompression).Open();
-            await encoder.StandardOutput.BaseStream.CopyToAsync(output);
-            await encoder.WaitForExitAsync();
-            if (encoder.ExitCode != 0) throw new IOException(Tr("ADX 音频转换失败  ") + await log);
-        }
-        finally { Ffmpeg.Stop(encoder); }
-    }
-
-    private async Task WriteChart(string path, bool bundle)
-    {
-        bool adx = bundle && Path.GetExtension(path).Equals(".adx", StringComparison.OrdinalIgnoreCase);
-        if (adx && AudioPath is { } audio && Path.GetExtension(audio).ToLowerInvariant() is not (".mp3" or ".ogg"))
-            await RequireMedia(MediaFeature.Vorbis);
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            if (bundle)
-            {
-                await using var zip = ZipFile.Open(temp, ZipArchiveMode.Create, Encoding.UTF8);
-                await using (var entry = zip.CreateEntry("maidata.txt").Open()) await entry.WriteAsync(Doc.GetEncodedBytes());
-                if (adx)
-                {
-                    await using var metadata = zip.CreateEntry("chart.json").Open();
-                    await metadata.WriteAsync(ChartPackage.AdxMetadata(Doc));
-                }
-                if (AudioPath != null) await AddAudio(zip, AudioPath, adx);
-                if (_background != null) await zip.CreateEntryFromFileAsync(_background, "bg" + Path.GetExtension(_background), CompressionLevel.NoCompression);
-                if (VideoPath != null) await zip.CreateEntryFromFileAsync(VideoPath, "pv" + Path.GetExtension(VideoPath), CompressionLevel.NoCompression);
-            }
-            else await File.WriteAllBytesAsync(temp, Doc.GetEncodedBytes());
-            File.Move(temp, path);
-        }
-        finally { File.Delete(temp); }
     }
 }

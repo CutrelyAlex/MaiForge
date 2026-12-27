@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Simai;
+using static MaiForge.Core.Messages;
+
+namespace MaiForge.Desktop;
+
+// Owners and borrowers are acquired and released on the UI thread. Only the
+// immutable payload crosses to the render worker.
+internal sealed class SharedAsset(Action release) : IDisposable
+{
+    private int _owners = 1;
+    public SharedAsset Retain() { ++_owners; return this; }
+    public void Dispose() { if (--_owners == 0) release(); }
+}
+
+internal enum ExportKind { Folder, Zip, Adx, Text, Mp4, Wav, Mp4AndWav, Gif }
+internal enum ExportState { Waiting, Running, Completed, Cancelled, Failed }
+internal enum ExportStep { Prepare, Package, Mix, Render, Publish }
+
+internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Height = 1080, int Fps = 60,
+    SoundMix? Mix = null, ExportRange? Range = null, bool CopyGif = false)
+{
+    public bool Chart => Kind is ExportKind.Folder or ExportKind.Zip or ExportKind.Adx or ExportKind.Text;
+    public bool Video => Kind is ExportKind.Mp4 or ExportKind.Mp4AndWav or ExportKind.Gif;
+    public bool WritesWave => Kind is ExportKind.Wav or ExportKind.Mp4AndWav;
+    public bool Package => Chart && Kind != ExportKind.Text;
+
+    public MediaFeature Needs(string? audio, bool pending, bool video)
+    {
+        if (Chart) return Kind == ExportKind.Adx && audio != null &&
+            Path.GetExtension(audio).ToLowerInvariant() is not (".mp3" or ".ogg") ? MediaFeature.Vorbis : MediaFeature.None;
+        var needs = Video && video ? MediaFeature.Video : MediaFeature.None;
+        if (Kind == ExportKind.Gif) return needs | MediaFeature.Gif;
+        if (pending) needs |= MediaFeature.Audio;
+        if (Video) needs |= MediaFeature.H264 | (audio != null || Mix != null || WritesWave ? MediaFeature.Aac : MediaFeature.None);
+        return needs;
+    }
+}
+
+// External sources can change between enqueue and retry. Refuse a different
+// file and hold a read lock for the duration of the copy or decoder session.
+internal sealed record ExportFile(string Path, long Size, DateTime Modified)
+{
+    public static ExportFile? Capture(string? path)
+    {
+        if (path == null) return null;
+        var file = new FileInfo(path);
+        return new(file.FullName, file.Length, file.LastWriteTimeUtc);
+    }
+    public FileStream Open()
+    {
+        var input = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+        try
+        {
+            if (input.Length == Size && File.GetLastWriteTimeUtc(Path) == Modified) return input;
+            throw new IOException(Tr("素材已变化，请重新加入队列。") + " " + Path);
+        }
+        catch { input.Dispose(); throw; }
+    }
+}
+
+internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
+    AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive) : IDisposable
+{
+    public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
+}
+
+internal readonly record struct ExportProgress(ExportStep Step, int Percent);
+
+internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, string target)
+{
+    public string Title { get; } = snapshot.Document.Metadata.Title ?? Path.GetFileName(target);
+    public string Difficulty { get; } = snapshot.Difficulty;
+    public ExportOptions Options { get; } = options;
+    public string Target { get; } = target;
+    public string[] Paths { get; } = options.Kind == ExportKind.Mp4AndWav ? [target, Path.ChangeExtension(target, ".wav")] : [target];
+    public ExportState State { get; internal set; }
+    public ExportProgress Progress { get; internal set; }
+    public string? Error { get; internal set; }
+    public bool Active => State is ExportState.Waiting or ExportState.Running;
+    public ExportSnapshot? Snapshot { get; private set; } = snapshot;
+    public bool CanRetry => !Active && Snapshot != null;
+    internal CancellationTokenSource? Stop { get; set; }
+    internal void Release() { Snapshot?.Dispose(); Snapshot = null; }
+
+    public void CheckDestination()
+    {
+        foreach (var path in Paths)
+        {
+            if (Options.Kind == ExportKind.Folder && Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any()) continue;
+            if (File.Exists(path) || Directory.Exists(path)) throw new IOException(Tr("目标已存在，请更换导出文件名。") + " " + path);
+        }
+    }
+}
+
+// One FIFO consumer per window. All queue state and callbacks stay on the UI
+// thread. Closing the flyout or switching projects never cancels the worker.
+internal sealed class ExportQueue
+{
+    private readonly List<ExportJob> _jobs = [];
+    public IReadOnlyList<ExportJob> Jobs => _jobs;
+    public bool Busy => _jobs.Any(j => j.Active);
+    public event Action? Changed;
+    public event Action<ExportJob>? Finished;
+    public Task Idle { get; private set; } = Task.CompletedTask;
+    private bool _running, _closing;
+
+    public void Add(ExportJob job)
+    {
+        if (_closing) throw new OperationCanceledException();
+        if (job.Snapshot == null || _jobs.Contains(job) && job.Active) throw new InvalidOperationException();
+        job.CheckDestination();
+        if (_jobs.Any(j => j.Active && j.Paths.Intersect(job.Paths, StringComparer.OrdinalIgnoreCase).Any()))
+            throw new IOException(Tr("此位置已有排队任务，请更换名称。"));
+        _jobs.Remove(job);
+        job.State = ExportState.Waiting;
+        job.Progress = default;
+        job.Error = null;
+        _jobs.Add(job);
+        Changed?.Invoke();
+        if (!_running) Idle = Process();
+    }
+
+    public void Cancel(ExportJob job)
+    {
+        if (job.State == ExportState.Running) job.Stop?.Cancel();
+        else if (job.State == ExportState.Waiting) job.State = ExportState.Cancelled;
+        Trim();
+        Changed?.Invoke();
+    }
+
+    public void Clear()
+    {
+        foreach (var job in _jobs.Where(j => !j.Active)) job.Release();
+        _jobs.RemoveAll(j => !j.Active);
+        Changed?.Invoke();
+    }
+
+    private void Trim()
+    {
+        // Only the most recent interrupted jobs keep retry data, never live
+        // decoders, output streams or partial files.
+        foreach (var old in _jobs.Where(j => !j.Active).Reverse().Skip(12).ToArray())
+        { old.Release(); _jobs.Remove(old); }
+    }
+
+    public async Task Shutdown()
+    {
+        _closing = true;
+        foreach (var job in _jobs.Where(j => j.Active).ToArray()) Cancel(job);
+        await Idle;
+        Clear();
+    }
+
+    private async Task Process()
+    {
+        _running = true;
+        try
+        {
+            while (_jobs.FirstOrDefault(j => j.State == ExportState.Waiting) is { } job)
+            {
+                using var stop = job.Stop = new CancellationTokenSource();
+                job.State = ExportState.Running;
+                Changed?.Invoke();
+                var progress = new Progress<ExportProgress>(p =>
+                {
+                    if (job.Stop != stop) return;
+                    job.Progress = p;
+                    Changed?.Invoke();
+                });
+                try
+                {
+                    await Task.Run(() => ExportWriter.Write(job, progress, stop.Token));
+                    job.State = ExportState.Completed;
+                    job.Release();
+                }
+                catch (Exception e)
+                {
+                    job.State = stop.IsCancellationRequested ? ExportState.Cancelled : ExportState.Failed;
+                    if (job.State == ExportState.Failed) job.Error = e.Message;
+                }
+                finally { job.Stop = null; }
+                Trim();
+                Changed?.Invoke();
+                if (!_closing) Finished?.Invoke(job);
+            }
+        }
+        finally { _running = false; }
+    }
+}

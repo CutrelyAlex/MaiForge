@@ -21,16 +21,15 @@ public sealed partial class MainWindow
         catch (Exception ex) { Error(ex.Message); }
         finally { _busy = false; Layout.IsEnabled = true; }
     }
-    private Action? _dismiss, _acceptSheet, _finishSheet;
+    private Action? _dismiss, _acceptSheet;
     private async Task<int> Sheet(string title, Control content, string[] actions, double width = 460,
-        Func<int, bool>? accept = null, Action? cancel = null, bool page = false, Control? footer = null,
+        Func<int, bool>? accept = null, Control? footer = null,
         Action<Action<int>>? onOpen = null, bool primaryFirst = true, bool reverseButtons = false)
     {
         var signal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16, Margin = new Thickness(22) };
         void Finish(int result)
         {
-            if (result == 0 && cancel != null) { cancel(); return; }
             if (accept?.Invoke(result) == false) return;
             signal.TrySetResult(result);
         }
@@ -46,7 +45,7 @@ public sealed partial class MainWindow
         {
             // Keep the action IDs and default action independent of the visual order.
             int choice = reverseButtons ? actions.Length - i : i + 1;
-            var btn = Btn(actions[choice - 1], () => Finish(choice), primaryFirst && choice == 1 && cancel == null);
+            var btn = Btn(actions[choice - 1], () => Finish(choice), primaryFirst && choice == 1);
             btn.Padding = new Thickness(14, 6);
             bar.Children.Add(btn);
         }
@@ -58,18 +57,16 @@ public sealed partial class MainWindow
             Background = Brush.Parse("#1C1E24"),
             BorderBrush = Brush.Parse("#424550"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(page ? 0 : 9),
+            CornerRadius = new CornerRadius(9),
             Child = body,
             Focusable = true,
-            VerticalAlignment = page ? VerticalAlignment.Stretch : VerticalAlignment.Center,
-            HorizontalAlignment = page ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
-            MaxHeight = page ? double.PositiveInfinity : Math.Max(300, Bounds.Height - 30),
-            Width = page ? double.NaN : Math.Min(width, Bounds.Width - 32)
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MaxHeight = Math.Max(300, Bounds.Height - 30),
+            Width = Math.Min(width, Bounds.Width - 32)
         };
         var old = _dismiss;
         var oldAccept = _acceptSheet;
-        var oldFinish = _finishSheet;
-        _finishSheet = () => signal.TrySetResult(0);
         _acceptSheet = () => Finish(1);
         var prev = ModalLayer.Children.LastOrDefault();
         if (prev != null) prev.IsEnabled = false;
@@ -89,7 +86,6 @@ public sealed partial class MainWindow
             scroll.Content = null;
             _dismiss = old;
             _acceptSheet = oldAccept;
-            _finishSheet = oldFinish;
             if (prev != null) { prev.IsEnabled = true; prev.Focus(); }
             else { ModalLayer.IsVisible = false; Layout.IsEnabled = true; Field.Focus(); }
         }

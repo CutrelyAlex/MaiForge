@@ -167,12 +167,12 @@ internal partial class Program
         var copy = Path.Combine(LocalMedia.Root, "副本");
         await Call("WriteProject", copy);
         string zip = Path.Combine(root, "saved.zip");
-        await Call("WriteChart", zip, true);
+        await ExportAndWait(w, zip, new(ExportKind.Zip));
         using (var archive = ZipFile.OpenRead(zip))
             Check(archive.GetEntry("track.wav")?.Length == 19244 && archive.GetEntry("pv.mp4") != null,
                 "chart only save-as and ZIP keep media");
         Check(Field<string>("_pendingAudio") == Path.Combine(copy, "track.wav"), "rebound path");
-        var adx = Call("WriteChart", Path.Combine(root, "cancel.adx"), true);
+        var adx = ExportAndWait(w, Path.Combine(root, "cancel.adx"), new(ExportKind.Adx));
         await Until(() => ButtonFor("下载安装") != null, "ADX requires Vorbis");
         Dismiss();
         try { await adx; throw new Exception("canceled ADX resumed"); } catch (OperationCanceledException) { }
@@ -212,7 +212,7 @@ internal partial class Program
             Check(tools.Message?.Contains("9.0.2") == true, "pinned update check");
             var feature = Ffmpeg.ParseFeatures(" A....D pcm_s16le  PCM\n V....D libx264rgb  RGB", " A....D pcm_s16le  PCM");
             Check(feature == MediaFeature.Audio, "partial build and exact encoder names");
-            await Call("WriteChart", Path.Combine(root, "success.adx"), true);
+            await ExportAndWait(w, Path.Combine(root, "success.adx"), new(ExportKind.Adx));
             Check(File.Exists(Path.Combine(root, "success.adx")), "ADX after install");
             var prefs = Call("StudioPreferences");
             await Task.Delay(150);
@@ -263,11 +263,11 @@ internal partial class Program
             await Until(() => preview.Current != null, "preview decodes after selection");
             await Forget();
             string mp4 = Path.Combine(root, "movie.mp4");
-            await ProvideLocal(Call("RenderMovie", mp4, 320, 180, 10, null));
+            await ProvideLocal(ExportAndWait(w, mp4, new(ExportKind.Mp4, 320, 180, 10)));
             Check(new FileInfo(mp4).Length > 0, "MP4 destination kept");
             await Forget();
             string adxFile = Path.Combine(root, "resume.adx");
-            await ProvideLocal(Call("WriteChart", adxFile, true));
+            await ProvideLocal(ExportAndWait(w, adxFile, new(ExportKind.Adx)));
             using (var archive = ZipFile.OpenRead(adxFile))
                 Check(archive.GetEntry("track.ogg") != null && archive.GetEntry("pv.mp4") != null, "ADX resumed transcode");
             Check(File.Exists(external) && !File.Exists(executable), "never overwritten user-specified tool");

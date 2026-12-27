@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.IO.Compression;
+using System.Text;
+using MaiForge.Simai;
+using static MaiForge.Core.Messages;
+
+namespace MaiForge.Desktop;
+
+internal static class ExportWriter
+{
+    public static async Task Write(ExportJob job, IProgress<ExportProgress> progress, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var source = job.Snapshot!;
+        if (source.Tool is { } tool && !tool.Unchanged())
+            throw new IOException(Tr("FFmpeg 已变化，请重新加入队列。"));
+        job.CheckDestination();
+        var options = job.Options;
+        string staging = Path.Combine(Path.GetDirectoryName(job.Target)!, ".maiforge-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var files = job.Paths.Select(path => Path.Combine(staging, Path.GetFileName(path))).ToArray();
+            if (options.Chart)
+                await Package(source, options.Kind, options.Kind == ExportKind.Folder ? staging : files[0], progress, token);
+            else
+            {
+                using var audio = source.Audio?.Open();
+                using var video = source.Video?.Open();
+                var track = source.Track;
+                if (audio != null) track = await AudioTrack.Load(audio.Name, source.Tool!, token);
+                var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
+                var range = options.Range ?? ExportRange.Whole((double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track);
+                string? wave = options.WritesWave ? files[^1] :
+                    options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null) ? Path.Combine(staging, "mix.wav") : null;
+                if (wave != null)
+                {
+                    int weight = options.Video ? 10 : 99;
+                    Transport.WriteRange(wave, track, chart, range, options.Mix ?? ExportRange.Original, token,
+                        value => progress.Report(new(ExportStep.Mix, value * weight / 100)));
+                }
+                if (options.Video)
+                {
+                    int start = wave == null ? 0 : 10;
+                    token.ThrowIfCancellationRequested();
+                    await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, video?.Name,
+                        wave, options, range, value => progress.Report(new(ExportStep.Render, start + value * (99 - start) / 100)),
+                        token, source.Tool!);
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            job.CheckDestination();
+            progress.Report(new(ExportStep.Publish, 99));
+            // Publication is the only non-cancellable section. Never overwrite a
+            // competing file. Roll back the first output if the second cannot move.
+            if (options.Kind == ExportKind.Folder && !Directory.Exists(job.Target))
+                Directory.Move(staging, job.Target);
+            else
+            {
+                if (options.Kind == ExportKind.Folder) files = Directory.GetFiles(staging);
+                var moved = new List<string>();
+                try
+                {
+                    foreach (string file in files)
+                    {
+                        string target = Path.Combine(options.Kind == ExportKind.Folder ? job.Target : Path.GetDirectoryName(job.Target)!,
+                            Path.GetFileName(file));
+                        File.Move(file, target, false);
+                        moved.Add(target);
+                    }
+                }
+                catch
+                {
+                    foreach (string path in moved) File.Delete(path);
+                    throw;
+                }
+            }
+        }
+        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+    }
+
+    private static async Task Package(ExportSnapshot source, ExportKind kind, string destination,
+        IProgress<ExportProgress> progress, CancellationToken token)
+    {
+        progress.Report(new(ExportStep.Package, 0));
+        var bytes = source.Document.GetEncodedBytes();
+        if (kind == ExportKind.Text)
+        {
+            await File.WriteAllBytesAsync(destination, bytes, token);
+            return;
+        }
+        bool adx = kind == ExportKind.Adx;
+        await using var zip = kind == ExportKind.Folder ? null : ZipFile.Open(destination, ZipArchiveMode.Create, Encoding.UTF8);
+        Stream Create(string name, bool compress = false) => zip == null ?
+            new FileStream(Path.Combine(destination, name), FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true) :
+            zip.CreateEntry(name, compress ? CompressionLevel.Optimal : CompressionLevel.NoCompression).Open();
+
+        await using (var text = Create("maidata.txt", true)) await text.WriteAsync(bytes, token);
+        if (adx)
+        {
+            await using var metadata = Create("chart.json", true);
+            await metadata.WriteAsync(ChartPackage.AdxMetadata(source.Document), token);
+        }
+        var buffer = new byte[131072];
+        long total = (source.Audio?.Size ?? 0) + (source.Image?.Size ?? 0) + (source.Video?.Size ?? 0);
+        long written = 0;
+        int last = 0;
+        foreach (var (media, stem) in new[] { (source.Audio, "track"), (source.Image, "bg"), (source.Video, "pv") })
+        {
+            if (media == null) continue;
+            token.ThrowIfCancellationRequested();
+            await using var input = media.Open();
+            var ext = Path.GetExtension(input.Name).ToLowerInvariant();
+            if (adx && stem == "track" && ext is not (".mp3" or ".ogg"))
+            {
+                await using var ogg = Create("track.ogg");
+                using var encoder = source.Tool!.Start(["-v", "error", "-nostdin", "-i", input.Name, "-map", "0:a:0",
+                    "-ac", "2", "-ar", "48000", "-c:a", "libvorbis", "-q:a", "8", "-f", "ogg", "pipe:1"]);
+                using var stop = token.Register(() => Ffmpeg.Stop(encoder));
+                var log = encoder.StandardError.ReadToEndAsync();
+                try
+                {
+                    await encoder.StandardOutput.BaseStream.CopyToAsync(ogg, token);
+                    await encoder.WaitForExitAsync(token);
+                    if (encoder.ExitCode != 0) throw new IOException(Tr("ADX 音频转换失败  ") + await log);
+                }
+                finally { Ffmpeg.Stop(encoder); }
+                written += media.Size;
+                continue;
+            }
+            await using var output = Create(stem + ext);
+            int count;
+            while ((count = await input.ReadAsync(buffer, token)) > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, count), token);
+                written += count;
+                int percent = (int)(written * 99d / total);
+                if (percent != last) progress.Report(new(ExportStep.Package, last = percent));
+            }
+        }
+    }
+}

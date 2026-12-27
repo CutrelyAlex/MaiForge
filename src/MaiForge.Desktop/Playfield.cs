@@ -9,6 +9,14 @@ namespace MaiForge.Desktop;
 
 internal sealed class Artwork : IDisposable
 {
+    private SharedAsset? _images, _backdrop;
+
+    public Artwork Snapshot() => new()
+    {
+        Skin = Skin, BeatMasks = BeatMasks, SkinFolder = SkinFolder, Background = Background,
+        _images = _images?.Retain(), _backdrop = _backdrop?.Retain()
+    };
+
     public SKBitmap? Background { get; private set; }
     public BackgroundPreview? Video { get; private set; }
     public void SetVideo(BackgroundPreview? video)
@@ -16,15 +24,17 @@ internal sealed class Artwork : IDisposable
         Video?.Dispose();
         Video = video;
     }
-    public Dictionary<string, SKImage> Skin { get; } = [];
+    public Dictionary<string, SKImage> Skin { get; private set; } = [];
     public void LoadBackground(string? path)
     {
         var next = path == null ? null : SKBitmap.Decode(path) ?? throw new IOException(Tr("背景图片无法解码。"));
-        Background?.Dispose();
+        next?.SetImmutable();
+        _backdrop?.Dispose();
+        _backdrop = next == null ? null : new SharedAsset(next.Dispose);
         Background = next;
     }
     public string? SkinFolder { get; private set; }
-    public Dictionary<string, SKPath> BeatMasks { get; } = [];
+    public Dictionary<string, SKPath> BeatMasks { get; private set; } = [];
 
     // Beat rings are large and mostly transparent. Compute conservative bounds
     // from the actual skin once, so solid or nonstandard skins still work.
@@ -87,12 +97,14 @@ internal sealed class Artwork : IDisposable
             foreach (var mask in masks.Values) mask.Dispose();
             throw;
         }
-        foreach (var bitmap in Skin.Values) bitmap.Dispose();
-        Skin.Clear();
-        foreach (var entry in next) Skin.Add(entry.Key, entry.Value);
-        foreach (var mask in BeatMasks.Values) mask.Dispose();
-        BeatMasks.Clear();
-        foreach (var entry in masks) BeatMasks.Add(entry.Key, entry.Value);
+        _images?.Dispose();
+        _images = folder == null ? null : new SharedAsset(() =>
+        {
+            foreach (var image in next.Values) image.Dispose();
+            foreach (var mask in masks.Values) mask.Dispose();
+        });
+        Skin = next;
+        BeatMasks = masks;
         SkinFolder = folder;
     }
     public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); }

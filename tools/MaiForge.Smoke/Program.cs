@@ -324,6 +324,13 @@ internal partial class Program
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
                 }
+                if (args.Contains("--exports"))
+                {
+                    await CheckExports(w, Snapshot, scale, path => nextPath = path, (a, b) => Gesture(timeline, a, b));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--platform"))
                 {
                     await CheckPlatform();
@@ -1919,17 +1926,18 @@ internal partial class Program
                 Click(Find<Button>("Export"));
                 await Task.Delay(120);
                 Snapshot("export-chart", scale);
-                var mode = modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "导出视频");
+                var exports = Find<Border>("ExportPane");
+                var mode = exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "视频");
                 mode.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(100);
                 Snapshot("export-video", scale);
-                Get<Action>("_dismiss")();
+                Click(Find<Button>("Export"));
                 await Task.Delay(100);
                 Assert(!Get<bool>("_busy") && Find<ToggleButton>("EditMode").IsChecked == true, "export returns to editor");
                 Click(Find<Button>("ViewMode"));
                 Click(Find<Button>("Export"));
                 await Task.Delay(100);
-                Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "返回预览"));
+                Click(Find<Button>("Export"));
                 await Task.Delay(100);
                 Assert(!modal.IsVisible && Find<ToggleButton>("ViewMode").IsChecked == true, "export returns to preview");
                 Click(Find<Button>("EditMode"));
@@ -1993,8 +2001,8 @@ internal partial class Program
                 await (Task)Call("WriteProject", saved)!;
                 var session = Get<MaiForgeProjectSession>("_session");
                 Assert(!session.IsDirty && File.Exists(Path.Combine(saved, "track.wav")), "project");
-                await (Task)Call("WriteChart", Path.Combine(folder, "export.zip"), true)!;
-                await (Task)Call("WriteChart", Path.Combine(folder, "export.txt"), false)!;
+                await ExportAndWait(w, Path.Combine(folder, "export.zip"), new(ExportKind.Zip));
+                await ExportAndWait(w, Path.Combine(folder, "export.txt"), new(ExportKind.Text));
                 await (Task)Call("OpenFile", session.ChartPath)!;
                 Assert(Get<SimaiDocumentEditor>("_editor").Document.Text == doc.Document.Text, "reopen");
                 Assert(Get<object>("_track") != null, "media");
@@ -2008,12 +2016,12 @@ internal partial class Program
                 Assert(File.ReadAllBytes(session.ChartPath).SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "export.txt"))), "text export changed chart");
                 if (testBackground) Assert(File.Exists(Path.Combine(saved, "pv.mp4")), "background missing");
                 var adx = Path.Combine(folder, "export.adx");
-                await (Task)Call("WriteChart", adx, true)!;
+                await ExportAndWait(w, adx, new(ExportKind.Adx));
                 using (var archive = System.IO.Compression.ZipFile.OpenRead(adx))
                     Assert(archive.GetEntry("chart.json") != null && archive.GetEntry("track.ogg") != null, "adx entries");
                 var exported = Path.Combine(folder, "folder");
                 Directory.CreateDirectory(exported);
-                await (Task)Call("ExportFolder", exported)!;
+                await ExportAndWait(w, exported, new(ExportKind.Folder));
                 Assert(File.Exists(Path.Combine(exported, "maidata.txt")) && File.Exists(Path.Combine(exported, "track.wav")), "folder export");
                 nextPath = exported;
                 await (Task)Call("OpenFolder")!;
@@ -2061,56 +2069,45 @@ internal partial class Program
                 await ((Task)Call("OpenFolder")!).WaitAsync(TimeSpan.FromSeconds(10));
                 panel.IsEnabled = true;
                 Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == Path.Combine(folder, "adx-saved"), "reopen project folder");
-                var page = (Task)Call("ExportDialog")!;
+                Click(Find<Button>("Export"));
                 await Task.Delay(80);
-                var outputFormat = modal.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemCount == 4 && c.IsEffectivelyVisible);
+                Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "谱面"));
+                await Task.Delay(80);
+                var outputFormat = exports.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemCount == 4 && c.IsEffectivelyVisible);
                 outputFormat.SelectedIndex = 2;
-                var pick = modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
+                var pick = exports.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
                 Click(pick);
                 await Task.Delay(100);
-                Assert(modal.Children.Count == 1 && lastRequest is FilePickerSaveOptions { DefaultExtension: "adx" } saveOptions &&
+                Assert(exports.IsVisible && !modal.IsVisible && lastRequest is FilePickerSaveOptions { DefaultExtension: "adx" } saveOptions &&
                     saveOptions.SuggestedFileName == "折光练习.adx" && saveOptions.FileTypeChoices!.Single().Patterns!.Single() == "*.adx",
                     "cancel keeps export page, suggested file name and type");
                 nextPath = adx;
                 Click(pick);
                 await Task.Delay(100);
-                Assert(modal.GetVisualDescendants().OfType<TextBlock>().Any(b => b.IsEffectivelyVisible && b.Text?.Contains("目标已存在") == true),
+                Assert(exports.GetVisualDescendants().OfType<TextBlock>().Any(b => b.IsEffectivelyVisible && b.Text?.Contains("目标已存在") == true),
                     "existing file protected");
                 string chosen = Path.Combine(folder, "自选输出");
                 nextPath = chosen;
                 Click(pick);
                 await Task.Delay(110);
-                Assert(modal.Children.Count == 1 && modal.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text == chosen + ".adx") &&
+                Assert(exports.IsVisible && !modal.IsVisible && exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text == chosen + ".adx") &&
                     !File.Exists(chosen + ".adx"), "extension added before export");
                 Snapshot("adx", scale);
-                Get<Action>("_acceptSheet")(); await page.WaitAsync(TimeSpan.FromSeconds(10));
+                await (Task)Call("QueueOutput")!;
+                await Get<ExportQueue>("_exports").Idle.WaitAsync(TimeSpan.FromSeconds(10));
+                Click(Find<Button>("Export"));
                 panel.IsEnabled = true;
                 Assert(File.Exists(chosen + ".adx"), "export through UI");
                 Console.WriteLine("Folder binding, ZIP, ADX, archive save as and source preservation OK");
                 string video = Path.Combine(folder, "preview.mp4");
-                var export = AppType("VideoExporter").GetMethod("Export")!;
-                Task Encode(string file, CancellationToken token, IProgress<int>? meter = null) =>
-                    (Task)export.Invoke(null, [file, Get<object>("_scene"), Get<object>("_display"), Get<object>("_art"),
-                        Get<object>("_track"), 1920, 1080, 30, meter ?? new Progress<int>(), token, Get<MediaComponents>("_components").Tool, Mix(1, .78f, .45f, .30f)])!;
-                using var cancel = new CancellationTokenSource(); cancel.Cancel();
-                try { await Task.Run(() => Encode(video, cancel.Token)); throw new Exception("cancel failed"); } catch (OperationCanceledException) { }
-                Assert(!File.Exists(video) && !Directory.GetFiles(folder, ".render-*.mp4").Any(), "partial output");
-                using var midExport = new CancellationTokenSource();
-                var meter = new Progress<int>(value => { if (value >= 5 && !midExport.IsCancellationRequested) midExport.Cancel(); });
-                try
-                {
-                    await Task.Run(() => Encode(video, midExport.Token, meter)).WaitAsync(TimeSpan.FromSeconds(15));
-                    throw new Exception("mid-export cancellation ignored");
-                }
-                catch (OperationCanceledException) when (midExport.IsCancellationRequested) { }
-                Assert(!File.Exists(video) && !Directory.GetFiles(folder, ".render-*").Any(), "mid-export cleanup");
+                await CheckCancelledExport(w, video);
                 int iterations = args.Contains("--bench-export") ? 3 : 1;
                 for (int run = 0; run < iterations; run++)
                 {
                     string moviePath = run == 0 ? video : Path.Combine(folder, $"preview-{run}.mp4");
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    await (Task)Call("RenderMovie", moviePath, 1920, 1080, testBackground ? 30 : 60,
-                        testBackground ? null : Mix(1, .78f, .45f, .30f))!;
+                    await ExportAndWait(w, moviePath, new(ExportKind.Mp4, 1920, 1080, testBackground ? 30 : 60,
+                        testBackground ? null : (SoundMix)Mix(1, .78f, .45f, .30f)));
                     Console.WriteLine($"Export time {watch.Elapsed.TotalSeconds:F3}s  {moviePath}");
                 }
                 Assert(!modal.IsVisible && !Directory.GetFiles(folder, ".render-*").Any(), "export cleanup");

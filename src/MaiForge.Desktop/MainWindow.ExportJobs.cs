@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using static MaiForge.Core.Messages;
+
+namespace MaiForge.Desktop;
+
+public sealed partial class MainWindow
+{
+    private readonly ExportQueue _exports = new();
+    private readonly Dictionary<ExportJob, (StackPanel Panel, TextBlock Label, ProgressBar Bar, ExportState State, bool Retry)> _jobRows = [];
+
+    private void WireExports()
+    {
+        Export.Click += (_, _) => Guard(ToggleExport);
+        ExportStatus.Click += (_, _) =>
+        {
+            ExportTasks.IsVisible = !ExportTasks.IsVisible;
+            RefreshJobs();
+        };
+        CloseJobs.Click += (_, _) => { ExportTasks.IsVisible = false; RefreshJobs(); };
+        ClearJobs.Click += (_, _) => _exports.Clear();
+        _exports.Changed += RefreshJobs;
+        _exports.Finished += job =>
+        {
+            if (job.State == ExportState.Completed)
+            {
+                if (job.Options.CopyGif) _ = CopyGifFile(job.Target);
+                else Info(Tr("已导出   ·   ") + job.Target);
+            }
+            else if (job.Error != null) Error(job.Error);
+        };
+        _refreshLanguage += () =>
+        {
+            _jobRows.Clear();
+            JobList.Children.Clear();
+            RefreshJobs();
+            if (ExportPane.IsVisible) BuildExportPanel();
+        };
+    }
+
+    private async Task CopyGifFile(string path)
+    {
+        try
+        {
+            var file = await StorageProvider.TryGetFileFromPathAsync(path);
+            if (file == null || Clipboard == null) throw new IOException();
+            await Clipboard.SetFileAsync(file);
+            Info(Tr("GIF 已复制") + "   ·   " + path);
+        }
+        catch { Error(Tr("剪贴板不可用，GIF 已保存。") + " " + path); }
+    }
+
+    private async Task<ExportJob> SubmitExport(string path, ExportOptions options)
+    {
+        CheckDrafts();
+        if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
+        var needs = options.Needs(AudioPath, _pendingAudio != null, VideoPath != null);
+        if (needs != MediaFeature.None && !_components.Ready(needs))
+        {
+            var enabled = Layout.IsEnabled;
+            try { await RequireMedia(needs); }
+            finally { Layout.IsEnabled = enabled; }
+        }
+        CheckDrafts();
+        // Freeze the same whole-song duration the sidebar displays, even for
+        // a silent GIF. A pending audio stream is measured after decoding.
+        if (!options.Chart && options.Range == null && (_pendingAudio == null || options.Kind == ExportKind.Gif))
+            options = options with { Range = ExportRange.Whole(_scene, _track) };
+        bool sound = !options.Chart && options.Kind != ExportKind.Gif;
+        var audio = ExportFile.Capture(options.Package ? AudioPath : sound ? _pendingAudio : null);
+        var image = ExportFile.Capture(options.Package ? _background : null);
+        var video = ExportFile.Capture(options.Package || options.Video ? VideoPath : null);
+        var snapshot = new ExportSnapshot(Doc, _id, _display, options.Video ? _art.Snapshot() : null,
+            sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
+            audio != null || image != null || video != null ? _archive?.Retain() : null);
+        try
+        {
+            if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
+            var job = new ExportJob(snapshot, options, Path.GetFullPath(path));
+            _exports.Add(job);
+            return job;
+        }
+        catch { snapshot.Dispose(); throw; }
+    }
+
+    private static string JobText(ExportJob job) => job.State switch
+    {
+        ExportState.Waiting => Tr("等待中"),
+        ExportState.Completed => Tr("已完成"),
+        ExportState.Failed => Tr("失败"),
+        ExportState.Cancelled => Tr("已取消"),
+        _ when job.Stop?.IsCancellationRequested == true => Tr("正在取消"),
+        _ => (job.Progress.Step switch
+        {
+            ExportStep.Mix => Tr("混音中"),
+            ExportStep.Render => Tr("渲染中"),
+            ExportStep.Publish => Tr("正在写入"),
+            ExportStep.Package => Tr("打包中"),
+            _ => Tr("准备中")
+        }) + $"  {job.Progress.Percent}%"
+    };
+
+    private void RefreshJobs()
+    {
+        var jobs = _exports.Jobs;
+        if (jobs.Count == 0)
+        {
+            ExportStatus.IsVisible = ExportTasks.IsVisible = false;
+            _jobRows.Clear();
+            JobList.Children.Clear();
+            return;
+        }
+        var current = jobs.FirstOrDefault(j => j.Active) ?? jobs.LastOrDefault(j => j.State == ExportState.Failed) ?? jobs[^1];
+        var waiting = jobs.Count(j => j.Active) - 1;
+        ExportStatus.IsVisible = true;
+        ExportStatus.Foreground = Brush.Parse(current.State == ExportState.Failed ? "#FFA184" : "#70E1C5");
+        ExportStatus.Content = Tr("导出") + "  ·  " + JobText(current) + (waiting > 0 ? $"   +{waiting}" : "") + (ExportTasks.IsVisible ? "  ⌄" : "  ⌃");
+        ClearJobs.IsEnabled = jobs.Any(j => !j.Active);
+        if (!ExportTasks.IsVisible)
+        {
+            if (_jobRows.Count != 0) { _jobRows.Clear(); JobList.Children.Clear(); }
+            return;
+        }
+        // Keep stable controls (especially the cancel buttons) while another
+        // job finishes. Do not rebuild the flyout for individual frame updates.
+        foreach (var key in _jobRows.Keys.Except(jobs).ToArray())
+        {
+            JobList.Children.Remove(_jobRows[key].Panel);
+            _jobRows.Remove(key);
+        }
+        int index = 0;
+        foreach (var job in jobs.Where(j => j.Active).Concat(jobs.Reverse().Where(j => !j.Active)))
+        {
+            if (!_jobRows.TryGetValue(job, out var row) || row.State != job.State || row.Retry != job.CanRetry)
+            {
+                if (row.Panel != null) JobList.Children.Remove(row.Panel);
+                AddJobRow(job);
+                row = _jobRows[job];
+            }
+            int before = JobList.Children.IndexOf(row.Panel);
+            if (before != index)
+            {
+                if (before >= 0) JobList.Children.RemoveAt(before);
+                JobList.Children.Insert(index, row.Panel);
+            }
+            index++;
+            row.Label.Text = JobText(job);
+            row.Bar.Value = job.Progress.Percent;
+        }
+    }
+
+    private void AddJobRow(ExportJob job)
+    {
+        var status = Label("", 12, job.State == ExportState.Failed ? "#FFAB90" : "#79DDC7");
+        var bar = new ProgressBar { Maximum = 100, Height = 3, IsVisible = job.Active, Foreground = Brush.Parse("#6BDFC2") };
+        var title = Label(job.Title, 14, "#F1F4FA");
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        void ActionButton(string text, Action onClick)
+        {
+            var button = Btn(text, onClick);
+            button.Focusable = false;
+            button.FontSize = 12;
+            actions.Children.Add(button);
+        }
+        if (job.Active) ActionButton(Tr("取消"), () => _exports.Cancel(job));
+        else
+        {
+            if (job.CanRetry) ActionButton(Tr("重试"), () => _exports.Add(job));
+            if (job.State == ExportState.Completed && job.Options.Kind == ExportKind.Gif)
+                ActionButton(Tr("复制 GIF"), () => { _ = CopyGifFile(job.Target); });
+            ActionButton(Tr("打开目录"), () =>
+            {
+                string dir = Directory.Exists(job.Target) ? job.Target : Path.GetDirectoryName(job.Target)!;
+                if (!Directory.Exists(dir)) throw new DirectoryNotFoundException(dir);
+                Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            });
+        }
+        var name = Label(string.Join("  +  ", job.Paths.Select(Path.GetFileName)), 12);
+        name.TextWrapping = TextWrapping.NoWrap;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(name, string.Join(Environment.NewLine, job.Paths));
+        var level = job.Options.Chart ? Tr("全部难度") : Difficulty(job.Difficulty);
+        var content = Section(Rule(), Pair(title, status, "*,Auto"),
+            Pair(Section(Label(level, 11, "#94A4BB"), name), actions, "*,Auto"), bar);
+        if (job.Error != null)
+        {
+            var error = Label(job.Error.Replace(Path.GetDirectoryName(job.Target)! + Path.DirectorySeparatorChar, ""), 12, "#FFB394");
+            error.MaxLines = 3;
+            ToolTip.SetTip(error, job.Error);
+            content.Children.Add(error);
+        }
+        _jobRows[job] = (content, status, bar, job.State, job.CanRetry);
+    }
+}

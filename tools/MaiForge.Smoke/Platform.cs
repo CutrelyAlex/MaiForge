@@ -66,8 +66,8 @@ internal partial class Program
                 art.LoadSkin(LocalMedia.StartupSkin());
                 var scene = new Scene(SimaiDocument.Parse("&inote_5=(120){4}1,2,E").Difficulties[0]);
                 var video = Path.Combine(LocalMedia.Root, "preview.mp4");
-                await VideoExporter.Export(video, scene, new Display(), art, decoded, 320, 180, 12,
-                    new Progress<int>(), CancellationToken.None, local.Tool, SoundMix.Default);
+                await VideoExporter.Render(video, scene, new Display(), art, null, decoded.Path,
+                    new(ExportKind.Mp4, 320, 180, 12), ExportRange.Whole(scene, decoded), _ => { }, CancellationToken.None, local.Tool);
                 if (new FileInfo(video).Length < 1000) throw new Exception("Empty preview");
                 Console.WriteLine($"Preinstalled FFmpeg {local.Tool.Version}: WAV import and MP4 export OK");
             }

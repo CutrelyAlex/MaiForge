@@ -11,7 +11,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
+    private enum Drag { InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
@@ -52,7 +52,8 @@ public sealed partial class MainWindow
     private SKPoint Local(Point p)
     {
         var w = (float)Field.Bounds.Width; var h = (float)Field.Bounds.Height;
-        float scale = Playfield.Scale(w, h, _display.Zoom);
+        var frame = FieldFrame(w, h);
+        float scale = Playfield.Scale(frame.Width, frame.Height, _display.Zoom);
         return new((float)(p.X - w / 2) / scale, (float)(p.Y - h / 2) / scale);
     }
     private void WireGestures()
@@ -60,10 +61,25 @@ public sealed partial class MainWindow
         Timeline.Draw = DrawTimeline;
         Field.Draw = (d, w, h) =>
         {
+            var frame = FieldFrame(w, h);
+            if (HasExportFrame)
+            {
+                d.C.Clear(new SKColor(0xFF101115));
+                d.C.Save();
+                d.C.Translate(frame.Left, frame.Top);
+                w = frame.Width; h = frame.Height;
+                d.C.ClipRect(SKRect.Create(w, h));
+                if (_tryout)
+                {
+                    Playfield.Draw(d, w, h, _scene, _seconds, _display, _art);
+                    d.C.Restore();
+                    return;
+                }
+            }
             int active = _chain?.LastKey ?? _star?.Key ?? 0;
             var g = _gesture;
             if (g is { OnField: true }) active = KeyAt(Local(g.To));
-            Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running ? _offsetMs / 1000 : 0), _display, _art,
+            Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
@@ -90,6 +106,11 @@ public sealed partial class MainWindow
                 d.C.Restore();
             }
             else DrawWarningCard(d, w, h);
+            if (HasExportFrame)
+            {
+                d.C.DrawRect(1, 1, w - 2, h - 2, d.Color(0x786BDFC2, 1));
+                d.C.Restore();
+            }
         };
         foreach (var surface in new[] { Timeline, Field })
         {
@@ -122,7 +143,7 @@ public sealed partial class MainWindow
                         HoverWarning(WarningAt(pos));
                         SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < Top;
-                        surface.Cursor = overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
+                        surface.Cursor = RangeHandle(pos) != null || overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
                         if (overAudio && !_overAudio) Info(Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
                         _overAudio = overAudio;
                     }
@@ -137,7 +158,12 @@ public sealed partial class MainWindow
                     Field.InvalidateVisual();
                     return;
                 }
-                if (g.Mode == Drag.Audio)
+                if (g.Mode is Drag.InPoint or Drag.OutPoint && _band is { } range)
+                {
+                    var current = AdjustRange(g, range);
+                    Info(Clock(current.Start) + "   —   " + Clock(current.End));
+                }
+                else if (g.Mode == Drag.Audio)
                     Info(Fmt($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {(double)(Doc.Metadata.FirstBeatSeconds ?? 0) - g.AudioShift:0.######} 秒   ·   Esc 取消"));
                 else if (g.Mode == Drag.Marker)
                 {
@@ -275,6 +301,7 @@ public sealed partial class MainWindow
         bool left = buttons.IsLeftButtonPressed && !right;
         surface.Focus();
         e.Handled = true;
+        if (field && _tryout) { if (left) Run(Audition); return; }
         if (_hold is { } draft)
         {
             if (right) { CancelGesture(); Info(Tr("已取消长条")); return; }
@@ -292,6 +319,15 @@ public sealed partial class MainWindow
             if (right && field) { UndoChain(); return; }
             if (!field) { Info(Tr("正在绘制连续星星，Enter 确认，Esc 取消")); return; }
             if (Local(p).Length is < 320 or > 578 || !left) return;
+        }
+        if (!field && right && ShareMenu(p)) return;
+        if (!field && left && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && RangeHandle(p) is { } handle)
+        {
+            StopAudition();
+            _gesture = new Gesture(handle, false, p, e.KeyModifiers, default, null, origin, _editor.Revision, e.Pointer, false)
+                { PixelsPerSecond = _pps };
+            e.Pointer.Capture(surface);
+            return;
         }
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
         {
@@ -450,6 +486,14 @@ public sealed partial class MainWindow
         var note = g.Hit?.Note;
         switch (g.Mode)
         {
+            case Drag.InPoint:
+            case Drag.OutPoint:
+                if (_band is { } range && drag)
+                {
+                    var adjustedRange = AdjustRange(g, range);
+                    SetExportRange(adjustedRange.Start, adjustedRange.End);
+                }
+                return;
             case Drag.Pan: return;
             case Drag.Audio:
                 if (g.AudioShift == 0) return;

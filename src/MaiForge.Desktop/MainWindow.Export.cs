@@ -4,7 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using System.Text.Json;
+using Avalonia.Input;
+using MaiForge.Simai;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -37,139 +40,283 @@ public sealed partial class MainWindow
         });
     }
 
-    private async Task ExportDialog()
+    private GridLength? _inspectorWidth;
+    private IInputElement? _exportFocus;
+    private Action? _refreshExport;
+    private readonly Dictionary<ExportKind, string> _destinations = [];
+    private readonly Dictionary<ExportKind, string?> _exportFolders = [];
+    private int _exportTab, _chartFormat, _videoSize, _videoFps;
+    private bool _alsoWave, _mixAnswer, _mixNotes, _tryout;
+    private string? _exportError;
+
+    private ExportKind OutputKind => _exportTab switch
     {
-        CheckDrafts(); Pause();
-        var chart = new ToggleButton { Content = Tr("导出谱面"), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var video = new ToggleButton { Content = Tr("导出视频"), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var format = Choice([Tr("文件夹"), "ZIP   ·   .zip", "ADX   ·   .adx", Tr("仅谱面文本   ·   .txt")]);
-        var size = Choice(["1920 × 1080", "1280 × 720", "1080 × 1080", "720 × 720"]);
-        var fps = Choice(["60 fps", "30 fps"]);
-        var settings = new StackPanel { Spacing = 16 };
-        var track = AudioPath == null ? Tr("无音频") : Path.GetFileName(AudioPath);
-        var preview = new StudioCanvas
+        0 => (ExportKind)_chartFormat, 1 => _alsoWave ? ExportKind.Mp4AndWav : ExportKind.Mp4,
+        2 => ExportKind.Wav, _ => ExportKind.Gif
+    };
+
+    private (int Width, int Height) OutputSize => _exportTab == 3 ? (480, 270) : _videoSize switch
+    {
+        1 => (1280, 720), 2 => (1080, 1080), 3 => (720, 720), _ => (1920, 1080)
+    };
+
+    private SoundMix? OutputMix => !_mixAnswer && !_mixNotes ? null :
+        _mix with { Answer = _mixAnswer ? _mix.Answer : 0, Notes = _mixNotes ? _mix.Notes : 0 };
+
+    private void ToggleExport()
+    {
+        if (ExportPane.IsVisible) { CloseExport(); return; }
+        _exportFocus = FocusManager?.GetFocusedElement();
+        _inspectorWidth = Workspace.ColumnDefinitions[5].Width;
+        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .26, 304, 360));
+        ExportPane.IsVisible = true;
+        if (_exportFocus is Control c && InspectorPane.IsVisualAncestorOf(c)) Field.Focus();
+        Export.IsChecked = true;
+        EditMode.IsChecked = ViewMode.IsChecked = false;
+        ApplyPanels();
+        BuildExportPanel();
+    }
+
+    private void CloseExport()
+    {
+        if (!ExportPane.IsVisible) return;
+        StopAudition();
+        _tryout = false;
+        Overlay.IsVisible = !_full;
+        ExportPane.IsVisible = false;
+        ExportPane.Child = null;
+        _refreshExport = null;
+        _band = null;
+        Export.IsChecked = false;
+        ViewMode.IsChecked = _preview;
+        EditMode.IsChecked = !_preview;
+        if (_inspectorWidth is { } width) Workspace.ColumnDefinitions[5].Width = width;
+        _inspectorWidth = null;
+        ApplyPanels();
+        UpdatePreviewAspect();
+        if (_exportFocus is Control { IsEffectivelyVisible: true } c && c.IsAttachedToVisualTree()) c.Focus();
+        else Field.Focus();
+        _exportFocus = null;
+    }
+
+    private void ResetExportSong()
+    {
+        _destinations.Clear();
+        _exportError = null;
+        _rangeMode = 0;
+        _customStart = _customEnd = "";
+        _tryout = false;
+        Overlay.IsVisible = !_full;
+        if (ExportPane.IsVisible) BuildExportPanel();
+    }
+
+    private async Task PickExportPath()
+    {
+        var kind = OutputKind;
+        string? folder = _exportFolders.GetValueOrDefault(kind);
+        _exportError = null;
+        try
         {
-            Height = Math.Clamp(Bounds.Height - 300, 200, 440),
-            Draw = (ink, w, h) => Playfield.Draw(ink, w, h, _scene, _seconds, _display, _art)
-        };
-        var description = Label("", 13);
-        var chartPane = new StackPanel { Spacing = 14 };
-        chartPane.Children.Add(RowOf(Tr("格式"), format));
-        chartPane.Children.Add(description);
-        foreach (var diff in Doc.Difficulties)
-            chartPane.Children.Add(Pair(Label(Difficulty(diff.Id) + "    " + diff.Level, 13, "#CAB9FF"), Label(diff.Notes.Count + Tr(" 个音符"))));
-        var videoPane = new StackPanel { Spacing = 14 };
-        videoPane.Children.Add(Label(Difficulty(_id) + "   " + Chart.Level + "      ·      " + Clock(Duration), 15, "#CAB9FF"));
-        videoPane.Children.Add(RowOf(Tr("画面"), size));
-        videoPane.Children.Add(RowOf(Tr("帧率"), fps));
-        videoPane.Children.Add(Label("H.264  ·  MP4     " + (AudioPath == null ? Tr("无原曲") : Tr("AAC  ·  原速原曲"))));
-        var mix = new CheckBox
-        {
-            Content = LocalMedia.Answer.Length > 0 ? Fmt($"混入正解音    {_mix.Answer:P0}") : Tr("未安装正解音"),
-            IsEnabled = LocalMedia.Answer.Length > 0 && _mix.Answer > 0
-        };
-        var notes = new CheckBox { Content = Fmt($"混入音符音    {_mix.Notes:P0}"), IsEnabled = _mix.Notes > 0 };
-        videoPane.Children.Add(Pair(mix, notes));
-        videoPane.Children.Add(Label(Tr("混音沿用配置中的音量。两项都关闭时保留原曲音量。节拍器和延迟不写入视频。"), 12));
-        settings.Children.Add(Pair(chart, video));
-        settings.Children.Add(chartPane);
-        settings.Children.Add(videoPane);
-        var location = new TextBox { IsReadOnly = true, Text = "", PlaceholderText = Tr("请先选择输出位置"), TextWrapping = TextWrapping.Wrap };
-        string? destination = null;
-        var pathError = Label("", 12, "#FFB78F");
-        pathError.IsVisible = false;
-        async Task PickDestination()
-        {
-            pathError.IsVisible = false;
-            try
+            string? selected = kind switch
             {
-                var path = video.IsChecked == true ? await ChooseOutput(SafeName() + ".mp4") : format.SelectedIndex switch
-                {
-                    0 => await ChooseDestinationFolder(Tr("导出谱面到文件夹")),
-                    1 => await ChooseOutput(SafeName() + ".zip"),
-                    2 => await ChooseOutput(SafeName() + ".adx"),
-                    _ => await ChooseOutput("maidata.txt")
-                };
-                if (path != null) destination = location.Text = path;
-            }
-            catch (Exception ex)
-            {
-                destination = location.Text = null;
-                pathError.Text = ex.Message;
-                pathError.IsVisible = true;
-            }
-        }
-        var choose = new Button { Content = Tr("选择位置"), HorizontalAlignment = HorizontalAlignment.Stretch };
-        choose.Click += async (_, _) => await PickDestination();
-        settings.Children.Add(Pair(location, choose, "*,88"));
-        settings.Children.Add(pathError);
-        void SetMode(bool render)
-        {
-            video.IsChecked = videoPane.IsVisible = render;
-            chart.IsChecked = chartPane.IsVisible = !render;
-            pathError.IsVisible = false;
-            destination = location.Text = null;
-            description.Text = format.SelectedIndex switch
-            {
-                2 => Tr("含 maidata.txt、chart.json 和已载入素材。保留 MP3 和 OGG，其他音频转为 OGG。"),
-                3 => Tr("仅输出所有难度的 Simai 文本。"),
-                _ => Tr("包含 maidata.txt 和已载入素材，不含编辑器草稿。")
+                ExportKind.Folder => await ChooseDestinationFolder(Tr("导出谱面到文件夹"), folder),
+                ExportKind.Text => await ChooseOutput("maidata.txt", folder),
+                _ => await ChooseOutput(SafeName() + (kind == ExportKind.Mp4AndWav ? ".mp4" : "." + kind.ToString().ToLowerInvariant()), folder)
             };
+            if (selected == null) return;
+            if (kind == ExportKind.Mp4AndWav && Path.Exists(Path.ChangeExtension(selected, ".wav")))
+                throw new IOException(Tr("同名 WAV 已存在，请更换名称。"));
+            _destinations[kind] = selected;
+            _exportFolders[kind] = Path.GetDirectoryName(selected);
         }
-        chart.Click += (_, _) => SetMode(false);
-        video.Click += (_, _) => SetMode(true);
-        format.SelectionChanged += (_, _) => SetMode(false);
-        SetMode(false);
-        var left = new StackPanel { Spacing = 11, Margin = new Thickness(0, 0, 25, 0) };
-        left.Children.Add(preview);
-        left.Children.Add(Label(Doc.Metadata.Title ?? SafeName(), 19, "#E9EDF4"));
-        left.Children.Add(Label(track + "     ·     " + Doc.Difficulties.Count + Tr(" 个难度")));
-        var content = Pair(left, settings, "*,380");
-        content.Margin = new Thickness(24, 8);
-        do
+        catch (Exception e) { _destinations.Remove(kind); _exportError = e.Message; }
+        finally { _refreshExport?.Invoke(); }
+    }
+
+    private async Task QueueOutput()
+    {
+        _exportError = null;
+        try
         {
-            if (await Sheet(Tr("导出"), content, [Tr("开始导出"), _preview ? Tr("返回预览") : Tr("返回制谱")], page: true) != 1) return;
-            if (destination == null) await PickDestination();
-        } while (destination == null);
-        if (video.IsChecked == true)
+            CheckDrafts();
+            if (!_destinations.ContainsKey(OutputKind)) await PickExportPath();
+            if (!_destinations.TryGetValue(OutputKind, out var target)) return;
+            var (width, height) = OutputSize;
+            var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : _videoFps == 0 ? 60 : 30,
+                _exportTab is 1 or 2 ? OutputMix : null, _exportTab == 0 || _rangeMode == 0 ? null : ResolveRange(),
+                CopyGif: _exportTab == 3);
+            await SubmitExport(target, options);
+            _destinations.Remove(options.Kind);
+            Info(Tr("已加入导出队列") + "   ·   " + Path.GetFileName(target));
+        }
+        catch (OperationCanceledException) { Info(Tr("已取消")); }
+        catch (Exception e) { _exportError = e.Message; }
+        finally { _refreshExport?.Invoke(); }
+    }
+
+    private void BuildExportPanel()
+    {
+        var layout = new Grid { RowDefinitions = new RowDefinitions("34,*,Auto") };
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Margin = new Thickness(10, 0) };
+        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF"];
+        for (int i = 0; i < names.Length; i++)
         {
-            var (width, height) = new[] { (1920, 1080), (1280, 720), (1080, 1080), (720, 720) }[size.SelectedIndex];
-            var levels = mix.IsChecked == true || notes.IsChecked == true
-                ? _mix with { Answer = mix.IsChecked == true ? _mix.Answer : 0, Notes = notes.IsChecked == true ? _mix.Notes : 0 }
-                : null;
-            await RenderMovie(destination, width, height, fps.SelectedIndex == 0 ? 60 : 30, levels);
+            int index = i;
+            var tab = new ToggleButton { Content = names[i], IsChecked = index == _exportTab,
+                HorizontalAlignment = HorizontalAlignment.Stretch, Height = 33, Margin = new Thickness(2, 0) };
+            tab.Classes.Add("category");
+            tab.Click += (_, _) =>
+            {
+                if (_exportTab == index) { tab.IsChecked = true; return; }
+                StopAudition();
+                _exportTab = index;
+                _tryout = false;
+                Overlay.IsVisible = !_full;
+                _exportError = null;
+                BuildExportPanel();
+            };
+            Grid.SetColumn(tab, index);
+            tabs.Children.Add(tab);
+        }
+        layout.Children.Add(tabs);
+        var body = new StackPanel { Margin = new Thickness(13, 5, 13, 5), Spacing = 4 };
+        var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Grid.SetRow(scroll, 1);
+        layout.Children.Add(scroll);
+        var summary = Label("", 12, "#A9DCD1");
+        var problem = Label("", 12, "#FFB78F");
+        problem.MaxLines = 2;
+        problem.TextTrimming = TextTrimming.CharacterEllipsis;
+        var location = new TextBox { IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12,
+            Padding = new Thickness(6, 3), MinHeight = 27 };
+        var browse = Btn(Tr("选择位置"), () => Run(PickExportPath));
+        var submit = Btn(Tr("加入队列"), () => Run(QueueOutput), true);
+        submit.MinHeight = 31;
+        submit.MinWidth = 98;
+        var footer = Section(problem, Pair(location, browse, "*,Auto"), Pair(summary, submit, "*,Auto"));
+        var bottom = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush.Parse("#393D47"),
+            Padding = new Thickness(12, 7, 12, 9) };
+        Grid.SetRow(bottom, 2);
+        layout.Children.Add(bottom);
+
+        void Changed() { _exportError = null; _refreshExport?.Invoke(); Redraw(); }
+        Control Switch(string name, bool value, Action<bool> update)
+        {
+            var check = new CheckBox { IsChecked = value, MinHeight = 24, Height = 25, Padding = default, HorizontalAlignment = HorizontalAlignment.Right };
+            Avalonia.Automation.AutomationProperties.SetName(check, name);
+            check.Click += (_, _) => { update(check.IsChecked == true); StopAudition(); Changed(); };
+            return Pair(Label(name), check, "*,Auto");
+        }
+
+        var details = Label("", 12);
+        var header = Label("", 13, "#DDE5EE");
+        var levels = new StackPanel { Spacing = 4 };
+        Action? updateRange = null;
+        if (_exportTab == 0)
+        {
+            var format = Choice([Tr("文件夹"), "ZIP   ·   .zip", "ADX   ·   .adx", Tr("仅谱面文本   ·   .txt")], _chartFormat);
+            format.SelectionChanged += (_, _) => { _chartFormat = format.SelectedIndex; Changed(); };
+            body.Children.Add(RowOf(Tr("格式"), format));
+            body.Children.Add(Heading(Tr("全部难度")));
+            body.Children.Add(levels);
+            body.Children.Add(Rule());
+            body.Children.Add(details);
         }
         else
         {
-            Layout.IsEnabled = false;
-            if (format.SelectedIndex == 0) await ExportFolder(destination);
-            else await WriteChart(destination, format.SelectedIndex != 3);
+            var audition = Btn(Tr("试听区间"), () => Run(Audition));
+            var tryout = new ToggleButton { Content = Tr("试看"), IsChecked = _tryout, IsVisible = _exportTab != 2 };
+            tryout.Click += (_, _) =>
+            {
+                _tryout = tryout.IsChecked == true;
+                Overlay.IsVisible = !_tryout;
+                Redraw();
+            };
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            controls.Children.Add(tryout); controls.Children.Add(audition);
+            body.Children.Add(Pair(header, controls, "*,Auto"));
+            updateRange = BuildRangeControls(body, audition, Changed);
+            if (_exportTab == 1)
+            {
+                var size = Choice(["1920 × 1080", "1280 × 720", "1080 × 1080", "720 × 720"], _videoSize);
+                var fps = Choice(["60 fps", "30 fps"], _videoFps);
+                size.SelectionChanged += (_, _) => { _videoSize = size.SelectedIndex; UpdatePreviewAspect(); Changed(); };
+                fps.SelectionChanged += (_, _) => { _videoFps = fps.SelectedIndex; Changed(); };
+                ToolTip.SetTip(size, Tr("画面"));
+                ToolTip.SetTip(fps, Tr("帧率"));
+                body.Children.Add(Rule());
+                body.Children.Add(Pair(size, fps, "*,100"));
+                body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
+            }
+            if (_exportTab == 3)
+            {
+                body.Children.Add(Heading(Tr("分享")));
+                var info = Label("480 × 270    ·    24 fps    ·    " + Tr("保存后复制 GIF"));
+                ToolTip.SetTip(info, Tr("右键单击波形上的选段可直接复制 GIF。"));
+                body.Children.Add(info);
+            }
+            else
+            {
+                var audio = Heading(_exportTab == 2 ? "WAV   ·   48 kHz   /   16 bit" : Tr("混音"));
+                ToolTip.SetTip(audio, Tr("混音沿用配置中的音量。两项都关闭时保留原曲音量。节拍器和延迟不写入视频。"));
+                body.Children.Add(audio);
+                var notes = Switch(Tr("音符音"), _mixNotes, value => _mixNotes = value);
+                var answer = Switch(Tr("正解音"), _mixAnswer, value => _mixAnswer = value);
+                answer.IsEnabled = LocalMedia.Answer.Length > 0;
+                var switches = Pair(notes, answer);
+                switches.ColumnSpacing = 19;
+                body.Children.Add(switches);
+            }
         }
-        Info(Tr("已导出   ·   ") + destination);
-    }
-
-    private async Task RenderMovie(string file, int width, int height, int fps, SoundMix? levels)
-    {
-        var needs = MediaFeature.H264;
-        if (AudioPath != null || levels != null) needs |= MediaFeature.Aac;
-        if (VideoPath != null) needs |= MediaFeature.Video;
-        if (_pendingAudio != null) needs |= MediaFeature.Audio;
-        await RequireMedia(needs);
-        await RestorePendingMedia();
-        var tool = _components.Tool;
-        using var cts = new CancellationTokenSource();
-        var panel = new StackPanel { Spacing = 14 };
-        var bar = new ProgressBar { Maximum = 100, Height = 7 };
-        var label = Label(Tr("正在准备编码器…"));
-        panel.Children.Add(label);
-        panel.Children.Add(bar);
-        var progress = new Progress<int>(v => { bar.Value = v; label.Text = $"{width} × {height}     {fps} fps     {v}%"; });
-        var modal = Sheet(Tr("视频导出"), panel, [Tr("取消导出")], accept: choice =>
+        SimaiDocument? shown = null;
+        _refreshExport = () =>
         {
-            if (choice == 1) { cts.Cancel(); return false; }
-            return true;
-        }, cancel: cts.Cancel);
-        try { await Task.Run(() => VideoExporter.Export(file, _scene, _display, _art, _track, width, height, fps, progress, cts.Token, tool, levels)); }
-        finally { _finishSheet?.Invoke(); await modal; }
+            string? path = _destinations.GetValueOrDefault(OutputKind);
+            if (location.Text != path) { location.Text = path; location.CaretIndex = path?.Length ?? 0; }
+            ToolTip.SetTip(location, path ?? Tr("请先选择输出位置"));
+            string? reason = Drafts.Count > 0 ? Tr("请先修正以下难度的草稿 ") + string.Join("、", Drafts.Keys.Select(Difficulty)) : null;
+            if (_exportTab == 0)
+            {
+                if (shown != Doc)
+                {
+                    shown = Doc;
+                    levels.Children.Clear();
+                    foreach (var d in Doc.Difficulties)
+                        levels.Children.Add(Pair(Label(Difficulty(d.Id) + "   " + d.Level, 12, "#D4C7FF"),
+                            Label(d.Notes.Count + Tr(" 个音符"), 12), "*,Auto"));
+                }
+                summary.Text = Doc.Difficulties.Count + Tr(" 个难度");
+                details.Text = _chartFormat switch
+                {
+                    2 => Tr("含 maidata.txt、chart.json 和已载入素材。保留 MP3 和 OGG，其他音频转为 OGG。"),
+                    3 => Tr("仅输出所有难度的 Simai 文本。"),
+                    _ => Tr("包含 maidata.txt 和已载入素材，不含编辑器草稿。")
+                };
+            }
+            else
+            {
+                header.Text = Difficulty(_id) + "   " + Chart.Level;
+                updateRange?.Invoke();
+                try
+                {
+                    var range = ResolveRange();
+                    var seconds = range.Duration;
+                    string size = _exportTab == 2 ? $"  ·  {seconds * 192000 / 1048576:0.0} MiB" : "";
+                    summary.Text = Clock(seconds) + size;
+                    if ((_exportTab == 2 || _exportTab == 1 && _alsoWave) && AudioPath == null && !_mixAnswer && !_mixNotes)
+                        reason = Tr("请载入原曲或开启混音。");
+                }
+                catch (ArgumentException e) { reason = e.Message; summary.Text = ""; }
+                catch (InvalidOperationException e) { reason = e.Message; summary.Text = ""; }
+            }
+            problem.Text = reason ?? _exportError;
+            problem.IsVisible = problem.Text != null;
+            ToolTip.SetTip(problem, problem.Text);
+            submit.IsEnabled = reason == null;
+        };
+        ExportPane.Child = layout;
+        UpdatePreviewAspect();
+        _refreshExport();
+        Redraw();
     }
 }
