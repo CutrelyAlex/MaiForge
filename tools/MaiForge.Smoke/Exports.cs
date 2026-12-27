@@ -206,13 +206,46 @@ internal partial class Program
             Click(PanelButton("自定义"));
             Click(PanelButton("音频"));
             await Task.Delay(80);
+            Check(pane.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==
+                Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot.wav")), "default export destination");
             choose(FileAt("alone.wav"));
             Click(PanelButton("选择位置"));
             await Task.Delay(60);
-            Click(PanelButton("加入队列"));
+            Click(PanelButton("导出"));
             await Task.Delay(70);
             await queue.Idle;
             Check(File.Exists(FileAt("alone.wav")), "standalone WAV via sidebar");
+            async Task Confirm(string action)
+            {
+                await Task.Delay(60);
+                Click(Find<Grid>("ModalLayer").GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == action));
+                await Task.Delay(70);
+            }
+            File.WriteAllText(FileAt("alone.wav"), "old");
+            Click(PanelButton("导出"));
+            await Confirm("取消");
+            Check(File.ReadAllText(FileAt("alone.wav")) == "old", "cancel preserves original");
+            Click(PanelButton("导出"));
+            await Confirm("覆盖");
+            await queue.Idle;
+            Check(new FileInfo(FileAt("alone.wav")).Length > 100 &&
+                Directory.GetFiles(root, "alone*.wav").Length == 1, "reuse destination without suffix");
+            var directory = Directory.CreateDirectory(FileAt("replace")).FullName;
+            File.WriteAllText(Path.Combine(directory, "maidata.txt"), "old");
+            File.WriteAllText(Path.Combine(directory, "keep.txt"), "keep");
+            var overwrite = Submit(w, directory, new(ExportKind.Folder));
+            await Confirm("覆盖");
+            var repeated = await overwrite;
+            await queue.Idle;
+            Check(repeated.State == ExportState.Completed && File.ReadAllText(Path.Combine(directory, "maidata.txt")) == text &&
+                File.ReadAllText(Path.Combine(directory, "keep.txt")) == "keep", "replace package files only");
+            File.WriteAllText(FileAt("pair.wav"), "old");
+            File.WriteAllText(FileAt("pair.mp4"), "old");
+            var pair = Submit(w, FileAt("pair.mp4"), new(ExportKind.Mp4AndWav, 320, 180, 24, Range: sample));
+            await Confirm("覆盖");
+            var pairJob = await pair;
+            await queue.Idle;
+            Check(pairJob.State == ExportState.Completed && pairJob.Outputs.All(p => new FileInfo(p).Length > 100), "replace MP4 and WAV together");
             Click(PanelButton("视频"));
             await Task.Delay(60);
             snapshot("export-sidebar", scale);

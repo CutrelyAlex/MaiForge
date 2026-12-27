@@ -63,15 +63,15 @@ public sealed partial class MainWindow
         }, preferred);
         if (path == null) return null;
         if (!path.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) path += ext;
-        if (File.Exists(path) || Directory.Exists(path))
-            throw new IOException(Tr("目标已存在，请更换导出文件名。"));
+        if (Directory.Exists(path)) throw new IOException(Tr("输出路径已被文件夹占用。") + " " + path);
         return path;
     }
 
-    private async Task<string?> ChooseDestinationFolder(string title, string? preferred = null)
+    private async Task<string?> ChooseDestinationFolder(string title, string? preferred = null, bool export = false)
     {
         var directory = await ChooseFolder(title, preferred);
         if (directory == null) return null;
+        if (export && File.Exists(Path.Combine(directory, "maidata.txt"))) return directory;
         if (!Directory.EnumerateFileSystemEntries(directory).Any() && Directory.GetParent(directory) != null)
             return directory;
         var name = new TextBox { Text = SafeName() };
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
             if (leaf is "" or "." or ".." || leaf.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || leaf.EndsWith('.'))
             { hint.Text = Tr("请填写有效的文件夹名。"); return false; }
             target = Path.Combine(directory, leaf);
-            if (!File.Exists(target) && !Directory.Exists(target)) return true;
+            if (!File.Exists(target) && (export || !Directory.Exists(target))) return true;
             hint.Text = Tr("同名文件或目录已存在。请更换名称。");
             return false;
         }

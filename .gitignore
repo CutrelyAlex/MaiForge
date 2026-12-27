@@ -45,6 +45,7 @@ TestResults/
 /media/
 /models/
 /exports/
+/outputs/
 /analysis-cache/
 .maiforge/
 maidata.txt.bak

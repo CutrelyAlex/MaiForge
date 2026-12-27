@@ -2123,8 +2123,7 @@ internal partial class Program
                 await Task.Delay(80);
                 Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "谱面"));
                 await Task.Delay(80);
-                var outputFormat = exports.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemCount == 4 && c.IsEffectivelyVisible);
-                outputFormat.SelectedIndex = 2;
+                Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "ADX"));
                 var pick = exports.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
                 Click(pick);
                 await Task.Delay(100);
@@ -2134,8 +2133,11 @@ internal partial class Program
                 nextPath = adx;
                 Click(pick);
                 await Task.Delay(100);
-                Assert(exports.GetVisualDescendants().OfType<TextBlock>().Any(b => b.IsEffectivelyVisible && b.Text?.Contains("目标已存在") == true),
-                    "existing file protected");
+                Assert(exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text == adx), "existing file selectable");
+                var replace = (Task)Call("QueueOutput")!;
+                await Task.Delay(90);
+                Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "取消"));
+                await replace;
                 string chosen = Path.Combine(folder, "自选输出");
                 nextPath = chosen;
                 Click(pick);

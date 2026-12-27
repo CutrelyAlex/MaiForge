@@ -13,7 +13,7 @@ internal static class ExportWriter
         token.ThrowIfCancellationRequested();
         var source = job.Snapshot!;
         if (source.Tool is { } tool && !tool.Unchanged())
-            throw new IOException(Tr("FFmpeg 已变化，请重新加入队列。"));
+            throw new IOException(Tr("FFmpeg 已变化，请重新导出。"));
         job.CheckDestination();
         var options = job.Options;
         string staging = Path.Combine(Path.GetDirectoryName(job.Target)!, ".maiforge-" + Guid.NewGuid().ToString("N"));
@@ -76,32 +76,13 @@ internal static class ExportWriter
             token.ThrowIfCancellationRequested();
             job.CheckDestination();
             progress.Report(new(ExportStep.Publish, 99));
-            // Publication is the only non-cancellable section. Never overwrite a
-            // competing file. Roll back the first output if the second cannot move.
-            job.OutputBytes = (options.Kind == ExportKind.Folder ? Directory.GetFiles(staging) : files)
-                .Sum(file => new FileInfo(file).Length);
+            // The renderer only touches staging. Publish the complete set together.
+            if (options.Kind == ExportKind.Folder) files = Directory.GetFiles(staging);
+            job.OutputBytes = files.Sum(file => new FileInfo(file).Length);
             if (options.Kind == ExportKind.Folder && !Directory.Exists(job.Target))
                 Directory.Move(staging, job.Target);
             else
-            {
-                if (options.Kind == ExportKind.Folder) files = Directory.GetFiles(staging);
-                var moved = new List<string>();
-                try
-                {
-                    foreach (string file in files)
-                    {
-                        string target = Path.Combine(options.Kind == ExportKind.Folder ? job.Target : Path.GetDirectoryName(job.Target)!,
-                            Path.GetFileName(file));
-                        File.Move(file, target, false);
-                        moved.Add(target);
-                    }
-                }
-                catch
-                {
-                    foreach (string path in moved) File.Delete(path);
-                    throw;
-                }
-            }
+                Publish(job, files, staging);
         }
         finally
         {
@@ -114,6 +95,45 @@ internal static class ExportWriter
                 { await Task.Delay(25 << retry); }
             }
         }
+    }
+
+    private static void Publish(ExportJob job, string[] files, string staging)
+    {
+        // Keep rollback copies outside staging so a failed restore never deletes the originals.
+        var backup = staging + "-backup";
+        var written = new Stack<(string Target, string? Previous)>();
+        try
+        {
+            foreach (string file in files)
+            {
+                string target = job.Outputs.Single(path => Path.GetFileName(path) == Path.GetFileName(file));
+                string? previous = null;
+                if (File.Exists(target))
+                {
+                    if (!job.Replacements.Contains(ExportFile.Capture(target)))
+                        throw new IOException(Tr("目标已变化，请重新导出。") + " " + target);
+                    Directory.CreateDirectory(backup);
+                    previous = Path.Combine(backup, Path.GetFileName(file));
+                    File.Replace(file, target, previous);
+                }
+                else File.Move(file, target);
+                written.Push((target, previous));
+            }
+        }
+        catch
+        {
+            while (written.TryPop(out var item))
+            {
+                if (item.Previous == null) File.Delete(item.Target);
+                else File.Move(item.Previous, item.Target, overwrite: true);
+            }
+            throw;
+        }
+        finally
+        {
+            if (Directory.Exists(backup) && !Directory.EnumerateFileSystemEntries(backup).Any()) Directory.Delete(backup);
+        }
+        if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
     }
 
     private static async Task Package(ExportSnapshot source, ExportKind kind, string destination,

@@ -51,6 +51,7 @@ public sealed partial class MainWindow
         Pause(); CancelGesture();
         _looseDrafts.Clear();
         _draftRedo = null;
+        _openedSource = null;
         _editor = editor; _session = session; _source = source;
         _id = session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
         _track = track; _background = background;
@@ -162,6 +163,7 @@ public sealed partial class MainWindow
         }
         return stems.SelectMany(stem => extensions.Select(e => Path.Combine(root, stem + e))).FirstOrDefault(File.Exists);
     }
+    private string? _openedSource;
     private string? _archiveRoot;
     private SharedAsset? _archive;
     private void ReleaseArchive()
@@ -222,6 +224,7 @@ public sealed partial class MainWindow
                 _archiveRoot = temp.FullName;
                 _archive = new SharedAsset(() => CleanupArchive(temp.FullName));
                 _source = Path.GetFileName(path);
+                _openedSource = path;
                 RefreshHeader();
                 if (Drafts.Count == 0 && _track != null) Info(Tr("压缩包已打开   ·   保存时选择工程目录，原压缩包保持不变"));
             }
@@ -302,6 +305,7 @@ public sealed partial class MainWindow
         }
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
         ResetSong(editor, session, Path.GetFileName(file), decoded, background);
+        _openedSource = file;
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
@@ -423,6 +427,7 @@ public sealed partial class MainWindow
         RebindVideos(session, names);
         // Keep extracted files while video history, clipboard or audio restore can still use them.
         if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null && _previousAudio == null) ReleaseArchive();
+        _openedSource = _session.ChartPath;
         _source = "maidata.txt"; _mediaDirty = false;
         AnalyzeOn(CheckTiming.Save);
         RefreshHeader();

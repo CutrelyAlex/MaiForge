@@ -380,15 +380,15 @@ public sealed partial class MainWindow
                         return;
                     }
                     string? output = batch ? Path.Combine(folder!, Path.GetDirectoryName(Path.GetRelativePath(path, file))!, name)
-                        : await ChooseOutput(name, Path.GetDirectoryName(path));
+                        : await ChooseOutput(name, _chosenOutputDirectory ?? OutputDirectory);
                     if (output == null) return;
-                    if (File.Exists(output) || Directory.Exists(output) || _exports.Jobs.Any(j => j.Active && j.Target == output))
+                    if (batch && (File.Exists(output) || Directory.Exists(output)) || _exports.Jobs.Any(j => j.Active && j.Target == output))
                     { skipped++; continue; }
                     await SubmitExport(output, new(ExportKind.Media, Edit: edit));
                     Layout.IsEnabled = true;
                     queued++;
                 }
-                Report(Tr("已加入导出队列") + $"   {queued}   ·   " + Tr("跳过") + $"   {skipped}");
+                Report(Tr("正在导出") + $"   {queued}   ·   " + Tr("跳过") + $"   {skipped}");
             }
             catch (OperationCanceledException) { Report(Tr("已取消")); }
             catch (ArgumentException) when (invalid != null)

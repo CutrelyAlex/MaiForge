@@ -43,7 +43,25 @@ public sealed partial class MainWindow
     private IInputElement? _exportFocus;
     private Action? _refreshExport;
     private readonly Dictionary<ExportKind, string> _destinations = [];
-    private readonly Dictionary<ExportKind, string?> _exportFolders = [];
+    private static string OutputDirectory => Path.Combine(Environment.CurrentDirectory, "outputs");
+    private string? _chosenOutputDirectory;
+    private static ExportKind PathKind(ExportKind kind) => kind == ExportKind.Mp4AndWav ? ExportKind.Mp4 : kind;
+    private string Destination(ExportKind kind)
+    {
+        kind = PathKind(kind);
+        if (_destinations.TryGetValue(kind, out var selected)) return selected;
+        var stem = SafeName().Trim().TrimEnd('.');
+        if (stem.Length == 0) stem = "MaiForge";
+        string name = kind switch
+        {
+            ExportKind.Folder => stem,
+            ExportKind.Text => "maidata.txt",
+            ExportKind.Png => stem + "-cover.png",
+            ExportKind.Jpeg => stem + "-cover.jpg",
+            _ => stem + "." + kind.ToString().ToLowerInvariant()
+        };
+        return Path.Combine(_chosenOutputDirectory ?? OutputDirectory, name);
+    }
     private int _exportTab, _chartFormat, _videoSize, _videoFps;
     private bool _alsoWave, _mixAnswer = true, _mixNotes;
     private static readonly (int Width, int Height)[] Resolutions = [(1920,1080), (1280,720), (1080,1080), (720,720),
@@ -129,26 +147,20 @@ public sealed partial class MainWindow
 
     private async Task PickExportPath()
     {
-        var kind = OutputKind;
-        string? folder = _exportFolders.GetValueOrDefault(kind);
+        var kind = PathKind(OutputKind);
+        string target = Destination(kind);
+        string? folder = Path.GetDirectoryName(target);
         _exportError = null;
         try
         {
-            string? selected = kind switch
-            {
-                ExportKind.Folder => await ChooseDestinationFolder(Tr("导出谱面到文件夹"), folder),
-                ExportKind.Text => await ChooseOutput("maidata.txt", folder),
-                ExportKind.Png => await ChooseOutput(SafeName() + "-cover.png", folder),
-                ExportKind.Jpeg => await ChooseOutput(SafeName() + "-cover.jpg", folder),
-                _ => await ChooseOutput(SafeName() + (kind == ExportKind.Mp4AndWav ? ".mp4" : "." + kind.ToString().ToLowerInvariant()), folder)
-            };
+            string? selected = kind == ExportKind.Folder
+                ? await ChooseDestinationFolder(Tr("导出谱面到文件夹"), folder, export: true)
+                : await ChooseOutput(Path.GetFileName(target), folder);
             if (selected == null) return;
-            if (kind == ExportKind.Mp4AndWav && Path.Exists(Path.ChangeExtension(selected, ".wav")))
-                throw new IOException(Tr("同名 WAV 已存在，请更换名称。"));
             _destinations[kind] = selected;
-            _exportFolders[kind] = Path.GetDirectoryName(selected);
+            _chosenOutputDirectory = Path.GetDirectoryName(selected);
         }
-        catch (Exception e) { _destinations.Remove(kind); _exportError = e.Message; }
+        catch (Exception e) { _exportError = e.Message; }
         finally { _refreshExport?.Invoke(); }
     }
 
@@ -158,8 +170,7 @@ public sealed partial class MainWindow
         try
         {
             CheckDrafts();
-            if (!_destinations.ContainsKey(OutputKind)) await PickExportPath();
-            if (!_destinations.TryGetValue(OutputKind, out var target)) return;
+            var target = Destination(OutputKind);
             var (width, height) = OutputSize;
             var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : VideoFps,
                 _exportTab is 1 or 2 ? OutputMix : null, _exportTab is 0 or 4 || _rangeMode == 0 ? null : ResolveRange(),
@@ -170,8 +181,7 @@ public sealed partial class MainWindow
                 Overlay: _exportTab == 1 && _videoOverlay, Intro: OutputIntro.Duration,
                 Trailer: OutputIntro.IsPreview, Lead: OutputLead, CountBeats: UseClock, Opening: OutputIntro.Settings);
             await SubmitExport(target, options);
-            _destinations.Remove(options.Kind);
-            Info(Tr("已加入导出队列") + "   ·   " + Path.GetFileName(target));
+            Info(Tr("正在导出") + "   ·   " + Path.GetFileName(target));
         }
         catch (OperationCanceledException) { Info(Tr("已取消")); }
         catch (Exception e) { _exportError = e.Message; }
@@ -273,7 +283,7 @@ public sealed partial class MainWindow
         var location = new TextBox { IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12,
             Padding = new Thickness(6, 3), MinHeight = 27 };
         var browse = Btn(Tr("选择位置"), () => Run(PickExportPath));
-        var submit = Btn(Tr("加入队列"), () => Run(QueueOutput), true);
+        var submit = Btn(Tr("导出"), () => Run(QueueOutput), true);
         submit.MinHeight = 31;
         submit.MinWidth = 98;
         var footer = Section(problem, Pair(location, browse, "*,Auto"), Pair(summary, submit, "*,Auto"));
@@ -362,9 +372,9 @@ public sealed partial class MainWindow
                 _refreshBatch?.Invoke();
                 return;
             }
-            string? path = _destinations.GetValueOrDefault(OutputKind);
-            if (location.Text != path) { location.Text = path; location.CaretIndex = path?.Length ?? 0; }
-            ToolTip.SetTip(location, path ?? Tr("请先选择输出位置"));
+            string path = Destination(OutputKind);
+            if (location.Text != path) { location.Text = path; location.CaretIndex = path.Length; }
+            ToolTip.SetTip(location, path);
             string? reason = Drafts.Count > 0 ? Tr("请先修正以下难度的草稿 ") + string.Join("、", Drafts.Keys.Select(Difficulty)) : null;
             if (_exportTab == 0)
             {

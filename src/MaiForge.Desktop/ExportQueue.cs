@@ -61,7 +61,7 @@ internal sealed record ExportFile(string Path, long Size, DateTime Modified)
         try
         {
             if (input.Length == Size && File.GetLastWriteTimeUtc(Path) == Modified) return input;
-            throw new IOException(Tr("素材已变化，请重新加入队列。") + " " + Path);
+            throw new IOException(Tr("素材已变化，请重新导出。") + " " + Path);
         }
         catch { input.Dispose(); throw; }
     }
@@ -112,12 +112,29 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
     internal CancellationTokenSource? Stop { get; set; }
     internal void Release() { Snapshot?.Dispose(); Snapshot = null; }
 
+    // A confirmation is tied to the specific files shown, including the WAV
+    // companion. Never grant blanket permission for a directory or a retry.
+    public ExportFile[] Replacements { get; set; } = [];
+    private readonly string[]? _packagePaths = options.Kind == ExportKind.Folder ? PackagePaths(target, snapshot) : null;
+    public string[] Outputs => _packagePaths ?? Paths;
+
+    private static string[] PackagePaths(string folder, ExportSnapshot source)
+    {
+        List<string> names = ["maidata.txt"];
+        if (source.Audio != null) names.Add("track" + Path.GetExtension(source.Audio.Path).ToLowerInvariant());
+        if (source.Image != null) names.Add("bg" + Path.GetExtension(source.Image.Path).ToLowerInvariant());
+        if (source.Composition != null) names.Add("pv.mp4");
+        else if (source.Video != null) names.Add("pv" + Path.GetExtension(source.Video.Path).ToLowerInvariant());
+        return names.Select(name => Path.Combine(folder, name)).ToArray();
+    }
+
     public void CheckDestination()
     {
-        foreach (var path in Paths)
+        if (Options.Kind == ExportKind.Folder && File.Exists(Target)) throw new IOException(Tr("输出路径已被文件占用。") + " " + Target);
+        foreach (var path in Outputs)
         {
-            if (Options.Kind == ExportKind.Folder && Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any()) continue;
-            if (File.Exists(path) || Directory.Exists(path)) throw new IOException(Tr("目标已存在，请更换导出文件名。") + " " + path);
+            if (Directory.Exists(path) || File.Exists(path) && !Replacements.Contains(ExportFile.Capture(path)))
+                throw new IOException(Tr("目标已变化，请重新导出。") + " " + path);
         }
     }
 }
@@ -139,7 +156,7 @@ internal sealed class ExportQueue
         if (_closing) throw new OperationCanceledException();
         if (job.Snapshot == null || _jobs.Contains(job) && job.Active) throw new InvalidOperationException();
         job.CheckDestination();
-        if (_jobs.Any(j => j.Active && j.Paths.Intersect(job.Paths, StringComparer.OrdinalIgnoreCase).Any()))
+        if (_jobs.Any(j => j.Active && j.Outputs.Intersect(job.Outputs, StringComparer.OrdinalIgnoreCase).Any()))
             throw new IOException(Tr("此位置已有排队任务，请更换名称。"));
         _jobs.Remove(job);
         job.State = ExportState.Waiting;

@@ -64,6 +64,19 @@ public sealed partial class MainWindow
         catch { Error(Tr("剪贴板不可用，GIF 已保存。") + " " + path); }
     }
 
+    private async Task ConfirmOverwrite(ExportFile[] files)
+    {
+        if (files.Length == 0) return;
+        var paths = files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool Protected(string? path) => path != null && paths.Contains(Path.GetFullPath(path));
+        if (Protected(_session?.ChartPath) || Protected(_openedSource) || Protected(AudioPath) || Protected(_background) ||
+            Protected(VideoPath) || _editor.Video.Clips.Any(clip => Protected(clip.Source)))
+            throw new IOException(Tr("不能覆盖当前工程的源文件。"));
+        var message = Label(string.Join(Environment.NewLine, paths), 12);
+        if (await Dialog(Tr("目标已存在，是否覆盖？"), [message], Tr("取消"), Tr("覆盖")) != 2)
+            throw new OperationCanceledException();
+    }
+
     private async Task<ExportJob> SubmitExport(string path, ExportOptions options)
     {
         if (options.Edit == null) CheckDrafts();
@@ -101,6 +114,11 @@ public sealed partial class MainWindow
         {
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
             var job = new ExportJob(snapshot, options, Path.GetFullPath(path));
+            var existing = job.Outputs.Where(File.Exists).Select(p => ExportFile.Capture(p)!).ToArray();
+            if (options.Edit != null && existing.Any(f => f.Path.Equals(options.Edit.Source.Path, StringComparison.OrdinalIgnoreCase)))
+                throw new IOException(Tr("不能覆盖当前工程的源文件。"));
+            await ConfirmOverwrite(existing);
+            job.Replacements = existing;
             _exports.Add(job);
             return job;
         }

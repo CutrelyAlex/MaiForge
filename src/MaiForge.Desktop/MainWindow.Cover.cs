@@ -162,7 +162,9 @@ public sealed partial class MainWindow
         string? path = await ChooseOutput(SafeName() + "-cover.json", null);
         if (path == null) return;
         var preset = new CoverPreset(_coverLayout, _coverSize);
-        await Task.Run(() => preset.Save(path));
+        bool replace = File.Exists(path);
+        if (replace) await ConfirmOverwrite([ExportFile.Capture(path)!]);
+        await Task.Run(() => preset.Save(path, replace));
         Info(Tr("已保存封面预设") + "   ·   " + path);
     }
 
