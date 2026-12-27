@@ -202,15 +202,19 @@ internal partial class Program
             Get<List<string>>("_batchFolders").AddRange([At("One"), At("Two"), At("Three")]);
             Set("_batchOutput", At("out"));
             Set("_batchTemplate", "{folder}-{difficulty}");
-            Set("_batchWave", true);
+            Set("_alsoWave", true);
             Set("_batchCover", true);
             Set("_videoEncoder", ExportEncoder.Software);
             Set("_videoSize", 3);
             Set("_coverSize", 3);
             Set("_videoFps", 1);
             Call("SetCoverLayout", design with { Font = "" }, true, false);
-            Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "批量"));
+            Check(!pane.GetVisualDescendants().OfType<ToggleButton>().Any(b => b.Content as string == "批量"), "no separate batch tab");
+            Click(pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
+                Avalonia.Automation.AutomationProperties.GetName(b) == "批量模式"));
             await Task.Delay(100);
+            Check(Get<bool>("_batchMode") && pane.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "60 fps"),
+                "batch video settings inline");
             snapshot("publish-batch", scale);
             var template = pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Text == "{folder}-{difficulty}");
             template.Text = "{title}";
@@ -266,7 +270,7 @@ internal partial class Program
             }
             File.Copy(At("card.jpg"), At("Cover0/bg.jpg"));
             Set("_batchVideo", false);
-            Set("_batchWave", false);
+            Set("_alsoWave", false);
             await (Task)Call("CheckBatch", false)!;
             Check(Rows().Count == 16 && Rows().All(r => r.Ready), "cover-only folders");
             File.Copy(At("transparent.png"), At("Cover0/bg.jpg"), true);

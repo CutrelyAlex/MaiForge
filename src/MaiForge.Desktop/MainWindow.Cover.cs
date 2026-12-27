@@ -526,7 +526,7 @@ public sealed partial class MainWindow
         body.Children.Add(freeze);
         return () =>
         {
-            bool whole = _rangeMode == 0;
+            bool whole = BatchVideo || _rangeMode == 0;
             bool active = whole && _introSeconds > 0;
             intro.IsVisible = timing.IsVisible = clock.IsVisible = whole;
             row.IsVisible = active && _introTrailer;

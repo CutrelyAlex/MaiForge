@@ -18,13 +18,13 @@ public sealed partial class MainWindow
     private bool _leadIn = true, _freezeStart = true, _countBeats;
     private double _countdown = 2;
     private LeadIn WholeLead => _leadIn ? new(_countdown, false) : default;
-    private LeadIn OutputLead => !MovieView ? default : _rangeMode == 0
+    private LeadIn OutputLead => !MovieView ? default : (BatchVideo || _rangeMode == 0)
         ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);
-    private bool UseClock => MovieView && _rangeMode == 0 && _countBeats && ClockCues.For(Doc, Chart).Count > 0;
-    private IntroSequence OutputIntro => MovieView && _rangeMode == 0 ? new(_introSeconds, _introTrailer ? TrailerStart : null) : default;
+    private bool UseClock => MovieView && (BatchVideo || _rangeMode == 0) && _countBeats && ClockCues.For(Doc, Chart).Count > 0;
+    private IntroSequence OutputIntro => MovieView && (BatchVideo || _rangeMode == 0) ? new(_introSeconds, _introTrailer ? TrailerStart : null) : default;
     private double AfterIntro => (_band?.Start ?? 0) - OutputLead.Duration;
     private double OutputStart => AfterIntro - OutputIntro.Duration - (_trim?.Padding ?? 0);
-    private bool Ranged => ExportPane.IsVisible && _exportTab is 1 or 2 or 3;
+    private bool Ranged => !BatchVideo && ExportPane.IsVisible && _exportTab is 1 or 2 or 3;
     private double OutputVideoTime => OutputIntro.IsPreview && _outputPosition < AfterIntro
         ? OutputIntro.MediaTime(_outputPosition - OutputStart)
         : OutputLead.Frozen && _band is { } r ? Math.Max(r.Start, _outputPosition) : _outputPosition;

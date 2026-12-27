@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     private bool HasLoopRange => _loopA >= StartTime && _loopB <= Duration &&
         Math.Round(_loopB * AudioTrack.Rate) > Math.Round(_loopA * AudioTrack.Rate);
 
-    private ExportRange ResolveRange() => _rangeMode switch
+    private ExportRange ResolveRange() => (BatchVideo ? 0 : _rangeMode) switch
     {
         1 when Selection.Length > 0 => ExportRange.Selection(Selection, Duration),
         2 => HasLoopRange ? new(_loopA, _loopB) : throw new InvalidOperationException(Tr("请先设置 A/B 区间。")),

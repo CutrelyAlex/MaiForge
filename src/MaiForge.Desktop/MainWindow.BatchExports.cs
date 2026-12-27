@@ -17,7 +17,8 @@ public sealed partial class MainWindow
     private string? _batchOutput;
     private string _batchTemplate = "{folder} - {difficulty}";
     private string _batchFrame = "0";
-    private bool _batchAll = true, _batchVideo = true, _batchWave, _batchCover;
+    private bool _batchMode, _batchAll = true, _batchVideo = true, _batchCover;
+    private bool BatchVideo => _exportTab == 1 && _batchMode;
     private BatchRequest? _batchRequest;
     private Artwork? _batchSkin;
     private CancellationTokenSource? _batchStop;
@@ -45,7 +46,7 @@ public sealed partial class MainWindow
 
     private void RebuildBatch()
     {
-        if (ExportPane.IsVisible && _exportTab == 5) BuildExportPanel();
+        if (ExportPane.IsVisible && BatchVideo) BuildExportPanel();
     }
 
     private BatchRequest BatchSettings()
@@ -53,19 +54,19 @@ public sealed partial class MainWindow
         if (_batchFolders.Count == 0 || _batchOutput == null)
             throw new InvalidOperationException(Tr("请先选择来源和输出目录。"));
         if (!_batchAll && _batchDifficulties.Count == 0) throw new InvalidOperationException(Tr("请至少选择一个难度。"));
-        if (!_batchVideo && !_batchCover && !_batchWave) throw new InvalidOperationException(Tr("请至少选择一种格式。"));
+        if (!_batchVideo && !_batchCover && !_alsoWave) throw new InvalidOperationException(Tr("请至少选择一种格式。"));
         if (_batchVideo && _badRate) throw new InvalidOperationException(Tr("请检查输出码率或体积。"));
-        double at = _batchCover || _batchVideo && _introTrailer && _introSeconds > 0 ? ParseExportTime(_batchFrame) : 0;
+        double at = _batchCover ? ParseExportTime(_batchFrame) : 0;
         if (!double.IsFinite(at) || at is < 0 or > 86400) throw new ArgumentException(Tr("请输入秒数或 分:秒.毫秒。"));
         var mix = OutputMix is { } m ? m with { Detail = [.. m.Detail] } : null;
         var formats = new List<ExportOptions>();
         var (w, h) = Resolutions[_videoSize];
         if (_batchVideo) formats.Add(new(ExportKind.Mp4, w, h, VideoFps, mix, Encoder: _videoEncoder,
             Quality: _videoQuality, AudioKbps: _aacKbps, TargetMegabytes: _rateMode == 2 ? _videoTargetMB : null,
-            VideoKbps: _rateMode == 1 ? _videoRate : null, FrameSeconds: at,
+            VideoKbps: _rateMode == 1 ? _videoRate : null, FrameSeconds: TrailerStart,
             Overlay: _videoOverlay, Intro: _introSeconds, Trailer: _introTrailer,
             Lead: WholeLead, CountBeats: _countBeats));
-        if (_batchWave) formats.Add(new(ExportKind.Wav, Mix: mix, FrameSeconds: at,
+        if (_alsoWave) formats.Add(new(ExportKind.Wav, Mix: mix, FrameSeconds: TrailerStart,
             Intro: _batchVideo ? _introSeconds : 0, Trailer: _batchVideo && _introTrailer,
             Lead: _batchVideo ? WholeLead : default, CountBeats: _batchVideo && _countBeats));
         var (cw, ch) = CoverResolutions[_coverSize];
@@ -187,7 +188,6 @@ public sealed partial class MainWindow
 
     private void BuildBatchPanel(Grid layout, StackPanel body, ScrollViewer scroll)
     {
-        _refreshExport = null;
         void Footer(Control child)
         {
             var bottom = new Border { Child = child, BorderThickness = new(0, 1, 0, 0),
@@ -295,9 +295,9 @@ public sealed partial class MainWindow
         var frame = new TextBox { Text = _batchFrame, PlaceholderText = "00:00.000" };
         frame.TextChanging += (_, _) => { _batchFrame = frame.Text ?? ""; _refreshBatch?.Invoke(); };
         var time = RowOf(Tr("取帧时间"), frame);
-        ToolTip.SetTip(time, Tr("各曲共用的封面和预告起点，单位为秒。"));
+        ToolTip.SetTip(time, Tr("各曲共用的封面取帧时间，单位为秒。"));
         body.Children.Add(Pair(CoverCheck("MP4", _batchVideo, on => { _batchVideo = on; _refreshBatch?.Invoke(); }),
-            Pair(CoverCheck("WAV", _batchWave, on => { _batchWave = on; _refreshBatch?.Invoke(); }),
+            Pair(CoverCheck("WAV", _alsoWave, on => { _alsoWave = on; _refreshBatch?.Invoke(); }),
                 CoverCheck(_coverJpeg ? "JPEG" : "PNG", _batchCover, on => { _batchCover = on; _refreshBatch?.Invoke(); })), "*,2*"));
         body.Children.Add(time);
         body.Children.Add(Heading(Tr("命名模板")));
@@ -336,7 +336,7 @@ public sealed partial class MainWindow
             body.IsEnabled = output.IsEnabled = !busy;
             scan.IsVisible = !busy;
             cancel.IsVisible = busy;
-            time.IsVisible = _batchCover || _batchVideo && _introSeconds > 0 && _introTrailer;
+            time.IsVisible = _batchCover;
             try
             {
                 BatchSettings();

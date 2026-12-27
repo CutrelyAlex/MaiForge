@@ -1170,5 +1170,7 @@
   "素材": "Source",
   "重置裁切": "Reset trim",
   "倒数时长": "Countdown length",
-  "按初始 BPM 数拍，未指定 clock_count 时默认四拍。": "Uses the initial BPM. Defaults to four beats when clock_count is omitted."
+  "按初始 BPM 数拍，未指定 clock_count 时默认四拍。": "Uses the initial BPM. Defaults to four beats when clock_count is omitted.",
+  "批量模式": "Batch mode",
+  "各曲共用的封面取帧时间，单位为秒。": "Cover frame time for all songs, in seconds."
 }

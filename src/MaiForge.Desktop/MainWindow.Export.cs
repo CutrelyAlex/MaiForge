@@ -220,8 +220,8 @@ public sealed partial class MainWindow
         ShowOutputHint();
         if (_exportTab == -1) { BuildMediaPanel(); return; }
         var layout = new Grid { RowDefinitions = new RowDefinitions("42,*,Auto") };
-        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), Margin = new Thickness(10, 0) };
-        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面"), Tr("批量")];
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Margin = new Thickness(10, 0) };
+        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面")];
         for (int i = 0; i < names.Length; i++)
         {
             int index = i;
@@ -244,13 +244,27 @@ public sealed partial class MainWindow
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         layout.Children.Add(scroll);
-        if (_exportTab == 5)
+        if (_exportTab == 1)
         {
-            BuildBatchPanel(layout, body, scroll);
-            ExportPane.Child = layout;
-            UpdatePreviewAspect();
-            Redraw();
-            return;
+            var mode = CoverCheck(Tr("批量模式"), _batchMode, on =>
+            {
+                StopAudition();
+                _batchMode = on;
+                BuildExportPanel();
+            });
+            body.Children.Add(mode);
+            if (BatchVideo)
+            {
+                BuildBatchPanel(layout, body, scroll);
+                if (_batchRequest != null)
+                {
+                    ExportPane.Child = layout;
+                    UpdatePreviewAspect();
+                    Redraw();
+                    return;
+                }
+                body.Children.Add(Rule());
+            }
         }
         var summary = Label("", 12, Palette.Accent);
         var problem = Label("", 12, Palette.Warning);
@@ -266,7 +280,7 @@ public sealed partial class MainWindow
         var bottom = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Line,
             Padding = new Thickness(12, 7, 12, 9) };
         Grid.SetRow(bottom, 2);
-        layout.Children.Add(bottom);
+        if (!BatchVideo) layout.Children.Add(bottom);
 
         void Changed() { _exportError = null; _refreshExport?.Invoke(); Redraw(); }
         Control Switch(string name, bool value, Action<bool> update)
@@ -293,8 +307,11 @@ public sealed partial class MainWindow
         }
         else if (_exportTab != 4)
         {
-            body.Children.Add(Pair(Heading(Tr("范围")), header, "*,Auto"));
-            updateRange = BuildRangeControls(body, Changed);
+            if (!BatchVideo)
+            {
+                body.Children.Add(Pair(Heading(Tr("范围")), header, "*,Auto"));
+                updateRange = BuildRangeControls(body, Changed);
+            }
             if (_exportTab == 1)
             {
                 body.Children.Add(Heading(Tr("画面")));
@@ -329,7 +346,7 @@ public sealed partial class MainWindow
                 body.Children.Add(switches);
                 if (_exportTab == 1)
                 {
-                    body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
+                    if (!BatchVideo) body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
                     body.Children.Add(Heading(Tr("编码")));
                     body.Children.Add(EncodingControls(Changed));
                 }
@@ -338,6 +355,13 @@ public sealed partial class MainWindow
         SimaiDocument? shown = null;
         _refreshExport = () =>
         {
+            if (BatchVideo)
+            {
+                updateIntro?.Invoke();
+                SyncOutputRange();
+                _refreshBatch?.Invoke();
+                return;
+            }
             string? path = _destinations.GetValueOrDefault(OutputKind);
             if (location.Text != path) { location.Text = path; location.CaretIndex = path?.Length ?? 0; }
             ToolTip.SetTip(location, path ?? Tr("请先选择输出位置"));
@@ -371,8 +395,8 @@ public sealed partial class MainWindow
             else
             {
                 header.Text = Difficulty(_id) + "   " + Chart.Level;
-                updateIntro?.Invoke();
                 updateRange?.Invoke();
+                updateIntro?.Invoke();
                 try
                 {
                     var range = ResolveRange();
