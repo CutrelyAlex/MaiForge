@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
 using MaiForge.Simai;
 using static MaiForge.Core.Messages;
 
@@ -59,8 +60,27 @@ internal sealed record ExportFile(string Path, long Size, DateTime Modified)
     }
 }
 
+internal sealed record ExportVideo(VideoTrack Track, ExportFile[] Files)
+{
+    public static ExportVideo Capture(VideoTrack track) =>
+        new(track, track.Clips.Select(c => c.Source).Distinct().Select(p => ExportFile.Capture(p)!).ToArray());
+
+    public IDisposable Open()
+    {
+        List<FileStream> inputs = [];
+        var lease = new SharedAsset(() => inputs.ForEach(input => input.Dispose()));
+        try
+        {
+            foreach (var file in Files) inputs.Add(file.Open());
+            return lease;
+        }
+        catch { lease.Dispose(); throw; }
+    }
+}
+
 internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
-    AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive) : IDisposable
+    AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive,
+    ExportVideo? Composition, double PackageEnd) : IDisposable
 {
     public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
 }

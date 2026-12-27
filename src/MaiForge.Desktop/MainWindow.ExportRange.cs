@@ -175,7 +175,7 @@ public sealed partial class MainWindow
     private bool ShowBand => ExportPane.IsVisible && _exportTab > 0 && _rangeMode > 0 && _band.HasValue;
     private Drag? RangeHandle(Point p)
     {
-        if (!ShowBand || p.X < Gutter || p.Y < Ruler || p.Y >= Top) return null;
+        if (!ShowBand || p.X < Gutter || p.Y < Ruler || p.Y >= AudioBottom) return null;
         var range = _band!.Value;
         double a = Math.Abs(X(range.Start) - p.X), b = Math.Abs(X(range.End) - p.X);
         return Math.Min(a, b) <= 8 ? a < b ? Drag.InPoint : Drag.OutPoint : null;
@@ -196,18 +196,18 @@ public sealed partial class MainWindow
         float left = X(range.Start), right = X(range.End);
         const uint color = 0xFFBF72;
         ink.Box(left, Ruler, right - left, height - Ruler, 0x13FFB561);
-        ink.Box(left, Top - 3, right - left, 3, color);
+        ink.Box(left, AudioBottom - 3, right - left, 3, color);
         foreach (float x in new[] { left, right })
         {
             ink.Line(new(x, Ruler), new(x, height), color, 1.3f);
-            ink.Box(x - 5, Top - 18, 10, 18, color, 2);
-            ink.Line(new(x, Top - 14), new(x, Top - 5), 0x483828, 1.5f);
+            ink.Box(x - 5, AudioBottom - 18, 10, 18, color, 2);
+            ink.Line(new(x, AudioBottom - 14), new(x, AudioBottom - 5), 0x483828, 1.5f);
         }
     }
 
     private bool ShareMenu(Point point)
     {
-        if (point.X < Gutter || point.Y < Ruler || point.Y >= Top) return false;
+        if (point.X < Gutter || point.Y < Ruler || point.Y >= AudioBottom) return false;
         double time = Time(point.X);
         ExportRange range;
         if (ShowBand && _band is { } band && time >= band.Start && time < band.End) range = band;

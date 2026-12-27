@@ -79,10 +79,11 @@ public sealed partial class MainWindow
         if (_applyingProperty || _chain?.Preview.Parent != null) return;
         ClearShapePreview();
         _projectInputs = null;
+        _updateVideoPanel = null;
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
         InspectorFooter.IsVisible = false;
-        Properties.IsVisible = _selected.Count > 0 || _tool is not (Tool.Select or Tool.Pan or Tool.Erase);
+        Properties.IsVisible = _videoSelection != null || _selected.Count > 0 || _tool is not (Tool.Select or Tool.Pan or Tool.Erase);
         if (_chain != null) { ChainPanel(_chain); return; }
         if (!explicitBatch && !Properties.IsVisible)
         {
@@ -93,6 +94,7 @@ public sealed partial class MainWindow
         }
         if (_tab == 1) { BatchPanel(); return; }
         if (_tab == 2) { SongPanel(); return; }
+        if (_videoSelection is { } video) { VideoPanel(video); return; }
         var items = Selection;
         if (items.Length > 1)
         {

@@ -60,7 +60,11 @@ public sealed partial class MainWindow
     {
         CheckDrafts();
         if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
-        var needs = options.Needs(AudioPath, _pendingAudio != null, VideoPath != null);
+        bool hasVideo = VideoPath != null && !_editor.Video.Hidden;
+        bool compose = options.Package && hasVideo && (_editor.Video.Visible ? !_editor.Video.CanCopy :
+            !Path.GetExtension(VideoPath!).Equals(".mp4", StringComparison.OrdinalIgnoreCase));
+        var needs = options.Needs(AudioPath, _pendingAudio != null, hasVideo);
+        if (compose) needs |= MediaFeature.Video | MediaFeature.H264;
         if (needs != MediaFeature.None && !_components.Ready(needs))
         {
             var enabled = Layout.IsEnabled;
@@ -68,17 +72,22 @@ public sealed partial class MainWindow
             finally { Layout.IsEnabled = enabled; }
         }
         CheckDrafts();
+        if (hasVideo && (options.Video || compose) && !_editor.Video.Visible)
+            await SetVideo(VideoPath);
         // Freeze the same whole-song duration the sidebar displays, even for
         // a silent GIF. A pending audio stream is measured after decoding.
         if (!options.Chart && options.Range == null && (_pendingAudio == null || options.Kind == ExportKind.Gif))
-            options = options with { Range = ExportRange.Whole(_scene, _track) };
+            options = options with { Range = new(0, Duration) };
         bool sound = !options.Chart && options.Kind != ExportKind.Gif;
         var audio = ExportFile.Capture(options.Package ? AudioPath : sound ? _pendingAudio : null);
         var image = ExportFile.Capture(options.Package ? _background : null);
-        var video = ExportFile.Capture(options.Package || options.Video ? VideoPath : null);
-        var snapshot = new ExportSnapshot(Doc, _id, _display, options.Video ? _art.Snapshot() : null,
+        var video = ExportFile.Capture(options.Package && !compose && hasVideo ? VideoPath : null);
+        var composition = (compose || options.Video && hasVideo) ? ExportVideo.Capture(_editor.Video) : null;
+        double end = compose ? Math.Max(_editor.Video.Clips[^1].EndMs / 1000d,
+            Math.Max(_track?.Duration ?? 0, (double)Doc.Difficulties.SelectMany(d => d.Notes).Select(n => n.EndSeconds).DefaultIfEmpty().Max() + 1)) : 0;
+        var snapshot = new ExportSnapshot(Doc, _id, _display, options.Video || compose ? _art.Snapshot() : null,
             sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
-            audio != null || image != null || video != null ? _archive?.Retain() : null);
+            audio != null || image != null || video != null || composition != null ? _archive?.Retain() : null, composition, end);
         try
         {
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };

@@ -21,12 +21,23 @@ internal static class ExportWriter
         try
         {
             var files = job.Paths.Select(path => Path.Combine(staging, Path.GetFileName(path))).ToArray();
+            using var videos = source.Composition?.Open();
             if (options.Chart)
+            {
+                if (source.Composition is { } composition)
+                {
+                    string path = Path.Combine(staging, "rendered.mp4");
+                    await VideoExporter.Render(path, null, source.Display, source.Art!, composition.Track, null,
+                        new(ExportKind.Mp4, 1280, 720, 60), new(0, source.PackageEnd),
+                        percent => progress.Report(new(ExportStep.Render, percent * 90 / 100)), token, source.Tool!);
+                    source = source with { Video = ExportFile.Capture(path) };
+                }
                 await Package(source, options.Kind, options.Kind == ExportKind.Folder ? staging : files[0], progress, token);
+                if (source.Composition != null) File.Delete(source.Video!.Path);
+            }
             else
             {
                 using var audio = source.Audio?.Open();
-                using var video = source.Video?.Open();
                 var track = source.Track;
                 if (audio != null) track = await AudioTrack.Load(audio.Name, source.Tool!, token);
                 var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
@@ -43,7 +54,7 @@ internal static class ExportWriter
                 {
                     int start = wave == null ? 0 : 10;
                     token.ThrowIfCancellationRequested();
-                    await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, video?.Name,
+                    await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, source.Composition?.Track,
                         wave, options, range, value => progress.Report(new(ExportStep.Render, start + value * (99 - start) / 100)),
                         token, source.Tool!);
                 }
@@ -82,8 +93,15 @@ internal static class ExportWriter
     private static async Task Package(ExportSnapshot source, ExportKind kind, string destination,
         IProgress<ExportProgress> progress, CancellationToken token)
     {
-        progress.Report(new(ExportStep.Package, 0));
-        var bytes = source.Document.GetEncodedBytes();
+        int start = source.Composition != null ? 90 : 0;
+        progress.Report(new(ExportStep.Package, start));
+        var document = source.Document;
+        if (kind != ExportKind.Text && System.Text.RegularExpressions.Regex.IsMatch(document.Text, @"(?im)^[ \t]*&video[ \t]*="))
+        {
+            var name = source.Video == null ? "" : "pv" + Path.GetExtension(source.Video.Path).ToLowerInvariant();
+            document = SimaiDocument.Parse(ChartEdit.Field(document.Text, "video", name), document.HasUtf8Bom);
+        }
+        var bytes = document.GetEncodedBytes();
         if (kind == ExportKind.Text)
         {
             await File.WriteAllBytesAsync(destination, bytes, token);
@@ -134,7 +152,7 @@ internal static class ExportWriter
             {
                 await output.WriteAsync(buffer.AsMemory(0, count), token);
                 written += count;
-                int percent = (int)(written * 99d / total);
+                int percent = start + (int)(written * (99d - start) / total);
                 if (percent != last) progress.Report(new(ExportStep.Package, last = percent));
             }
         }

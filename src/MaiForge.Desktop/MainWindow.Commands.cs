@@ -115,7 +115,7 @@ public sealed partial class MainWindow
         var view = MenuGroup(Tr("视图"), (Tr("#工作区"), () => { }), (Tr("保存为启动布局"), SaveLayout), (Tr("恢复默认布局"), ResetLayoutNow),
             (Tr("#预览与轨道"), () => { }), (Tr("全屏预览     F11"), ToggleFull),
             (Tr("恢复默认轨道宽度"), ResetLaneHeight),
-            (Tr("显示所有轨道并解锁"), () => { _locked.Clear(); _hidden.Clear(); RefreshBatch(); Redraw(); }));
+            (Tr("显示所有轨道并解锁"), () => { _locked.Clear(); _hidden.Clear(); _videoLocked = false; if (_editor.Video.Hidden) ToggleVideoVisibility(); else if (_videoSelection != null) RefreshInspector(); RefreshBatch(); Redraw(); }));
         view.Items.Insert(1, LayoutMenu());
         MenuGroup(Tr("配置"), (Tr("MaiForge 设置"), () => Run(StudioPreferences)), (Tr("#预览"), () => { }), (Tr("预览设置"), () => Run(Preferences)), (Tr("音量设置"), () => Run(VolumeSettings)),
             (Tr("#音符皮肤"), () => { }), (Tr("默认"), () => ApplySkin(LocalMedia.Installed("默认"))),
@@ -142,6 +142,7 @@ public sealed partial class MainWindow
     private void SetTool(Tool tool)
     {
         CancelGesture();
+        _videoSelection = null;
         _tool = tool;
         for (int i = 0; i < _buttons.Count; i++) _buttons[i].IsChecked = (int)tool == i;
         ToolLabel.Text = "◎   " + _names[(int)tool];
@@ -327,6 +328,7 @@ public sealed partial class MainWindow
             Key.S => () => Run(() => SaveProject(shift)),
             Key.O => () => Run(Open),
             Key.N => () => Run(NewSong),
+            Key.K when _videoSelection != null => SplitVideo,
             Key.Z => () => History(shift),
             Key.Y => () => History(true),
             Key.A => SelectAll,

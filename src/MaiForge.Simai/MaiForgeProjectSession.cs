@@ -36,6 +36,18 @@ public sealed class MaiForgeProjectSession
         ProjectFile = ProjectFile with { AudioFile = audio, BackgroundFile = background, VideoFile = video };
     }
 
+    public void SetVideoTrack(VideoTrack? track)
+    {
+        if (track != null)
+        {
+            foreach (var c in track.Validate().Clips)
+                if (c.Source.IndexOfAny(['/', '\\', ':']) >= 0 || c.Source is "." or ".." ||
+                    c.Source.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new ArgumentException(Tr("工程素材需在工程目录内。"));
+        }
+        ProjectFile = ProjectFile with { VideoTrack = track };
+    }
+
     public void SetMeter(TimeSignature meter)
     {
         if (!meter.IsValid()) throw new ArgumentOutOfRangeException(nameof(meter));

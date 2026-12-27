@@ -11,10 +11,11 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
+    private enum Drag { VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
+        public VideoClip? Video;
         public Point To = From;
         public bool PaintTap = Mods.HasFlag(KeyModifiers.Shift);
         public int MarkerIndex = -1;
@@ -141,9 +142,10 @@ public sealed partial class MainWindow
                     {
                         var pos = e.GetPosition(surface);
                         HoverWarning(WarningAt(pos));
+                        HoverVideo(pos);
                         SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
-                        bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < Top;
-                        surface.Cursor = RangeHandle(pos) != null || overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
+                        bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < AudioBottom;
+                        surface.Cursor = VideoHit(pos).Mode is Drag.VideoLeft or Drag.VideoRight || RangeHandle(pos) != null || overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
                         if (overAudio && !_overAudio) Info(Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
                         _overAudio = overAudio;
                     }
@@ -158,7 +160,12 @@ public sealed partial class MainWindow
                     Field.InvalidateVisual();
                     return;
                 }
-                if (g.Mode is Drag.InPoint or Drag.OutPoint && _band is { } range)
+                if (g.Mode is Drag.VideoMove or Drag.VideoLeft or Drag.VideoRight)
+                {
+                    var clip = DragVideo(g);
+                    Info(Clock(clip.StartMs / 1000d) + "   —   " + Clock(clip.EndMs / 1000d) + "    ·    " + clip.DurationMs + " ms");
+                }
+                else if (g.Mode is Drag.InPoint or Drag.OutPoint && _band is { } range)
                 {
                     var current = AdjustRange(g, range);
                     Info(Clock(current.Start) + "   —   " + Clock(current.End));
@@ -320,6 +327,11 @@ public sealed partial class MainWindow
             if (!field) { Info(Tr("正在绘制连续星星，Enter 确认，Esc 取消")); return; }
             if (Local(p).Length is < 320 or > 578 || !left) return;
         }
+        if (!field && InVideo(p) && (left || right) && !_preview && !ExportPane.IsVisible && (p.X < Gutter || _tool != Tool.Pan))
+        {
+            PressVideo(p, e, right);
+            return;
+        }
         if (!field && right && ShareMenu(p)) return;
         if (!field && left && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && RangeHandle(p) is { } handle)
         {
@@ -358,6 +370,7 @@ public sealed partial class MainWindow
         }
         if (!field && p.X < Gutter)
         {
+            if (InVideo(p)) return;
             if (p.Y < Ruler) return;
             int row = Row(p.Y);
             if (row > Rows) return;
@@ -381,7 +394,7 @@ public sealed partial class MainWindow
         }
         Drag mode;
         Hit? hit = null;
-        if (!field && p.Y >= Ruler && p.Y < Top && _track != null && left
+        if (!field && p.Y >= Ruler && p.Y < AudioBottom && _track != null && left
             && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
             PauseAndUpdate(false);
@@ -418,7 +431,7 @@ public sealed partial class MainWindow
         }
         else if (!field && (p.Y < Top || _preview))
         {
-            if (p.Y >= Ruler && p.Y < Top && _track == null) { Run(Import); return; }
+            if (p.Y >= Ruler && p.Y < AudioBottom && _track == null) { Run(Import); return; }
             PauseAndUpdate(false); Seek(origin + (p.X - Gutter) / _pps, false); mode = Drag.Scrub;
         }
         else
@@ -476,6 +489,12 @@ public sealed partial class MainWindow
     private void Release(Gesture g)
     {
         if (g.Revision != _editor.Revision) throw new InvalidOperationException(Tr("谱面已更新，请重新操作。"));
+        if (g.Mode is Drag.VideoMove or Drag.VideoLeft or Drag.VideoRight)
+        {
+            var nextClip = DragVideo(g);
+            if (nextClip != g.Video) CommitVideo(_editor.Video.Replace(g.Video, nextClip), nextClip);
+            return;
+        }
         var a = g.From; var b = g.To;
         bool drag = Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 4;
         var area = new Rect(a, b).Normalize();

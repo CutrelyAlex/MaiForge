@@ -290,7 +290,7 @@ public sealed partial class MainWindow
     // A separate row along the bottom of the waveform keeps purple markers and tempo changes draggable.
     private MuriIssue? WarningAt(Point p)
     {
-        if (!_showWarnings || _pendingText || p.X < Gutter || Math.Abs(p.Y - (Top - 8)) > 7) return null;
+        if (!_showWarnings || _pendingText || p.X < Gutter || Math.Abs(p.Y - (AudioBottom - 8)) > 7) return null;
         return _warnings.Where(x => Math.Abs(X(x.Time) - p.X) <= 8).MinBy(x => Math.Abs(X(x.Time) - p.X));
     }
 
@@ -310,9 +310,9 @@ public sealed partial class MainWindow
             if (x < Gutter || x > width) continue;
             uint noteAccent = issue.Informational ? 0x83CFFFu : issue.Caution ? 0xF2A039u : 0xEB495Bu;
             uint fill = issue.Informational ? 0x40304455u : issue.Caution ? 0x50391Du : 0x43151Eu;
-            d.Ring(new(x, Top - 8), 7, fill);
-            d.Ring(new(x, Top - 8), 6, noteAccent);
-            d.Label(issue.Informational ? "i" : "!", new(x, Top - 8), 11, 0xFFFFFF);
+            d.Ring(new(x, AudioBottom - 8), 7, fill);
+            d.Ring(new(x, AudioBottom - 8), 6, noteAccent);
+            d.Label(issue.Informational ? "i" : "!", new(x, AudioBottom - 8), 11, 0xFFFFFF);
         }
         if (_hoverWarning is not { } item || width < Gutter + 265) return;
         float left = Math.Clamp(X(item.Time) - 130, Gutter + 2, width - 262);

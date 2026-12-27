@@ -324,6 +324,13 @@ internal partial class Program
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
                 }
+                if (args.Contains("--video-track"))
+                {
+                    await CheckVideoLane(w, Snapshot, scale, path => nextPath = path, (a,b) => Gesture(timeline, a, b));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--exports"))
                 {
                     await CheckExports(w, Snapshot, scale, path => nextPath = path, (a, b) => Gesture(timeline, a, b));
@@ -1991,7 +1998,7 @@ internal partial class Program
                     foreach (var a in new[] { "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=7", "-c:v", "libx264", bgPath }) proc.ArgumentList.Add(a);
                     using var background = System.Diagnostics.Process.Start(proc)!;
                     await background.WaitForExitAsync();
-                    Call("SetVideo", bgPath);
+                    await (Task)Call("SetVideo", bgPath)!;
                     Call("Seek", 1.6, true); await Task.Delay(600);
                     Snapshot("background");
                 }

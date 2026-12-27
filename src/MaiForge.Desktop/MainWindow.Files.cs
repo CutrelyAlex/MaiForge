@@ -54,6 +54,10 @@ public sealed partial class MainWindow
         _track = track; _background = background;
         _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
+        _savedVideo = VideoTrack.Empty;
+        _videoSelection = _videoCopy = null;
+        _videoCollapsed = _videoLocked = false;
+        ClearThumbnails();
         _art.LoadBackground(null);
         _art.SetVideo(null);
         ReleaseArchive();
@@ -94,7 +98,7 @@ public sealed partial class MainWindow
         await RequireMedia(MediaFeature.Audio);
         Info(Tr("解码音频并生成波形…"));
         var audio = await AudioTrack.Load(path, _components.Tool);
-        if (blank || _session == null && !_editor.IsDirty && _source == "新工程")
+        if (blank || _session == null && !_editor.IsDirty && !VideoDirty && _source == "新工程")
         {
             var text = ChartEdit.Field(Blank, "title", Path.GetFileNameWithoutExtension(path));
             ResetSong(new(SimaiDocument.Parse(text)), null, "新工程", audio, null);
@@ -130,32 +134,16 @@ public sealed partial class MainWindow
     private bool SquarePreview => HasExportFrame && OutputSize.Width == OutputSize.Height;
     private void UpdatePreviewAspect()
     {
-        if (_art.Video is { } video && video.Square != SquarePreview && _components.Active is not null) SetVideo(video.Path);
+        if (_art.Video is { } video && video.Square != SquarePreview && _components.Active is not null) RefreshVideo(true);
     }
 
-    private void SetVideo(string? file)
-    {
-        _art.SetVideo(file == null ? null : new BackgroundPreview(file, _components.Tool, Field.InvalidateVisual, Error, SquarePreview));
-        _pendingVideo = null;
-        _art.Video?.Seek(_seconds);
-    }
     private async Task ReloadBackground()
     {
         if (VideoPath != null) await RequireMedia(MediaFeature.Video);
         _art.LoadBackground(_background);
-        SetVideo(VideoPath);
+        await SetVideo(VideoPath);
         Redraw();
     }
-    private async Task BackgroundVideo()
-    {
-        var file = await ChooseFile(Tr("导入背景视频（仅画面）"), VideoExtensions);
-        if (file == null) return;
-        await RequireMedia(MediaFeature.Video);
-        SetVideo(file); _mediaDirty = true;
-        Redraw(); RefreshHeader();
-        Info(Tr("已载入背景视频。关闭判定区可查看完整背景。"));
-    }
-
     private static string? ResolveMedia(string root, string? name, string[] extensions, params string[] stems)
     {
         if (name != null)
@@ -289,7 +277,9 @@ public sealed partial class MainWindow
             }
         }
         var background = ResolveMedia(root, session?.ProjectFile.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
-        var video = ResolveMedia(root, session?.ProjectFile.VideoFile, VideoExtensions, "pv", "bg", "bga");
+        var clips = ReadVideoTrack(root, session?.ProjectFile);
+        var video = clips == null ? ResolveMedia(root, session?.ProjectFile.VideoFile, VideoExtensions, "pv", "bg", "bga")
+            : clips.Clips.FirstOrDefault()?.Source;
         Layout.IsEnabled = false;
         AudioTrack? decoded = null;
         string? warning = null;
@@ -309,8 +299,14 @@ public sealed partial class MainWindow
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
         if (decoded == null) _pendingAudio = audio;
-        if (loadMedia) SetVideo(video);
-        else _pendingVideo = video;
+        if (clips != null) _editor.BindVideo(_savedVideo = clips);
+        _pendingVideo = video;
+        if (loadMedia && video != null)
+        {
+            try { await SetVideo(video); }
+            catch (IOException ex) { warning = ex.Message; }
+        }
+        else UpdateLaneScroll();
         RefreshHeader();
         if (drafts.Count > 0)
         {
@@ -369,6 +365,7 @@ public sealed partial class MainWindow
     {
         CheckDrafts();
         var session = _session;
+        var names = new Dictionary<string, string>();
         if (target != null)
         {
             RequireEmpty(target);
@@ -379,9 +376,9 @@ public sealed partial class MainWindow
                 await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), Doc.GetEncodedBytes());
                 var audio = await StageMedia(AudioPath, staging, "track");
                 var bg = await StageMedia(_background, staging, "bg");
-                var video = await StageMedia(VideoPath, staging, "pv");
                 var next = await MaiForgeProjectSession.OpenAsync(staging);
-                next.SelectDifficulty(_id); next.SetMedia(audio, bg, video);
+                next.SelectDifficulty(_id);
+                await StageVideos(next, audio, bg, names);
                 next.SetMeter(_meter);
                 next.SetTimeline(_marks, _loopA, _loopB);
                 await next.SaveAsync();
@@ -399,12 +396,11 @@ public sealed partial class MainWindow
             session.SelectDifficulty(_id);
             session.SetMeter(_meter);
             session.SetTimeline(_marks, _loopA, _loopB);
-            if (_mediaDirty)
+            if (_mediaDirty || VideoDirty)
             {
                 string? audio = AudioPath == null ? session.ProjectFile.AudioFile : await StageMedia(AudioPath, session.RootDirectory, "track");
                 string? bg = _background == null ? session.ProjectFile.BackgroundFile : await StageMedia(_background, session.RootDirectory, "bg");
-                string? video = VideoPath == null ? session.ProjectFile.VideoFile : await StageMedia(VideoPath, session.RootDirectory, "pv");
-                session.SetMedia(audio, bg, video);
+                await StageVideos(session, audio, bg, names);
             }
             await session.SaveAsync();
         }
@@ -414,26 +410,11 @@ public sealed partial class MainWindow
             _track = _track with { Path = Path.Combine(session.RootDirectory, name) };
         if (_pendingAudio != null && session.ProjectFile.AudioFile is { } soundFile)
             _pendingAudio = Path.Combine(session.RootDirectory, soundFile);
-        if (_pendingVideo != null && session.ProjectFile.VideoFile is { } videoFile)
-            _pendingVideo = Path.Combine(session.RootDirectory, videoFile);
         if (_background != null && session.ProjectFile.BackgroundFile is { } image)
             _background = Path.Combine(session.RootDirectory, image);
-        if (_art.Video is { } previous && session.ProjectFile.VideoFile is { } clip)
-        {
-            var savedVideo = Path.Combine(session.RootDirectory, clip);
-            if (!string.Equals(previous.Path, savedVideo, StringComparison.OrdinalIgnoreCase))
-            {
-                // A save must still succeed if the preview executable disappeared or changed.
-                if (_components.Ready(MediaFeature.Video)) SetVideo(savedVideo);
-                else
-                {
-                    _art.SetVideo(null);
-                    _pendingVideo = savedVideo;
-                }
-                if (_archiveRoot != null) await previous.Completion;
-            }
-        }
-        ReleaseArchive();
+        RebindVideos(session, names);
+        // A removed archive clip may still be referenced by Undo. Keep its lease until the next song.
+        if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null) ReleaseArchive();
         _source = "maidata.txt"; _mediaDirty = false;
         AnalyzeOn(CheckTiming.Save);
         RefreshHeader();

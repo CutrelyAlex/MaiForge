@@ -85,11 +85,12 @@ public sealed partial class MainWindow : Window
     private SimaiNote[] Selection { get; set; } = [];
     private void SyncSelection(bool clear = false)
     {
+        _videoSelection = null;
         _selected.Clear();
         if (!clear) _selected.UnionWith(_editor.Selected);
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
     }
-    private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || _mediaDirty || _pendingText || Drafts.Count > 0;
+    private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText || Drafts.Count > 0;
     private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
     private Beat CursorBeat => SnapAt(_seconds);
@@ -190,7 +191,7 @@ public sealed partial class MainWindow : Window
             _timer.Stop(); _debounce.Stop(); _autosave.Stop();
             _audioCursor.Dispose();
             _exports.Clear();
-            _transport.Dispose(); _art.Dispose(); ReleaseArchive();
+            _transport.Dispose(); ClearThumbnails(); _art.Dispose(); ReleaseArchive();
         };
     }
 
@@ -267,8 +268,9 @@ public sealed partial class MainWindow : Window
     private void UpdateCursor(bool follow = true)
     {
         _editor.CursorSeconds = _seconds;
+        _updateVideoPanel?.Invoke();
         TrackPlayback();
-        _art.Video?.Seek(_seconds);
+        _art.Video?.Seek(_editor.Video, _seconds, _transport.Running);
         var (bar, pulse) = _meter.Locate(Chart.Tempo.BeatAtSeconds((decimal)_seconds));
         MeasureText.Text = Fmt($"第 {bar} 小节  ·  {pulse:0.###} 拍    {_meter}");
         Bpm.Text = $"{Chart.Tempo.TempoAtSeconds((decimal)_seconds).Bpm:0.###} BPM";

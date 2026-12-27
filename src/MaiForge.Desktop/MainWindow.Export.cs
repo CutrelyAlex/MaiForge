@@ -289,9 +289,11 @@ public sealed partial class MainWindow
                 details.Text = _chartFormat switch
                 {
                     2 => Tr("含 maidata.txt、chart.json 和已载入素材。保留 MP3 和 OGG，其他音频转为 OGG。"),
-                    3 => Tr("仅输出所有难度的 Simai 文本。"),
+                    3 => Tr("仅输出所有难度的 Simai 文本，不含媒体剪辑。"),
                     _ => Tr("包含 maidata.txt 和已载入素材，不含编辑器草稿。")
                 };
+                if (_chartFormat != 3 && _editor.Video.Visible && !_editor.Video.CanCopy)
+                    details.Text += "  " + Tr("视频轨将合成为静音 pv.mp4。");
             }
             else
             {

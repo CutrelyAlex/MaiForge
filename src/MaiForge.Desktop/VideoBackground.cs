@@ -1,73 +1,109 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia.Threading;
+using MaiForge.Core;
 using SkiaSharp;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
-/// <summary>Forward decoder for local background video. Seeks restart decoding at the requested frame.</summary>
-internal sealed class BackgroundReader(string path, int width, int height, int fps, Ffmpeg tool, double origin = 0) : IDisposable
+// A single forward decoder serves all clips. Seek to the preceding keyframe and
+// keep preroll timestamps until fps selects the last frame at or before time 0.
+internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg tool) : IDisposable
 {
     private Process? _decoder;
-    private int _frame = -1;
-    private bool _end;
+    private int _frame;
+    private double _origin;
+    private VideoClip? _clip;
     private readonly byte[] _pixels = new byte[width * height * 4];
     private Task<string>? _log;
-    private bool _hasFrame;
-    public void Read(int frame, SKBitmap bitmap, CancellationToken cancel)
+    private bool _end;
+
+    public static async Task<long> DurationMs(string path, Ffmpeg tool)
+    {
+        using var p = tool.Start(["-hide_banner", "-nostdin", "-i", path, "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"]);
+        var errors = p.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var stop = timeout.Token.Register(() => Ffmpeg.Stop(p));
+        await p.WaitForExitAsync();
+        var match = Regex.Match(await errors, @"Duration:\s*(\d+):(\d+):(\d+\.\d+)");
+        double Part(int i) => double.Parse(match.Groups[i].Value, CultureInfo.InvariantCulture);
+        if (p.ExitCode == 0 && match.Success && (Part(1) * 3600 + Part(2) * 60 + Part(3)) * 1000 is > 0 and <= int.MaxValue and var ms)
+            return (long)Math.Round(ms);
+        throw new IOException(Tr("无法读取背景视频时长。") + " " + Path.GetFileName(path));
+    }
+
+    private string Scale(VideoClip clip) => clip.Sizing == VideoSizing.Fit
+        ? $"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black"
+        : $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}";
+
+    public bool Read(VideoSample sample, SKBitmap bitmap, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        if (origin < 0) frame = Math.Max(0, frame + (int)Math.Floor(origin * fps));
-        if (_decoder == null || frame < _frame || frame > _frame + fps)
+        if (sample.Clip is not { } clip)
+        {
+            if (_decoder != null) Dispose();
+            if (sample.Black) bitmap.Erase(SKColors.Black);
+            return sample.Black;
+        }
+        double position = (sample.SourceTime - _origin) * fps;
+        int frame = (int)Math.Round(position);
+        if (_decoder == null || _clip != clip || frame < _frame || frame > _frame + fps || Math.Abs(frame - position) > .0001)
         {
             Dispose();
+            _origin = sample.SourceTime;
+            _clip = clip;
             _end = false;
-            _hasFrame = false;
-            _frame = frame - 1;
-            decimal time = (decimal)Math.Max(0, origin) + (decimal)frame / fps;
-            _decoder = tool.Start(["-v", "error", "-nostdin", "-ss", MaiForge.Simai.Notation.Decimal(Math.Max(0, time)),
-                "-threads", "2", "-filter_threads", "2", "-i", path, "-an", "-vf", $"fps={fps}:round=up,scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
-                "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
+            _frame = -1;
+            frame = 0;
+            _decoder = tool.Start(["-v", "error", "-nostdin", "-noaccurate_seek", "-ss", _origin.ToString("0.######", CultureInfo.InvariantCulture),
+                "-threads", "2", "-filter_threads", "2", "-i", clip.Source, "-map", "0:V:0", "-an", "-vf",
+                $"fps={fps}:start_time=0:round=up:eof_action=pass,{Scale(clip)}", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
             _log = _decoder.StandardError.ReadToEndAsync();
         }
         using var stop = cancel.Register(() => Ffmpeg.Stop(_decoder));
         while (!_end && _frame < frame)
         {
             cancel.ThrowIfCancellationRequested();
-            var stream = _decoder.StandardOutput.BaseStream;
-            var count = stream.ReadAtLeast(_pixels, _pixels.Length, false);
+            int count = _decoder.StandardOutput.BaseStream.ReadAtLeast(_pixels, _pixels.Length, false);
             if (count != _pixels.Length)
             {
                 cancel.ThrowIfCancellationRequested();
                 _decoder.WaitForExit();
-                if (_decoder.ExitCode != 0) throw new IOException(Tr("背景视频解码失败 ") + _log!.GetAwaiter().GetResult());
-                // Seeking directly beyond a short PV must hold its last frame,
-                // just like decoding continuously from the beginning.
-                if (!_hasFrame)
-                {
-                    using var tail = tool.Start(["-v", "error", "-nostdin", "-sseof", "-1", "-threads", "2", "-filter_threads", "2",
-                        "-i", path, "-an", "-vf", $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
-                        "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
-                    using var kill = cancel.Register(() => Ffmpeg.Stop(tail));
-                    var errors = tail.StandardError.ReadToEndAsync();
-                    while (tail.StandardOutput.BaseStream.ReadAtLeast(_pixels, _pixels.Length, false) == _pixels.Length)
-                        _hasFrame = true;
-                    tail.WaitForExit();
-                    cancel.ThrowIfCancellationRequested();
-                    if (!_hasFrame || tail.ExitCode != 0) throw new IOException(Tr("背景视频解码失败 ") + errors.GetAwaiter().GetResult());
-                }
+                if (_decoder.ExitCode != 0 || count != 0) throw new IOException(Tr("背景视频解码失败 ") + _log!.GetAwaiter().GetResult());
+                if (_frame < 0) ReadTail(clip, cancel);
                 _end = true;
                 break;
             }
-            _hasFrame = true;
             _frame++;
         }
         if (_end) _frame = frame;
         Marshal.Copy(_pixels, 0, bitmap.GetPixels(), _pixels.Length);
         bitmap.NotifyPixelsChanged();
+        if (sample.Light < 1)
+        {
+            using var canvas = new SKCanvas(bitmap);
+            canvas.DrawColor(new SKColor(0, 0, 0, (byte)Math.Round(255 * (1 - sample.Light))), SKBlendMode.SrcOver);
+        }
+        return true;
     }
+
+    private void ReadTail(VideoClip clip, CancellationToken cancel)
+    {
+        using var tail = tool.Start(["-v", "error", "-nostdin", "-sseof", "-1", "-threads", "2", "-filter_threads", "2",
+            "-i", clip.Source, "-map", "0:V:0", "-an", "-vf", Scale(clip), "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
+        using var kill = cancel.Register(() => Ffmpeg.Stop(tail));
+        var errors = tail.StandardError.ReadToEndAsync();
+        bool found = false;
+        while (tail.StandardOutput.BaseStream.ReadAtLeast(_pixels, _pixels.Length, false) == _pixels.Length) found = true;
+        tail.WaitForExit();
+        cancel.ThrowIfCancellationRequested();
+        if (!found || tail.ExitCode != 0) throw new IOException(Tr("背景视频解码失败 ") + errors.GetAwaiter().GetResult());
+    }
+
     public void Dispose()
     {
         if (_decoder == null) return;
@@ -78,43 +114,49 @@ internal sealed class BackgroundReader(string path, int width, int height, int f
     }
 }
 
-/// <summary>One decoder and at most one pending preview request. Slow frames cannot block chart editing.</summary>
+// Coalesce seeks. Never wait for a decoder on the UI thread.
 internal sealed class BackgroundPreview : IDisposable
 {
     private readonly CancellationTokenSource _cancel = new();
-    public Task Completion { get; }
     private readonly SemaphoreSlim _request = new(0, 1);
-    private int _wanted = -1;
+    private sealed record Request(VideoSample Sample, bool Playing);
+    private Request? _wanted;
     private bool _disposed;
+    public Task Completion { get; }
     public SKBitmap? Current { get; private set; }
-    public string Path { get; }
     public bool Square { get; }
-    public BackgroundPreview(string path, Ffmpeg tool, Action redraw, Action<string> error, bool square = false)
+
+    public BackgroundPreview(Ffmpeg tool, Action redraw, Action<string> error, bool square)
     {
-        Path = path;
         Square = square;
         int width = square ? 540 : 960;
         Completion = Task.Run(async () =>
         {
+            using var decoder = new BackgroundReader(width, 540, 30, tool);
             try
             {
-                using var decoder = new BackgroundReader(path, width, 540, 30, tool);
                 while (!_cancel.IsCancellationRequested)
                 {
                     await _request.WaitAsync(_cancel.Token);
-                    int target = Volatile.Read(ref _wanted);
+                    var target = Volatile.Read(ref _wanted)!;
                     SKBitmap? frame = new(width, 540, SKColorType.Bgra8888, SKAlphaType.Opaque);
                     try
                     {
-                        decoder.Read(target, frame, _cancel.Token);
+                        if (!decoder.Read(target.Sample, frame, _cancel.Token)) { frame.Dispose(); frame = null; }
                         await Dispatcher.UIThread.InvokeAsync(() =>
                         {
-                            if (_disposed) return;
+                            if (_disposed || target != _wanted && (!target.Playing || _wanted?.Playing != true ||
+                                target.Sample.Clip != _wanted.Sample.Clip)) return;
                             Current?.Dispose();
                             Current = frame;
                             frame = null;
                             redraw();
                         }, DispatcherPriority.Normal, _cancel.Token);
+                    }
+                    catch (IOException e)
+                    {
+                        decoder.Dispose();
+                        Dispatcher.UIThread.Post(() => { if (!_disposed) error(e.Message); });
                     }
                     finally { frame?.Dispose(); }
                 }
@@ -123,10 +165,18 @@ internal sealed class BackgroundPreview : IDisposable
             catch (Exception e) { Dispatcher.UIThread.Post(() => { if (!_disposed) error(e.Message); }); }
         });
     }
-    public void Seek(double seconds)
+
+    public void Seek(VideoTrack track, double seconds, bool playing)
     {
-        int target = (int)Math.Max(0, Math.Floor(seconds * 30));
-        if (Interlocked.Exchange(ref _wanted, target) != target && _request.CurrentCount == 0) _request.Release();
+        var target = new Request(track.Sample(playing ? Math.Floor(seconds * 30) / 30 : seconds), playing);
+        if (target == _wanted) return;
+        if (target.Sample.Clip != _wanted?.Sample.Clip || target.Sample.Black != _wanted?.Sample.Black)
+        {
+            Current?.Dispose();
+            Current = null;
+        }
+        Volatile.Write(ref _wanted, target);
+        if (_request.CurrentCount == 0) _request.Release();
     }
     public void Dispose()
     {

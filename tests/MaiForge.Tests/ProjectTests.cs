@@ -26,6 +26,23 @@ public sealed class ProjectTests : IDisposable
     private Task<MaiForgeProjectSession> Open() => MaiForgeProjectSession.OpenAsync(Root, token: _token);
 
     [Fact]
+    public async Task VideoTrackStoresOnlyRelativeNamesAndKeepsAnExplicitlyEmptyTrack()
+    {
+        var project = await Open();
+        VideoClip clip = new("pv.mp4", 1700, 2300, 400, 800);
+        Assert.Throws<ArgumentException>(() => project.SetVideoTrack(new([clip with { Source = "../a.mp4" }])));
+        Assert.Throws<ArgumentException>(() => project.SetVideoTrack(new([clip with { Source = @"..\a.mp4" }])));
+        project.SetVideoTrack(new([clip], true));
+        await project.SaveAsync(_token);
+        var saved = (await Open()).ProjectFile.VideoTrack!;
+        Assert.True(saved.Hidden);
+        Assert.Equal(clip, saved.Clips.Single());
+        project.SetVideoTrack(VideoTrack.Empty);
+        await project.SaveAsync(_token);
+        Assert.Empty((await Open()).ProjectFile.VideoTrack!.Clips);
+    }
+
+    [Fact]
     public async Task UnfinishedBodyCanBeRecoveredWithoutChangingTheSource()
     {
         var project = await Open();

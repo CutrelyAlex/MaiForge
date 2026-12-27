@@ -43,7 +43,6 @@ public sealed partial class MainWindow
     // A missing component must not turn a save-as or a ZIP export into a chart-only copy.
     private string? _pendingAudio, _pendingVideo;
     private string? AudioPath => _track?.Path ?? _pendingAudio;
-    private string? VideoPath => _art.Video?.Path ?? _pendingVideo;
 
     private static string Capabilities(MediaFeature features)
     {
@@ -240,7 +239,7 @@ public sealed partial class MainWindow
             _track = await AudioTrack.Load(_pendingAudio, _components.Tool);
             _pendingAudio = null;
         }
-        if (_pendingVideo != null) SetVideo(_pendingVideo);
+        if (_pendingVideo != null) await SetVideo(_pendingVideo);
         RefreshHeader();
         Redraw();
     }

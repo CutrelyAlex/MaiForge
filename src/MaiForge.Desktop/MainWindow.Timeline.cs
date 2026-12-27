@@ -88,7 +88,7 @@ public sealed partial class MainWindow
     private double _previousVolume = 78;
     private void ToggleMute() => Volume.Value = Volume.Value > 0 ? 0 : _previousVolume;
     private float AudioHeight => (float)Math.Clamp(Timeline.Bounds.Height * .15, 20, 51);
-    private float Top => AudioHeight + Ruler;
+    private float Top => AudioBottom + VideoHeight;
     private const float DefaultLaneHeight = 18, MinLaneHeight = 12, MaxLaneHeight = 64;
     private float RowHeight { get; set; } = DefaultLaneHeight;
     private float X(double seconds) => Gutter + (float)((seconds - _origin) * _pps);
@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         var active = Selection;
 
         float font = Math.Clamp(rh * .66f, 9, 12);
-        d.Label(Fmt($"轨道  {Rows + 1}"), new(14, Ruler / 2), 11, 0x9DA5B6, SKTextAlign.Left);
+        d.Label(Fmt($"轨道  {Rows + (VideoHeight > 0 ? 2 : 1)}"), new(14, Ruler / 2), 11, 0x9DA5B6, SKTextAlign.Left);
         c.Save();
         for (int row = 0; row <= Rows; row++)
         {
@@ -234,6 +234,10 @@ public sealed partial class MainWindow
             }
         }
         else if (_track == null) d.Label(Tr("＋   单击导入音频"), new(Gutter + 15, Ruler + AudioHeight / 2), 12, 0x98A5BD, SKTextAlign.Left);
+        c.Restore();
+        DrawVideoLane(d, width);
+        c.Save();
+        c.ClipRect(new SKRect(Gutter, 0, width, height));
         c.Save();
         c.ClipRect(new SKRect(Gutter, Top, width, height));
         float radius = Math.Min(14, rh * .31f);

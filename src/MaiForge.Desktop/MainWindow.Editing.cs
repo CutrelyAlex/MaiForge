@@ -180,8 +180,18 @@ public sealed partial class MainWindow
         }
         BeforeEdit();
         if (Drafts.Count > 0) throw new InvalidOperationException(Tr("请先修复其他难度的草稿。"));
+        var previousTrack = _editor.Video;
         var oldFirst = Doc.Metadata.FirstBeatSeconds ?? 0;
         if (!(redo ? _editor.Redo() : _editor.Undo())) return;
+        if (previousTrack != _editor.Video)
+        {
+            _videoSelection = null;
+            RefreshVideo();
+            RefreshInspector();
+            RefreshHeader();
+            Info(redo ? Tr("已重做") : Tr("已撤销"));
+            return;
+        }
         if (_editor.ActiveDifficulty is { } id) _id = id;
         double? cursor = _editor.CursorSeconds;
         double shift = (double)((Doc.Metadata.FirstBeatSeconds ?? 0) - oldFirst);
@@ -245,10 +255,23 @@ public sealed partial class MainWindow
         else
             Change(notes, moves, description);
     }
-    private void DeleteNotes() => Change(RequireNotes(), [], Tr("删除选区"));
+    private void DeleteNotes()
+    {
+        if (_videoSelection != null) DeleteVideo();
+        else Change(RequireNotes(), [], Tr("删除选区"));
+    }
     private void Copy(bool cut)
     {
+        if (_videoSelection != null)
+        {
+            if (cut && _videoLocked) return;
+            _videoCopy = _videoSelection;
+            if (cut) DeleteVideo();
+            Info(Tr("已复制视频片段"));
+            return;
+        }
         var notes = RequireNotes();
+        _videoCopy = null;
         var origin = notes.Min(n => n.SlotBeat);
         _clipboard = notes.Select(n => n.Position() with { Beat = n.SlotBeat - origin }).ToArray();
         if (cut) DeleteNotes();
@@ -256,6 +279,7 @@ public sealed partial class MainWindow
     }
     private void Paste()
     {
+        if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
         var origin = CursorBeat;
         Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区"));

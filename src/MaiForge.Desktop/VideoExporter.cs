@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using MaiForge.Core;
 using SkiaSharp;
 using static MaiForge.Core.Messages;
 
@@ -7,7 +8,7 @@ namespace MaiForge.Desktop;
 internal static class VideoExporter
 {
     // The editor's cursor and wall clock never enter this loop. Each frame is sampled independently.
-    public static async Task Render(string file, Scene scene, Display display, Artwork art, string? video, string? wave,
+    public static async Task Render(string file, Scene? scene, Display display, Artwork art, VideoTrack? video, string? wave,
         ExportOptions options, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
@@ -76,11 +77,11 @@ internal static class VideoExporter
         }
     }
 
-    private static async Task RenderFrames(Stream pipe, Scene scene, Display display, Artwork art, string? video, int width,
+    private static async Task RenderFrames(Stream pipe, Scene? scene, Display display, Artwork art, VideoTrack? video, int width,
         int height, int fps, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
         int count = range.Frames(fps);
-        using var decoder = video == null ? null : new BackgroundReader(video, width, height, fps, tool, range.Start);
+        using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
         using var backdrop = decoder == null ? new Frame(width, height) : null;
         if (backdrop != null)
         {
@@ -97,14 +98,16 @@ internal static class VideoExporter
             {
                 token.ThrowIfCancellationRequested();
                 var frame = (i & 1) == 0 ? first : second;
+                double time = range.FrameTime(i, fps);
                 if (decoder != null)
                 {
-                    // Decoder already outputs full-size BGRA. Composite directly onto this frame.
-                    decoder.Read(i, frame.Bitmap, token);
-                    Playfield.DrawBase(frame.Ink, width, height, display, null, videoReady: true);
+                    bool ready = decoder.Read(video!.Sample(time), frame.Bitmap, token);
+                    // Packages contain only the clean PV. The receiving player applies its own board and dimming.
+                    if (scene != null) Playfield.DrawBase(frame.Ink, width, height, display, ready ? null : art.Background, videoReady: ready);
+                    else if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
                 }
                 else backdrop!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
-                Playfield.DrawNotes(frame.Ink, width, height, scene, range.FrameTime(i, fps), display, art);
+                if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
                 frame.Ink.C.Flush();
 
                 // One writer at a time. While it sends this frame, render into the other buffer.

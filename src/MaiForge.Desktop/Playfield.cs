@@ -173,18 +173,23 @@ internal static partial class Playfield
         int active = 0, int target = 0, bool videoReady = false)
     {
         var c = d.C;
-        if (!videoReady) c.Clear(new SKColor(0xff131519));
+        if (!videoReady) DrawBackdrop(c, width, height, background);
+        if (videoReady || background != null)
+            c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
+        Center(c, width, height, options);
+        Board(d, options, active, target, videoReady || background != null);
+        c.Restore();
+    }
+
+    internal static void DrawBackdrop(SKCanvas c, float width, float height, SKBitmap? background)
+    {
+        c.Clear(new SKColor(0xff131519));
         if (background != null)
         {
             float ratio = Math.Max(width / background.Width, height / background.Height);
             float w = background.Width * ratio, h = background.Height * ratio;
             c.DrawBitmap(background, SKRect.Create((width - w) / 2, (height - h) / 2, w, h));
         }
-        if (videoReady || background != null)
-            c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
-        Center(c, width, height, options);
-        Board(d, options, active, target, videoReady || background != null);
-        c.Restore();
     }
 
     internal static void DrawNotes(Ink d, float width, float height, Scene scene, double seconds, Display options,
