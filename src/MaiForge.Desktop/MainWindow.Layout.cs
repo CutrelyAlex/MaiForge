@@ -34,6 +34,7 @@ public sealed partial class MainWindow
         void UpdateCaption()
         {
             bool large = WindowState == WindowState.Maximized;
+            CloseWindow.Classes.Set("maximized", large);
             WindowSizeIcon.Data = large ? restore : maximize;
             string title = large ? Tr("还原窗口") : Tr("最大化");
             AutomationProperties.SetName(MaximizeWindow, title);

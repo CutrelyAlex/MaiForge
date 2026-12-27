@@ -363,6 +363,30 @@ internal partial class Program
                     await copy;
                     Console.WriteLine("Project metadata, pending timing, undo and difficulty options OK");
                 }
+                if (args.Contains("--caption") && !OperatingSystem.IsMacOS())
+                {
+                    var close = Find<Button>("CloseWindow");
+                    var restore = Find<Button>("MaximizeWindow");
+                    var normalRadius = close.CornerRadius;
+                    Click(restore);
+                    await Task.Delay(220);
+                    var area = w.Screens.ScreenFromWindow(w)!.WorkingArea;
+                    bool Hits(Button button, Point point) => w.InputHitTest(point) is Visual hit &&
+                        (hit == button || hit.GetVisualAncestors().Contains(button));
+                    Assert(w.WindowState == WindowState.Maximized, "maximize window");
+                    for (int x = 1; x <= 12; x++)
+                        for (int y = 0; y < 12; y++)
+                            Assert(Hits(close, w.PointToClient(new PixelPoint(area.Right - x, area.Y + y))),
+                                $"close at screen edge (-{x}, {y})");
+                    Assert(Hits(restore, restore.TranslatePoint(new Point(23, 17), w)!.Value), "restore still clickable");
+                    Click(restore);
+                    await Task.Delay(150);
+                    Assert(w.WindowState == WindowState.Normal && close.CornerRadius == normalRadius, "restore caption");
+                    Console.WriteLine("Maximized close target and restored caption OK");
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--auto-save"))
                 {
                     await CheckAutoSave(w, path => nextPath = path, () => lastRequest, () => Snapshot("settings-saving", scale));

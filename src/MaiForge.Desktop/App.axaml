@@ -95,6 +95,9 @@
       <Setter Property="Background" Value="{DynamicResource Studio.Raised}"/>
       <Setter Property="Foreground" Value="{DynamicResource Studio.Text}"/>
     </Style>
+    <Style Selector="Button#CloseWindow.maximized">
+      <Setter Property="CornerRadius" Value="8,0,8,8"/>
+    </Style>
     <Style Selector="Button#CloseWindow:pointerover /template/ ContentPresenter">
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="#C42B1C"/>
