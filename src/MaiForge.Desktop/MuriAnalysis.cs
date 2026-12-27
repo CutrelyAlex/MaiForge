@@ -17,17 +17,19 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     public bool Severe { get; init; }
     public int? SwipeSpeed { get; init; }
     public string? SwipeRoute { get; init; }
+    public SlideDetour? Detour { get; init; }
+    public string? MovementRoute => Detour?.Route ?? SwipeRoute;
     public bool Informational { get; init; }
     public FormattableString? Hint { get; init; }
     public string? HandHint => Hint == null ? null : Fmt(Hint);
     public string Detail => Kind != MuriKind.内屏 ? DetailText : DetailText == "扇形三路提前完成"
         ? Tr("扇形三路提前完成") : DetailText.Replace("(跳过)", Tr("(跳过)"));
-    public string KindLabel => Tr(Kind.ToString());
+    public string KindLabel => Detour != null ? Tr("星星暂离") : Tr(Kind.ToString());
     public bool Caution => !Severe && !Informational && (Kind == MuriKind.撞尾 || Actual == null || Hint != null);
     public string Severity => Informational ? Tr("手法提示") : Severe ? Tr("严重撞尾") : Caution ? Tr("警告") : Tr("高风险");
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
     public string Evidence => Candidate.HasValue ? Actual.HasValue ? Tr("静态 + 动态") : Tr("静态候选") : Tr("动态模拟");
-    public string Delta => SwipeSpeed.HasValue ? $"{SwipeSpeed} mm/s" :
+    public string Delta => Detour != null ? $"{Detour.Speed} mm/s" : SwipeSpeed.HasValue ? $"{SwipeSpeed} mm/s" :
         Informational && Kind == MuriKind.多押 ? (Target.Kind == SimaiNoteKind.Wifi ? Tr("扇形分推") : Tr("指尖保持")) :
         !Informational && Hint != null ? Tr("极限操作") : ReachRisk ? Tr("跨度过大") : Kind == MuriKind.多押 ? Fmt($"{Hands} 押") :
         $"{((Actual ?? Candidate) - Expected) * 1000:+0;-0;0} ms";
@@ -38,7 +40,7 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
         MuriKind.撞尾 => Tr("滑动途经按键"),
         MuriKind.叠键 => Tr("同区按键间隔过短"),
         MuriKind.内屏 => Tr("其他动作提前完成星星"),
-        _ when Informational => SwipeRoute ?? Delta,
+        _ when Informational => MovementRoute ?? Delta,
         _ when Hint != null => Tr("需要同手兼顾触区"),
         _ when ReachRisk => Tr("超出设定的单手跨度"),
         _ => Tr("模拟占手超过两只")
@@ -99,7 +101,11 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
         var job = new MuriAnalysis(cancel, limits is { Valid: true } ? limits : new());
         job.Index(scene);
         job.CheckPresses(scan, simulate);
-        if (simulate) job.Simulate();
+        if (simulate)
+        {
+            job.Simulate();
+            job.ResolveSlideDetours(scene);
+        }
         return new(job._issues.OrderBy(x => x.Time).ThenBy(x => x.Kind).ToArray(), job._progress);
     }
 

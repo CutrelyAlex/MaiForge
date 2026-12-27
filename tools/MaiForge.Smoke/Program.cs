@@ -49,6 +49,47 @@ internal partial class Program
             .Issues.Any(i => i.Kind == MuriKind.撞尾), "dynamic tail respects narrow threshold");
         MuriIssue[] Touch(string body, TouchLimits? limits = null) =>
             MuriAnalysis.Run(Parse(body), true, true, limits: limits).Issues.Where(i => i.Kind == MuriKind.多押).ToArray();
+        var detours = new TouchLimits(AllowSlideDetour: true);
+        string slow = "1-5[4:5]" + new string(',', 16) + "2/7";
+        string fast = "1-5[4:2]" + new string(',', 9) + "2/7";
+        var ordinary = MuriAnalysis.Run(Parse(slow), true, true);
+        Check(new StudioSettings().Reach is { AllowSlideDetour: false, SlideDetourSpeed: 1300 } &&
+            ordinary.Issues is [{ Hands: 3, Informational: false }], "slide detours are opt-in");
+        var relaxed = MuriAnalysis.Run(Parse(slow), false, true, limits: detours);
+        Check(relaxed.Issues is [{ Hands: 2, Informational: true, Detour: { Leave: "C", Key: 7, OtherKey: 2,
+            Resume: "B5", Speed: 1300 }, Participants.Length: 3 }] &&
+            relaxed.Issues[0].HandHint!.Contains("1300"), "lift at C, press 7/2, rejoin B5 at 1300 mm/s");
+        var resumed = relaxed.Progress.Single().Value;
+        Check(resumed.Single(h => h.Pad == "B5").Time > 1.8 && resumed[^1].Fraction == 1 &&
+            ordinary.Progress.Single().Value.Single(h => h.Pad == "B5").Time < 1.8,
+            "detour replay removes ghost contacts and finishes the slide");
+        Check(Touch(slow, detours with { SlideDetourSpeed = 1299 }) is [{ Hands: 3, Informational: false }] &&
+            Touch(slow, detours with { SwipeSpeed = 100 }) is [{ Detour.Speed: 1300 }] &&
+            Touch(fast, detours) is [{ Hands: 3, Informational: false }] &&
+            Touch("1-5[4:5]" + new string(',', 25) + "2/7", detours).Length == 0,
+            "detour speed is independent, tight timings stay red and completed slides stay quiet");
+        Check(Touch(fast, detours with { SlideDetourSpeed = 2599 }) is [{ Hands: 3, Detour: null }] &&
+            Touch(fast, detours with { SlideDetourSpeed = 2600 }) is [{ Detour.Speed: 2600 }] &&
+            Touch(fast, detours with { SlideDetourSpeed = 5000 }) is [{ Detour.Speed: 2600 }],
+            "a higher speed limit must not inflate the estimate for the same route");
+        Check(MuriAnalysis.Run(Parse(slow), true, false, limits: detours).Issues.Length == 0 &&
+            Touch(slow.Replace("2/7", "7/2"), detours) is [{ Detour.Key: 7 }] &&
+            Touch(slow.Replace("2/7", "2/7h[4:1]"), detours) is [{ Hands: 3, Detour: null }] &&
+            Touch(slow + ",5", detours) is [{ Hands: 3, Detour: null }] &&
+            Touch(slow + ",,,,5", detours) is [{ Hands: 3, Detour: null }] &&
+            Touch(slow + ",,,,2", detours) is [{ Detour.Key: 7 }] &&
+            Touch(slow + ",,2/7", detours) is [{ Hands: 3, Detour: null }, { Hands: 3, Detour: null }],
+            "tap order, neighbouring actions and unsupported chords");
+        foreach (var shape in new[] { "1-3-5[4:5]", "1-5[4:5]-8[4:2]", "1-5[4:5]*-4[4:5]", "1w5[4:5]" })
+            Check(Touch(slow.Replace("1-5[4:5]", shape), detours with { SlideDetourSpeed = 5000 })
+                is [{ Informational: false, Detour: null }], "complex slide stays unresolved: " + shape);
+        for (int rotation = 1; rotation < 8; rotation++)
+        {
+            int Rotate(int n) => (n + rotation - 1) % 8 + 1;
+            string rotated = $"{Rotate(1)}-{Rotate(5)}[4:5]" + new string(',', 16) + $"{Rotate(2)}/{Rotate(7)}";
+            Check(Touch(rotated, detours) is [{ Detour: { Speed: 1300 } path }] && path.Key == Rotate(7),
+                "rotating a detour preserves the assignment and speed");
+        }
         foreach (var body in new[] { "1b/Cf/B4/B5/A5", "Cf/B3/A3/E4/8b", "Ch[#3.2861]/B3/B6",
             "A1/A5", "4-1[4:1]/5-8[4:1],,,,A4/A5/D5f", "5/A1/B1", "5/C/B2", "C/B1/B2", "Ch[4:1]/5/B1/B2", "Ch[4:1],B3/B6" })
             Check(Touch(body).Length == 0, "two hands suffice: " + body);

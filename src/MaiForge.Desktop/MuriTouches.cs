@@ -12,9 +12,12 @@ internal sealed record TouchLimits(
     int Risk = 1,
     double SwipeSpeed = TouchLimits.DefaultSwipeSpeed,
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
-    double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds)
+    double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
+    bool AllowSlideDetour = false,
+    double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed)
 {
     internal const double DefaultSwipeSpeed = 1800;
+    internal const double DefaultSlideDetourSpeed = 1300;
     internal const double MinSwipeSpeed = 100, MaxSwipeSpeed = 5000;
     internal const double DefaultTailWarningSeconds = .15, DefaultTailSevereSeconds = .10;
     internal const double MinTailThreshold = .02, MaxTailThreshold = .4;
@@ -23,6 +26,7 @@ internal sealed record TouchLimits(
         [("A1", "A2"), ("B1", "B3"), ("C", "A1"), ("B1", "B4"), ("E1", "E3"), ("A1", "A3")];
     internal bool Valid => Warning >= 0 && Warning < Risk && Risk < Examples.Length &&
         double.IsFinite(SwipeSpeed) && SwipeSpeed is >= MinSwipeSpeed and <= MaxSwipeSpeed &&
+        SlideDetourSpeed is >= MinSwipeSpeed and <= MaxSwipeSpeed &&
         double.IsFinite(TailWarningSeconds) && TailWarningSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
         double.IsFinite(TailSevereSeconds) && TailSevereSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
         TailSevereSeconds <= TailWarningSeconds;
