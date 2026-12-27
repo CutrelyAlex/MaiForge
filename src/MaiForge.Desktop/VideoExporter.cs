@@ -148,7 +148,7 @@ internal static class VideoExporter
         renderer.Draw(image.Ink, width, height, card, time, art.Background,
             card.Layout.Transparent && options.Kind == ExportKind.Png ? null : () =>
             {
-                Playfield.DrawBase(image.Ink, width, height, display, backdrop);
+                Playfield.DrawBase(image.Ink, width, height, display, backdrop, frame: art.BoardFrame);
                 Playfield.DrawNotes(image.Ink, width, height, new Scene(chart), time, display, art);
             });
         token.ThrowIfCancellationRequested();
@@ -194,7 +194,7 @@ internal static class VideoExporter
         using var backdrop = decoder == null ? new Frame(width, height) : null;
         if (backdrop != null)
         {
-            Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background);
+            Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background, frame: art.BoardFrame);
             backdrop.Ink.C.Flush();
         }
         using var first = new Frame(width, height);
@@ -216,7 +216,7 @@ internal static class VideoExporter
                     renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
                         showPv ? introPv : null, () =>
                         {
-                            Playfield.DrawBase(frame.Ink, width, height, display, null);
+                            Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame);
                             Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
                         });
                 }
@@ -234,7 +234,7 @@ internal static class VideoExporter
                     {
                         bool ready = decoder.Read(video!.Sample(time), frame.Bitmap, token);
                         // A packaged PV must contain no board, cover or titles.
-                        if (scene != null) Playfield.DrawBase(frame.Ink, width, height, display, ready ? null : art.Background, videoReady: ready);
+                        if (scene != null) Playfield.DrawBase(frame.Ink, width, height, display, ready ? null : art.Background, videoReady: ready, frame: art.BoardFrame);
                         else if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
                     }
                     else backdrop!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());

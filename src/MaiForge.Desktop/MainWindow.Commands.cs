@@ -106,9 +106,11 @@ public sealed partial class MainWindow
             (Tr("恢复默认轨道宽度"), ResetLaneHeight),
             (Tr("显示所有轨道并解锁"), () => { _locked.Clear(); _hidden.Clear(); _videoLocked = false; if (_editor.Video.Hidden) ToggleVideoVisibility(); else if (_videoSelection != null) RefreshInspector(); RefreshBatch(); Redraw(); }));
         view.Items.Insert(1, LayoutMenu());
-        MenuGroup(Tr("配置"), (Tr("MaiForge 设置"), () => Run(StudioPreferences)), (Tr("#预览"), () => { }), (Tr("预览设置"), () => Run(Preferences)), (Tr("音量设置"), () => Run(VolumeSettings)),
+        var settings = MenuGroup(Tr("配置"), (Tr("MaiForge 设置"), () => Run(StudioPreferences)), (Tr("#预览"), () => { }), (Tr("预览设置"), () => Run(Preferences)), (Tr("音量设置"), () => Run(VolumeSettings)),
             (Tr("#音符皮肤"), () => { }), (Tr("默认"), () => ApplySkin(LocalMedia.Installed("默认"))),
-            (Tr("经典"), () => ApplySkin(LocalMedia.ClassicSkin())), (Tr("从目录载入…"), () => Run(ChooseSkin)));
+            (Tr("经典"), () => ApplySkin(LocalMedia.ClassicSkin())), (Tr("从目录载入…"), () => Run(ChooseSkin)),
+            (Tr("#圆框主题"), () => { }), (Tr("从文件加载…"), () => Run(ChooseBoardFrame)));
+        settings.Items.Insert(settings.Items.Count - 1, BoardMenu());
         MenuGroup(Tr("谱面"), (Tr("#难度管理"), () => { }), (Tr("新增难度"), () => Run(() => AddDifficulty(false))),
             (Tr("复制为新难度"), () => Run(() => AddDifficulty(true))), (Tr("删除当前难度"), () => Run(RemoveDifficulty)),
             (Tr("#曲目与时间"), () => { }), (Tr("曲目信息与 BPM"), ShowProject), (Tr("插入或变化变速点"), EditTempoAtCursor), (Tr("音符统计"), () => Run(Statistics)),

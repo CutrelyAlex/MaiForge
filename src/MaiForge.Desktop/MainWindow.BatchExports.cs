@@ -102,6 +102,7 @@ public sealed partial class MainWindow
         catch (Exception ex) { Error(ex.Message); return; }
         var failed = _batchRows.Where(r => r.Failed).ToArray();
         if (retry) request = request with { Roots = failed.Select(r => r.Root).Distinct().ToArray() };
+        using var artwork = retry ? null : _art.Snapshot(includeBackground: false);
         using var stop = _batchStop = new CancellationTokenSource();
         var token = stop.Token;
         _refreshBatch?.Invoke();
@@ -133,7 +134,7 @@ public sealed partial class MainWindow
             else
             {
                 _batchSkin?.Dispose();
-                _batchSkin = _art.Snapshot(includeBackground: false);
+                _batchSkin = artwork!.Snapshot();
                 _batchRequest = request;
                 _batchRows = scanned;
             }

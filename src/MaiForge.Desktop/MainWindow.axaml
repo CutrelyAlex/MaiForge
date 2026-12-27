@@ -207,6 +207,7 @@
                     </Grid>
                   </StackPanel>
                   <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="0,2"/>
+                  <CheckBox x:Name="KeyNumbers" Content="{DynamicResource 'ui.显示键位数字'}" FontSize="12"/>
                   <CheckBox x:Name="HitEffects" Content="{DynamicResource 'ui.黄色命中特效'}" IsChecked="True" FontSize="12"/>
                 </StackPanel>
                 <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="5,0"/>

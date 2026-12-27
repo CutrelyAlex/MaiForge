@@ -353,10 +353,38 @@ public sealed partial class MainWindow : Window
         ZoomOut.Click += (_, _) => ZoomField(-.1f);
         ZoomReset.Click += (_, _) => SetDisplay(_display with { Zoom = 1 });
     }
-    private void SetDisplay(Display display)
+    private void SetDisplay(Display display, bool loadFrame = false)
     {
-        var layers = display.Layers with { Zones = display.Zones, Guides = display.Guides, Opacity = Math.Clamp(display.Layers.Opacity, 0, 100) };
-        _display = display with { Layers = layers };
+        var layers = display.Layers with
+        {
+            Zones = display.Zones, Guides = display.Guides, Opacity = Math.Clamp(display.Layers.Opacity, 0, 100),
+            Skin = Enum.IsDefined(display.Layers.Skin) ? display.Layers.Skin : BoardSkin.DotsAndRing
+        };
+        bool RestoreFrame(LayerOptions selection)
+        {
+            var source = _boardThemes.Source(selection);
+            if (source == null && selection.Skin != BoardSkin.Custom)
+            {
+                _art.ShareBoardFrame(null);
+                return true;
+            }
+            if (!loadFrame && _art.BoardFrame != null && _art.BoardFramePath == source) return true;
+            try { _art.LoadBoardFrame(source ?? ""); return true; }
+            catch (Exception ex) when (!loadFrame && ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return false;
+            }
+        }
+        if (!RestoreFrame(layers))
+        {
+            // Prefer the original Line image even when a saved custom file has disappeared.
+            bool wasLine = layers.Skin == BoardSkin.DotsAndRing;
+            layers = layers with { Skin = BoardSkin.DotsAndRing, FramePath = null };
+            if (wasLine || !RestoreFrame(layers)) _art.ShareBoardFrame(null);
+            Error(Tr("无法载入圆框图片，已恢复默认圆框。"));
+        }
+        _batchPreview?.Art.ShareBoardFrame(_art);
+        _display = display with { Layers = layers, WideFrame = _art.BoardFrame?.Width == 1300 };
         SyncLayers();
         ZoomReset.Content = $"{display.Zoom:P0}";
         Field.InvalidateVisual();

@@ -333,7 +333,7 @@ public sealed partial class MainWindow
             ? _locatedWarning : _warnings.Where(x => Math.Abs(x.Time - _seconds) <= .15).MinBy(x => Math.Abs(x.Time - _seconds)));
         if (item == null) return;
         var p = FieldGeometry.Zone(item.Pad);
-        float scale = Playfield.Scale(w, h, _display.Zoom);
+        float scale = _display.FieldScale(w, h);
         var anchor = new SKPoint(w / 2 + p.X * scale, h / 2 + p.Y * scale);
         string title = $"{item.Severity}  {item.KindLabel}  {item.Delta}";
         string text = item.Informational ? item.MovementRoute ?? item.HandHint ?? item.Reason : item.Pad + " · " + item.Reason;

@@ -210,6 +210,7 @@ public sealed partial class MainWindow
                 return new BatchPreview(root, doc, scene, art, audio, video, problems.Count == 0 ? null : string.Join(Environment.NewLine, problems));
             }, token);
             token.ThrowIfCancellationRequested();
+            art.ShareBoardFrame(_art);
             _batchPreview = preview;
             ShowBatchTitle();
             UpdatePreviewAspect();

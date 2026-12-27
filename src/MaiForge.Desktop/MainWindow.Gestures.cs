@@ -54,7 +54,7 @@ public sealed partial class MainWindow
     {
         var w = (float)Field.Bounds.Width; var h = (float)Field.Bounds.Height;
         var frame = FieldFrame(w, h);
-        float scale = Playfield.Scale(frame.Width, frame.Height, _display.Zoom);
+        float scale = _display.FieldScale(frame.Width, frame.Height);
         return new((float)(p.X - w / 2) / scale, (float)(p.Y - h / 2) / scale);
     }
     private void WireGestures()
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
-                d.C.Scale(Playfield.Scale(w, h, _display.Zoom));
+                d.C.Scale(_display.FieldScale(w, h));
                 if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (_hold != null) DrawFieldHold(d, _hold);
                 else if (g is { Mode: Drag.Place, OnField: true } && _tool is Tool.Hold or Tool.TouchHold)

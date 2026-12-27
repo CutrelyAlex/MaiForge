@@ -28,7 +28,7 @@ public sealed partial class MainWindow
                 Playfield.DrawNotes(d, w, h, scene, 1.989, display, _art);
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
-                d.C.Scale(Playfield.Scale(w, h, display.Zoom));
+                d.C.Scale(display.FieldScale(w, h));
                 var a = FieldGeometry.Zone(first);
                 var b = FieldGeometry.Zone(second);
                 var step = b - a;

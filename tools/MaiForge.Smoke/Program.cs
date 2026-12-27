@@ -1999,11 +1999,24 @@ internal partial class Program
                 Click(inspector.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "标记"));
                 Call("SelectNotes", Array.Empty<SimaiNote>(), true);
                 Call("Seek", .47, true);
+                var frameSettings = menuBar.Items.OfType<MenuItem>().Single(i => i.Header as string == "配置");
+                var frameMenu = frameSettings.Items.OfType<MenuItem>().Single(i => i.Header as string == "主题");
+                MenuItem FrameOption(string label) => frameMenu.Items.OfType<MenuItem>()
+                    .Single(i => Avalonia.Automation.AutomationProperties.GetName(i) == label);
+                void PickFrame(string label) => FrameOption(label).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Assert(SwitchOn(FrameOption("线")) && !Get<Display>("_display").Layers.KeyNumbers &&
+                    frameSettings.Items.OfType<MenuItem>().Any(i => i.Header as string == "从文件加载…"), "frame defaults and file picker");
+                PickFrame("无");
+                Assert(SwitchOn(FrameOption("无")) && !SwitchOn(FrameOption("线")), "exclusive frame selection");
+                PickFrame("点");
                 Switch("ZoneMenu", true);
                 var opacity = Find<RangeBase>("ZoneOpacity");
                 await Task.Delay(130);
                 Assert(opacity.IsEffectivelyVisible && opacity.Value == 50 && Find<ToggleButton>("ZoneLabels").IsChecked == false, "layer defaults");
                 Switch("Judgement", false);
+                Switch("KeyNumbers", true);
+                Assert(Find<ToggleButton>("KeyNumbers").IsEffectivelyEnabled &&
+                    Get<Display>("_display").Layers is { KeyNumbers: true, Labels: false, Zones: false }, "independent key numbers");
                 Assert(!opacity.IsEffectivelyEnabled && Find<ToggleButton>("HitEffects").IsEffectivelyEnabled, "effects independent");
                 Switch("Judgement", true);
                 Switch("ZoneLabels", true);
@@ -2016,6 +2029,10 @@ internal partial class Program
                 Call("LoadPreviewSettings");
                 Assert(Find<ToggleButton>("GuideRings").IsEffectivelyEnabled && Get<Display>("_display").Guides &&
                     opacity.Value == 74, "independent layers persist");
+                Assert(Get<Display>("_display").Layers is { Skin: BoardSkin.Dots, KeyNumbers: true } && SwitchOn(FrameOption("点")),
+                    "frame survives other layer edits and reload");
+                PickFrame("线");
+                Switch("KeyNumbers", false);
                 Snapshot("guides", scale);
                 Switch("ZoneMenu", true);
                 await Task.Delay(310);

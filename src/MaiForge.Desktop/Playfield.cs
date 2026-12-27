@@ -9,13 +9,43 @@ namespace MaiForge.Desktop;
 
 internal sealed class Artwork : IDisposable
 {
-    private SharedAsset? _images, _backdrop;
+    private SharedAsset? _images, _backdrop, _frame;
 
     public Artwork Snapshot(bool includeBackground = true) => new()
     {
         Skin = Skin, BeatMasks = BeatMasks, SkinFolder = SkinFolder, Background = includeBackground ? Background : null,
-        _images = _images?.Retain(), _backdrop = includeBackground ? _backdrop?.Retain() : null
+        _images = _images?.Retain(), _backdrop = includeBackground ? _backdrop?.Retain() : null,
+        BoardFrame = BoardFrame, BoardFramePath = BoardFramePath, _frame = _frame?.Retain()
     };
+
+    public SKImage? BoardFrame { get; private set; }
+    public string? BoardFramePath { get; private set; }
+    public void LoadBoardFrame(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var codec = SKCodec.Create(stream);
+        if (codec == null || codec.Info.Width != codec.Info.Height || codec.Info.Width is < 1 or > 4096 ||
+            codec.Info.AlphaType == SKAlphaType.Opaque || SKBitmap.Decode(codec) is not { } bitmap)
+            throw new IOException(Tr("请选择带透明背景的正方形 PNG 或 WebP 图片，边长不超过 4096 像素。"));
+        using (bitmap)
+        {
+            bitmap.SetImmutable();
+            var image = SKImage.FromBitmap(bitmap);
+            _frame?.Dispose();
+            BoardFrame = image;
+            BoardFramePath = path;
+            _frame = new SharedAsset(image.Dispose);
+        }
+    }
+
+    public void ShareBoardFrame(Artwork? source)
+    {
+        if (BoardFrame == source?.BoardFrame) return;
+        _frame?.Dispose();
+        BoardFrame = source?.BoardFrame;
+        BoardFramePath = source?.BoardFramePath;
+        _frame = source?._frame?.Retain();
+    }
 
     public SKBitmap? Background { get; private set; }
     public BackgroundPreview? Video { get; private set; }
@@ -107,16 +137,21 @@ internal sealed class Artwork : IDisposable
         BeatMasks = masks;
         SkinFolder = folder;
     }
-    public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); }
+    public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); ShareBoardFrame(null); }
 }
 
+internal enum BoardSkin { DotsAndRing, Dots, None, Custom }
+
 internal sealed record LayerOptions(bool Labels = false, int Opacity = 50, bool Rings = true, bool Rays = true, bool Effects = true,
-    bool Follow = true, bool Zones = true, bool Guides = false);
+    bool Follow = true, bool Zones = true, bool Guides = false, BoardSkin Skin = BoardSkin.DotsAndRing,
+    bool KeyNumbers = false, string? FramePath = null);
 
 internal sealed record Display(bool Zones = true, bool Guides = false, float Zoom = 1,
     double Speed = 8, double TouchSpeed = 8, int Brightness = 35, double StarLead = 0)
 {
     public LayerOptions Layers { get; init; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public bool WideFrame { get; init; }
+    public float FieldScale(float width, float height) => Math.Min(width, height) * Zoom / (WideFrame ? 1300 : 1140);
 
     // Field units per second. A note grows at the spawn ring, then travels at full size.
     private const float Ring = 4.8f, Travel = 3.5750003f;
@@ -138,7 +173,6 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
 internal static partial class Playfield
 {
     public const uint Mint = 0x67DFC3, Ice = 0x5DE8FF, Coral = 0xFF7737;
-    public static float Scale(float width, float height, float zoom) => Math.Min(width, height) * zoom / 1140;
     public static uint Tint(VisualNote v) => v.Flags.HasFlag(NoteFlags.Break) ? Coral :
         v.Each ? 0xFFCE42u : v.Note.Kind switch
         {
@@ -158,7 +192,7 @@ internal static partial class Playfield
             active = Notation.Key(focus);
             if (focus.Branches.Count > 0) target = focus.Branches[0].Segments[^1].Path[^1] - '0';
         }
-        DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target);
+        DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target, frame: art.BoardFrame);
         DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden, judgement);
     }
 
@@ -166,11 +200,11 @@ internal static partial class Playfield
     {
         c.Save();
         c.Translate(width / 2, height / 2);
-        c.Scale(Scale(width, height, options.Zoom));
+        c.Scale(options.FieldScale(width, height));
     }
 
     internal static void DrawBase(Ink d, float width, float height, Display options, SKBitmap? background,
-        int active = 0, int target = 0, bool videoReady = false, float fade = 0)
+        int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null)
     {
         var c = d.C;
         if (!videoReady) DrawBackdrop(c, width, height, background);
@@ -183,7 +217,7 @@ internal static partial class Playfield
             c.DrawRect(0, 0, width, height, paint);
         }
         Center(c, width, height, options);
-        Board(d, options, active, target, videoReady || background != null);
+        Board(d, options, active, target, frame);
         c.Restore();
     }
 
@@ -220,22 +254,9 @@ internal static partial class Playfield
         ink.C.DrawPath(path, ink.Color(color, radius * .17f));
     }
 
-    private static void Board(Ink d, Display options, int active, int target, bool background)
+    private static void Board(Ink d, Display options, int active, int target, SKImage? frame)
     {
         var c = d.C;
-        d.Ring(default, 556, 0x343A46, 3);
-        d.Ring(default, 524, 0x0B0D12, 53);
-        if (!background) d.Ring(default, 480, 0x191D25);
-        for (int i = 1; i <= 8; ++i)
-        {
-            bool on = i == active || i == target;
-            var arc = SKRect.Create(-524, -524, 1048, 1048);
-            c.DrawArc(arc, Angle(i) - 19.9f, 39.8f, false, d.Color(on ? 0x244350u : 0x262A34u, 40));
-            c.DrawArc(SKRect.Create(-539, -539, 1078, 1078), Angle(i) - 19, 38, false, d.Color(on ? Ice : 0x535965, on ? 6 : 3));
-            var p = Polar(Angle(i) + (on ? -12 : 0), 524);
-            d.Ring(p, 25, on ? 0xADF2FFu : 0x3A404C);
-            d.Label(i.ToString(), p, 31, on ? 0x132330u : 0xF0F3FA);
-        }
         var layers = options.Layers;
         if (options.Zones && layers.Opacity > 0)
         {
@@ -265,7 +286,26 @@ internal static partial class Playfield
             for (int j = 0; j < 16; ++j)
                 for (int r = 25; r < 475; r += 21) d.Line(Polar(j * 22.5, r), Polar(j * 22.5, r + 8), 0x77949BB0, 2);
 
-        d.Ring(default, 480, 0xB1B9CA, 4);
-        for (int k = 1; k <= 8; k++) d.Ring(Key(k), 11, 0xE3E8F4);
+        if (frame != null && layers.Skin != BoardSkin.None)
+        {
+            // Both MiaCode canvas sizes put the judgement line 480 px from the centre.
+            float half = frame.Width == 1300 ? 650 : 540;
+            c.DrawImage(frame, new SKRect(-half, -half, half, half), Linear);
+        }
+        else if (layers.Skin == BoardSkin.DotsAndRing) d.Ring(default, 480, 0xFFFFFF, 6);
+        for (int k = 1; k <= 8; k++)
+        {
+            bool on = k == active || k == target;
+            var point = Key(k);
+            if (frame == null && layers.Skin is BoardSkin.DotsAndRing or BoardSkin.Dots)
+                d.Ring(point, 14, 0xFFFFFF);
+            if (on) d.Ring(point, 23, Ice, 4);
+            if (layers.KeyNumbers)
+            {
+                var p = Key(k, 528);
+                d.Label(k.ToString(), p + new SKPoint(0, 2), 35, 0xE0080B14);
+                d.Label(k.ToString(), p, 35, on ? Ice : 0xF3F7FF);
+            }
+        }
     }
 }
