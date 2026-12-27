@@ -119,22 +119,7 @@ public sealed partial class MainWindow
         var swipeSpeed = NumberBox(initial.SwipeSpeed);
         var tailWarning = NumberBox(initial.TailWarningSeconds);
         var tailSevere = NumberBox(initial.TailSevereSeconds);
-        var detour = new CheckBox
-        {
-            IsChecked = initial.AllowSlideDetour, Tag = "slide-detour",
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            FlowDirection = FlowDirection.RightToLeft,
-            Content = new StackPanel
-            {
-                FlowDirection = FlowDirection.LeftToRight,
-                Orientation = Orientation.Horizontal, Spacing = 9, Children =
-                {
-                    Label(Tr("允许暂时离开星星进行双押"), 14, Palette.Text),
-                    Label(Tr("实验功能"), 11, Palette.Info)
-                }
-            }
-        };
-        AutomationProperties.SetName(detour, Tr("允许暂时离开星星进行双押"));
+        var detour = SettingCheck("slide-detour", Tr("允许暂时离开星星进行双押"), initial.AllowSlideDetour, experimental: true);
         ToolTip.SetTip(detour, Tr("动态检测时，尝试离开单路星星接两枚 Tap，再回到轨迹。仅在模拟通过后显示手法提示。"));
         var detourSpeed = NumberBox(initial.SlideDetourSpeed);
         detourSpeed.Tag = "slide-detour-speed";

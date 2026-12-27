@@ -185,7 +185,8 @@ public sealed partial class MainWindow
                 VideoKbps: _rateMode == 1 ? _videoRate : null,
                 Card: _exportTab == 4 || _exportTab == 1 && (_videoOverlay || OutputIntro.Duration > 0) ? CoverData() : null,
                 Overlay: _exportTab == 1 && _videoOverlay, Intro: OutputIntro.Duration,
-                Trailer: OutputIntro.IsPreview, Lead: OutputLead, CountBeats: UseClock, Opening: OutputIntro.Settings);
+                Trailer: OutputIntro.IsPreview, Lead: OutputLead, CountBeats: UseClock, Opening: OutputIntro.Settings,
+                GpuComposition: _settings.GpuComposition);
             await SubmitExport(target, options);
             Info(Tr("正在导出") + "   ·   " + Path.GetFileName(target));
         }

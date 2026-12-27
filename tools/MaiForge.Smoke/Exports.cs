@@ -80,6 +80,20 @@ internal partial class Program
             var chart = doc.Difficulties[0];
             var sample = new ExportRange(.75, 1.25);
             Check(ExportRange.Selection(chart.Notes, 3).End == 2.25 && sample.Frames(24) == 12, "selection tails");
+            // Frame planning only. No driver, device or benchmark is needed.
+            var clip = new MaiForge.Core.VideoClip("pv.mp4", 5000, 100, 200, 1500, MaiForge.Core.VideoTail.Hold) { BlackLeadMs = 100 };
+            var single = new MaiForge.Core.VideoTrack([clip]);
+            var automatic = new ExportOptions(ExportKind.Mp4, 320, 180, 30, Encoder: ExportEncoder.Automatic,
+                Intro: .5, Lead: new LeadIn(.5, false), GpuComposition: true);
+            var timeline = new ExportRange(-1, 2);
+            Check(CudaComposition.Plan(single, automatic, timeline) is { First: 36, Limit: 78, SourceTime: .2 },
+                "exclude intro, lead-in, black padding and held tail");
+            Check(CudaComposition.Plan(single, automatic, new(-.25, 1.25)) is { First: 30, Limit: 45, SourceTime: .75 },
+                "seek into the moving source after the countdown");
+            Check(CudaComposition.Plan(single, automatic with { GpuComposition = false }, timeline) == null &&
+                CudaComposition.Plan(single with { Hidden = true }, automatic, timeline) == null &&
+                CudaComposition.Plan(single.Replace(clip, clip, clip with { StartMs = 1600 }), automatic, timeline) == null &&
+                CudaComposition.Plan(single, automatic, new(1, 3)) == null, "CPU-only compositions");
             Transport.WriteMix(FileAt("full.wav"), null, chart, 3, SoundMix.Default, default);
             using (var silence = new WaveFileWriter(FileAt("track.wav"), new WaveFormat(48000, 16, 2)))
                 silence.Write(new byte[48000 * 4 * 3], 0, 48000 * 4 * 3);
@@ -91,7 +105,7 @@ internal partial class Program
             await (Task)Call("ImportProject", FileAt("input.zip"))!;
             Find<Grid>("Layout").IsEnabled = true;
             var archiveRoot = Get<string>("_archiveRoot");
-            await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30));
+            await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30, GpuComposition: true));
             Check(queue.Jobs[^1].Codec == "libx264" && queue.Jobs[^1].OutputBytes == new FileInfo(FileAt("whole.mp4")).Length,
                 "actual codec and size");
             var entire = await Tool("-nostdin", "-i", FileAt("whole.mp4"), "-f", "null", "-");

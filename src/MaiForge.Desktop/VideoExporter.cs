@@ -50,20 +50,29 @@ internal static class VideoExporter
         }
         string codec = gif || passes == 2 || options.Encoder == ExportEncoder.Software
             ? "libx264" : await Probe(tool, options, token);
+        var gpu = codec == "h264_nvenc" && scene != null ? CudaComposition.Plan(video, options, timeline) : null;
         for (int pass = 1; pass <= passes; ++pass)
         {
             token.ThrowIfCancellationRequested();
             bool first = pass < passes;
-            List<string> args = ["-v", "error", "-n", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{height}",
-                "-framerate", fps.ToString(), "-filter_threads", threads, "-filter_complex_threads", threads, "-i", "pipe:0"];
+            List<string> args = ["-v", "error", "-n", "-filter_threads", threads, "-filter_complex_threads", threads];
+            if (gpu != null)
+                args.AddRange(["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-abort_on", "empty_output_stream"]);
+            args.AddRange(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{height}", "-framerate", fps.ToString(), "-i", "pipe:0"]);
             if (gif)
                 args.AddRange(["-filter_complex", "[0:v]split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=bayer",
                     "-an", "-loop", "0", "-threads", threads, file]);
             else
             {
+                gpu?.AddInput(args);
+                if (!first && wave != null) args.AddRange(["-i", wave]);
+                if (gpu != null)
+                    args.AddRange(["-filter_complex", gpu.Filter(options, timeline.Frames(fps)), "-map", "[v]"]);
+                else args.AddRange(["-map", "0:v:0", "-pix_fmt", "yuv420p"]);
                 if (!first && wave != null)
-                    args.AddRange(["-i", wave, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", options.AudioKbps + "k"]);
-                args.AddRange(["-c:v", codec, "-threads", threads, "-pix_fmt", "yuv420p"]);
+                    args.AddRange(["-map", gpu == null ? "1:a:0" : "2:a:0", "-c:a", "aac", "-b:a", options.AudioKbps + "k"]);
+                else args.Add("-an");
+                args.AddRange(["-c:v", codec, "-threads", threads]);
                 if (codec == "libx264") args.AddRange(["-preset", "veryfast"]);
                 if (rate != null) args.AddRange(["-b:v", rate + "k"]);
                 else
@@ -81,7 +90,7 @@ internal static class VideoExporter
                 if (passes == 2) args.AddRange(["-pass", pass.ToString(), "-passlogfile", file + ".stats"]);
                 bool partial = timeline.Samples * fps % AudioTrack.Rate != 0;
                 if (partial) args.AddRange(["-bf", "0", "-fps_mode", "passthrough", "-enc_time_base:v", "1:48000"]);
-                if (first) args.AddRange(["-an", "-f", "null", "-"]);
+                if (first) args.AddRange(["-f", "null", "-"]);
                 else
                 {
                     if (partial) args.AddRange(["-video_track_timescale", "48000", "-bsf:v",
@@ -91,24 +100,34 @@ internal static class VideoExporter
             }
             try
             {
-                await Encode(args, scene, display, art, video, options, timeline,
+                await Encode(args, scene, display, art, video, options, timeline, gpu,
                     value => progress(((pass - 1) * 100 + value) / passes), token, tool);
+            }
+            catch (IOException) when (gpu != null)
+            {
+                // Missing CUDA filters or a driver error need not disable NVENC.
+                token.ThrowIfCancellationRequested();
+                gpu = null;
+                File.Delete(file);
+                --pass;
             }
             catch (IOException) when (codec != "libx264")
             {
                 token.ThrowIfCancellationRequested();
-                Encoders[(tool, width, height, fps)] = codec = "libx264";
+                // A busy or disconnected device should only demote this job.
+                Encoders.TryRemove((tool, width, height, fps), out _);
+                codec = "libx264";
                 File.Delete(file);
                 --pass;
             }
         }
         if (options.TargetMegabytes is { } target && new FileInfo(file).Length > target * 1_000_000)
             throw new IOException(Tr("结果超过估算体积，请提高上限或缩短区间。"));
-        return gif ? "GIF" : codec;
+        return gif ? "GIF" : gpu != null ? codec + " · CUDA" : codec;
     }
 
     private static async Task Encode(List<string> args, Scene? scene, Display display, Artwork art, VideoTrack? video,
-        ExportOptions options, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
+        ExportOptions options, ExportRange range, CudaComposition? gpu, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
         token.ThrowIfCancellationRequested();
         using var process = tool.Start(args.ToArray(), true);
@@ -117,7 +136,7 @@ internal static class VideoExporter
         try
         {
             using (var pipe = process.StandardInput.BaseStream)
-                await RenderFrames(pipe, scene, display, art, video, options, range,
+                await RenderFrames(pipe, scene, display, art, video, options, range, gpu,
                     progress, token, tool);
             await process.WaitForExitAsync(token);
             if (process.ExitCode != 0) throw new IOException(await log);
@@ -164,6 +183,17 @@ internal static class VideoExporter
         public SKBitmap Bitmap { get; }
         public Ink Ink { get; }
         public Task Sent { get; set; } = Task.CompletedTask;
+        private SKBitmap? _straight;
+
+        // Skia draws premultiplied pixels. overlay_cuda expects straight alpha.
+        public SKBitmap StraightAlpha()
+        {
+            _straight ??= new SKBitmap(Bitmap.Width, Bitmap.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+            using var pixels = Bitmap.PeekPixels();
+            if (!pixels.ReadPixels(_straight.Info, _straight.GetPixels(), _straight.RowBytes, 0, 0))
+                throw new IOException("BGRA premultiplied → straight alpha");
+            return _straight;
+        }
 
         public Frame(int width, int height)
         {
@@ -173,6 +203,7 @@ internal static class VideoExporter
 
         public void Dispose()
         {
+            _straight?.Dispose();
             Ink.Dispose();
             Ink.C.Dispose();
             Bitmap.Dispose();
@@ -182,11 +213,11 @@ internal static class VideoExporter
     // Decode on one producer. Draw independent frames in parallel and let only
     // the next completed frame write to the encoder. A slot cannot be reused
     // until its write completes, including on cancellation or a broken pipe.
-    private sealed class FrameQueue(Stream pipe, int width, int height, int count, Action<int> progress,
+    private sealed class FrameQueue(Stream pipe, int width, int height, int count, bool gpu, Action<int> progress,
         CancellationToken token) : IAsyncDisposable
     {
         private readonly Frame?[] _slots = new Frame?[Math.Clamp(Math.Min(Environment.ProcessorCount,
-            48 * 1024 * 1024 / (width * height * 4)), 2, 4)];
+            48 * 1024 * 1024 / (width * height * (gpu ? 8 : 4))), 2, 4)];
         private Task _tail = Task.CompletedTask;
         private int _last = -1;
 
@@ -198,20 +229,22 @@ internal static class VideoExporter
             return frame;
         }
 
-        public void Send(int index, Frame frame, Action? draw = null)
+        public void Send(int index, Frame frame, Action? draw = null, bool transparent = false)
         {
             var previous = _tail;
             frame.Sent = _tail = Task.Run(async () =>
             {
+                var output = frame.Bitmap;
                 try
                 {
                     token.ThrowIfCancellationRequested();
                     draw?.Invoke();
                     frame.Ink.C.Flush();
+                    if (transparent) output = frame.StraightAlpha();
                 }
                 finally { await previous; }
                 token.ThrowIfCancellationRequested();
-                pipe.Write(frame.Bitmap.GetPixelSpan());
+                pipe.Write(output.GetPixelSpan());
                 int percent = (int)((index + 1L) * 100 / count);
                 if (percent != _last) progress(_last = percent);
             });
@@ -225,7 +258,7 @@ internal static class VideoExporter
     }
 
     private static async Task RenderFrames(Stream pipe, Scene? scene, Display display, Artwork art, VideoTrack? video,
-        ExportOptions options, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
+        ExportOptions options, ExportRange range, CudaComposition? gpu, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         int count = range.Frames(fps);
@@ -251,7 +284,7 @@ internal static class VideoExporter
             board.Ink.C.Flush();
             board.Bitmap.SetImmutable();
         }
-        await using var queue = new FrameQueue(pipe, width, height, count, progress, token);
+        await using var queue = new FrameQueue(pipe, width, height, count, gpu != null, progress, token);
         for (int i = 0; i < count; ++i)
         {
             var frame = await queue.Acquire(i);
@@ -279,11 +312,21 @@ internal static class VideoExporter
             else
             {
                 var sample = video?.Sample(time) ?? default;
-                bool ready = decoder != null && decoder.Read(sample, frame.Bitmap, token,
+                bool transparent = gpu != null && i >= gpu.First && i < gpu.Limit;
+                bool ready = !transparent && decoder != null && decoder.Read(sample, frame.Bitmap, token,
                     sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
                 queue.Send(i, frame, () =>
                 {
-                    if (backdrop != null) backdrop.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
+                    if (transparent)
+                    {
+                        if (sample.Light >= 1) board!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
+                        else
+                        {
+                            frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
+                            frame.Ink.C.DrawBitmap(board!.Bitmap, 0, 0);
+                        }
+                    }
+                    else if (backdrop != null) backdrop.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
                     else if (scene == null)
                     {
                         // Packaged PVs never include the editor's board.
@@ -296,7 +339,7 @@ internal static class VideoExporter
                     // The cover renderer owns mutable font and paint objects.
                     if (options.Overlay && card != null)
                         lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);
-                });
+                }, transparent);
                 continue;
             }
             queue.Send(i, frame);

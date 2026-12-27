@@ -80,6 +80,14 @@ internal partial class Program
                 await Task.Delay(110);
                 CheckLabels();
                 if (index > 0) snapshot($"settings-{lang}-{index}", scale);
+                if (index == 2)
+                {
+                    var gpu = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "gpu-composition");
+                    Require(gpu.IsChecked == false && ToolTip.GetTip(gpu) is string tip && tip.Contains("NVIDIA") &&
+                        gpu.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == MaiForge.Core.Messages.Tr("GPU 合成")),
+                        "GPU compositing defaults and translation " + lang);
+                    gpu.IsChecked = true;
+                }
                 if (index == 4)
                 {
                     ToggleButton Choice(string name) => modal.GetVisualDescendants().OfType<ToggleButton>()
@@ -144,7 +152,7 @@ internal partial class Program
             ActionField("_dismiss");
             await task;
             Require(StudioSettings.Load().Language == lang && InterfaceLanguage.Current == lang &&
-                StudioSettings.Load() is { AutoMergeSlideHeads: true, AutoAdvanceAfterPaste: true }, "cancel language and editing changes");
+                StudioSettings.Load() is { AutoMergeSlideHeads: true, AutoAdvanceAfterPaste: true, GpuComposition: false }, "cancel preferences");
             task = (Task)Call("StudioPreferences")!;
             await Task.Delay(100);
             Language(next).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -198,6 +206,12 @@ internal partial class Program
         ActionField("_acceptSheet");
         await pasteSheet;
         Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: false, PasteFromEnd: false }, "remember disabled paste and anchor");
+        var performance = (Task)Call("ShowPreferences", 2)!;
+        await Task.Delay(100);
+        modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "gpu-composition").IsChecked = true;
+        ActionField("_acceptSheet");
+        await performance;
+        Require(StudioSettings.Load().GpuComposition, "remember GPU compositing");
         code.Text = "(150){16}1/,E";
         await Task.Delay(500);
         Require(Find<Border>("ErrorPanel").IsVisible, "error panel");
@@ -252,7 +266,7 @@ internal partial class Program
         await AdjustReach(true, true);
         Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) && Issues().Length == 2, "cancel reach reset");
         await AdjustReach(false, true);
-        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: true, PasteFromEnd: true }, "restore paste defaults");
+        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: true, PasteFromEnd: true, GpuComposition: false }, "restore defaults");
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 1, "restore reach defaults");
         code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
         await Task.Delay(450);

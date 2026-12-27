@@ -25,7 +25,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AutoMergeSlideHeads = true, Appearance Appearance = Appearance.Forge,
     bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
     int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
-    bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true)
+    bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -49,7 +49,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge,
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
-            value.AutoAdvanceAfterPaste, value.PasteFromEnd);
+            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition);
     }
 
     internal void Save()
@@ -99,6 +99,25 @@ public sealed partial class MainWindow
     }
 
     private Task StudioPreferences() => ShowPreferences(0);
+
+    private static CheckBox SettingCheck(string tag, string title, bool enabled, bool experimental = false)
+    {
+        var label = Label(title, 14, Palette.Text);
+        label.FlowDirection = FlowDirection.LeftToRight;
+        var check = new CheckBox
+        {
+            Tag = tag, IsChecked = enabled,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            FlowDirection = FlowDirection.RightToLeft,
+            Content = !experimental ? label : new StackPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight, Orientation = Orientation.Horizontal, Spacing = 9,
+                Children = { label, Label(Tr("实验功能"), 11, Palette.Info) }
+            }
+        };
+        AutomationProperties.SetName(check, title);
+        return check;
+    }
 
     private async Task ShowPreferences(int page)
     {
@@ -236,22 +255,9 @@ public sealed partial class MainWindow
         var delayRow = Pair(Label(Tr("长按转移动时间（秒）"), 14, Palette.Text), stepper, "*,Auto");
         ToolTip.SetTip(delayRow, Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") + "\n" +
             Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"));
-        static CheckBox EditingCheck(string tag, string title, bool enabled)
-        {
-            var label = Label(title, 14, Palette.Text);
-            label.FlowDirection = FlowDirection.LeftToRight;
-            var check = new CheckBox
-            {
-                Tag = tag, IsChecked = enabled, Content = label,
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                FlowDirection = FlowDirection.RightToLeft
-            };
-            AutomationProperties.SetName(check, title);
-            return check;
-        }
-        var mergeHeads = EditingCheck("auto-merge-slide-heads", Tr("自动合并同头星星"), original.AutoMergeSlideHeads);
+        var mergeHeads = SettingCheck("auto-merge-slide-heads", Tr("自动合并同头星星"), original.AutoMergeSlideHeads);
         ToolTip.SetTip(mergeHeads, Tr("绘制或移动星星到同拍同键时，用 * 合并分支。关闭后用 / 分开放置。"));
-        var advancePaste = EditingCheck("auto-advance-paste", Tr("粘贴后自动跳转"), original.AutoAdvanceAfterPaste);
+        var advancePaste = SettingCheck("auto-advance-paste", Tr("粘贴后自动跳转"), original.AutoAdvanceAfterPaste);
         bool pasteFromEnd = original.PasteFromEnd;
         var pasteOptions = Options([Tr("末拍的下一拍"), Tr("首拍的下一拍")], pasteFromEnd ? 0 : 1, i => pasteFromEnd = i == 0);
         pasteOptions.Tag = "paste-anchor";
@@ -278,10 +284,13 @@ public sealed partial class MainWindow
             };
             return row;
         }
+        var gpu = SettingCheck("gpu-composition", Tr("GPU 合成"), original.GpuComposition, experimental: true);
+        ToolTip.SetTip(gpu, Tr("自动编码时，使用 NVIDIA 显卡合成单段背景视频与谱面。不支持时自动切回 CPU 合成。"));
         var performance = SettingPage(Tr("性能"), "M1,16 V11 H5 V16 Z M8,16 V6 H12 V16 Z M15,16 V1 H19 V16 Z",
             SettingTitle(Tr("无理检测")),
             Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
-            Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime));
+            Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
+            SettingTitle(Tr("视频导出")), gpu);
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
         var tabs = new TabControl
         {
@@ -295,6 +304,7 @@ public sealed partial class MainWindow
             var initial = new StudioSettings();
             staticTime.SelectedIndex = (int)initial.Static;
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
+            gpu.IsChecked = initial.GpuComposition;
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
             advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
@@ -334,6 +344,7 @@ public sealed partial class MainWindow
                 AutoSaveMinutes = interval > 0 ? interval : original.AutoSaveMinutes,
                 AutoSaveHistory = keep > 0 ? keep : original.AutoSaveHistory,
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
+                GpuComposition = gpu.IsChecked == true,
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
