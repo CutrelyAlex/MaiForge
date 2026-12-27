@@ -205,7 +205,7 @@ internal partial class Program
         Call("SetPreview", true);
         await Task.Delay(180);
         Call("SetPreview", false);
-        Require(Issues() is [{ Informational: true }, { Informational: true }], "default reach classification");
+        Require(Issues() is [{ Informational: true, Pad: "B3" }], "default reach classification");
         Call("WarningList");
         var tips = (WarningWindow)window.GetType().GetField("_warningWindow", flags)!.GetValue(window)!;
         await Task.Delay(100);
@@ -213,7 +213,7 @@ internal partial class Program
             "technique indicator in the issue list");
         tips.Close();
         var tipText = Find<TextBlock>("WarningDetail");
-        Require(tipText.Text!.Contains("A1 → A2") && Regex.Matches(tipText.Text, "mm/s").Count == 1 &&
+        Require(tipText.Text!.Contains("B1 → B3") && Regex.Matches(tipText.Text, "mm/s").Count == 1 &&
             !tipText.TextLayout.TextLines.Any(line => line.HasCollapsed), "compact swipe instructions");
         snapshot("technique-tips", scale);
         async Task AdjustReach(bool cancel, bool reset)
@@ -222,21 +222,21 @@ internal partial class Program
             await Task.Delay(100);
             var choice = reset
                 ? modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值")
-                : modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == "warning-1");
+                : modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == "risk-1");
             choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ActionField(cancel ? "_dismiss" : "_acceptSheet");
             await sheet;
             await Task.Delay(150);
         }
         await AdjustReach(false, false);
-        Require(StudioSettings.Load().Reach == new TouchLimits(1, 2) &&
-            Issues() is [{ Informational: true, Pad: "B3" }] &&
-            ((SimaiPresenter)window.GetType().GetField("_presenter", flags)!.GetValue(window)!).Warnings.Length == 3,
+        Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) &&
+            Issues() is [{ Informational: true, Pad: "A2" }, { Informational: true, Pad: "B3" }] &&
+            ((SimaiPresenter)window.GetType().GetField("_presenter", flags)!.GetValue(window)!).Warnings.Length == 6,
             "apply reach settings and update current issues");
         await AdjustReach(true, true);
-        Require(StudioSettings.Load().Reach == new TouchLimits(1, 2) && Issues().Length == 1, "cancel reach reset");
+        Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) && Issues().Length == 2, "cancel reach reset");
         await AdjustReach(false, true);
-        Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 2, "restore reach defaults");
+        Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 1, "restore reach defaults");
         code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
         await Task.Delay(450);
         Require(Issues() is [{ Kind: MuriKind.撞尾, Severe: true, Actual: null }], "initial static tail candidate");
@@ -251,7 +251,7 @@ internal partial class Program
         ActionField("_acceptSheet");
         await limitsSheet;
         await Task.Delay(180);
-        Require(StudioSettings.Load().Reach == new TouchLimits(0, 1, 1400, .05, .04) && Issues().Length == 0,
+        Require(StudioSettings.Load().Reach == new TouchLimits(1, 2, 1400, .05, .04) && Issues().Length == 0,
             "saved limits refresh completed static analysis");
         code.Text = "(150){16}1-5[4:5]" + new string(',', 16) + "2/7,E";
         await Task.Delay(460);

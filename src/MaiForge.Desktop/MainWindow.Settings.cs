@@ -16,7 +16,8 @@ internal enum CheckTiming { Manual, Save, PlayOrPreview, Edit }
 
 internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, CheckTiming Dynamic = CheckTiming.PlayOrPreview,
     decimal MoveDelay = StudioSettings.DefaultMoveDelay, string Language = InterfaceLanguage.Default,
-    bool SetupComplete = false, string? FfmpegPath = null, int TouchWarning = 0, int TouchRisk = 1,
+    bool SetupComplete = false, string? FfmpegPath = null,
+    int TouchWarning = TouchLimits.DefaultWarning, int TouchRisk = TouchLimits.DefaultRisk,
     double TouchSwipeSpeed = TouchLimits.DefaultSwipeSpeed,
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,

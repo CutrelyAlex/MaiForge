@@ -137,7 +137,7 @@ internal partial class Program
         Check(Touch("Ch[4:4]/B2h[4:4]/B3h[4:4]/B4h[4:4]/B5h[4:4]/B6h[4:4]/B7h[4:4]")
             is [{ Informational: true, Participants.Length: 7 }], "each held sensor needs a finger, one tip per chord");
         const string growingGrip = "C1fh[4:10]/B2h[4:10],,,,B3h[4:9],,,,B4h[4:8],,,,B5h[4:7],,,,B6h[4:6],,,,B7h[4:5]";
-        foreach (var limit in new[] { new TouchLimits(), new(0, 2), new(1, 2) })
+        foreach (var limit in new[] { new TouchLimits(), new(0, 2), new(0, 1) })
         {
             var tips = Touch(growingGrip, limit);
             Check(tips is [{ Pad: "B6", Informational: true }, { Pad: "B7", Informational: true }],
@@ -148,20 +148,25 @@ internal partial class Program
         Check(MuriAnalysis.Run(Parse("4-1[4:1]/5-8[4:1],,,,A4/A5/D5f"), true, true).Issues.Length == 0,
             "two slide starts complete the fireworks group without any warning");
         Check(Touch("E1/D6/E7/D8") is [{ Informational: true, Caution: false, HandHint: not null }] &&
-            Touch("E1/D6/E7/D8", new(1, 2)) is [{ Informational: true, Caution: false }] &&
+            Touch("E1/D6/E7/D8", new(0, 1)) is [{ Informational: true, Caution: false }] &&
             Touch("E1/D6/E7/D8", new(2, 3)).Length == 0 &&
             Touch("E1/D6/E7/D8", new(0, 1, 100)) is [{ ReachRisk: true, Informational: false }],
             "speed-limited sweep and independent-pad boundaries");
-        Check(Touch("5/A1/A2") is [{ Hands: 2, Caution: false, Informational: true, HandHint: not null, Participants.Length: 3 }] &&
-            Touch("5/A1/A2", new(0, 1, 100)) is [{ Hands: 2, Caution: true, Informational: false, HandHint: not null }],
+        Check(Touch("5/B1/B3") is [{ Hands: 2, Caution: false, Informational: true, HandHint: not null, Participants.Length: 3 }] &&
+            Touch("5/B1/B3", new(1, 2, 100)) is [{ Hands: 2, Caution: true, Informational: false, HandHint: not null }],
             "speed-limited sweep replaces a yellow boundary hint");
-        Check(Touch("5/A8/A1") is [{ Informational: true, Caution: false }], "rotational symmetry and sweep");
+        Check(Touch("5/B8/B2") is [{ Informational: true, Caution: false }], "rotational symmetry and sweep");
         Check(Touch("5/E4/E5").Length == 0, "neighbouring Touch within the button hand");
-        Check(Touch("5/E1/E2", new(0, 1, 100)) is [{ Caution: true }], "between default reach boundaries");
+        Check(Touch("5/E1/E2", new(0, 1, 100)) is [{ Caution: true }], "between A and B");
         Check(Touch("4-1[4:1]/5-8[4:1],,,,A4/A5`D5f") is [{ Caution: false, Informational: false }], "staggered Touch is separate");
         Check(Touch("Ch[4:4],,,,A3/A6", new(2, 3, 100)) is [{ Caution: true, HandHint: not null }],
             "sharing a hold uses the same limits");
-        Check(Touch("5/A1/A2", new(3, 1)) is [{ Informational: true, Caution: false }], "invalid limits revert to defaults");
+        Check(Touch("5/A1/A2", new(3, 1)).Length == 0, "invalid limits revert to defaults");
+        var overlap = new Scene(SimaiDocument.Parse("&inote_5=(198){4}2<5b[4:8],,,,,3,4,E5h[4:2],E4h[4:1],E").Difficulties[0]);
+        Check(new StudioSettings().Reach == new TouchLimits(1, 2) &&
+            MuriAnalysis.Run(overlap, true, true).Issues.Length == 0 &&
+            MuriAnalysis.Run(overlap, true, true, limits: new(0, 1)).Issues is [{ Caution: true, Pad: "E4" }],
+            "one hand holds E5 and reaches E4 while the other continues the slide");
         Check(MuriAnalysis.Run(Parse("5/A1/A1"), true, true).Issues is [{ Kind: MuriKind.叠键 }], "stacked pad");
         Check(Touch("5/A1/A2", new(0, 1, 100)) is [{ Caution: true }] &&
             Touch("5/A1/A2", new(1, 2, 100)).Length == 0,
@@ -1192,11 +1197,11 @@ internal partial class Program
                 Assert(Warnings().Length == 0 && !warningNav.IsVisible && !warningPanel.IsVisible && warningPresenter.Warnings.Length == 0,
                     "cancel stale analysis");
                 Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(
-                    "&title=触区练习\r\n&inote_5=(150){4}1,2,3,4,\r\n5/A1/A2,,,,E")), null, "触区练习", null, null);
+                    "&title=触区练习\r\n&inote_5=(150){4}1,2,3,4,\r\n5/B1/B3,,,,E")), null, "触区练习", null, null);
                 await Task.Delay(290);
                 Click(Find<Button>("WarningJump"));
                 await Task.Delay(90);
-                Assert(code.SelectedText == "A2" && Find<TextBlock>("WarningDetail").Text!.StartsWith("第 2 行") &&
+                Assert(code.SelectedText == "B3" && Find<TextBlock>("WarningDetail").Text!.StartsWith("第 2 行") &&
                     Warnings() is [{ Informational: true, HandHint: not null }] && warningPresenter.Warnings.Length == 3,
                     "CRLF body coordinates and shared touch hint");
                 Snapshot("shared-touch", scale);
@@ -1216,7 +1221,7 @@ internal partial class Program
                     await Task.Delay(400);
                     Assert(Warnings().Length == 0 && warningPresenter.Warnings.Length == 0, "easy centre hold is silent");
                     Snapshot("touch-chart", scale);
-                    Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(150){4}5/A1/A2,E")),
+                    Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(150){4}5/B1/B3,E")),
                         null, "触区练习", null, null);
                     await Task.Delay(300);
                 }

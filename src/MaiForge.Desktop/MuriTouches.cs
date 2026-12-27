@@ -8,14 +8,15 @@ namespace MaiForge.Desktop;
 // Indices match the six previews in settings. Compare the actual sensor gaps,
 // not rounded labels or distances between rendered notes.
 internal sealed record TouchLimits(
-    int Warning = 0,
-    int Risk = 1,
+    int Warning = TouchLimits.DefaultWarning,
+    int Risk = TouchLimits.DefaultRisk,
     double SwipeSpeed = TouchLimits.DefaultSwipeSpeed,
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
     bool AllowSlideDetour = false,
     double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed)
 {
+    internal const int DefaultWarning = 1, DefaultRisk = 2; // B / C
     internal const double DefaultSwipeSpeed = 1800;
     internal const double DefaultSlideDetourSpeed = 1300;
     internal const double MinSwipeSpeed = 100, MaxSwipeSpeed = 5000;
