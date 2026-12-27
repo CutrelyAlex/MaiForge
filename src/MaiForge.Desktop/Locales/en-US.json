@@ -1117,6 +1117,7 @@
   "PV 预告": "PV preview",
   "从头": "Start",
   "使用处理后的新文件，保留原素材。": "Use the processed file and keep the original.",
+  "直接编辑视频轨并保留原件。设置体积上限时生成压缩副本。": "Edit the video track and keep the original. Setting a size limit creates a compressed copy.",
   "取播放头": "Use playhead",
   "工程或素材已更改，处理结果保留在任务列表。": "The project or source changed. Find the processed file in the queue.",
   "已应用到工程": "Applied to project",

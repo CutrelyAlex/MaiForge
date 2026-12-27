@@ -20,21 +20,29 @@ public sealed record VideoClip(string Source, long SourceMs, long StartMs, long 
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VideoOrigin? Origin { get; init; }
+    // Duration includes black frames. InMs always names the first real source frame.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long BlackLeadMs { get; init; }
+    [JsonIgnore] public long ContentMs => DurationMs - BlackLeadMs;
     [JsonIgnore] public long EndMs => StartMs + DurationMs;
-    public VideoClip Trim(long left, long right) => this with
+    public VideoClip Trim(long left, long right)
     {
-        StartMs = left, InMs = InMs + left - StartMs, DurationMs = right - left,
-        FadeInElapsedMs = Math.Max(0, FadeInElapsedMs + left - StartMs),
-        FadeOutRemainingMs = Math.Max(0, FadeOutRemainingMs + EndMs - right)
-    };
+        long delta = left - StartMs;
+        long consumed = delta < 0 ? delta : Math.Max(0, delta - BlackLeadMs);
+        return this with
+        {
+            StartMs = left, InMs = InMs + consumed, DurationMs = right - left,
+            BlackLeadMs = Math.Min(right - left, BlackLeadMs - (delta - consumed)),
+            FadeInElapsedMs = Math.Max(0, FadeInElapsedMs + consumed),
+            FadeOutRemainingMs = Math.Max(0, FadeOutRemainingMs + EndMs - right)
+        };
+    }
 
     public (VideoClip Left, VideoClip Right) Split(long at)
     {
         if (at <= StartMs || at >= EndMs) throw new ArgumentOutOfRangeException(nameof(at));
         // Preserve both ramps even when the cut passes through a fade.
-        long delta = at - StartMs;
-        return (this with { DurationMs = delta, FadeOutRemainingMs = FadeOutRemainingMs + EndMs - at },
-            this with { StartMs = at, InMs = InMs + delta, DurationMs = EndMs - at, FadeInElapsedMs = FadeInElapsedMs + delta });
+        return (Trim(StartMs, at), Trim(at, EndMs));
     }
 }
 
@@ -45,7 +53,7 @@ public sealed record VideoTrack(ImmutableArray<VideoClip> Clips, bool Hidden = f
     public static VideoTrack Empty { get; } = new([]);
     [JsonIgnore] public bool Visible => !Hidden && !Clips.IsDefaultOrEmpty;
     [JsonIgnore] public bool CanCopy => Clips is [var c] && c.StartMs == 0 && c.InMs == 0 &&
-        c.SourceMs == c.DurationMs && c.Tail == VideoTail.Hold && c.Sizing == VideoSizing.Fill &&
+        c.BlackLeadMs == 0 && c.SourceMs == c.DurationMs && c.Tail == VideoTail.Hold && c.Sizing == VideoSizing.Fill &&
         c.FadeInMs == 0 && c.FadeOutMs == 0 && c.Brightness == 100 &&
         Path.GetExtension(c.Source).Equals(".mp4", StringComparison.OrdinalIgnoreCase);
 
@@ -69,7 +77,8 @@ public sealed record VideoTrack(ImmutableArray<VideoClip> Clips, bool Hidden = f
             if (c == null || string.IsNullOrWhiteSpace(c.Source) || c.TrackIndex != 0 || c.Volume != 0 ||
                 c.Origin?.OffsetMs is < int.MinValue or > int.MaxValue ||
                 c.SourceMs is <= 0 or > int.MaxValue || c.StartMs < end || c.StartMs > int.MaxValue || c.EndMs > int.MaxValue ||
-                c.InMs < 0 || c.DurationMs <= 0 || c.DurationMs > c.SourceMs || c.InMs > c.SourceMs - c.DurationMs ||
+                c.InMs < 0 || c.DurationMs <= 0 || c.DurationMs > int.MaxValue ||
+                c.BlackLeadMs < 0 || c.BlackLeadMs > c.DurationMs || c.InMs > c.SourceMs - c.ContentMs ||
                 c.Brightness is < 0 or > 100 || !Enum.IsDefined(c.Sizing) || !Enum.IsDefined(c.Tail) ||
                 c.FadeInMs is < 0 or > int.MaxValue || c.FadeOutMs is < 0 or > int.MaxValue ||
                 c.FadeInElapsedMs is < 0 or > int.MaxValue || c.FadeOutRemainingMs is < 0 or > int.MaxValue)
@@ -100,9 +109,10 @@ public sealed record VideoTrack(ImmutableArray<VideoClip> Clips, bool Hidden = f
             if (c.Tail != VideoTail.Hold) return new(null, Black: c.Tail == VideoTail.Black);
             time = c.EndMs - .01; // Never pick the first frame after a trimmed out-point.
         }
-        double elapsed = time - c.StartMs;
+        double elapsed = time - c.StartMs - c.BlackLeadMs;
+        if (elapsed < 0) return new(null, Black: true);
         double fadeIn = c.FadeInMs == 0 ? 1 : (elapsed + c.FadeInElapsedMs) / c.FadeInMs;
-        double fadeOut = c.FadeOutMs == 0 ? 1 : (c.DurationMs - elapsed + c.FadeOutRemainingMs) / c.FadeOutMs;
-        return new(c, (c.InMs + elapsed) / 1000, c.Brightness * .01 * Math.Min(1, Math.Min(fadeIn, fadeOut)));
+        double fadeOut = c.FadeOutMs == 0 ? 1 : (c.ContentMs - elapsed + c.FadeOutRemainingMs) / c.FadeOutMs;
+        return new(c, (c.InMs + elapsed) / 1000, c.Brightness * .01 * Math.Min(1, fadeIn) * Math.Min(1, fadeOut));
     }
 }

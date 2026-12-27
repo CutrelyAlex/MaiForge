@@ -44,6 +44,30 @@ public class VideoTrackTests
     }
 
     [Fact]
+    public void VirtualLeadSurvivesSplitsWithoutAdvancingSourceOrFades()
+    {
+        var clip = First with { BlackLeadMs = 2000, FadeInMs = 3000, FadeOutMs = 2000 };
+        var track = new VideoTrack([clip]).Validate();
+        Assert.True(track.Sample(21.999).Black);
+        Assert.Equal(5, track.Sample(22).SourceTime);
+        Assert.Equal(.5, track.Sample(23.5).Light);
+        foreach (int at in new[] { 21000, 22000, 23000, 34000 })
+        {
+            var (a, b) = clip.Split(at);
+            var split = track.Replace(clip, a, b);
+            foreach (double t in new[] { 20.25, 21.5, 22, 22.5, 25, 34.5, 34.999 })
+            {
+                Assert.Equal(track.Sample(t).Black, split.Sample(t).Black);
+                Assert.Equal(track.Sample(t).SourceTime, split.Sample(t).SourceTime, 8);
+                Assert.Equal(track.Sample(t).Light, split.Sample(t).Light, 8);
+            }
+        }
+        Assert.Throws<FormatException>(() => track.Replace(clip, clip with { BlackLeadMs = 15001 }));
+        Assert.False(track.Replace(clip, clip with { StartMs = 0, InMs = 0, SourceMs = 15000,
+            FadeInMs = 0, FadeOutMs = 0, Tail = VideoTail.Hold }).CanCopy);
+    }
+
+    [Fact]
     public void HistoryFollowsEditOrderAfterMovingTheProject()
     {
         var editor = new SimaiDocumentEditor(SimaiDocument.FromBytes(ChartFixture.Bytes));

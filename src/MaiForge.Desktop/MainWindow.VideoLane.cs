@@ -106,7 +106,7 @@ public sealed partial class MainWindow
         return g.Mode switch
         {
             Drag.VideoLeft => c.Trim(Math.Clamp(c.StartMs + delta, Math.Max(min, c.StartMs - c.InMs), c.EndMs - 1), c.EndMs),
-            Drag.VideoRight => c.Trim(c.StartMs, Math.Clamp(c.EndMs + delta, c.StartMs + 1, Math.Min(max, c.StartMs + c.SourceMs - c.InMs))),
+            Drag.VideoRight => c.Trim(c.StartMs, Math.Clamp(c.EndMs + delta, c.StartMs + 1, Math.Min(max, c.StartMs + c.BlackLeadMs + c.SourceMs - c.InMs))),
             _ => c with { StartMs = Math.Clamp(c.StartMs + delta, min, max - c.DurationMs) }
         };
     }
@@ -150,10 +150,12 @@ public sealed partial class MainWindow
             if (!_videoCollapsed && _thumbnails != null)
             {
                 const int step = 80;
-                float first = left + (float)Math.Max(0, Math.Floor((Gutter - left) / step)) * step;
+                float content = left + (float)(c.BlackLeadMs * _pps / 1000);
+                if (content > left) d.Box(left, y + 2, content - left, h - 4, 0x000000);
+                float first = content + (float)Math.Max(0, Math.Floor((Gutter - content) / step)) * step;
                 for (float x = first; x < Math.Min(right, width); x += step)
                 {
-                    long at = c.InMs + Math.Max(0, (long)Math.Round((x - left) * 1000 / _pps));
+                    long at = c.InMs + Math.Max(0, (long)Math.Round((x - content) * 1000 / _pps));
                     if (_thumbnails.Frame(c.Source, at, decode && requested++ < 60) is { } image)
                         d.C.DrawBitmap(image, SKRect.Create(x, y + 2, step, h - 4));
                 }

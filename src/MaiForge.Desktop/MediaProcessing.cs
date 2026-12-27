@@ -34,6 +34,25 @@ internal sealed record MediaEdit(ExportFile Source, bool Video, double Start = 0
 
     public static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
+    public VideoClip ApplyTo(VideoClip? current, long sourceMs)
+    {
+        static long Ms(double seconds) => checked((long)Math.Round(seconds * 1000));
+        var start = Ms(Start);
+        var end = End.HasValue ? Ms(End.Value) : sourceMs;
+        var pad = Ms(Prepend);
+        if (start < 0 || end <= start || end > sourceMs || pad < 0)
+            throw new ArgumentException(Tr("请检查裁切范围、淡入淡出和输出参数。"));
+        var clip = current ?? new VideoClip(Source.Path, sourceMs, 0, 0, sourceMs, VideoTail.Hold);
+        return clip with
+        {
+            Source = Source.Path, SourceMs = sourceMs, InMs = start,
+            DurationMs = end - start + pad, BlackLeadMs = pad,
+            FadeInMs = Ms(FadeIn), FadeOutMs = Ms(FadeOut),
+            FadeInElapsedMs = 0, FadeOutRemainingMs = 0,
+            Origin = clip.Source == Source.Path ? clip.Origin : null
+        };
+    }
+
     public async Task Write(string path, Ffmpeg tool, IProgress<ExportProgress> progress, CancellationToken token)
     {
         using var input = Source.Open();

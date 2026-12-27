@@ -191,6 +191,7 @@ public sealed partial class MainWindow
         {
             _videoSelection = null;
             RefreshVideo();
+            if (ExportPane.IsVisible && _exportTab == -1 && _mediaMode is 1 or 3) BuildMediaPanel();
             RefreshInspector();
             RefreshHeader();
             Info(redo ? Tr("已重做") : Tr("已撤销"));

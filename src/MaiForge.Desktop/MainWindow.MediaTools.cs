@@ -16,9 +16,12 @@ public sealed partial class MainWindow
         public string? Source = original;
         public string Compensation = (clip?.Origin?.OffsetMs ?? 0).ToString();
         public string Begin = clip == null ? "0" : RangeTime(clip.InMs / 1000d);
-        public string End = clip == null || clip.InMs == 0 && clip.SourceMs == clip.DurationMs
-            ? "" : RangeTime((clip.InMs + clip.DurationMs) / 1000d);
-        public string Prepend = "0", FadeIn = "0", FadeOut = "0", Gain = "0", Loudness = "", Target = batch ? "19.5" : "";
+        public string End = clip == null || clip.SourceMs == clip.InMs + clip.ContentMs
+            ? "" : RangeTime((clip.InMs + clip.ContentMs) / 1000d);
+        public string Prepend = RangeTime((clip?.BlackLeadMs ?? 0) / 1000d);
+        public string FadeIn = RangeTime((clip?.FadeInMs ?? 0) / 1000d);
+        public string FadeOut = RangeTime((clip?.FadeOutMs ?? 0) / 1000d);
+        public string Gain = "0", Loudness = "", Target = batch ? "19.5" : "";
         public int Units, Rate = 48000;
     }
     private readonly Dictionary<int, MediaInputs> _mediaInputs = [];
@@ -47,6 +50,29 @@ public sealed partial class MainWindow
         var oldTrack = owner.Video;
         var oldAudio = AudioPath;
         var oldVideo = VideoPath;
+        // Only a requested size budget requires baking a new video during editing.
+        if (video && edit.LimitMB == null)
+        {
+            if (!_components.Ready(MediaFeature.Video)) await RequireMedia(MediaFeature.Video);
+            long ms = _trimVideo.Clips.FirstOrDefault(c => c.Source == file)?.SourceMs
+                ?? await BackgroundReader.DurationMs(file, _components.Tool);
+            if (owner != _editor || _videoLocked || oldTrack != owner.Video || oldVideo != VideoPath ||
+                _activeApply != apply || clip != null && !oldTrack.Clips.Contains(clip))
+                throw new InvalidOperationException(Tr("谱面已更新，请重新操作。"));
+            var next = edit.ApplyTo(clip, ms);
+            if (next != clip)
+            {
+                var updated = oldTrack.Replace(clip, next);
+                StopAudition();
+                CommitVideo(updated, next, property: true);
+                _pendingVideo = null;
+                RefreshVideo();
+                RefreshInspector();
+                BuildMediaPanel();
+            }
+            Info(Tr("已应用到工程") + "  ·  " + Path.GetFileName(file));
+            return;
+        }
         string directory = Directory.CreateDirectory(Path.Combine(LocalMedia.Root, "Processed")).FullName;
         var targetPath = Path.Combine(directory, Guid.NewGuid().ToString("N") + (video ? ".mp4" : ".wav"));
         _applyingMedia = true;
@@ -80,7 +106,8 @@ public sealed partial class MainWindow
                     CheckOwner();
                     var next = clip == null ? new VideoClip(job.Target, ms, 0, 0, ms, VideoTail.Hold)
                         : clip with { Source = job.Target, SourceMs = ms, InMs = 0, DurationMs = ms };
-                    next = next with { Origin = edit.OriginalFor(clip) };
+                    next = next with { Origin = edit.OriginalFor(clip), BlackLeadMs = 0, FadeInMs = 0, FadeOutMs = 0,
+                        FadeInElapsedMs = 0, FadeOutRemainingMs = 0 };
                     var track = owner.Video.Replace(clip, next);
                     CommitVideo(track, next, property: true);
                     _pendingVideo = null;
@@ -199,7 +226,7 @@ public sealed partial class MainWindow
             panel.Children.Add(Heading(Tr("裁切") + "   ·   s"));
             panel.Children.Add(Pair(Pair(Label(Tr("开始")), begin, "Auto,*"), Pair(Label(Tr("结束")), end, "Auto,*")));
             double SourceTime(double at) => video && clip != null && path == clip.Source
-                ? Math.Clamp(at + (clip.InMs - clip.StartMs) / 1000d, 0, clip.SourceMs / 1000d) : Math.Max(0, at);
+                ? Math.Clamp(at + (clip.InMs - clip.BlackLeadMs - clip.StartMs) / 1000d, 0, clip.SourceMs / 1000d) : Math.Max(0, at);
             double Playhead() => Math.Max(_band?.Start ?? 0, _outputPosition);
             panel.Children.Add(Pair(Btn(Tr("以播放头为起点"), () => begin.Text = RangeTime(Playhead())),
                 Btn(Tr("以播放头为终点"), () => end.Text = RangeTime(Playhead()))));
@@ -275,7 +302,7 @@ public sealed partial class MainWindow
         apply.Click += (_, _) => Run(() => ProcessMedia(true));
         var action = Btn(Tr("导出副本"), () => Run(() => ProcessMedia(false)), batch);
         apply.IsEnabled = !_applyingMedia && (!video || !_videoLocked);
-        ToolTip.SetTip(apply, Tr("使用处理后的新文件，保留原素材。"));
+        ToolTip.SetTip(apply, video ? Tr("直接编辑视频轨并保留原件。设置体积上限时生成压缩副本。") : Tr("使用处理后的新文件，保留原素材。"));
         void Validate()
         {
             try { Parameters(); }

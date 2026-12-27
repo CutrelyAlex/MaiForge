@@ -163,7 +163,7 @@ public sealed partial class MainWindow
                 var (offset, score) = await Task.Run(() => MediaProcessing.Align(audio, reference, _components.Tool, stop.Token));
                 stop.Token.ThrowIfCancellationRequested();
                 if (!Current()) throw new InvalidOperationException(Tr("谱面已更新，请重新操作。"));
-                long position = clip.InMs + shift + offset;
+                long position = clip.InMs - clip.BlackLeadMs + shift + offset;
                 if (position <= -clip.DurationMs) throw new IOException(Tr("匹配不确定，请手动对齐。"));
                 var next = position < 0 ? clip.Trim(clip.StartMs - position, clip.EndMs) with { StartMs = 0 }
                     : clip with { StartMs = position };

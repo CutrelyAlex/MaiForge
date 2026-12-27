@@ -121,14 +121,19 @@ internal partial class Program
             edits = pane.GetVisualDescendants().OfType<TextBox>().Where(t => !t.IsReadOnly).ToArray();
             edits[0].Text = "1";
             edits[2].Text = "0.2";
+            var jobsBefore = Get<ExportQueue>("_exports").Jobs.Count;
             await Apply();
             var video = (string?)typeof(MainWindow).GetProperty("VideoPath", flags)!.GetValue(w);
-            Check(video != null && video != At("source.mp4") && File.Exists(At("source.mp4")) &&
-                Math.Abs(await BackgroundReader.DurationMs(video, tool) - 3200) < 80, "apply video");
+            Check(video == At("source.mp4") && File.Exists(video) && Get<ExportQueue>("_exports").Jobs.Count == jobsBefore,
+                "editing video does not enqueue a transcode");
             var editor = Get<SimaiDocumentEditor>("_editor");
-            var muted = editor.Video.Clips.Single();
-            Check(muted.Origin == new VideoOrigin(800, At("source.mp4")), "remember original and trim minus black lead");
-            var repeated = new MediaEdit(ExportFile.Capture(video)!, true, .2, Prepend: .5);
+            var edited = editor.Video.Clips.Single();
+            Check(edited is { Origin: null, InMs: 1000, BlackLeadMs: 200, DurationMs: 3200 } &&
+                editor.Video.Sample(.19).Black && editor.Video.Sample(.2).SourceTime == 1, "trim refers to source time");
+            await Apply();
+            Check(editor.Video.Clips.Single() == edited, "reapplying does not compound the edit");
+            var muted = new VideoClip(At("small.mp4"), 1750, 0, 0, 1750) { Origin = new VideoOrigin(800, At("source.mp4")) };
+            var repeated = new MediaEdit(ExportFile.Capture(muted.Source)!, true, .2, Prepend: .5);
             Check(repeated.OriginalFor(muted) == new VideoOrigin(500, At("source.mp4")), "compose trims");
             async Task<VideoClip> Reopen(string folder)
             {
@@ -142,10 +147,10 @@ internal partial class Program
                     .Invoke(null, [folder, saved])!;
                 return track.Clips.Single();
             }
-            Check((await Reopen(root.FullName)).Origin == muted.Origin, "reload local original");
+            Check(await Reopen(root.FullName) == edited, "reload nondestructive video");
             var copied = await Reopen(At("copy"));
-            Check(copied.Origin is { Source: null, OffsetMs: 800 } &&
-                Directory.GetFiles(At("copy"), "*.mp4").Length == 1, "retain timing without copying external references");
+            Check(copied == edited with { Source = copied.Source } &&
+                Directory.GetFiles(At("copy"), "*.mp4").Length == 1, "save as keeps one original");
 
             var sync = pane.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
                 .Single(b => b.Content as string == "音画对齐");
@@ -168,7 +173,7 @@ internal partial class Program
                 await Task.Delay(50);
                 Check(ActionButton("应用对齐").IsVisible, "reference audio match");
             }
-            Check(Correction().Text == "800", "show detected compensation");
+            Check(Correction().Text == "0", "no additional offset for original file");
             await Analyze();
             snapshot("media-sync", scale);
             await UseReference(At("source.wav"));
@@ -176,22 +181,22 @@ internal partial class Program
             await Analyze();
             Correction().Text = "bad";
             Check(!ActionButton("应用对齐").IsVisible && !ActionButton("分析对齐").IsEnabled, "bad compensation invalidates match");
-            Click("使用视频原件");
+            Click("使用片段音轨");
             await Task.Delay(80);
-            Check(Correction().Text == "800", "restore original compensation");
+            Check(Correction().Text == "0", "restore original compensation");
             await UseReference(At("source.mp4"));
             await Analyze();
             Click("应用对齐");
             var aligned = editor.Video.Clips.Single();
-            Check(Math.Abs(aligned.StartMs - 340) < 15 && aligned.Source == muted.Source && aligned.InMs == 0,
-                "analyze original sound, move the processed video");
+            Check(Math.Abs(aligned.StartMs - 340) < 15 && aligned.Source == edited.Source && aligned.InMs == 1000,
+                "compensate for trim and lead exactly once");
             Call("History", false);
-            Check(editor.Video.Clips.Single() == muted, "undo alignment separately");
+            Check(editor.Video.Clips.Single() == edited, "undo alignment separately");
             Call("CloseExport");
             Call("History", false);
-            Check((string?)typeof(MainWindow).GetProperty("VideoPath", flags)!.GetValue(w) == At("source.mp4"), "undo video");
+            Check(editor.Video.Clips.Single() is { BlackLeadMs: 0, InMs: 0, DurationMs: 9000 }, "undo video");
             var firstClip = editor.Video.Clips.Single() with { DurationMs = 250 };
-            var secondClip = copied with { StartMs = 1200, InMs = 100, DurationMs = 2000 };
+            var secondClip = muted with { StartMs = 1200, InMs = 100, DurationMs = 1500, Origin = new VideoOrigin(800, null) };
             var reopened = new SimaiDocumentEditor(editor.Document);
             reopened.BindVideo(new([firstClip, secondClip]));
             Call("ResetSong", reopened, null, "sync", original, null);

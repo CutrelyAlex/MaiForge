@@ -139,7 +139,7 @@ public sealed partial class MainWindow
         }
         TitleRow(Tr("片段时间") + "   ·   ms");
         Add(Number(Tr("开始"), c => c.StartMs, (c, t) => c with { StartMs = t }),
-            Number(Tr("素材入点"), c => c.InMs, (c, t) => c with { InMs = t, DurationMs = Math.Min(c.DurationMs, c.SourceMs - t) }),
+            Number(Tr("素材入点"), c => c.InMs, (c, t) => c with { InMs = t, DurationMs = Math.Min(c.DurationMs, c.BlackLeadMs + c.SourceMs - t) }),
             Number(Tr("时长"), c => c.DurationMs, (c, t) => c.Trim(c.StartMs, c.StartMs + t)));
         TitleRow(Tr("视频画面"));
         var sizing = Choice([Tr("填充"), Tr("适应")], (int)initial.Sizing);
@@ -151,8 +151,8 @@ public sealed partial class MainWindow
         replace.IsEnabled = !_videoLocked;
         Add(RowOf(Tr("缩放"), sizing), RowOf(Tr("片尾"), tail),
             Number(Tr("亮度") + " %", c => c.Brightness, (c, t) => c with { Brightness = (int)t }),
-            Number(Tr("淡入") + " ms", c => c.FadeInMs, (c, t) => c with { FadeInMs = Math.Min(t, c.DurationMs), FadeInElapsedMs = 0 }),
-            Number(Tr("淡出") + " ms", c => c.FadeOutMs, (c, t) => c with { FadeOutMs = Math.Min(t, c.DurationMs), FadeOutRemainingMs = 0 }),
+            Number(Tr("淡入") + " ms", c => c.FadeInMs, (c, t) => c with { FadeInMs = Math.Min(t, c.ContentMs), FadeInElapsedMs = 0 }),
+            Number(Tr("淡出") + " ms", c => c.FadeOutMs, (c, t) => c with { FadeOutMs = Math.Min(t, c.ContentMs), FadeOutRemainingMs = 0 }),
             replace, Btn(Tr("音画对齐"), () => { _mediaMode = 3; OpenMediaTools(); }));
         var shown = (VideoClip?)null;
         _updateVideoPanel = () =>
