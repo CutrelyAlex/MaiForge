@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.3.0">v0.3.0 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.3.1">v0.3.1 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
 </p>
 
 ![タイムラインで 2 番から 6 番へのスライドを選ぶと、盤面、Simai、プロパティに同じノーツが表示される](.github/images/workspace-ja.png)
