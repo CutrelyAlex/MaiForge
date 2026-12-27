@@ -35,7 +35,7 @@ public sealed class SimaiDocumentEditor
         return editor;
     }
 
-    internal void RestoreText(SimaiDocumentEditor source, Dictionary<string, string>? drafts)
+    internal void RestoreText(SimaiDocumentEditor source, Dictionary<string, string>? drafts, string[]? repairIds)
     {
         _saved = source._saved;
         _savedDrafts = source._savedDrafts;
@@ -43,6 +43,7 @@ public sealed class SimaiDocumentEditor
         {
             TextDrafts[id] = body;
             if (source.RepairBody(id) is { } original) _repairBodies[id] = original;
+            else if (repairIds?.Contains(id) == true) _repairBodies[id] = body;
         }
     }
 

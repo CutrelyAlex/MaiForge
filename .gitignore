@@ -48,6 +48,7 @@ TestResults/
 /outputs/
 /analysis-cache/
 .maiforge/
+auto-saves/
 maidata.txt.bak
 *.safetensors
 *.ckpt

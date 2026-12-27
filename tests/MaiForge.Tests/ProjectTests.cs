@@ -43,6 +43,82 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task AutoSavesPreserveOnlyPriorTextVersionsAndRespectRetention()
+    {
+        var project = await Open();
+        var history = Path.Combine(Root, "auto-saves");
+        await File.WriteAllBytesAsync(Path.Combine(Root, "track.wav"), [0, 1], _token);
+        project.SetMedia("track.wav", "bg.jpg", "pv.mp4");
+        await project.SaveAsync(_token);
+        project.SelectDifficulty("5");
+        await project.AutoSaveAsync(token: _token);
+        Assert.False(Directory.Exists(history));
+        byte[] firstState = await File.ReadAllBytesAsync(Sidecar, _token);
+        project.Editor.MoveTap("5:0", 3);
+        await project.AutoSaveAsync(token: _token);
+        string first = Assert.Single(Directory.GetDirectories(history));
+        Assert.Equal(ChartFixture.Bytes, await File.ReadAllBytesAsync(Path.Combine(first, "maidata.txt"), _token));
+        Assert.Equal(firstState, await File.ReadAllBytesAsync(Path.Combine(first, ".maiforge", "project.json"), _token));
+        Assert.Equal(2, Directory.GetFiles(first, "*", SearchOption.AllDirectories).Length);
+        Assert.False(project.IsDirty);
+        Assert.False(File.Exists(Recovery));
+        await project.AutoSaveAsync(token: _token);
+        Assert.Single(Directory.GetDirectories(history));
+        string personal = Directory.CreateDirectory(Path.Combine(history, "personal")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(personal, "maidata.txt"), "personal", _token);
+        for (int n = 1; n <= 16; n++)
+        {
+            project.SetTimeline([n], 0, 0);
+            await project.AutoSaveAsync(token: _token);
+        }
+        Assert.Equal(15, Directory.GetDirectories(history, "MaiForge-*").Length);
+        Assert.False(Directory.Exists(first));
+        project.Editor.MoveTap("5:0", 2);
+        await project.AutoSaveAsync(1, _token);
+        string last = Assert.Single(Directory.GetDirectories(history, "MaiForge-*"));
+        var previous = await MaiForgeProjectSession.OpenAsync(last, token: _token);
+        Assert.Equal("3bx", previous.Editor.Document.FindNote("5:0").Token);
+        Assert.Equal(16, Assert.Single(previous.ProjectFile.Markers));
+        Assert.Equal("2bx", (await Open()).Editor.Document.FindNote("5:0").Token);
+        Assert.Equal("personal", await File.ReadAllTextAsync(Path.Combine(personal, "maidata.txt"), _token));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => project.AutoSaveAsync(0, _token));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => project.AutoSaveAsync(101, _token));
+    }
+
+    [Fact]
+    public async Task AutoSaveDoesNotOverwriteOnConflictOrFailedBackup()
+    {
+        var project = await Open();
+        project.Editor.MoveTap("5:0", 3);
+        string history = Path.Combine(Root, "auto-saves");
+        await File.WriteAllTextAsync(history, "unrelated", _token);
+        await Assert.ThrowsAnyAsync<IOException>(() => project.AutoSaveAsync(100, _token));
+        Assert.Equal(ChartFixture.Bytes, await File.ReadAllBytesAsync(Chart, _token));
+        Assert.True(project.IsDirty);
+        Assert.True(File.Exists(Recovery));
+        File.Delete(history);
+        await File.WriteAllTextAsync(Chart, "updated externally", _token);
+        await Assert.ThrowsAsync<IOException>(() => project.AutoSaveAsync(token: _token));
+        Assert.Equal("updated externally", await File.ReadAllTextAsync(Chart, _token));
+        Assert.False(Directory.Exists(history));
+    }
+
+    [Fact]
+    public async Task AutoSaveLeavesLaterEditsDirtyAndPreservesTheOriginalWithoutSidecar()
+    {
+        var session = await Open();
+        session.Editor.MoveTap("5:0", 3);
+        var saving = session.AutoSaveAsync(100, _token);
+        session.Editor.MoveTap("5:0", 8);
+        await saving;
+        Assert.Equal("3bx", (await Open()).Editor.Document.FindNote("5:0").Token);
+        Assert.True(session.IsDirty);
+        string saved = Assert.Single(Directory.GetDirectories(Path.Combine(Root, "auto-saves")));
+        Assert.Equal(ChartFixture.Bytes, await File.ReadAllBytesAsync(Path.Combine(saved, "maidata.txt"), _token));
+        Assert.Single(Directory.GetFiles(saved, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public async Task RepairKeepsOriginalBytesAndDoesNotReviveDeletedDraftsOnRecovery()
     {
         await File.WriteAllTextAsync(Chart, "&inote_5=(150)1,E\r\n&inote_6=A9,E\r\n&inote_7=(150)2h[,E\r\n", Encoding.UTF8, _token);
@@ -70,6 +146,12 @@ public sealed class ProjectTests : IDisposable
         await reopened.SaveAsync(_token);
         Assert.Equal(before, await File.ReadAllBytesAsync(Chart + ".bak", _token));
         Assert.True((await Open()).Editor.Document.HasUtf8Bom);
+        Assert.True(reopened.Editor.Undo());
+        await reopened.SaveDraftAsync(_token);
+        var afterUndo = await Repair();
+        afterUndo.RestoreDraft();
+        Assert.Equal("(150)1h[", afterUndo.Editor.RepairBody("6"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => afterUndo.AutoSaveAsync(token: _token));
     }
 
     [Fact]

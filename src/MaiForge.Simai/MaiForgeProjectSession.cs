@@ -9,7 +9,7 @@ namespace MaiForge.Simai;
 public sealed class MaiForgeProjectSession
 {
     private sealed record Draft(int SchemaVersion, byte[] Original, byte[] Chart, byte[]? PreviousSidecar,
-        MaiForgeProjectFile Project, Dictionary<string, string>? TextDrafts = null);
+        MaiForgeProjectFile Project, Dictionary<string, string>? TextDrafts = null, string[]? RepairIds = null);
 
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly MaiForgeUserSettings _settings;
@@ -136,7 +136,7 @@ public sealed class MaiForgeProjectSession
             !_sidecar.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(draft.Project, VerifiedFile.Json)))
             throw new IOException(Tr("工程信息已变化，无法直接恢复。草稿已保留。"));
         var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart), _settings.UndoLimit);
-        recovered.RestoreText(Editor, draft.TextDrafts);
+        recovered.RestoreText(Editor, draft.TextDrafts, draft.RepairIds);
         Editor = recovered;
         ProjectFile = draft.Project;
         HasPendingRecovery = false;
@@ -161,16 +161,31 @@ public sealed class MaiForgeProjectSession
                 await SaveDraftAsync(token);
     }
 
+    public const int DefaultHistoryLimit = 15, MaxHistoryLimit = 100;
+    public bool HistoryCleanupFailed { get; private set; }
+
+    public Task AutoSaveAsync(int historyLimit = DefaultHistoryLimit, CancellationToken token = default)
+    {
+        if (historyLimit is < 1 or > MaxHistoryLimit) throw new ArgumentOutOfRangeException(nameof(historyLimit));
+        return WriteAsync(false, token, historyLimit);
+    }
+
     public Task SaveDraftAsync(CancellationToken token = default) => WriteAsync(true, token);
     public Task SaveAsync(CancellationToken token = default) => WriteAsync(false, token);
 
-    private async Task WriteAsync(bool draftOnly, CancellationToken token)
+    private async Task WriteAsync(bool draftOnly, CancellationToken token, int? historyLimit = null)
     {
         await _writes.WaitAsync(token);
         try
         {
             if (HasPendingRecovery)
                 throw new InvalidOperationException(Tr("请先恢复或放弃上次的草稿。"));
+            if (historyLimit.HasValue) HistoryCleanupFailed = false;
+            if (draftOnly && !IsDirty)
+            {
+                await ClearDraftAsync(token);
+                return;
+            }
             var document = Editor.Document;
             var project = ProjectFile;
             var bytes = document.GetEncodedBytes();
@@ -179,7 +194,8 @@ public sealed class MaiForgeProjectSession
                 throw new InvalidOperationException(Tr("请先修复未完成的文本草稿。"));
             if (Editor.IsDirty || project != _savedProject)
             {
-                var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts), VerifiedFile.Json);
+                var repairIds = TextDrafts.Keys.Where(id => Editor.RepairBody(id) != null).ToArray();
+                var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts, repairIds), VerifiedFile.Json);
                 if (!draft.AsSpan().SequenceEqual(_draft))
                 {
                     await VerifiedFile.WriteAsync(DraftPath, draft, _draft, token);
@@ -188,11 +204,15 @@ public sealed class MaiForgeProjectSession
             }
             else
                 await ClearDraftAsync(token);
-            if (draftOnly)
+            if (draftOnly || historyLimit.HasValue && !changed && project == _savedProject)
                 return;
 
             await VerifiedFile.CheckAsync(ChartPath, _original, token);
             await VerifiedFile.CheckAsync(ProjectPath, _sidecar, token);
+            // Switching difficulty alone must not evict previous chart edits from history.
+            bool contentChanged = changed || (project with { SelectedDifficulty = _savedProject.SelectedDifficulty }) != _savedProject;
+            string? snapshot = historyLimit.HasValue && contentChanged
+                ? await ProjectHistory.CaptureAsync(RootDirectory, _original, _sidecar, token) : null;
             if (_sidecar is null || project != _savedProject)
             {
                 var metadata = JsonSerializer.SerializeToUtf8Bytes(project, VerifiedFile.Json);
@@ -207,6 +227,15 @@ public sealed class MaiForgeProjectSession
             }
             Editor.MarkSaved(document);
             await ClearDraftAsync(CancellationToken.None);
+            if (snapshot != null && historyLimit is int limit)
+            {
+                try { await Task.Run(() => ProjectHistory.Trim(RootDirectory, snapshot, limit)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    HistoryCleanupFailed = true;
+                    System.Diagnostics.Trace.TraceWarning(ex.Message);
+                }
+            }
         }
         finally { _writes.Release(); }
     }
