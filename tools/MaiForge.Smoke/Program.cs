@@ -580,6 +580,17 @@ internal partial class Program
                         Send(Key.Z, primary);
                         Send(Key.Z, primary);
                     }
+                    var pasteSettings = Get<StudioSettings>("_settings");
+                    Set("_settings", pasteSettings with { PasteFromEnd = false });
+                    Send(Key.V, primary);
+                    Assert(Get<double>("_seconds") == .75d, "advance after the last onset even when a slide continues");
+                    Send(Key.Z, primary);
+                    Set("_settings", pasteSettings with { AutoAdvanceAfterPaste = false });
+                    Send(Key.V, primary);
+                    Assert(Get<double>("_seconds") == .5d && Get<SimaiDocumentEditor>("_editor").Selected.Count == 2,
+                        "paste without moving the playhead");
+                    Send(Key.Z, primary);
+                    Set("_settings", pasteSettings);
                     Console.WriteLine("Repeated paste, grid change and playhead history OK");
                     w.Close();
                     Environment.ExitCode = 0;

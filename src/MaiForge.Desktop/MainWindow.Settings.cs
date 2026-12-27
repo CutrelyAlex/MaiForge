@@ -24,7 +24,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AllowSlideDetour = false, double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
     bool AutoMergeSlideHeads = true, Appearance Appearance = Appearance.Forge,
     bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
-    int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit)
+    int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
+    bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -47,7 +48,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds, reach.AllowSlideDetour, reach.SlideDetourSpeed,
             value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge,
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
-            value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit);
+            value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
+            value.AutoAdvanceAfterPaste, value.PasteFromEnd);
     }
 
     internal void Save()
@@ -234,18 +236,32 @@ public sealed partial class MainWindow
         var delayRow = Pair(Label(Tr("长按转移动时间（秒）"), 14, Palette.Text), stepper, "*,Auto");
         ToolTip.SetTip(delayRow, Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") + "\n" +
             Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"));
-        var mergeLabel = Label(Tr("自动合并同头星星"), 14, Palette.Text);
-        mergeLabel.FlowDirection = FlowDirection.LeftToRight;
-        var mergeHeads = new CheckBox
+        static CheckBox EditingCheck(string tag, string title, bool enabled)
         {
-            Tag = "auto-merge-slide-heads", IsChecked = _settings.AutoMergeSlideHeads, Content = mergeLabel,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            FlowDirection = FlowDirection.RightToLeft
-        };
-        AutomationProperties.SetName(mergeHeads, mergeLabel.Text);
+            var label = Label(title, 14, Palette.Text);
+            label.FlowDirection = FlowDirection.LeftToRight;
+            var check = new CheckBox
+            {
+                Tag = tag, IsChecked = enabled, Content = label,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            AutomationProperties.SetName(check, title);
+            return check;
+        }
+        var mergeHeads = EditingCheck("auto-merge-slide-heads", Tr("自动合并同头星星"), original.AutoMergeSlideHeads);
         ToolTip.SetTip(mergeHeads, Tr("绘制或移动星星到同拍同键时，用 * 合并分支。关闭后用 / 分开放置。"));
+        var advancePaste = EditingCheck("auto-advance-paste", Tr("粘贴后自动跳转"), original.AutoAdvanceAfterPaste);
+        bool pasteFromEnd = original.PasteFromEnd;
+        var pasteOptions = Options([Tr("末拍的下一拍"), Tr("首拍的下一拍")], pasteFromEnd ? 0 : 1, i => pasteFromEnd = i == 0);
+        pasteOptions.Tag = "paste-anchor";
+        ToolTip.SetTip(pasteOptions.Children[0], Tr("跳到所有粘贴音符结束后的第一格，包含长条和星星的尾部。"));
+        ToolTip.SetTip(pasteOptions.Children[1], Tr("跳到最后一个音符起始位置的下一格，允许长条和星星重叠。"));
+        var pasteRow = Pair(Label(Tr("粘贴后跳转到"), 14, Palette.Text), pasteOptions, "*,294");
+        pasteRow.IsVisible = original.AutoAdvanceAfterPaste;
+        advancePaste.IsCheckedChanged += (_, _) => pasteRow.IsVisible = advancePaste.IsChecked == true;
         var editing = SettingPage(Tr("制谱"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
-            SettingTitle(Tr("鼠标操作")), delayRow, hint, Rule(), mergeHeads);
+            SettingTitle(Tr("鼠标操作")), delayRow, hint, Rule(), mergeHeads, Rule(), advancePaste, pasteRow);
 
         string[] choices = [Tr("仅手动"), Tr("保存时"), Tr("播放或预览时"), Tr("每次修改时")];
         string[] explanations = [Tr("仅从「无理」菜单启动检测。"), Tr("手动检测，或在成功保存工程后检测。"),
@@ -281,6 +297,9 @@ public sealed partial class MainWindow
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
+            advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
+            pasteFromEnd = initial.PasteFromEnd;
+            SelectOption(pasteOptions, pasteFromEnd ? 0 : 1);
             autoSave.IsChecked = initial.AutoSaveEnabled;
             minutes.Text = Num(initial.AutoSaveMinutes);
             history.Text = Num(initial.AutoSaveHistory);
@@ -316,6 +335,7 @@ public sealed partial class MainWindow
                 AutoSaveHistory = keep > 0 ? keep : original.AutoSaveHistory,
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
+                AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
                 TouchSwipeSpeed = chosen.SwipeSpeed,
                 TailWarningSeconds = chosen.TailWarningSeconds,

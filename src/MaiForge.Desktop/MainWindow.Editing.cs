@@ -285,13 +285,14 @@ public sealed partial class MainWindow
         if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
         var origin = CursorBeat;
-        if (!Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区"))) return;
+        if (!Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区")) ||
+            !_settings.AutoAdvanceAfterPaste) return;
 
         // A hold or slide can outlast later taps, including across tempo changes.
-        var end = Selection.Max(n => n.EndSeconds);
-        var grid = Chart.Tempo.NearestGridBeat(end, Step);
+        var anchor = _settings.PasteFromEnd ? Selection.Max(n => n.EndSeconds) : Selection.Max(n => n.TimeSeconds);
+        var grid = Chart.Tempo.NearestGridBeat(anchor, Step);
         // Treat sub-nanosecond rounding of fractional beats as an exact grid hit.
-        if (Chart.Tempo.SecondsAt(grid) <= end + 0.000000001m) grid += Step;
+        if (Chart.Tempo.SecondsAt(grid) <= anchor + 0.000000001m) grid += Step;
         Seek(At(grid));
     }
     private void Jacks()

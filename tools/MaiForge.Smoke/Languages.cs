@@ -119,6 +119,12 @@ internal partial class Program
                         text.Text == MaiForge.Core.Messages.Tr("自动合并同头星星") &&
                         ToolTip.GetTip(merge) is string tip && tip.Contains('*') && tip.Contains('/'), "merge setting " + lang);
                     merge.IsChecked = false;
+                    var advance = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "auto-advance-paste");
+                    var anchors = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "paste-anchor");
+                    Require(advance.IsChecked == true && anchors.IsEffectivelyVisible &&
+                        ((ToggleButton)anchors.Children[0]).IsChecked == true, "default paste options");
+                    advance.IsChecked = false;
+                    Require(!anchors.IsEffectivelyVisible, "hide paste anchors when disabled");
                     var delay = modal.GetVisualDescendants().OfType<TextBox>().Single();
                     Require(delay.GetVisualAncestors().OfType<Grid>().Any(g => ToolTip.GetTip(g) is string tip &&
                         tip.Contains("0.4")), "default delay on hover");
@@ -138,7 +144,7 @@ internal partial class Program
             ActionField("_dismiss");
             await task;
             Require(StudioSettings.Load().Language == lang && InterfaceLanguage.Current == lang &&
-                StudioSettings.Load().AutoMergeSlideHeads, "cancel language and merge changes");
+                StudioSettings.Load() is { AutoMergeSlideHeads: true, AutoAdvanceAfterPaste: true }, "cancel language and editing changes");
             task = (Task)Call("StudioPreferences")!;
             await Task.Delay(100);
             Language(next).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -182,6 +188,16 @@ internal partial class Program
         Require(Find<TextBlock>("ToolLabel").Text!.Contains("連結"), "in-progress slide chain");
         Call("CancelGesture");
         Call("ChangeLanguage", "zh-CN");
+        var pasteSheet = (Task)Call("ShowPreferences", 1)!;
+        await Task.Delay(100);
+        var anchorOptions = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "paste-anchor");
+        var onset = (ToggleButton)anchorOptions.Children[1];
+        onset.IsChecked = true;
+        onset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "auto-advance-paste").IsChecked = false;
+        ActionField("_acceptSheet");
+        await pasteSheet;
+        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: false, PasteFromEnd: false }, "remember disabled paste and anchor");
         code.Text = "(150){16}1/,E";
         await Task.Delay(500);
         Require(Find<Border>("ErrorPanel").IsVisible, "error panel");
@@ -236,6 +252,7 @@ internal partial class Program
         await AdjustReach(true, true);
         Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) && Issues().Length == 2, "cancel reach reset");
         await AdjustReach(false, true);
+        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: true, PasteFromEnd: true }, "restore paste defaults");
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 1, "restore reach defaults");
         code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
         await Task.Delay(450);
