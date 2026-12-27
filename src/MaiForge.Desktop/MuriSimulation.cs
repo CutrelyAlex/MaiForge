@@ -16,16 +16,13 @@ internal sealed partial class MuriAnalysis
 
     private void Simulate()
     {
+        var sharedSweeps = WifiCoverage();
         foreach (var stroke in _strokes)
         {
             cancel.ThrowIfCancellationRequested();
             var r = stroke.Route;
-            foreach (var visit in stroke.Visits)
-            {
-                double extra = visit.Leave == 1 && stroke.Last ? 3 * Tick : 0;
-                AddContact(visit.Pad, stroke.Note, stroke.At(visit.Enter), stroke.At(visit.Leave) + extra,
-                    sweep: true, physical: r.Fan != 0);
-            }
+            if (sharedSweeps.TryGetValue(r, out var visits) && visits.Length == 0) continue;
+            AddSweep(stroke, visits ?? stroke.Visits, physical: r.Fan != 0);
             // The virtual centre lane judges the fan but is not an extra hand.
             if (r.Fan != 0)
                 _hands.Add(new(stroke.Note, Frame(r.Start), Frame(r.End), $"A{r.StartKey}", stroke, false));
@@ -68,6 +65,16 @@ internal sealed partial class MuriAnalysis
         }
     }
 
+    private void AddSweep(Stroke stroke, Visit[] visits, bool physical)
+    {
+        foreach (var visit in visits)
+        {
+            double extra = visit.Leave == 1 && stroke.Last ? 3 * Tick : 0;
+            AddContact(visit.Pad, stroke.Note, stroke.At(visit.Enter), stroke.At(visit.Leave) + extra,
+                sweep: true, physical: physical);
+        }
+    }
+
     private void AddContact(string pad, SimaiNote source, double start, double end, bool sweep = false, bool physical = true)
     {
         if (!_contacts.TryGetValue(pad, out var list)) _contacts[pad] = list = [];
@@ -88,8 +95,8 @@ internal sealed partial class MuriAnalysis
         var times = new SortedSet<double> { from };
         foreach (string pad in areas.Select(v => v.Pad).Distinct())
         {
-            var matches = _contacts[pad].Where(c => c.Down <= until && c.Up >= from &&
-                (c.Physical || r.Fan == 0 && c.Source == stroke.Note)).ToArray();
+            var matches = _contacts.TryGetValue(pad, out var contacts) ? contacts.Where(c => c.Down <= until && c.Up >= from &&
+                (c.Physical || r.Fan == 0 && c.Source == stroke.Note)).ToArray() : [];
             states[pad] = matches;
             foreach (var c in matches)
             {

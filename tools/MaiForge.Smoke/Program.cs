@@ -184,6 +184,28 @@ internal partial class Program
             "arrows can clear before departure and reset on rewind");
         var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
+        const string forkFan = "1w5[4:1]*-5[4:1]";
+        MuriReport FanReport(string body) => MuriAnalysis.Run(Parse(body), true, true);
+        foreach (int start in Enumerable.Range(1, 8))
+        {
+            int end = Notation.Wrap(start + 4);
+            foreach (var branches in new[] { $"w{end}[4:1]*-{end}[4:1]", $"-{end}[4:1]*w{end}[4:1]",
+                $"w{end}[4:1]*-{Notation.Wrap(end - 1)}[4:1]*-{end}[4:1]*-{Notation.Wrap(end + 1)}[4:1]" })
+            {
+                var result = FanReport(start + branches);
+                Check(result.Issues.Length == 0 && result.Progress.Count == 3 + branches.Count(c => c == '*') &&
+                    result.Progress.Values.All(t => t is [.., { Fraction: 1, Skipped: false }]),
+                    "two fan sweeps finish each shared branch: " + start + branches);
+            }
+        }
+        Check(FanReport("1w5[4:1]/1-5[4:1]").Issues is [{ Kind: MuriKind.叠键, Pad: "A1" }],
+            "shared motion never merges explicit button presses");
+        Check(FanReport(forkFan + ",,,,3").Issues is [{ Kind: MuriKind.多押, Hands: 3 }] &&
+            FanReport(forkFan + ",,,,,,,,5").Issues.Any(i => i.Kind == MuriKind.撞尾),
+            "fan still needs two hands and keeps tail collisions");
+        foreach (var extra in new[] { ">5[4:1]", "-3[4:1]", "-5[4:4]", "-5[8:1]", "-4[4:1]-1[4:1]", "-5[4:1]*>5[4:1]" })
+            Check(FanReport("1w5[4:1]*" + extra).Issues.Any(i => i is { Kind: MuriKind.多押, Hands: 3 }),
+                "fan cannot finish incompatible branch: " + extra);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         try { MuriAnalysis.Run(head, true, true, cancelled.Token); throw new Exception("Ignored cancellation"); }

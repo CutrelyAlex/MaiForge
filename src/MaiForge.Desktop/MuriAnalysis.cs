@@ -134,15 +134,13 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
         }
     }
 
-    // Keep repeated visits on loops separate. D/E are physical contacts, but the
-    // ordered judgement sequence uses A/B/C. At a short diagonal A and B are alternatives.
-    private static (Visit[], Visit[]) Sample(SlideRoute route)
+    // Keep repeated visits on loops separate.
+    private static Visit[] SampleVisits(SKPoint[] pts, float handRadius)
     {
-        var pts = route.Points;
         var visits = new List<Visit>();
         foreach (var pad in Pads)
         {
-            float radius = pad.Radius + (route.Fan == 2 ? 60 : 100);
+            float radius = pad.Radius + handRadius;
             int start = -1, nearest = 0;
             float min = float.MaxValue;
             for (int i = 0; i <= pts.Length; i++)
@@ -162,6 +160,15 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
                 }
             }
         }
+        return visits.ToArray();
+    }
+
+    // D/E are physical contacts, but the ordered judgement sequence uses A/B/C.
+    // At a short diagonal A and B are alternatives.
+    private static (Visit[], Visit[]) Sample(SlideRoute route)
+    {
+        var pts = route.Points;
+        var visits = SampleVisits(pts, route.Fan == 2 ? 60 : 100);
         var areas = new List<Visit>();
         bool diagonal = route.Parts.Count == 1 && route.Parts[0].Path.StartsWith('-') &&
             Math.Abs(route.Parts[0].Key - route.StartKey) is 3 or 5;
@@ -176,7 +183,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
             }
             else areas.Add(v);
         }
-        return (visits.ToArray(), areas.ToArray());
+        return (visits, areas.ToArray());
     }
 
     private IEnumerable<Press> Range(string pad, double from, double to)
