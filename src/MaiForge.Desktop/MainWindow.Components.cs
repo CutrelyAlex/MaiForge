@@ -52,6 +52,7 @@ public sealed partial class MainWindow
         if (features.HasFlag(MediaFeature.Video)) names.Add(Tr("视频解码"));
         if (features.HasFlag(MediaFeature.H264)) names.Add("libx264");
         if (features.HasFlag(MediaFeature.Aac)) names.Add("AAC");
+        if (features.HasFlag(MediaFeature.Gif)) names.Add("GIF");
         if (features.HasFlag(MediaFeature.Vorbis)) names.Add("libvorbis");
         return string.Join(" · ", names);
     }

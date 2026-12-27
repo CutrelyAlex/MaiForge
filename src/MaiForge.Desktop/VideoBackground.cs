@@ -8,23 +8,27 @@ using static MaiForge.Core.Messages;
 namespace MaiForge.Desktop;
 
 /// <summary>Forward decoder for local background video. Seeks restart decoding at the requested frame.</summary>
-internal sealed class BackgroundReader(string path, int width, int height, int fps, Ffmpeg tool) : IDisposable
+internal sealed class BackgroundReader(string path, int width, int height, int fps, Ffmpeg tool, double origin = 0) : IDisposable
 {
     private Process? _decoder;
     private int _frame = -1;
     private bool _end;
     private readonly byte[] _pixels = new byte[width * height * 4];
     private Task<string>? _log;
+    private bool _hasFrame;
     public void Read(int frame, SKBitmap bitmap, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
+        if (origin < 0) frame = Math.Max(0, frame + (int)Math.Floor(origin * fps));
         if (_decoder == null || frame < _frame || frame > _frame + fps)
         {
             Dispose();
             _end = false;
+            _hasFrame = false;
             _frame = frame - 1;
-            _decoder = tool.Start(["-v", "error", "-nostdin", "-ss", MaiForge.Simai.Notation.Decimal((decimal)frame / fps),
-                "-i", path, "-an", "-vf", $"fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
+            decimal time = (decimal)Math.Max(0, origin) + (decimal)frame / fps;
+            _decoder = tool.Start(["-v", "error", "-nostdin", "-ss", MaiForge.Simai.Notation.Decimal(Math.Max(0, time)),
+                "-threads", "2", "-filter_threads", "2", "-i", path, "-an", "-vf", $"fps={fps}:round=up,scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
                 "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
             _log = _decoder.StandardError.ReadToEndAsync();
         }
@@ -39,9 +43,25 @@ internal sealed class BackgroundReader(string path, int width, int height, int f
                 cancel.ThrowIfCancellationRequested();
                 _decoder.WaitForExit();
                 if (_decoder.ExitCode != 0) throw new IOException(Tr("背景视频解码失败 ") + _log!.GetAwaiter().GetResult());
+                // Seeking directly beyond a short PV must hold its last frame,
+                // just like decoding continuously from the beginning.
+                if (!_hasFrame)
+                {
+                    using var tail = tool.Start(["-v", "error", "-nostdin", "-sseof", "-1", "-threads", "2", "-filter_threads", "2",
+                        "-i", path, "-an", "-vf", $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}",
+                        "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
+                    using var kill = cancel.Register(() => Ffmpeg.Stop(tail));
+                    var errors = tail.StandardError.ReadToEndAsync();
+                    while (tail.StandardOutput.BaseStream.ReadAtLeast(_pixels, _pixels.Length, false) == _pixels.Length)
+                        _hasFrame = true;
+                    tail.WaitForExit();
+                    cancel.ThrowIfCancellationRequested();
+                    if (!_hasFrame || tail.ExitCode != 0) throw new IOException(Tr("背景视频解码失败 ") + errors.GetAwaiter().GetResult());
+                }
                 _end = true;
                 break;
             }
+            _hasFrame = true;
             _frame++;
         }
         if (_end) _frame = frame;
@@ -68,19 +88,22 @@ internal sealed class BackgroundPreview : IDisposable
     private bool _disposed;
     public SKBitmap? Current { get; private set; }
     public string Path { get; }
-    public BackgroundPreview(string path, Ffmpeg tool, Action redraw, Action<string> error)
+    public bool Square { get; }
+    public BackgroundPreview(string path, Ffmpeg tool, Action redraw, Action<string> error, bool square = false)
     {
         Path = path;
+        Square = square;
+        int width = square ? 540 : 960;
         Completion = Task.Run(async () =>
         {
             try
             {
-                using var decoder = new BackgroundReader(path, 960, 540, 30, tool);
+                using var decoder = new BackgroundReader(path, width, 540, 30, tool);
                 while (!_cancel.IsCancellationRequested)
                 {
                     await _request.WaitAsync(_cancel.Token);
                     int target = Volatile.Read(ref _wanted);
-                    SKBitmap? frame = new(960, 540, SKColorType.Bgra8888, SKAlphaType.Opaque);
+                    SKBitmap? frame = new(width, 540, SKColorType.Bgra8888, SKAlphaType.Opaque);
                     try
                     {
                         decoder.Read(target, frame, _cancel.Token);

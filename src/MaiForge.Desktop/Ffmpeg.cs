@@ -8,7 +8,7 @@ namespace MaiForge.Desktop;
 [Flags]
 internal enum MediaFeature
 {
-    None = 0, Audio = 1, Video = 2, H264 = 4, Aac = 8, Vorbis = 16,
+    None = 0, Audio = 1, Video = 2, H264 = 4, Aac = 8, Vorbis = 16, Gif = 32,
     All = Audio | Video | H264 | Aac | Vorbis
 }
 
@@ -102,6 +102,7 @@ internal sealed record Ffmpeg(string Executable, ToolSource Source, string Versi
         if (names.Contains("rawvideo") && Decoder('V')) result |= MediaFeature.Video;
         if (names.Contains("libx264")) result |= MediaFeature.H264;
         if (names.Contains("aac")) result |= MediaFeature.Aac;
+        if (names.Contains("gif")) result |= MediaFeature.Gif;
         if (names.Contains("libvorbis")) result |= MediaFeature.Vorbis;
         return result;
     }

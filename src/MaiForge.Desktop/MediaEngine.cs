@@ -76,7 +76,7 @@ internal sealed class Transport : IDisposable
     }
 
     public string? Start(double seconds, double rate, AudioTrack? track, SimaiDifficulty chart, SoundMix levels,
-        bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter)
+        bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, long? limit = null)
     {
         Dispose();
         _origin = seconds;
@@ -87,7 +87,7 @@ internal sealed class Transport : IDisposable
         {
             try
             {
-                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter);
+                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter) { Limit = limit };
                 _device = IAudioOutput.Start(_stream);
             }
             catch (Exception e)
@@ -109,19 +109,38 @@ internal sealed class Transport : IDisposable
     }
 
     public static void WriteMix(string path, AudioTrack? track, SimaiDifficulty chart, double seconds,
-        SoundMix levels, CancellationToken token)
+        SoundMix levels, CancellationToken token) =>
+        WriteRange(path, track, chart, new ExportRange(0, seconds), levels, token);
+
+    public static void WriteRange(string path, AudioTrack? track, SimaiDifficulty chart, ExportRange range,
+        SoundMix levels, CancellationToken token, Action<int>? progress = null)
     {
-        var mixer = new PreviewStream(track, chart, 0, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
-        using var writer = new WaveFileWriter(path, mixer.WaveFormat);
+        // A clean music stem is already PCM. Copy it by block, padding the
+        // portion outside the track with silence without synthesizing cues.
+        bool original = levels is { Master: 1, Music: 1, Notes: 0, Answer: 0 };
+        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
+        using var writer = new WaveFileWriter(path, mixer?.WaveFormat ?? new WaveFormat(AudioTrack.Rate, 16, 2));
         var block = new byte[AudioTrack.Rate * 4];
-        long frames = checked((long)Math.Ceiling(seconds * AudioTrack.Rate));
+        long frames = range.Samples;
+        progress?.Invoke(0);
+        int last = 0;
         while (frames > 0)
         {
             token.ThrowIfCancellationRequested();
             int count = (int)Math.Min(AudioTrack.Rate, frames);
-            mixer.Read(block, 0, count * 4);
+            if (mixer != null) mixer.Read(block, 0, count * 4);
+            else
+            {
+                long start = range.Limit - frames;
+                long first = Math.Max(start, 0);
+                long end = Math.Min(start + count, track?.Pcm.Length / 4 ?? 0);
+                if (end - first < count) Array.Clear(block, 0, count * 4);
+                if (first < end) Buffer.BlockCopy(track!.Pcm, (int)first * 4, block, (int)(first - start) * 4, (int)(end - first) * 4);
+            }
             writer.Write(block, 0, count * 4);
             frames -= count;
+            int percent = (int)((range.Samples - frames) * 100 / range.Samples);
+            if (percent != last) progress?.Invoke(last = percent);
         }
     }
 
@@ -131,6 +150,7 @@ internal sealed class Transport : IDisposable
         private readonly byte[] _data;
         private readonly double _rate;
         private double _sample;
+        public long? Limit { get; init; }
         private readonly long[] _beats;
         private readonly SoundVoices _voices;
         private readonly double _from, _to;
@@ -145,7 +165,7 @@ internal sealed class Transport : IDisposable
             _from = loopStart * AudioTrack.Rate;
             _to = loopEnd * AudioTrack.Rate;
             Levels = levels;
-            _sample = seconds * AudioTrack.Rate;
+            _sample = Math.Round(seconds * AudioTrack.Rate);
             _rate = rate;
             List<long> hits = [];
             if (metronome)
@@ -177,6 +197,11 @@ internal sealed class Transport : IDisposable
             var dest = MemoryMarshal.Cast<byte, short>(buffer.AsSpan(offset, count));
             for (int i = 0; i < dest.Length; i += 2, _sample += _rate)
             {
+                if (Limit.HasValue && _sample >= Limit.Value)
+                {
+                    dest[i..].Clear();
+                    break;
+                }
                 if (_to > _from && _sample >= _to)
                 {
                     _sample = _from + (_sample - _to) % (_to - _from);

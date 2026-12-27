@@ -33,17 +33,20 @@ internal sealed class SoundVoices
     {
         _index = 0;
         _voices.Clear();
-        while (_index < _events.Length && _events[_index].Frame < frame - 2)
+        while (_index < _events.Length && _events[_index].Frame < frame)
         {
             var e = _events[_index++];
-            if (e.Cue == Cue.TouchHold && frame < e.End) Trigger(e, (int)(frame - e.Frame));
+            if (frame >= e.End) continue;
+            long age = (long)(frame - e.Frame);
+            if (e.Cue == Cue.TouchHold || age < LocalMedia.Sample(e.Cue).Length / 2)
+                Trigger(e, age);
         }
     }
-    private void Trigger(SoundEvent e, int offset = 0)
+    private void Trigger(SoundEvent e, long offset = 0)
     {
         var pcm = LocalMedia.Sample(e.Cue);
         if (pcm.Length == 0) return;
-        _voices.Add(new Voice(e, pcm, offset % (pcm.Length / 2) * 2));
+        _voices.Add(new Voice(e, pcm, (int)(offset % (pcm.Length / 2)) * 2));
     }
     public void Mix(double frame, SoundMix gains, ref double left, ref double right)
     {
