@@ -11,38 +11,40 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.3.0">What’s new in v0.3.0</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
 </p>
 
 ![Selecting the slide from key 2 to key 6 in the timeline highlights the same note on the playfield, in Simai, and in Properties](.github/images/workspace-en.png)
+
+Drag a panel’s six-dot handle to rearrange the workspace or pull it outside the main window to open it separately. Choose **View → Save as startup layout** to keep the arrangement. Switch between Forge Orange, Black and Mist White in **Settings → MaiForge settings → General**.
 
 ## Quick start
 
 - **Windows x64** — Extract the entire `-win-x64.zip` archive and run `MaiForge.Desktop.exe`.
 - **macOS 15 or later (experimental)** — Choose `-macos-arm64.zip` for Apple silicon or `-macos-x64.zip` for Intel. Extract the archive and drag `MaiForge.app` to Applications. These builds have an ad hoc signature and lack Apple notarization. macOS may block the first launch.
 
-Open the practice chart and press <kbd>Space</kbd> to hear the notes.
+Open the practice chart and press <kbd>Space</kbd> to hear the notes. You can edit charts without FFmpeg. When you import music, process video or export MP4, follow the prompt to install FFmpeg or select a local copy.
 
-Audio import and MP4 export require FFmpeg. When prompted, select **Install** or **Choose local file**. MaiForge will then resume the operation automatically. You can skip installation if you only want to edit charts.
-
-## From a blank chart to export
-
-On Mac, use `⌘` in place of `Ctrl` in the table. Hold `⌘` for BREAK or `⌥` for EX. Use `⇧⌘Z` to redo and `⌃⌘F` for full-screen preview.
+## Create and save a chart
 
 | Step | Action |
 | --- | --- |
-| **Start** | Press `Ctrl + N`, then choose **File → Import audio**. To open `maidata.txt`, a ZIP, or an ADX file, press `Ctrl + O`. |
-| **Sync** | Set the BPM in **Project** and apply the change. Hold `Shift` and drag the waveform horizontally to align the first beat. |
-| **Edit** | Choose `A` for Tap, `H` for Hold, or `Q` for Slide. Place notes on the playfield or timeline. Use `V` to select notes, or edit Simai directly. |
-| **Preview** | Press `Space` to play or pause, `F11` for full screen, and `F8` to jump to the next syntax error or playability warning. |
-| **Export** | Press `Ctrl + S` to save the project. Choose **Export** to share a chart as a folder, ZIP, ADX, or TXT, or render an MP4 video. |
+| **Start** | Press `Ctrl + N`, then choose **File → Import audio**. Use `Ctrl + O` for `maidata.txt`, ZIP or ADX, or choose **File → Open project folder**. |
+| **Sync** | Set the BPM and meter in **Project**, then click **Apply timing changes**. Hold `Shift` and drag the waveform horizontally to align the first beat. |
+| **Edit** | Choose `A` for Tap, `H` for Hold or `Q` for Slide. Place notes on the playfield or timeline, press `V` to select, or edit Simai directly. Hold `Ctrl` for BREAK or `Alt` for EX. |
+| **Check** | Press `Space` to play or pause, `F11` for full-screen preview and `F8` to jump to the next syntax error or playability issue. |
+| **Save** | `Ctrl + S` saves all difficulties. For a new project or an opened archive, choose a folder on the first save. Future saves go to that folder. |
+
+On Mac, use `⌘` for `Ctrl`, `⌥` for `Alt` and `⌃⌘F` for full-screen preview.
+
+**Auto-save**　Once the project has a folder, MaiForge saves changes every 2 minutes by default. The project’s `auto-saves/` folder keeps the last 15 versions of the chart and project data, excluding media files. Adjust the interval and history limit in **Settings → MaiForge settings → General**.
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src=".github/images/draw.png" width="100%" alt="A freehand path from key 4 through the center to key 6 matches 4v6"><br>
       <strong>Draw a slide</strong><br>
-      Hold <kbd>D</kbd> and drag from the outer ring. Release the mouse to match a standard path. This stroke becomes <code>4v6</code>.
+      Hold <kbd>D</kbd> and drag from the outer ring. Release the mouse to match a standard path. This stroke becomes <code>4v6</code>. By default, slides you draw or move to the same key and beat share a head.
     </td>
     <td width="50%" valign="top">
       <img src=".github/images/check-en.png" width="100%" alt="The callout on the playfield shows that A2 may be triggered 100 ms early"><br>
@@ -55,6 +57,16 @@ On Mac, use `⌘` in place of `Ctrl` in the table. Hold `⌘` for BREAK or `⌥`
 Open the [playability example](examples/simai/无理谱/maidata.txt), select **Preview**, then **Checks → Issue list**. With the default settings, you’ll see 6 red risks, 4 yellow warnings and 4 blue technique tips.
 
 See **Help → Controls and shortcuts** for more keys. Playability checks are estimates. Try the pattern yourself before changing it.
+
+## Prepare and export
+
+In **Prepare**, drag the trim handles, audition fades and apply the result to your project. Edit background video clips on the editor timeline.
+
+![Previewing the MaiForge CiRCLE transition in Video export, above a timeline with the intro, countdown and main video](.github/images/export-en.png)
+
+- **Share a chart** — Choose **Export → Chart** for a folder, ZIP, ADX or TXT.
+- **Render a video** — In **Export → Video**, set the range, intro, transition and countdown. Preview the result on the output timeline. Enable **Batch mode** to render multiple projects and difficulties together.
+- **Find your files** — Look in `outputs/` in the working directory. Single exports use the project name for the subfolder, and batches use a timestamp. You can also export a WAV, GIF or cover image separately.
 
 <details>
 <summary>Run from source</summary>
@@ -71,4 +83,4 @@ We welcome bug reports and suggestions on [GitHub Issues](https://github.com/Cut
 
 **Acknowledgments** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)
 
-Original code is licensed under [GPL-3.0-only](LICENSE). Bundled skins and sounds are excluded. Their licensing terms are unverified. See the [asset notice](assets/NOTICE.md).
+Original code is licensed under [GPL-3.0-only](LICENSE). The code license excludes third-party skins, sounds and cover assets. Separate redistribution rights have not been verified. See the [asset notice](assets/NOTICE.md).

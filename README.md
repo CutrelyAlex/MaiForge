@@ -11,38 +11,40 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.3.0">v0.3.0 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
-![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和右侧属性同步定位](.github/images/workspace.png)
+![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和左侧属性同步定位](.github/images/workspace.png)
+
+拖动面板上的六点手柄可以调整位置，拖到主窗口外可独立显示。排好后，选「视图 → 保存为启动布局」。在「配置 → MaiForge 设置 → 常规」可切换锻橙、曜黑和雾白三种外观。
 
 ## 快速开始
 
-- **Windows x64**　下载 `-win-x64.zip`，完整解压后双击 `MaiForge.Desktop.exe`。
-- **macOS 15 及以上（实验版）**　Apple 芯片选 `-macos-arm64.zip`，Intel 选 `-macos-x64.zip`。解压后将 `MaiForge.app` 拖入「应用程序」。此版仅使用本地签名，未经 Apple 公证，首次打开可能被系统拦截。
+- **Windows x64**　完整解压 `-win-x64.zip`，双击 `MaiForge.Desktop.exe`。
+- **macOS 15 及以上（实验版）**　Apple 芯片选 `-macos-arm64.zip`，Intel 选 `-macos-x64.zip`。解压后将 `MaiForge.app` 拖入「应用程序」。应用仅使用本地签名，未经 Apple 公证，首次打开可能被系统拦截。
 
-在内置练习中按 <kbd>空格</kbd> 即可试听音符。
+打开内置练习，按 <kbd>空格</kbd> 即可试听音符。只编辑谱面可以跳过 FFmpeg。导入音乐、处理视频或导出 MP4 时，按提示安装或选择本地 FFmpeg。
 
-导入音乐和导出 MP4 需要 FFmpeg。首次使用时，按提示选择「下载安装」或「选择本地文件」，完成后会自动继续。只编辑谱面可以跳过安装。
-
-## 从空谱到导出
-
-在 Mac 上，下表的 `Ctrl` 换成 `⌘`。按住 `⌘` 放绝赞，`⌥` 放保护套，`⇧⌘Z` 重做，`⌃⌘F` 全屏预览。
+## 从空谱到保存
 
 | 步骤 | 操作 |
 | --- | --- |
-| **开始** | 按 `Ctrl + N` 新建空谱，再选「文件 → 导入音频」。按 `Ctrl + O` 可打开 `maidata.txt`、ZIP 或 ADX。 |
-| **对拍** | 在「工程」里设置 BPM 并应用。按住 `Shift` 左右拖动原曲波形，对齐第一拍。 |
-| **写谱** | 按 `A` 选 Tap、`H` 选 Hold、`Q` 选星星，在圆盘或时间轴上放置。按 `V` 切回选择工具，也可直接编辑 Simai。 |
-| **预览** | 按 `空格` 播放或暂停，`F11` 全屏预览。按 `F8` 跳到下一处语法错误或无理提示。 |
-| **导出** | 按 `Ctrl + S` 保存工程。点击「导出」，将谱面存为文件夹、ZIP、ADX 或 TXT，也可导出 MP4 视频。 |
+| **开始** | `Ctrl + N` 新建空谱，选「文件 → 导入音频」。已有谱面可用 `Ctrl + O` 打开 `maidata.txt`、ZIP 或 ADX，也可选「文件 → 打开工程文件夹」。 |
+| **对拍** | 在「工程」里填写 BPM 和拍号，点「应用节奏变化」。按住 `Shift` 左右拖动原曲波形，对齐第一拍。 |
+| **写谱** | `A` 选 Tap，`H` 选 Hold，`Q` 选星星。点击圆盘或时间轴放置，按 `V` 切回选择工具，也可直接编辑 Simai。按住 `Ctrl` 放绝赞，`Alt` 放保护套。 |
+| **检查** | `空格` 播放或暂停，`F11` 全屏预览，`F8` 跳到下一处语法错误或无理提示。 |
+| **保存** | `Ctrl + S` 保存全部难度。新建或从压缩包打开的工程首次保存时选择目录，之后直接保存到该目录。 |
+
+Mac 上用 `⌘` 代替 `Ctrl`，用 `⌥` 代替 `Alt`，全屏预览用 `⌃⌘F`。
+
+**自动保存**　选定工程目录后，默认每 2 分钟保存一次有改动的内容。旧版谱面和工程信息保存在工程内的 `auto-saves/`，默认保留 15 版，不含音视频和图片。可在「配置 → MaiForge 设置 → 常规」调整间隔和保留数量。
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src=".github/images/draw.png" width="100%" alt="从 4 号键经圆心画到 6 号键，匹配为 4v6"><br>
       <strong>手绘星星</strong><br>
-      按住 <kbd>D</kbd> 从外圈拖到另一键位，松开鼠标即可识别路径。图中这一笔对应 <code>4v6</code>。
+      按住 <kbd>D</kbd> 从外圈拖到另一键位，松开鼠标即可识别路径。图中这一笔对应 <code>4v6</code>。同拍同键的星星在绘制或移动时默认合并为同头星星。
     </td>
     <td width="50%" valign="top">
       <img src=".github/images/check.png" width="100%" alt="圆盘上的引线指出 A2 区可能提前 100 毫秒触发"><br>
@@ -55,6 +57,16 @@
 打开[无理谱](examples/simai/无理谱/maidata.txt)，点「预览」，再看「无理 → 问题列表」。默认设置下有 6 处红色风险、4 处黄色警告和 4 处蓝色手法提示。
 
 更多按键见「帮助 → 操作与快捷键」。无理检测结果供参考，请结合实际手法判断。
+
+## 预处理与导出
+
+在「预处理」拖动裁切区间，试听淡入淡出，再将结果应用到工程。背景视频片段可在制谱时间轴上编辑。
+
+![导出视频时试看 MaiForge CiRCLE 转场，底部时间轴显示片头、倒数与正片](.github/images/export.png)
+
+- **分享谱面**　选「导出 → 谱面」，输出文件夹、ZIP、ADX 或 TXT。
+- **制作视频**　选「导出 → 视频」，设置范围、片头、转场和倒数，在下方时间轴试看成片。开启「批量模式」可一次导出多个工程和难度。
+- **查找成品**　默认保存在工作目录的 `outputs/` 下，单次导出按工程名分文件夹，批量导出按时间戳分文件夹。也可单独导出 WAV、GIF 或封面。
 
 <details>
 <summary>从源码运行</summary>
@@ -71,4 +83,4 @@
 
 **致谢** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)
 
-原创代码采用 [GPL-3.0-only](LICENSE)。内置皮肤和音效的授权尚未核实，不在代码许可范围内，详见[素材说明](assets/NOTICE.md)。
+原创代码采用 [GPL-3.0-only](LICENSE)。部分皮肤、音效和封面素材的独立再分发许可尚未核实，不在代码许可范围内，详见[素材说明](assets/NOTICE.md)。
