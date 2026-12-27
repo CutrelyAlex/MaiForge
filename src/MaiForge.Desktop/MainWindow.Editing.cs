@@ -277,6 +277,15 @@ public sealed partial class MainWindow
         var code = Notation.Length(Notation.Beats(beats));
         return slide && _wait != 1 ? $"[{Num(_wait * 60 / Chart.Tempo.BpmAt(start))}##" + code[1..] : code;
     }
+
+    private void PlaceSlide(Placement slide, string description)
+    {
+        if (_settings.AutoMergeSlideHeads && SlideEditing.MatchHead(Chart, slide) is { } match)
+            Change([match.Head], [match.Replacement], Tr("合并同头星"));
+        else
+            Change([], [slide], description);
+    }
+
     private void Place(Tool tool, Beat start, int key, string zone, NoteFlags flags, int end, decimal? length = null, bool next = false, string? drawnPath = null, int stagger = 0)
     {
         BeforeEdit();
@@ -291,7 +300,9 @@ public sealed partial class MainWindow
         };
         _key = key; _zone = zone; _endKey = end;
         token = Notation.SetFlags(token, flags);
-        Change([], [new(start, token, stagger)], Tr("放置 ") + token);
+        var placement = new Placement(start, token, stagger);
+        if (tool is Tool.Slide or Tool.Wifi) PlaceSlide(placement, Tr("放置 ") + token);
+        else Change([], [placement], Tr("放置 ") + token);
         Seek(At(next || _advance ? start + Step : start));
     }
 }

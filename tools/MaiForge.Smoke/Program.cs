@@ -340,6 +340,87 @@ internal partial class Program
                     Environment.ExitCode = 0;
                     return;
                 }
+                if (args.Contains("--slide-heads"))
+                {
+                    const string source = "&first=1\n&inote_5=(150){16}5-8[4:1],E";
+                    var slides = new SimaiDocumentEditor(SimaiDocument.Parse(source));
+                    Call("ResetSong", slides, null, "同头星星", null, null);
+                    Call("Seek", 1d, true);
+                    Set("_shape", ">");
+                    Send(Key.Q);
+                    Gesture(field, Pad(5), Pad(8));
+                    Assert(slides.Document.Text.Contains("5-8[4:1]*>8[4:1],E"), "draw shared star");
+                    Call("SelectNotes", Array.Empty<SimaiNote>(), true);
+                    Call("Seek", .92d, true);
+                    await Task.Delay(100);
+                    Snapshot("shared-head", scale);
+                    Call("Seek", 1d, true);
+                    Send(Key.A);
+                    Gesture(field, Pad(1), Pad(1));
+                    Assert(Get<Scene>("_scene").Notes is [{ Each: true, Note.Branches.Count: 2 }, { Each: true }],
+                        "separate tap gives both heads each colour");
+                    Call("SelectNotes", Array.Empty<SimaiNote>(), true);
+                    Call("Seek", .92d, true);
+                    await Task.Delay(100);
+                    Snapshot("shared-head-tap", scale);
+                    Call("History", false);
+                    void UndoSlide()
+                    {
+                        Call("History", false);
+                        Assert(slides.Document.Text == source, "undo one added path");
+                        Call("Seek", 1d, true);
+                    }
+                    UndoSlide();
+                    Set("_shape", "-");
+                    Send(Key.Q);
+                    Send(Key.D);
+                    Gesture(field, Pad(5), Pad(2));
+                    KeyUp(Key.D);
+                    Assert(slides.Document.Text.Contains("5-8[4:1]*-2[4:1]"), "draw freehand branch");
+                    UndoSlide();
+                    Send(Key.C);
+                    Gesture(field, Pad(5), Pad(2));
+                    Gesture(field, Pad(7), Pad(7));
+                    Send(Key.Enter);
+                    Assert(slides.Document.Text.Contains("5-8[4:1]*-2[4:1]-7[4:1]"), "draw continuous branch");
+                    UndoSlide();
+                    Send(Key.W);
+                    Gesture(field, Pad(5), Pad(1));
+                    Assert(slides.Document.Text.Contains("5-8[4:1]*w1[4:1]"), "draw Wi-Fi branch");
+                    UndoSlide();
+
+                    var layer = Find<Grid>("ModalLayer");
+                    CheckBox MergeSwitch() => layer.GetVisualDescendants().OfType<CheckBox>()
+                        .Single(b => b.Tag as string == "auto-merge-slide-heads");
+                    var mergeSheet = (Task)Call("ShowPreferences", 1)!;
+                    await Task.Delay(120);
+                    Assert(MergeSwitch().IsChecked == true, "merge on by default");
+                    Snapshot("merge-setting", scale);
+                    MergeSwitch().IsChecked = false;
+                    Get<Action>("_acceptSheet")();
+                    await mergeSheet;
+                    Assert(!StudioSettings.Load().AutoMergeSlideHeads, "merge setting saved");
+                    Set("_shape", ">");
+                    Send(Key.Q);
+                    Gesture(field, Pad(5), Pad(5));
+                    Gesture(field, Pad(8), Pad(8));
+                    Assert(slides.Document.Text.Contains("5-8[4:1]/5>8[4:1],E") &&
+                        MuriAnalysis.Run(Get<Scene>("_scene"), true, true).Issues is [{ Kind: MuriKind.叠键 }],
+                        "disabled merge keeps independent heads");
+                    mergeSheet = (Task)Call("ShowPreferences", 1)!;
+                    await Task.Delay(120);
+                    Click(layer.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值"));
+                    Assert(MergeSwitch().IsChecked == true, "reset restores merging");
+                    Get<Action>("_acceptSheet")();
+                    await mergeSheet;
+                    Assert(StudioSettings.Load().AutoMergeSlideHeads && slides.Document.Text.Contains("5-8[4:1]/5>8[4:1],E"),
+                        "enabling merge leaves existing stacked heads alone");
+                    UndoSlide();
+                    Console.WriteLine("Shared star gestures, undo, settings persistence and explicit stacking OK");
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 CheckModeBar();
                 Snapshot("studio", scale);
                 if (args.Contains("--languages"))

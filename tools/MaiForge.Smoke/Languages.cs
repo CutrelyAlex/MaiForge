@@ -114,6 +114,11 @@ internal partial class Program
                 }
                 if (index == 1)
                 {
+                    var merge = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "auto-merge-slide-heads");
+                    Require(merge.IsChecked == true && merge.Content is TextBlock text &&
+                        text.Text == MaiForge.Core.Messages.Tr("自动合并同头星星") &&
+                        ToolTip.GetTip(merge) is string tip && tip.Contains('*') && tip.Contains('/'), "merge setting " + lang);
+                    merge.IsChecked = false;
                     var delay = modal.GetVisualDescendants().OfType<TextBox>().Single();
                     Require(delay.GetVisualAncestors().OfType<Grid>().Any(g => ToolTip.GetTip(g) is string tip &&
                         tip.Contains("0.4")), "default delay on hover");
@@ -132,7 +137,8 @@ internal partial class Program
             Require(Language(next).IsChecked == true && Language(lang).IsChecked == false && InterfaceLanguage.Current == lang, "pending language");
             ActionField("_dismiss");
             await task;
-            Require(StudioSettings.Load().Language == lang && InterfaceLanguage.Current == lang, "cancel");
+            Require(StudioSettings.Load().Language == lang && InterfaceLanguage.Current == lang &&
+                StudioSettings.Load().AutoMergeSlideHeads, "cancel language and merge changes");
             task = (Task)Call("StudioPreferences")!;
             await Task.Delay(100);
             Language(next).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

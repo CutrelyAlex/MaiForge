@@ -11,6 +11,24 @@ public sealed record SlideStep(int Branch, int Index, int Start, string Shape, i
 
 public static class SlideEditing
 {
+    // Only a newly drawn star may attach to an existing head. A literal slash in
+    // imported or typed Simai always means two independent presses.
+    public static (SimaiNote Head, Placement Replacement)? MatchHead(SimaiDifficulty chart, Placement slide)
+    {
+        static bool OrdinaryStar(string token) => token.IndexOfAny(['?', '!', '@', 'm']) < 0;
+        var path = Notation.PathParts().Match(slide.Token);
+        if (!path.Success || !OrdinaryStar(slide.Token)) return null;
+        var head = chart.Notes.FirstOrDefault(n => Notation.IsSlide(n) && n.Token[0] == slide.Token[0] &&
+            n.Stagger == slide.Stagger && n.SlotBeat == slide.Beat && OrdinaryStar(n.Token));
+        if (head == null) return null;
+
+        // The shared button inherits Break/EX. Keep each path's own break suffix,
+        // wait and segment timings verbatim, including any existing branches.
+        var flags = Notation.Flags(slide.Token) & (NoteFlags.Break | NoteFlags.Ex);
+        string token = Notation.SetFlags(head.Token, flags) + "*" + slide.Token[path.Index..];
+        return (head, head.At(token));
+    }
+
     public static IReadOnlyList<SlideStep> Steps(string token)
     {
         List<SlideStep> steps = [];

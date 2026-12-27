@@ -46,6 +46,63 @@ public class VisualEditTests
     }
 
     [Fact]
+    public void AddingASecondPathChangesOneHeadAndUndoesInOneStep()
+    {
+        var editor = Open("2/5-8[4:1]/A1,E");
+        var before = editor.Document.Text;
+        var chart = editor.Document.Difficulties[0];
+        var (head, replacement) = SlideEditing.MatchHead(chart, new(default, "5>8[4:1]"))!.Value;
+        editor.Change("5", [head], [replacement], "放置星星");
+        Assert.Contains("2/5-8[4:1]*>8[4:1]/A1,E", editor.Document.Text);
+        Assert.Equal(2, editor.Document.FindNote(Assert.Single(editor.Selected)).Branches.Count);
+        Assert.True(editor.Undo());
+        Assert.Equal(before, editor.Document.Text);
+        Assert.True(editor.Redo());
+        Assert.Equal("5-8[4:1]*>8[4:1]", editor.Document.FindNote("5:1").Token);
+    }
+
+    [Theory]
+    [InlineData("5b-8[4:1]b", "5x>8[0.25##8:1]", "5bx-8[4:1]b*>8[0.25##8:1]")]
+    [InlineData("5-8[4:1]*>8[4:1]", "5bw1[8:1]b", "5b-8[4:1]*>8[4:1]*w1[8:1]b")]
+    [InlineData("5w1[4:1]", "5-8[0.25##8:1]-3[4:1]", "5w1[4:1]*-8[0.25##8:1]-3[4:1]")]
+    public void AutoMergePreservesModifiersWaitAndBranchTiming(string old, string added, string expected)
+    {
+        var chart = Open(old + ",E").Document.Difficulties[0];
+        var match = SlideEditing.MatchHead(chart, new(default, added));
+        Assert.Equal(expected, match?.Replacement.Token);
+        var merged = Open(expected + ",E").Document.FindNote("5:0");
+        var branch = Open(added + ",E").Document.FindNote("5:0").Branches[0];
+        Assert.Equal(branch.Segments.ToArray(), merged.Branches[^1].Segments.ToArray());
+    }
+
+    [Fact]
+    public void NewBranchDoesNotCollapseExplicitStackedHeads()
+    {
+        var editor = Open("5-8[4:1]/5>8[4:1],E");
+        var chart = editor.Document.Difficulties[0];
+        var (head, replacement) = SlideEditing.MatchHead(chart, new(default, "5-3[8:1]"))!.Value;
+        editor.Change("5", [head], [replacement], "放置星星");
+        Assert.Contains("5-8[4:1]*-3[8:1]/5>8[4:1],E", editor.Document.Text);
+    }
+
+    [Theory]
+    [InlineData("5")]
+    [InlineData("5h[4:1]")]
+    [InlineData("5$")]
+    [InlineData("5?-8[4:1]")]
+    [InlineData("5!-8[4:1]")]
+    [InlineData("5@-8[4:1]")]
+    [InlineData("5m-8[4:1]")]
+    [InlineData("4-8[4:1]")]
+    [InlineData("1,5-8[4:1]")]
+    [InlineData("1`5-8[4:1]")]
+    public void AutoMergeIgnoresUnrelatedHeads(string source)
+    {
+        var chart = Open(source + ",E").Document.Difficulties[0];
+        Assert.Null(SlideEditing.MatchHead(chart, new(default, "5>8[4:1]")));
+    }
+
+    [Fact]
     public void UndoReturnsToPreviousDifficultyAndCursor()
     {
         var e = Open("1,E");

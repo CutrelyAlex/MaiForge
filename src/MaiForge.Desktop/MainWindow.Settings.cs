@@ -19,7 +19,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     double TouchSwipeSpeed = TouchLimits.DefaultSwipeSpeed,
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
-    bool AllowSlideDetour = false, double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed)
+    bool AllowSlideDetour = false, double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
+    bool AutoMergeSlideHeads = true)
 {
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
         AllowSlideDetour, SlideDetourSpeed);
@@ -38,7 +39,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
             InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk,
-            reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds, reach.AllowSlideDetour, reach.SlideDetourSpeed);
+            reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds, reach.AllowSlideDetour, reach.SlideDetourSpeed,
+            value.AutoMergeSlideHeads);
     }
 
     internal void Save()
@@ -165,8 +167,18 @@ public sealed partial class MainWindow
         var delayRow = Pair(Label(Tr("长按转移动时间（秒）"), 14, "#EDF2F8"), stepper, "*,Auto");
         ToolTip.SetTip(delayRow, Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") + "\n" +
             Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"));
+        var mergeLabel = Label(Tr("自动合并同头星星"), 14, "#EDF2F8");
+        mergeLabel.FlowDirection = FlowDirection.LeftToRight;
+        var mergeHeads = new CheckBox
+        {
+            Tag = "auto-merge-slide-heads", IsChecked = _settings.AutoMergeSlideHeads, Content = mergeLabel,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            FlowDirection = FlowDirection.RightToLeft
+        };
+        AutomationProperties.SetName(mergeHeads, mergeLabel.Text);
+        ToolTip.SetTip(mergeHeads, Tr("同拍同键绘制的新星星会以 * 追加分支。关闭后用 / 分开放置。"));
         var editing = SettingPage(Tr("制谱"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
-            SettingTitle(Tr("鼠标操作")), delayRow, hint);
+            SettingTitle(Tr("鼠标操作")), delayRow, hint, Rule(), mergeHeads);
 
         string[] choices = [Tr("仅手动"), Tr("保存时"), Tr("播放或预览时"), Tr("每次修改时")];
         string[] explanations = [Tr("仅从「无理」菜单启动检测。"), Tr("手动检测，或在成功保存工程后检测。"),
@@ -201,6 +213,7 @@ public sealed partial class MainWindow
             staticTime.SelectedIndex = (int)initial.Static;
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             delay.Text = Num(initial.MoveDelay);
+            mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
             SelectLanguage(initial.Language);
             resetReach();
         });
@@ -219,7 +232,7 @@ public sealed partial class MainWindow
             var next = _settings with
             {
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
-                MoveDelay = Number(delay.Text), Language = language,
+                MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
                 TouchSwipeSpeed = chosen.SwipeSpeed,
                 TailWarningSeconds = chosen.TailWarningSeconds,

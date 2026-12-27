@@ -139,7 +139,7 @@ public sealed partial class MainWindow
     {
         if (_chain is not { } chain) return;
         string token = ChainToken(chain);
-        Change([], [new(chain.Beat, token)], Fmt($"绘制连续星星，共 {chain.Steps.Count} 段"));
+        PlaceSlide(new(chain.Beat, token), Fmt($"绘制连续星星，共 {chain.Steps.Count} 段"));
         SetTool(Tool.Select);
         Seek(At(_advance ? chain.Beat + Step : chain.Beat));
     }
