@@ -182,7 +182,18 @@ public sealed partial class MainWindow
         var check = new CheckBox { IsChecked = value, HorizontalAlignment = HorizontalAlignment.Right, MinHeight = 24 };
         Avalonia.Automation.AutomationProperties.SetName(check, name);
         check.Click += (_, _) => onClick(check.IsChecked == true);
-        return Pair(Label(name), check, "*,Auto");
+        var label = Label(name);
+        var row = Pair(label, check, "*,Auto");
+        row.Background = Brushes.Transparent;
+        row.PointerReleased += (_, e) =>
+        {
+            if (e.Handled || e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left ||
+                e.GetPosition(row).X >= check.Bounds.Left || !row.IsEffectivelyEnabled) return;
+            check.IsChecked = check.IsChecked != true;
+            onClick(check.IsChecked == true);
+            e.Handled = true;
+        };
+        return row;
     }
 
     // Keep an editable preset for the next launch without encoding embedded
@@ -474,38 +485,56 @@ public sealed partial class MainWindow
             source.Text = RangeTime(TrailerStart);
         };
         source.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Field.Focus(); };
+        void UpdateOpening()
+        {
+            ResetOutput();
+            changed();
+        }
         var intro = Options([Tr("关闭"), Tr("经典片头"), Tr("PV 预告")], _introSeconds == 0 ? 0 : _introTrailer ? 2 : 1, i =>
         {
             _introTrailer = i == 2;
             _introSeconds = i switch { 1 => IntroSequence.Classic, 2 => IntroSequence.Preview, _ => 0 };
             if (_introTrailer) _introSource ??= TrailerStart;
-            ResetOutput();
-            changed();
+            UpdateOpening();
         });
         body.Children.Add(intro);
         body.Children.Add(row);
-        var lead = CoverCheck(Tr("倒数") + "  2 s", _leadIn, ToggleLead);
-        var freeze = CoverCheck(Tr("起点定格") + "  1.5 s", _freezeStart, ToggleLead);
-        var clock = CoverCheck(Tr("开场数拍"), _countBeats, value => { _countBeats = value; StopAudition(); changed(); });
-        ToolTip.SetTip(clock, Tr("按谱面的 clock_count 和初始 BPM 数拍。"));
-        var timing = Pair(lead, clock);
-        timing.ColumnSpacing = 19;
-        body.Children.Add(timing);
-        body.Children.Add(freeze);
-        void ToggleLead(bool value)
+        var seconds = new TextBox { Text = RangeTime(_countdown), Width = 63, MinHeight = 26, Padding = new Thickness(5, 2) };
+        Avalonia.Automation.AutomationProperties.SetName(seconds, Tr("倒数时长"));
+        ToolTip.SetTip(seconds, "0.01 – 60 s");
+        seconds.LostFocus += (_, _) =>
         {
-            if (_rangeMode == 0) _leadIn = value; else _freezeStart = value;
-            ResetOutput();
-            changed();
-        }
+            if (TryNumber(seconds.Text ?? "", out var value) && value is >= .01m and <= 60m)
+            {
+                if (_countdown != (double)value)
+                {
+                    _countdown = Math.Round((double)value * AudioTrack.Rate) / AudioTrack.Rate;
+                    UpdateOpening();
+                }
+            }
+            else Error(Tr("倒数时长") + "   0.01 – 60 s");
+            seconds.Text = RangeTime(_countdown);
+        };
+        seconds.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Field.Focus(); };
+        var lead = CoverCheck(Tr("倒数"), _leadIn, v => { _leadIn = v; UpdateOpening(); });
+        var timing = Pair(lead, Pair(seconds, Label("s"), "Auto,Auto"), "*,Auto");
+        var freeze = CoverCheck(Tr("起点定格") + "  1.5 s", _freezeStart, v => { _freezeStart = v; UpdateOpening(); });
+        var clock = CoverCheck(Tr("开场数拍"), _countBeats, value => { _countBeats = value; UpdateOpening(); });
+        ToolTip.SetTip(clock, Tr("按初始 BPM 数拍，未指定 clock_count 时默认四拍。"));
+        body.Children.Add(timing);
+        body.Children.Add(clock);
+        body.Children.Add(freeze);
         return () =>
         {
             bool whole = _rangeMode == 0;
-            intro.IsVisible = timing.IsVisible = whole;
-            row.IsVisible = whole && _introTrailer;
+            bool active = whole && _introSeconds > 0;
+            intro.IsVisible = timing.IsVisible = clock.IsVisible = whole;
+            row.IsVisible = active && _introTrailer;
+            seconds.IsEnabled = _leadIn;
             freeze.IsVisible = !whole;
-            clock.IsEnabled = Doc.ClockCount > 0;
-            ((TextBlock)clock.Children[0]).Text = Tr("开场数拍") + $"  {Doc.ClockCount}";
+            var cues = ClockCues.For(Doc, Chart);
+            clock.IsEnabled = cues.Count > 0;
+            ((TextBlock)clock.Children[0]).Text = Tr("开场数拍") + $"  {cues.Count}  ·  {cues.Bpm:0.##} BPM";
         };
     }
 }

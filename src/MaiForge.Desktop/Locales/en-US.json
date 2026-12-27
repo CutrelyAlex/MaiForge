@@ -1168,5 +1168,7 @@
   "拖动选区移动裁切范围，拖动两端调整长度。": "Drag the selection to move it, or drag its edges to trim.",
   "响度归一化和采样率转换仅在输出时应用。": "Loudness normalization and resampling apply on output only.",
   "素材": "Source",
-  "重置裁切": "Reset trim"
+  "重置裁切": "Reset trim",
+  "倒数时长": "Countdown length",
+  "按初始 BPM 数拍，未指定 clock_count 时默认四拍。": "Uses the initial BPM. Defaults to four beats when clock_count is omitted."
 }

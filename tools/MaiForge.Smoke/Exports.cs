@@ -152,6 +152,13 @@ internal partial class Program
             Check(Get<double>("_seconds") == cursor, "editor cursor preserved");
             Click(PanelButton("整曲"));
             Check(Get<double>("_outputPosition") == -2, "full song countdown");
+            var count = pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
+                Avalonia.Automation.AutomationProperties.GetName(b) == "开场数拍");
+            Check(count.IsEffectivelyEnabled && ClockCues.For(editor.Document, editor.Document.Difficulties[0]).Count == 4,
+                "fallback clock with no clock_count");
+            Click(count);
+            Check(Get<bool>("_countBeats"), "enable clock");
+            Click(count);
             Click(PanelButton("经典片头"));
             Check(Math.Abs(Get<double>("_outputPosition") - (-2 - IntroSequence.Classic)) < .0001, "classic");
             Click(Find<Button>("OutputMain"));

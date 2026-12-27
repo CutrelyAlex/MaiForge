@@ -37,8 +37,12 @@ internal readonly record struct LeadIn(double Duration, bool Frozen)
 
 internal readonly record struct ClockCues(int Count, double Bpm)
 {
-    public static ClockCues For(SimaiDocument doc, SimaiDifficulty chart) =>
-        new(doc.ClockCount, (double)(doc.WholeBpm ?? chart.Tempo.BpmAt(default)));
+    public static ClockCues For(SimaiDocument doc, SimaiDifficulty chart)
+    {
+        double bpm = (double)chart.Tempo.BpmAt(default);
+        if (bpm <= 0) bpm = (double)(doc.WholeBpm ?? 0);
+        return bpm > 0 ? new(doc.ClockCount > 0 ? doc.ClockCount : 4, bpm) : default;
+    }
 }
 
 // The reference clock is MiaCode's IntroConfig.h at 60 fps. Transport, WAV,

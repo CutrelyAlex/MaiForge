@@ -90,7 +90,7 @@ internal sealed class Transport : IDisposable
             {
                 _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter, cues)
                 {
-                    Trim = trim, Limit = limit, Intro = intro, MainStart = mainStart, LeadSamples = (long)(lead.Duration * AudioTrack.Rate)
+                    Trim = trim, Limit = limit, Intro = intro, MainStart = mainStart, LeadSamples = (long)Math.Round(lead.Duration * AudioTrack.Rate)
                 };
                 _device = IAudioOutput.Start(_stream);
             }
@@ -127,7 +127,7 @@ internal sealed class Transport : IDisposable
         using var writer = new WaveFileWriter(path, mixer?.WaveFormat ?? new WaveFormat(AudioTrack.Rate, 16, 2));
         var block = new byte[AudioTrack.Rate * 4];
         long length = (long)Math.Round(intro * AudioTrack.Rate);
-        long silent = (long)(lead.Duration * AudioTrack.Rate);
+        long silent = (long)Math.Round(lead.Duration * AudioTrack.Rate);
         if ((length + silent + range.Samples) * 4 + 64 > uint.MaxValue) throw new IOException(Tr("区间无效或超出 WAV 文件大小限制。"));
         if (intro > 0)
         {
