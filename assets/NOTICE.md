@@ -17,3 +17,7 @@
 ## 经典片头音效
 
 `Audio/track_start.wav` 来自 [Team-MiaCode/MiaCode 的 track_start.wav](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/src/intro/audio/track_start.wav)，仅转换为 48 kHz 双声道 16 位 PCM，保留原速与尾音。[上游第三方声明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/THIRD_PARTY_NOTICES.md) 将音效列为随非商业项目分发的素材，未注明独立再分发许可。权利归原权利人所有，不包含在本项目代码的 GPL 授权中。
+
+## MaiForge CiRCLE 与 MaiForge MAGiCAL 转场
+
+动画分层、时间参数和缓动参考 [gfdfdxc/maimai-transition](https://github.com/gfdfdxc/maimai-transition/tree/1d77eef5c003dc6f02d3dbb48f2d46c52a9653b5)，Copyright (c) 2022–2026 gfdfdxc。该项目基于世界三傻的转场视频测量，说明仅供学习交流，转场设计版权归 SEGA。MaiForge 使用自绘的星星、长条、像素边饰和应用的铁砧矢量图标，未打包上游角色或 SVG 文件。

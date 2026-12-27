@@ -40,6 +40,7 @@ internal partial class Program
             if (Environment.GetEnvironmentVariable("MAIFORGE_TEST_JACKET") is { } jacket)
                 Get<Artwork>("_art").LoadBackground(jacket);
             Call("Seek", .35, true);
+            CheckForgeWipes(MainWindow.MakeCard(CoverLayout.Default, doc, doc.Difficulties[0]));
             var legacy = new CoverLayout([new(CoverElement.Frame), new(CoverElement.Card)]);
             await new CoverPreset(legacy, 0, 1).Save(At("legacy.json"));
             Check(CoverPreset.Read(At("legacy.json"), 10).Layout.Layers is [{ Kind: CoverElement.Card }], "upgrade factory stack");
@@ -103,6 +104,25 @@ internal partial class Program
                 await Task.Delay(80);
                 snapshot("intro-" + name, scale);
             }
+            Choose("MaiForge CiRCLE");
+            Check(Get<WipeStyle>("_wipeStyle") == WipeStyle.Circle &&
+                Math.Abs(Get<double>("_outputPosition") + 2 + IntroSequence.ForgeDuration - 1) < 1e-6, "preview assembled wipe");
+            await Task.Delay(90);
+            snapshot("intro-circle", scale);
+            Call("SeekOutput", 4.9 - IntroSequence.Classic - 2);
+            double cursor = Get<double>("_outputPosition");
+            Choose("MiaCode");
+            Check(Get<double>("_outputPosition") == cursor, "preserve wipe position");
+            Choose("MaiForge MAGiCAL");
+            Check(Get<WipeStyle>("_wipeStyle") == WipeStyle.Magical && Get<double>("_outputPosition") == cursor,
+                "preview MAGiCAL on the same frame");
+            await Task.Delay(90);
+            snapshot("intro-magical", scale);
+            Choose("无");
+            Check(Get<IntroSound>("_introSound") == IntroSound.None, "mute intro");
+            Choose("默认");
+            Check(Get<IntroSound>("_introSound") == IntroSound.Default, "restore intro audio");
+            Choose("MiaCode");
             Choose("关闭");
             Check(doc.ClockCount == 4, "read clock_count");
             var ticks = ClockCues.For(doc, doc.Difficulties[0]);
@@ -203,6 +223,24 @@ internal partial class Program
                 Check(result.AsSpan(16000, 20000).SequenceEqual(result.AsSpan(112000, 20000)) &&
                     !result.AsSpan(90000, 6000).ContainsAnyExcept((byte)0) && result.Any(b => b != 0) == (master > 0), "trailer follows main music and master gain");
             }
+            foreach (var sound in new[] { IntroSound.None, IntroSound.Custom })
+            {
+                var custom = new IntroSettings(WipeStyle.Magical, sound, audio);
+                var sequence = new IntroSequence(IntroSequence.Preview, .25, custom);
+                var seek = new short[2048];
+                sequence.Audio([], seek, 72000, ExportRange.Original);
+                Transport.WriteRange(At("opening.wav"), audio, doc.Difficulties[0], new(0, .25), ExportRange.Original, default,
+                    intro: IntroSequence.Preview, trailer: .25, opening: custom);
+                using var wav = new WaveFileReader(At("opening.wav"));
+                var output = new byte[wav.Length];
+                wav.ReadExactly(output);
+                int end = (int)Math.Round(IntroSequence.Preview * AudioTrack.Rate) * 4;
+                Check(output.AsSpan(0, pcm.Length).SequenceEqual(sound == IntroSound.None ? new byte[pcm.Length] : pcm) &&
+                    !output.AsSpan(pcm.Length, end - pcm.Length).ContainsAnyExcept((byte)0) &&
+                    output.AsSpan(end).SequenceEqual(pcm.AsSpan(0, 48000)) &&
+                    output.AsSpan(72000 * 4, seek.Length * 2).SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(seek.AsSpan())),
+                    "intro source, seek, silence, main " + sound);
+            }
             Console.WriteLine("Cover preset, layer editing, PNG alpha, JPEG, MP4/WAV intros and trailer gain OK");
             // Several saved folders and an unrelated unsaved live editor.
             void Set(string field, object value) => typeof(MainWindow).GetField(field, flags)!.SetValue(w, value);
@@ -241,6 +279,15 @@ internal partial class Program
             await Task.Delay(100);
             Check(Get<bool>("_batchMode") && pane.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "60 fps"),
                 "batch video settings inline");
+            Choose("经典片头");
+            Choose("MaiForge MAGiCAL");
+            Choose("无");
+            var formats = ((BatchRequest)Call("BatchSettings")!).Formats;
+            Check(formats.Count(f => f.Opening == new IntroSettings(WipeStyle.Magical, IntroSound.None, null) &&
+                f.Intro == IntroSequence.Classic) == 2, "batch MP4 and WAV inherit opening");
+            Choose("默认");
+            Choose("MiaCode");
+            Choose("关闭");
             snapshot("publish-batch", scale);
             var template = pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Text == "{folder}-{difficulty}");
             template.Text = "{title}";

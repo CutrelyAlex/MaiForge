@@ -76,14 +76,39 @@ internal readonly record struct ClockCues(int Count, double Bpm)
     }
 }
 
+internal enum WipeStyle { MiaCode, External, Circle, Magical }
+internal enum IntroSound { Default, None, Custom }
+internal readonly record struct IntroSettings(WipeStyle Style, IntroSound Sound, AudioTrack? Custom, TransitionPack? Pack = null);
+
 // The reference clock is MiaCode's IntroConfig.h at 60 fps. Transport, WAV,
 // the interactive preview and encoded frames all sample this same clock.
-internal readonly record struct IntroSequence(double Duration, double? Source)
+internal readonly record struct IntroSequence(double Duration, double? Source, IntroSettings Settings = default)
 {
+    public const double ForgeDuration = 2.04;
+    public bool IsForge => Settings.Style is WipeStyle.Circle or WipeStyle.Magical;
     public const double Classic = 349d / 60;
     public const double Preview = 664d / 60;
     public bool IsPreview => Source.HasValue;
     public double Hold => IsPreview ? 8.5 : 3.25;
+    public double ForgeTime(double elapsed) => elapsed - Duration + ForgeDuration;
+    // Keep the cursor for side-by-side comparisons, unless the new wipe is
+    // off-screen. In that case, show the user its fully assembled design.
+    public double? PreviewCue(double elapsed)
+    {
+        if (Settings.Style == WipeStyle.External && Settings.Pack is { } pack)
+            return elapsed >= Duration - pack.Duration && elapsed < Duration ? null
+                : Duration - pack.Duration + (double)pack.CutFrame / pack.Fps;
+        if (IsForge)
+            return ForgeTime(elapsed) is >= .35 and < 1.91 ? null : Duration - ForgeDuration + 1;
+        return elapsed > Hold && elapsed < Duration ? null : Hold + 1.25;
+    }
+
+    public bool ShowingCard(double elapsed)
+    {
+        if (Settings.Style == WipeStyle.External && Settings.Pack is { } pack)
+            return pack.FrameAt(Duration - elapsed) < pack.CutFrame;
+        return IsForge ? elapsed < Duration - ForgeDuration + 1 : (int)(Time(elapsed) * 60 + .5) < (int)(Hold * 60) + 75;
+    }
     public double Time(double elapsed) => Math.Clamp(elapsed / Duration, 0, 1) * (IsPreview ? Preview : Classic);
     public double MediaTime(double elapsed) => Math.Max(0, Source ?? 0) + Math.Min(elapsed, Hold);
 
@@ -98,11 +123,14 @@ internal readonly record struct IntroSequence(double Duration, double? Source)
     public void Audio(ReadOnlySpan<short> samples, Span<short> output, long first, SoundMix mix)
     {
         output.Clear();
-        if (!IsPreview)
+        if (Settings.Sound == IntroSound.None) return;
+        if (!IsPreview || Settings.Sound == IntroSound.Custom)
         {
             // Play the complete stereo effect once at native speed. Keep the
             // remaining frames silent until the lead-in, including after seeks.
-            var effect = LocalMedia.TrackStart;
+            ReadOnlySpan<short> effect = Settings.Sound == IntroSound.Custom
+                ? System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(Settings.Custom?.Pcm ?? [])
+                : LocalMedia.TrackStart;
             if (first >= effect.Length / 2 || first <= -output.Length / 2) return;
             if (first < 0) output = output[(int)(-first * 2)..];
             else effect = effect[((int)first * 2)..];
@@ -129,6 +157,38 @@ internal readonly record struct IntroSequence(double Duration, double? Source)
 
 internal sealed partial class CoverRenderer
 {
+    private SKImage? _wipeImage;
+    private TransitionPack? _lastPack;
+    private int _wipeFrame;
+
+    public void ClearWipe()
+    {
+        _wipeImage?.Dispose();
+        _wipeImage = null;
+        _lastPack = null;
+    }
+
+    // The clock, not playback order, selects each frame. A seek and a
+    // second encoding pass therefore use the same cut and the same pixels.
+    private void DrawPack(SKCanvas canvas, float width, float height, TransitionPack pack, double remaining)
+    {
+        int frame = pack.FrameAt(remaining);
+        if (frame < 0 || remaining <= 0) return;
+        if (_lastPack != pack || _wipeFrame != frame || _wipeImage == null)
+        {
+            _wipeImage?.Dispose();
+            _wipeImage = pack.Decode(frame);
+            _lastPack = pack;
+            _wipeFrame = frame;
+        }
+        float scale = Math.Max(width / _wipeImage.Width, height / _wipeImage.Height);
+        float w = _wipeImage.Width * scale, h = _wipeImage.Height * scale;
+        canvas.Save();
+        canvas.ClipRect(SKRect.Create(width, height));
+        canvas.DrawImage(_wipeImage, SKRect.Create((width - w) / 2, (height - h) / 2, w, h), Smooth);
+        canvas.Restore();
+    }
+
     public void DrawIntro(Ink ink, float w, float h, CoverCard card, SKBitmap? jacket,
         IntroSequence intro, double elapsed, SKBitmap? pv, Action reveal)
     {
@@ -136,7 +196,8 @@ internal sealed partial class CoverRenderer
         int wipe = frame - (int)(intro.Hold * 60);
         var c = ink.C;
         ink.Box(0, 0, w, h, 0x03030A);
-        if (wipe < 75)
+        var pack = intro.Settings.Style == WipeStyle.External ? intro.Settings.Pack : null;
+        if (intro.ShowingCard(elapsed))
         {
             float fade = Math.Clamp(intro.IsPreview ? frame / 24f : (frame - 15) / 12f, 0, 1);
             if (intro.IsPreview) Playfield.DrawBackdrop(c, w, h, pv ?? jacket);
@@ -152,9 +213,19 @@ internal sealed partial class CoverRenderer
                 var cardLayer = card.Layout.Layers.FirstOrDefault(l => l.Kind == CoverElement.Card && l.Visible);
                 DrawCard(ink, w, h, card, jacket, cardLayer?.Shadow ?? true, false, Math.Min(stage, 19));
             }
-            if (wipe < 0 && (intro.IsPreview || frame >= 36)) return;
+            if (pack == null && wipe < 0 && (intro.IsForge || intro.IsPreview || frame >= 36)) return;
         }
-        else if (wipe >= 131) reveal();
+        else if (pack != null || intro.IsForge || wipe >= 131) reveal();
+        if (pack != null)
+        {
+            DrawPack(c, w, h, pack, intro.Duration - elapsed);
+            return;
+        }
+        if (intro.IsForge)
+        {
+            DrawForge(ink, w, h, (float)intro.ForgeTime(elapsed), intro.Settings.Style);
+            return;
+        }
 
         // Two opposing diagonal panels and a geometric crest, drawn at output resolution.
         float t = wipe < 0 ? 1 - frame / 36f : wipe < 75 ? wipe / 75f : 1 - Math.Max(0, wipe - 131) / 23f;

@@ -185,7 +185,7 @@ internal static class VideoExporter
         int count = range.Frames(fps);
         var card = options.Card;
         using var renderer = card == null ? null : new CoverRenderer(card.Layout);
-        var intro = new IntroSequence(options.Intro, options.Trailer ? options.FrameSeconds : null);
+        var intro = new IntroSequence(options.Intro, options.Trailer ? options.FrameSeconds : null, options.Opening);
         int introFrames = (int)Math.Ceiling(options.Intro * fps);
         var lead = options.Lead;
         double main = range.Start + options.Intro + lead.Duration;
@@ -211,7 +211,7 @@ internal static class VideoExporter
                 if (i < introFrames && card != null)
                 {
                     double elapsed = (double)i / fps;
-                    bool showPv = intro.IsPreview && elapsed < intro.Hold + 1.25 && decoder != null &&
+                    bool showPv = intro.IsPreview && intro.ShowingCard(elapsed) && decoder != null &&
                         decoder.Read(video!.Sample(intro.MediaTime(elapsed)), introPv!, token);
                     renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
                         showPv ? introPv : null, () =>

@@ -17,11 +17,17 @@ public sealed partial class MainWindow
     private double TrailerStart => Math.Clamp(_introSource ?? _seconds, 0, Duration - .001);
     private bool _leadIn = true, _freezeStart = true, _countBeats;
     private double _countdown = 2;
+    private WipeStyle _wipeStyle;
+    private IntroSound _introSound;
+    private AudioTrack? _customIntro;
+    private TransitionPack? _transitionPack;
+    private IntroSettings Opening => new(_wipeStyle, _introSound, _introSound == IntroSound.Custom ? _customIntro : null,
+        _wipeStyle == WipeStyle.External ? _transitionPack : null);
     private LeadIn WholeLead => _leadIn ? new(_countdown, false) : default;
     private LeadIn OutputLead => !MovieView ? default : (BatchVideo || _rangeMode == 0)
         ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);
     private bool UseClock => MovieView && (BatchVideo || _rangeMode == 0) && _leadIn && _countBeats && ClockCues.For(Doc, Chart).Count > 0;
-    private IntroSequence OutputIntro => MovieView && (BatchVideo || _rangeMode == 0) ? new(_introSeconds, _introTrailer ? TrailerStart : null) : default;
+    private IntroSequence OutputIntro => MovieView && (BatchVideo || _rangeMode == 0) ? new(_introSeconds, _introTrailer ? TrailerStart : null, Opening) : default;
     private double AfterIntro => (_band?.Start ?? 0) - OutputLead.Duration;
     private double OutputStart => AfterIntro - OutputIntro.Duration - (_trim?.Padding ?? 0);
     private bool Ranged => !BatchVideo && ExportPane.IsVisible && _exportTab is 1 or 2 or 3;

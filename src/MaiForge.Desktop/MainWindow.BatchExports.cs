@@ -65,10 +65,10 @@ public sealed partial class MainWindow
             Quality: _videoQuality, AudioKbps: _aacKbps, TargetMegabytes: _rateMode == 2 ? _videoTargetMB : null,
             VideoKbps: _rateMode == 1 ? _videoRate : null, FrameSeconds: TrailerStart,
             Overlay: _videoOverlay, Intro: _introSeconds, Trailer: _introTrailer,
-            Lead: WholeLead, CountBeats: _leadIn && _countBeats));
+            Lead: WholeLead, CountBeats: _leadIn && _countBeats, Opening: Opening));
         if (_alsoWave) formats.Add(new(ExportKind.Wav, Mix: mix, FrameSeconds: TrailerStart,
             Intro: _batchVideo ? _introSeconds : 0, Trailer: _batchVideo && _introTrailer,
-            Lead: _batchVideo ? WholeLead : default, CountBeats: _batchVideo && _leadIn && _countBeats));
+            Lead: _batchVideo ? WholeLead : default, CountBeats: _batchVideo && _leadIn && _countBeats, Opening: _batchVideo ? Opening : default));
         var (cw, ch) = CoverResolutions[_coverSize];
         if (_batchCover) formats.Add(new(_coverJpeg ? ExportKind.Jpeg : ExportKind.Png, cw, ch, FrameSeconds: at));
         return new([.. _batchFolders], _batchOutput, _batchTemplate, _batchAll ? null : [.. _batchDifficulties],

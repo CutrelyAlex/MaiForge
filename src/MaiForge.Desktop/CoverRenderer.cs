@@ -170,6 +170,7 @@ internal sealed partial class CoverRenderer : IDisposable
     public void Dispose()
     {
         foreach (var image in _images.Values) image.Dispose();
+        ClearWipe();
         DisposeCard();
         _text.Dispose();
         _font.Dispose();

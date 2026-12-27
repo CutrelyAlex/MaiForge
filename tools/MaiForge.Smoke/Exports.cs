@@ -57,7 +57,7 @@ internal partial class Program
             b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         var pane = Find<Border>("ExportPane");
-        Button PanelButton(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
+        Button PanelButton(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content as string == name);
         var queue = QueueOf(w);
         string root = Directory.CreateTempSubdirectory("MaiForge-ExportTest-").FullName;
         string FileAt(string name) => Path.Combine(root, name);
@@ -164,6 +164,38 @@ internal partial class Program
             Click(Find<Button>("OutputMain"));
             Check(Get<double>("_outputPosition") == 0, "skip intro and countdown");
             Click(PanelButton("PV 预告"));
+            string zipPack = FileAt("wipe.zip");
+            await CheckTransitionPack(zipPack);
+            var modal = Find<Grid>("ModalLayer");
+            Button InDialog(string name) => modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
+            Click(PanelButton("外置"));
+            await Task.Delay(60);
+            snapshot("transition-install", scale);
+            Click(InDialog("取消"));
+            await Task.Delay(50);
+            Check(!Get<bool>("_busy") && Get<WipeStyle>("_wipeStyle") == WipeStyle.MiaCode, "cancel keeps previous wipe");
+            Click(PanelButton("外置"));
+            await Task.Delay(40);
+            choose(zipPack);
+            Click(InDialog("选择本地文件…"));
+            for (int i = 0; i < 80 && Get<bool>("_busy"); ++i) await Task.Delay(25);
+            Check(!modal.IsVisible && Get<WipeStyle>("_wipeStyle") == WipeStyle.External &&
+                Get<TransitionPack>("_transitionPack").Name == "Test wipe" && File.Exists(TransitionPack.Target),
+                "first-use install, select and persist");
+            Click(PanelButton("MiaCode"));
+            File.Delete(TransitionPack.Target);
+            var pickAudio = pane.GetVisualDescendants().OfType<ToggleButton>().Single(b =>
+                Avalonia.Automation.AutomationProperties.GetName(b) == "转场音乐 · 自定义");
+            Click(pickAudio);
+            await Task.Delay(50);
+            Check(!Get<bool>("_busy") && pickAudio.IsChecked == false && Get<IntroSound>("_introSound") == IntroSound.Default,
+                "cancel keeps previous intro audio");
+            choose(FileAt("track.wav"));
+            Click(pickAudio);
+            for (int i = 0; i < 80 && Get<bool>("_busy"); ++i) await Task.Delay(25);
+            Check(Get<IntroSound>("_introSound") == IntroSound.Custom && pickAudio.IsChecked == true &&
+                Get<AudioTrack>("_customIntro").Duration == 3, "load intro audio from file picker");
+            Click(PanelButton("默认"));
             var source = Get<double>("_introSource");
             Call("SeekOutput", -3d);
             Check(source == Get<double>("_introSource"), "trailer source locked");

@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia.Controls;
+using Avalonia.Media;
+using static MaiForge.Core.Messages;
+
+namespace MaiForge.Desktop;
+
+public sealed partial class MainWindow
+{
+    private void ChangeWipe(WipeStyle style)
+    {
+        if (MovieView) StopAudition();
+        _wipeStyle = style;
+        _coverPreview?.ClearWipe();
+        if (MovieView && OutputIntro.Duration > 0 && OutputIntro.PreviewCue(_outputPosition - OutputStart) is { } at)
+            SeekOutput(OutputStart + at);
+        _exportError = null;
+        _refreshExport?.Invoke();
+        Redraw();
+    }
+
+    private async Task SelectExternalWipe()
+    {
+        StopAudition();
+        Layout.IsEnabled = false;
+        string? error = null;
+        if (_transitionPack == null && File.Exists(TransitionPack.Target))
+        {
+            try { _transitionPack = await Task.Run(() => TransitionPack.Read(TransitionPack.Target, default)); }
+            catch (Exception e) { error = e.Message; }
+        }
+        if (_transitionPack == null && !await InstallWipe(error)) return;
+        ChangeWipe(WipeStyle.External);
+    }
+
+    private async Task<bool> InstallWipe(string? issue = null)
+    {
+        using var stop = new CancellationTokenSource();
+        var url = new TextBox { PlaceholderText = Tr("GitHub Release 的 ZIP 附件链接"), MaxLength = 2048 };
+        var online = new Button { Content = Tr("下载安装"), IsEnabled = false };
+        var local = new Button { Content = Tr("选择本地文件…") };
+        var message = Label(issue ?? "", 12, Palette.Warning);
+        message.IsVisible = issue != null;
+        var progress = new ProgressBar { IsIndeterminate = true, Height = 4, IsVisible = false };
+        var sources = Section(Pair(url, online, "*,Auto"), local);
+        var content = Section(Label(Tr("转场包需包含 transition.json 和 PNG 帧序列。仅安装有权使用的素材。"), 13),
+            sources, progress, message);
+        url.TextChanged += (_, _) => online.IsEnabled = !string.IsNullOrWhiteSpace(url.Text);
+        Action<int>? finish = null;
+        bool installing = false;
+        async Task Start(bool download)
+        {
+            if (installing) return;
+            installing = true;
+            sources.IsEnabled = false;
+            try
+            {
+                string? source = download ? url.Text?.Trim() : await ChooseFile(Tr("外置转场"), [".zip"]);
+                stop.Token.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(source)) return;
+                progress.IsVisible = message.IsVisible = true;
+                message.Foreground = Palette.Secondary;
+                message.Text = download ? Tr("正在下载") : Tr("验证组件");
+                var pack = await Task.Run(() => TransitionPack.Install(source, download, stop.Token));
+                _transitionPack = pack;
+                finish?.Invoke(2);
+            }
+            catch (Exception e)
+            {
+                if (stop.IsCancellationRequested) { finish?.Invoke(3); return; }
+                message.Text = e switch
+                {
+                    OperationCanceledException => Tr("连接超时，请重试或选择本地文件。"),
+                    HttpRequestException => Tr("下载失败，请检查网络后重试或选择本地文件。"),
+                    _ => e.Message
+                };
+                message.Foreground = Palette.Warning;
+                message.IsVisible = true;
+            }
+            finally
+            {
+                installing = progress.IsVisible = false;
+                sources.IsEnabled = true;
+            }
+        }
+        online.Click += async (_, _) => await Start(true);
+        local.Click += async (_, _) => await Start(false);
+        return await Sheet(Tr("外置转场"), content, [Tr("取消")], 540, code =>
+        {
+            if (code > 1 || !installing) return true;
+            stop.Cancel();
+            message.Text = Tr("正在取消");
+            return false;
+        }, onOpen: action => finish = action, primaryFirst: false) == 2;
+    }
+
+    private Control TransitionPanel()
+    {
+        var state = Label("", 13, Palette.Accent);
+        state.TextWrapping = TextWrapping.NoWrap;
+        state.TextTrimming = TextTrimming.CharacterEllipsis;
+        var choose = new Button();
+        var remove = new Button { Content = Tr("移除") };
+        void Refresh()
+        {
+            bool installed = File.Exists(TransitionPack.Target);
+            state.Text = installed ? _transitionPack?.Name ?? Tr("已安装") : Tr("未安装");
+            state.Foreground = installed ? Palette.Accent : Palette.Muted;
+            ToolTip.SetTip(state, installed ? TransitionPack.Target : null);
+            remove.IsVisible = installed;
+            choose.Content = installed ? Tr("更换转场") : Tr("安装转场");
+        }
+        choose.Click += async (_, _) =>
+        {
+            if (!await InstallWipe()) return;
+            if (_wipeStyle == WipeStyle.External) ChangeWipe(WipeStyle.External);
+            Refresh();
+        };
+        remove.Click += async (_, _) =>
+        {
+            if (await Dialog(Tr("外置转场"), [Label(Tr("移除已安装的转场？原始 ZIP 和已排队的任务不受影响。"))],
+                Tr("移除"), Tr("取消")) != 1) return;
+            Guard(() =>
+            {
+                File.Delete(TransitionPack.Target);
+                _transitionPack = null;
+                if (_wipeStyle == WipeStyle.External) ChangeWipe(WipeStyle.MiaCode);
+                Refresh();
+            });
+        };
+        Refresh();
+        return Pair(Pair(SettingTitle(Tr("外置转场")), state, "Auto,*"), Pair(choose, remove, "Auto,Auto"), "*,Auto");
+    }
+}

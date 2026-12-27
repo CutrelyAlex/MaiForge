@@ -12,9 +12,10 @@ internal sealed record AudioTrack(string Path, byte[] Pcm, float[] Peaks)
     public const int Rate = 48000;
     public double Duration => (double)Pcm.Length / (Rate * 4);
 
-    public static async Task<AudioTrack> Load(string path, Ffmpeg tool, CancellationToken cancel = default)
+    public static async Task<AudioTrack> Load(string path, Ffmpeg tool, CancellationToken cancel = default, double? maxSeconds = null)
     {
-        using var p = tool.Start(["-v", "error", "-nostdin", "-i", path, "-map", "0:a:0",
+        string[] limit = maxSeconds is > 0 ? ["-t", MediaEdit.N(maxSeconds.Value)] : [];
+        using var p = tool.Start(["-v", "error", "-nostdin", "-i", path, .. limit, "-map", "0:a:0",
             "-ac", "2", "-ar", "48000", "-f", "s16le", "pipe:1"]);
         using var kill = cancel.Register(() => Ffmpeg.Stop(p));
         var stderr = p.StandardError.ReadToEndAsync();
@@ -118,7 +119,7 @@ internal sealed class Transport : IDisposable
 
     public static void WriteRange(string path, AudioTrack? track, SimaiDifficulty chart, ExportRange range,
         SoundMix levels, CancellationToken token, Action<int>? progress = null, double intro = 0, double? trailer = null,
-        LeadIn lead = default, ClockCues cues = default)
+        LeadIn lead = default, ClockCues cues = default, IntroSettings opening = default)
     {
         // A clean music stem is already PCM. Copy it by block, padding the
         // portion outside the track with silence without synthesizing cues.
@@ -135,7 +136,7 @@ internal sealed class Transport : IDisposable
             {
                 token.ThrowIfCancellationRequested();
                 int count = (int)Math.Min(AudioTrack.Rate, length - i);
-                new IntroSequence(intro, trailer).Audio(MemoryMarshal.Cast<byte, short>(track?.Pcm ?? []),
+                new IntroSequence(intro, trailer, opening).Audio(MemoryMarshal.Cast<byte, short>(track?.Pcm ?? []),
                     MemoryMarshal.Cast<byte, short>(block.AsSpan(0, count * 4)), i, levels);
                 writer.Write(block, 0, count * 4);
             }

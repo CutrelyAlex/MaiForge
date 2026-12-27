@@ -217,7 +217,7 @@ public sealed partial class MainWindow
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true)), reach }, SelectedIndex = page,
+                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true), Rule(), TransitionPanel()), reach }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
 using static MaiForge.Core.Messages;
@@ -490,15 +491,73 @@ public sealed partial class MainWindow
             ResetOutput();
             changed();
         }
+        var opening = new StackPanel { Spacing = body.Spacing };
+        body.Children.Add(opening);
         var intro = Options([Tr("关闭"), Tr("经典片头"), Tr("PV 预告")], _introSeconds == 0 ? 0 : _introTrailer ? 2 : 1, i =>
         {
             _introTrailer = i == 2;
             _introSeconds = i switch { 1 => IntroSequence.Classic, 2 => IntroSequence.Preview, _ => 0 };
             if (_introTrailer) _introSource ??= TrailerStart;
             UpdateOpening();
+            if (i != 0) Dispatcher.UIThread.Post(() => opening.BringIntoView(), DispatcherPriority.Loaded);
         });
-        body.Children.Add(intro);
-        body.Children.Add(row);
+        opening.Children.Add(intro);
+        opening.Children.Add(row);
+        var wipes = Options(["MiaCode", Tr("外置"), "MaiForge CiRCLE", "MaiForge MAGiCAL"], (int)_wipeStyle, i =>
+        {
+            if ((WipeStyle)i == WipeStyle.External)
+            {
+                changed(); // restore the previous choice until the pack is ready
+                Run(SelectExternalWipe);
+            }
+            else ChangeWipe((WipeStyle)i);
+        }, columns: 2);
+        ToolTip.SetTip(wipes.Children[(int)WipeStyle.External], Tr("外置转场"));
+        var transition = RowOf(Tr("转场"), wipes);
+        opening.Children.Add(transition);
+        var packName = Label("", 12);
+        packName.TextWrapping = TextWrapping.NoWrap;
+        packName.TextTrimming = TextTrimming.CharacterEllipsis;
+        var packRow = Pair(packName, Btn(Tr("更换转场"), () => Run(async () =>
+        {
+            StopAudition();
+            if (await InstallWipe()) ChangeWipe(WipeStyle.External);
+        })), "*,Auto");
+        opening.Children.Add(packRow);
+        var music = Options([Tr("无"), Tr("默认"), Tr("自定义")], _introSound switch
+            { IntroSound.None => 0, IntroSound.Custom => 2, _ => 1 }, SelectSound);
+        Avalonia.Automation.AutomationProperties.SetName(music.Children[2], Tr("转场音乐") + " · " + Tr("自定义"));
+        var musicRow = RowOf(Tr("转场音乐"), music);
+        ToolTip.SetTip(musicRow, Tr("默认使用经典片头音效或 PV 原声。自定义音频从片头开始播放。"));
+        opening.Children.Add(musicRow);
+        var file = Label("", 12);
+        file.TextWrapping = TextWrapping.NoWrap;
+        file.TextTrimming = TextTrimming.CharacterEllipsis;
+        var custom = Pair(file, Btn(Tr("选择"), () => Run(PickSound)), "*,Auto");
+        opening.Children.Add(custom);
+        void SelectSound(int i)
+        {
+            if (i == 2 && _customIntro == null)
+            {
+                changed();
+                Run(PickSound);
+                return;
+            }
+            _introSound = i switch { 0 => IntroSound.None, 2 => IntroSound.Custom, _ => IntroSound.Default };
+            UpdateOpening();
+        }
+        async Task PickSound()
+        {
+            var path = await ChooseFile(Tr("转场音乐"), AudioExtensions);
+            if (path == null) return;
+            await RequireMedia(MediaFeature.Audio);
+            var sound = await AudioTrack.Load(path, _components.Tool, maxSeconds: IntroSequence.Preview);
+            if (!body.IsEffectivelyVisible || _introSeconds <= 0 || !ExportPane.IsVisible || _exportTab != 1) return;
+            _customIntro = sound;
+            _introSound = IntroSound.Custom;
+            UpdateOpening();
+        }
+
         var seconds = new TextBox { Text = RangeTime(_countdown), Width = 63, MinHeight = 26, Padding = new Thickness(5, 2) };
         Avalonia.Automation.AutomationProperties.SetName(seconds, Tr("倒数时长"));
         ToolTip.SetTip(seconds, "0.01 – 60 s");
@@ -529,8 +588,17 @@ public sealed partial class MainWindow
             bool whole = BatchVideo || _rangeMode == 0;
             bool active = whole && _introSeconds > 0;
             intro.IsVisible = timing.IsVisible = clock.IsVisible = whole;
+            transition.IsVisible = musicRow.IsVisible = active;
+            SelectOption(wipes, (int)_wipeStyle);
+            packRow.IsVisible = active && _wipeStyle == WipeStyle.External;
+            packName.Text = _transitionPack?.Name;
+            ToolTip.SetTip(packName, _transitionPack?.Name);
             row.IsVisible = active && _introTrailer;
             seconds.IsEnabled = _leadIn;
+            SelectOption(music, _introSound switch { IntroSound.None => 0, IntroSound.Custom => 2, _ => 1 });
+            custom.IsVisible = active && _introSound == IntroSound.Custom;
+            file.Text = Path.GetFileName(_customIntro?.Path);
+            ToolTip.SetTip(file, _customIntro?.Path);
             freeze.IsVisible = !whole;
             var cues = ClockCues.For(Doc, Chart);
             int fits = cues.Fitting((long)Math.Round(WholeLead.Duration * AudioTrack.Rate));
