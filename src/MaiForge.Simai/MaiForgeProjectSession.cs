@@ -40,9 +40,10 @@ public sealed class MaiForgeProjectSession
     {
         if (track != null)
         {
+            static bool Invalid(string name) => name.IndexOfAny(['/', '\\', ':']) >= 0 || name is "" or "." or ".." ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0;
             foreach (var c in track.Validate().Clips)
-                if (c.Source.IndexOfAny(['/', '\\', ':']) >= 0 || c.Source is "." or ".." ||
-                    c.Source.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                if (Invalid(c.Source) || c.Origin?.Source is { } origin && Invalid(origin))
                     throw new ArgumentException(Tr("工程素材需在工程目录内。"));
         }
         ProjectFile = ProjectFile with { VideoTrack = track };

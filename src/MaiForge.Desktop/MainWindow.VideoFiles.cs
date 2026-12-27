@@ -16,12 +16,13 @@ public sealed partial class MainWindow
     {
         if (project?.VideoTrack is not { } stored) return null;
         if (stored.Clips.IsEmpty) return stored.Validate();
-        return stored.Validate().MapSources(name =>
+        string Resolve(string name)
         {
             if (name.IndexOfAny(['/', '\\', ':']) >= 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 throw new FormatException(Tr("工程的素材路径或类型无效。"));
             return ResolveMedia(root, name, VideoExtensions) ?? Path.Combine(root, name);
-        });
+        }
+        return stored.Validate().MapSources(Resolve, Resolve);
     }
 
     private async Task SetVideo(string? file)
@@ -78,8 +79,12 @@ public sealed partial class MainWindow
             names[pending] = (await StageMedia(pending, root, "pv"))!;
         string? first = video == null ? null : names[video];
         session.SetMedia(audio, bg, first);
+        // Keep the timing even when the original is outside the project. Never copy or publish it implicitly.
+        string? LocalOriginal(string file) => string.Equals(Path.GetDirectoryName(file), root,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            ? Path.GetFileName(file) : null;
         // An explicit empty list suppresses legacy pv.* discovery after deleting the last clip.
-        session.SetVideoTrack(track.Clips.IsEmpty && video != null ? null : track.MapSources(path => names[path]));
+        session.SetVideoTrack(track.Clips.IsEmpty && video != null ? null : track.MapSources(path => names[path], LocalOriginal));
     }
 
     private void RebindVideos(MaiForgeProjectSession session, Dictionary<string, string> names)

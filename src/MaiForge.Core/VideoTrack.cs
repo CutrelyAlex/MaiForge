@@ -8,6 +8,9 @@ namespace MaiForge.Core;
 public enum VideoTail { Background, Hold, Black }
 public enum VideoSizing { Fill, Fit }
 
+// Original time = processed source time + OffsetMs. An external original is optional on reopen.
+public sealed record VideoOrigin(long OffsetMs, string? Source);
+
 // Source is a file name on disk and resolved once on entry to the editor.
 // Milliseconds keep adjacent edges identical across splits and JSON round trips.
 public sealed record VideoClip(string Source, long SourceMs, long StartMs, long InMs, long DurationMs,
@@ -15,6 +18,8 @@ public sealed record VideoClip(string Source, long SourceMs, long StartMs, long 
     long FadeInMs = 0, long FadeOutMs = 0, long FadeInElapsedMs = 0, long FadeOutRemainingMs = 0,
     int TrackIndex = 0, double Volume = 0)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VideoOrigin? Origin { get; init; }
     [JsonIgnore] public long EndMs => StartMs + DurationMs;
     public VideoClip Trim(long left, long right) => this with
     {
@@ -44,8 +49,16 @@ public sealed record VideoTrack(ImmutableArray<VideoClip> Clips, bool Hidden = f
         c.FadeInMs == 0 && c.FadeOutMs == 0 && c.Brightness == 100 &&
         Path.GetExtension(c.Source).Equals(".mp4", StringComparison.OrdinalIgnoreCase);
 
-    public VideoTrack MapSources(Func<string, string> map) =>
-        this with { Clips = [.. Clips.Select(c => c with { Source = map(c.Source) })] };
+    public VideoTrack MapSources(Func<string, string> map, Func<string, string?>? mapOrigin = null) =>
+        this with
+        {
+            Clips = [.. Clips.Select(c => c with
+            {
+                Source = map(c.Source),
+                Origin = mapOrigin != null && c.Origin is { Source: { } file } origin
+                    ? origin with { Source = mapOrigin(file) } : c.Origin
+            })]
+        };
 
     public VideoTrack Validate()
     {
@@ -54,6 +67,7 @@ public sealed record VideoTrack(ImmutableArray<VideoClip> Clips, bool Hidden = f
         foreach (var c in Clips)
         {
             if (c == null || string.IsNullOrWhiteSpace(c.Source) || c.TrackIndex != 0 || c.Volume != 0 ||
+                c.Origin?.OffsetMs is < int.MinValue or > int.MaxValue ||
                 c.SourceMs is <= 0 or > int.MaxValue || c.StartMs < end || c.StartMs > int.MaxValue || c.EndMs > int.MaxValue ||
                 c.InMs < 0 || c.DurationMs <= 0 || c.DurationMs > c.SourceMs || c.InMs > c.SourceMs - c.DurationMs ||
                 c.Brightness is < 0 or > 100 || !Enum.IsDefined(c.Sizing) || !Enum.IsDefined(c.Tail) ||

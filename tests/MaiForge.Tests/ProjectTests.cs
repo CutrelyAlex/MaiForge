@@ -32,6 +32,8 @@ public sealed class ProjectTests : IDisposable
         VideoClip clip = new("pv.mp4", 1700, 2300, 400, 800);
         Assert.Throws<ArgumentException>(() => project.SetVideoTrack(new([clip with { Source = "../a.mp4" }])));
         Assert.Throws<ArgumentException>(() => project.SetVideoTrack(new([clip with { Source = @"..\a.mp4" }])));
+        Assert.Throws<ArgumentException>(() => project.SetVideoTrack(new([clip with { Origin = new(700, "../source.mp4") }])));
+        clip = clip with { Origin = new(-250, "source.mp4") };
         project.SetVideoTrack(new([clip], true));
         await project.SaveAsync(_token);
         var saved = (await Open()).ProjectFile.VideoTrack!;

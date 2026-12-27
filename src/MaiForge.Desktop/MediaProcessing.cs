@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using MaiForge.Core;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -23,6 +24,14 @@ internal sealed record MediaEdit(ExportFile Source, bool Video, double Start = 0
     double Prepend = 0, double Gain = 0, double FadeIn = 0, double FadeOut = 0, int Rate = 48000,
     double? Loudness = null, double? LimitMB = null)
 {
+    public VideoOrigin OriginalFor(VideoClip? clip)
+    {
+        var input = Source.Path;
+        var previous = clip?.Source == input ? clip.Origin : null;
+        return new((previous?.OffsetMs ?? 0) + (long)Math.Round((Start - Prepend) * 1000),
+            previous == null ? input : previous.Source);
+    }
+
     public static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
     public async Task Write(string path, Ffmpeg tool, IProgress<ExportProgress> progress, CancellationToken token)
@@ -142,7 +151,7 @@ internal static class MediaProcessing
                 last = level;
             }
             await p.WaitForExitAsync(token);
-            if (p.ExitCode != 0 || result.Count < 50) throw new IOException(Tr("缺少可匹配的音轨，请手动对齐。"));
+            if (p.ExitCode != 0 || result.Count < 50) throw new IOException(Tr("未找到可匹配的声音。请检查原曲或选择带原声的对齐文件。"));
             result[0] = 0;
             return result.ToArray();
         }
@@ -171,7 +180,7 @@ internal static class MediaProcessing
             }
             if (xx * yy > 1e-6) scores[lag] = xy / Math.Sqrt(xx * yy);
         }
-        if (scores.Count == 0) throw new IOException(Tr("缺少可匹配的音轨，请手动对齐。"));
+        if (scores.Count == 0) throw new IOException(Tr("未找到可匹配的声音。请检查原曲或选择带原声的对齐文件。"));
         var (best, score) = scores.MaxBy(pair => pair.Value);
         double second = scores.Where(p => Math.Abs(p.Key - best) > 4).Select(p => p.Value).DefaultIfEmpty().Max();
         if (score < .38 || score - second < .06) throw new IOException(Tr("匹配不确定，请手动对齐。"));

@@ -88,7 +88,7 @@ public sealed partial class MainWindow
         await RequireMedia(MediaFeature.Video);
         var length = await BackgroundReader.DurationMs(path, _components.Tool);
         if (_videoSelection != current) return;
-        var replacement = current with { Source = path, SourceMs = length };
+        var replacement = current with { Source = path, SourceMs = length, Origin = null };
         CommitVideo(_editor.Video.Replace(current, replacement), replacement);
     }
 

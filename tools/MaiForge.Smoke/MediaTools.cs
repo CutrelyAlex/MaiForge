@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Desktop;
+using MaiForge.Core;
+using MaiForge.Simai;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -9,7 +11,8 @@ using SkiaSharp;
 
 internal partial class Program
 {
-    private static async Task CheckMediaTools(MainWindow w, Action<string, double> snapshot, double scale, Action<Avalonia.Point, Avalonia.Point> drag)
+    private static async Task CheckMediaTools(MainWindow w, Action<string, double> snapshot, double scale,
+        Action<string> pick, Action<Avalonia.Point, Avalonia.Point> drag)
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, flags)!.Invoke(w, args);
@@ -115,14 +118,100 @@ internal partial class Program
             snapshot("media-video", scale);
             Call("SeekOutput", 4d);
             Click("以播放头为终点");
+            edits = pane.GetVisualDescendants().OfType<TextBox>().Where(t => !t.IsReadOnly).ToArray();
+            edits[0].Text = "1";
+            edits[2].Text = "0.2";
             await Apply();
             var video = (string?)typeof(MainWindow).GetProperty("VideoPath", flags)!.GetValue(w);
             Check(video != null && video != At("source.mp4") && File.Exists(At("source.mp4")) &&
-                Math.Abs(await BackgroundReader.DurationMs(video, tool) - 4000) < 80, "apply video");
+                Math.Abs(await BackgroundReader.DurationMs(video, tool) - 3200) < 80, "apply video");
+            var editor = Get<SimaiDocumentEditor>("_editor");
+            var muted = editor.Video.Clips.Single();
+            Check(muted.Origin == new VideoOrigin(800, At("source.mp4")), "remember original and trim minus black lead");
+            var repeated = new MediaEdit(ExportFile.Capture(video)!, true, .2, Prepend: .5);
+            Check(repeated.OriginalFor(muted) == new VideoOrigin(500, At("source.mp4")), "compose trims");
+            async Task<VideoClip> Reopen(string folder)
+            {
+                Directory.CreateDirectory(folder);
+                await File.WriteAllTextAsync(Path.Combine(folder, "maidata.txt"), "&inote_5=(150){4}1,E");
+                var session = await MaiForgeProjectSession.OpenAsync(folder);
+                await (Task)Call("StageVideos", session, null, null, new Dictionary<string,string>())!;
+                await session.SaveAsync();
+                var saved = (await MaiForgeProjectSession.OpenAsync(folder)).ProjectFile;
+                var track = (VideoTrack)typeof(MainWindow).GetMethod("ReadVideoTrack", BindingFlags.NonPublic | BindingFlags.Static)!
+                    .Invoke(null, [folder, saved])!;
+                return track.Clips.Single();
+            }
+            Check((await Reopen(root.FullName)).Origin == muted.Origin, "reload local original");
+            var copied = await Reopen(At("copy"));
+            Check(copied.Origin is { Source: null, OffsetMs: 800 } &&
+                Directory.GetFiles(At("copy"), "*.mp4").Length == 1, "retain timing without copying external references");
+
+            var sync = pane.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Single(b => b.Content as string == "音画对齐");
+            sync.IsChecked = true;
+            Click("音画对齐");
+            await Task.Delay(100);
+            Button ActionButton(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
+            TextBox Correction() => pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Tag as string == "alignment-offset");
+            async Task UseReference(string path)
+            {
+                pick(path);
+                Click("选择对齐文件");
+                for (int i = 0; i < 80 && Get<bool>("_busy"); i++) await Task.Delay(25);
+                await Task.Delay(50);
+            }
+            async Task Analyze()
+            {
+                Click("分析对齐");
+                for (int i = 0; i < 120 && Get<bool>("_busy"); i++) await Task.Delay(25);
+                await Task.Delay(50);
+                Check(ActionButton("应用对齐").IsVisible, "reference audio match");
+            }
+            Check(Correction().Text == "800", "show detected compensation");
+            await Analyze();
+            snapshot("media-sync", scale);
+            await UseReference(At("source.wav"));
+            Check(!ActionButton("应用对齐").IsVisible, "switching track invalidates the pending match");
+            await Analyze();
+            Correction().Text = "bad";
+            Check(!ActionButton("应用对齐").IsVisible && !ActionButton("分析对齐").IsEnabled, "bad compensation invalidates match");
+            Click("使用视频原件");
+            await Task.Delay(80);
+            Check(Correction().Text == "800", "restore original compensation");
+            await UseReference(At("source.mp4"));
+            await Analyze();
+            Click("应用对齐");
+            var aligned = editor.Video.Clips.Single();
+            Check(Math.Abs(aligned.StartMs - 340) < 15 && aligned.Source == muted.Source && aligned.InMs == 0,
+                "analyze original sound, move the processed video");
+            Call("History", false);
+            Check(editor.Video.Clips.Single() == muted, "undo alignment separately");
             Call("CloseExport");
             Call("History", false);
             Check((string?)typeof(MainWindow).GetProperty("VideoPath", flags)!.GetValue(w) == At("source.mp4"), "undo video");
-            Console.WriteLine("Media processing, measured loudness, silence, black, two-pass and missing audio OK");
+            var firstClip = editor.Video.Clips.Single() with { DurationMs = 250 };
+            var secondClip = copied with { StartMs = 1200, InMs = 100, DurationMs = 2000 };
+            var reopened = new SimaiDocumentEditor(editor.Document);
+            reopened.BindVideo(new([firstClip, secondClip]));
+            Call("ResetSong", reopened, null, "sync", original, null);
+            Call("OpenMediaTools");
+            await Task.Delay(100);
+            pane.GetVisualDescendants().OfType<ComboBox>().Single().SelectedIndex = 1;
+            await Task.Delay(100);
+            Check(!ActionButton("分析对齐").IsEnabled && Correction().Text == "800", "relink missing reference");
+            await UseReference(At("source.mp4"));
+            await Analyze();
+            Click("应用对齐");
+            Check(reopened.Video.Clips[0] == firstClip && Math.Abs(reopened.Video.Clips[1].StartMs - 440) < 15 &&
+                reopened.Video.Clips[1].Source == secondClip.Source, "apply to chosen clip only, preserve in point");
+            Call("ResetSong", new SimaiDocumentEditor(editor.Document), null, "sync", null, null);
+            Call("OpenMediaTools");
+            await Task.Delay(100);
+            Check(!ActionButton("分析对齐").IsEnabled && ActionButton("导入音频").IsEnabled &&
+                ActionButton("导入背景视频").IsEnabled, "empty project has actionable import controls");
+            Call("CloseExport");
+            Console.WriteLine("Media processing, original audio, alignment after trimming, relinking and undo OK");
         }
         finally { root.Delete(true); }
     }
