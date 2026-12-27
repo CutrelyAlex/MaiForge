@@ -91,13 +91,29 @@ internal static partial class VideoExporter
             {
                 if (Directory.Exists(root))
                 {
-                    foreach (var path in Directory.EnumerateFiles(root, Path.GetFileName(prefix) + "*")) File.Delete(path);
+                    await RemovePending(root, Path.GetFileName(prefix));
                     VideoCache.Prune();
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { System.Diagnostics.Debug.WriteLine(ex); }
             finally { VideoCache.Gate.Release(); }
+        }
+    }
+
+    private static async Task RemovePending(string root, string prefix)
+    {
+        // On Windows the hardware encoder can briefly hold an unfinished
+        // segment open even after WaitForExitAsync. Never cancel cleanup.
+        for (int retry = 0; ; retry++)
+        {
+            try
+            {
+                foreach (var path in Directory.GetFiles(root, prefix + "*")) File.Delete(path);
+                return;
+            }
+            catch (Exception ex) when (retry < 6 && ex is IOException or UnauthorizedAccessException)
+            { await Task.Delay(25 << retry); }
         }
     }
 

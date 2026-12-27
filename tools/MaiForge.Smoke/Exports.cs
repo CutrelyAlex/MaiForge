@@ -39,7 +39,8 @@ internal partial class Program
         try { await queue.Idle.WaitAsync(TimeSpan.FromSeconds(15)); }
         finally { queue.Changed -= Interrupt; }
         if (job.State != ExportState.Cancelled || File.Exists(path) ||
-            Directory.EnumerateDirectories(Path.GetDirectoryName(path)!, ".maiforge-*").Any())
+            Directory.EnumerateDirectories(Path.GetDirectoryName(path)!, ".maiforge-*").Any() ||
+            Directory.Exists(VideoCache.Root) && Directory.EnumerateFiles(VideoCache.Root, "pending-*").Any())
             throw new Exception("Partial output on cancellation " + job.Error);
         queue.Clear();
     }
