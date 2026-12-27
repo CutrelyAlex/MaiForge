@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         public bool Shared;
         public TextBox Length = new() { Text = Num(length) };
         public TextBox Wait = new() { Text = Num(wait) };
-        public TextBlock Preview = Label("", 13, "#8EEBFA");
+        public TextBlock Preview = Label("", 13, Palette.Aqua);
         public Button Done = null!, Undo = null!;
     }
 

@@ -74,7 +74,7 @@ public sealed partial class MainWindow
             sliders.Add((bar, read));
             var percent = Label($"{bar.Value:0}%", 12);
             percent.HorizontalAlignment = HorizontalAlignment.Right;
-            var label = Label(title, 13, "#E6EBF2");
+            var label = Label(title, 13, Palette.Text);
             var right = Pair(bar, percent, "*,40");
             if (cue is { } sample)
             {
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
             };
             host.Children.Add(Pair(label, right, host == main ? "76,*" : "100,*"));
         }
-        main.Children.Add(Label(Tr("混音"), 14, "#75E1CA"));
+        main.Children.Add(Label(Tr("混音"), 14, Palette.Accent));
         Row(main, Tr("总音量"), m => m.Master, (m, v) => m with { Master = v });
         Row(main, Tr("音乐"), m => m.Music, (m, v) => m with { Music = v });
         Row(main, Tr("音符音"), m => m.Notes, (m, v) => m with { Notes = v });
@@ -105,7 +105,7 @@ public sealed partial class MainWindow
             ApplyMix(reset);
         }));
         main.Margin = new Thickness(0, 0, 20, 0);
-        detail.Children.Add(Label(Tr("音符音细分"), 14, "#75E1CA"));
+        detail.Children.Add(Label(Tr("音符音细分"), 14, Palette.Accent));
         foreach (var kind in Enum.GetValues<Cue>().Skip(1))
         {
             int index = (int)kind;

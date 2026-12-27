@@ -20,7 +20,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
     bool AllowSlideDetour = false, double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
-    bool AutoMergeSlideHeads = true)
+    bool AutoMergeSlideHeads = true, Appearance Appearance = Appearance.Forge)
 {
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
         AllowSlideDetour, SlideDetourSpeed);
@@ -40,7 +40,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
             InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk,
             reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds, reach.AllowSlideDetour, reach.SlideDetourSpeed,
-            value.AutoMergeSlideHeads);
+            value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge);
     }
 
     internal void Save()
@@ -60,17 +60,17 @@ public sealed partial class MainWindow
 {
     private StudioSettings _settings = new();
 
-    private static Border Rule() => new() { Height = 1, Background = Brush.Parse("#343740") };
+    private static Border Rule() => new() { Height = 1, Background = Palette.Line };
 
     private static TextBlock SettingTitle(string title) =>
-        new() { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#F1F4FA") };
+        new() { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text };
 
     private static TabItem SettingPage(string title, string icon, params Control[] children)
     {
         var glyph = new Avalonia.Controls.Shapes.Path
         {
             Width = 16, Height = 16, Data = Geometry.Parse(icon), Stretch = Stretch.Uniform,
-            StrokeThickness = 1.4, Stroke = Brush.Parse("#B5C3D1"), VerticalAlignment = VerticalAlignment.Center
+            StrokeThickness = 1.4, Stroke = Palette.Secondary, VerticalAlignment = VerticalAlignment.Center
         };
         var header = Pair(glyph, new TextBlock { Text = title, Margin = new Thickness(6, 0) }, "18,*");
         var content = Section(children);
@@ -82,7 +82,7 @@ public sealed partial class MainWindow
             Content = new Border
             {
                 Padding = new Thickness(18, 6, 0, 4), BorderThickness = new Thickness(1, 0, 0, 0),
-                BorderBrush = Brush.Parse("#363A43"), Child = content, MinHeight = 336
+                BorderBrush = Palette.Line, Child = content, MinHeight = 336
             }
         };
         AutomationProperties.SetName(tab, title);
@@ -108,13 +108,13 @@ public sealed partial class MainWindow
         }
         foreach (var (code, name) in InterfaceLanguage.Choices)
         {
-            var check = Label("✓", 16, "#78E8CD");
+            var check = Label("✓", 16, Palette.Accent);
             var label = new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeight.Medium };
             var row = new ToggleButton
             {
                 Tag = code, Height = 46, Padding = new Thickness(14, 0), CornerRadius = new CornerRadius(6),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = Pair(label, Pair(Label(code, 12, "#A6B3C1"), check, "56,18"), "*,Auto")
+                Content = Pair(label, Pair(Label(code, 12, Palette.Muted), check, "56,18"), "*,Auto")
             };
             AutomationProperties.SetName(row, name);
             row.Click += (_, _) => SelectLanguage(code);
@@ -122,8 +122,22 @@ public sealed partial class MainWindow
             options.Add((code, row, check));
         }
         SelectLanguage(language);
+        var appearance = original.Appearance;
+        string[] names = [Tr("锻橙"), Tr("曜黑"), Tr("雾白")];
+        var themes = Options(names, (int)appearance, index => appearance = (Appearance)index);
+        string[] samples = ["#FF9B55", "#0B0C10", "#E3E6EC"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            var theme = (ToggleButton)themes.Children[i];
+            theme.MinHeight = 40;
+            theme.Tag = "appearance-" + i;
+            AutomationProperties.SetName(theme, names[i]);
+            var swatch = new Border { Background = Brush.Parse(samples[i]), BorderBrush = Palette.Edge,
+                Width = 17, Height = 17, CornerRadius = new(9), BorderThickness = new(1) };
+            theme.Content = Pair(swatch, Label(names[i], 13, Palette.Text), "Auto,Auto");
+        }
         var general = SettingPage(Tr("常规"), "M10,1 A9,9 0 1 1 9.99,1 M1,10 H19 M10,1 C4,5 4,15 10,19 C16,15 16,5 10,1",
-            SettingTitle(Tr("界面语言")), languages);
+            SettingTitle(Tr("界面语言")), languages, Rule(), SettingTitle(Tr("外观")), themes);
 
         var delay = new TextBox
         {
@@ -131,7 +145,7 @@ public sealed partial class MainWindow
             MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetName(delay, Tr("长按转移动时间"));
-        var hint = Label(Tr("请输入 0.1 到 5 秒之间的数值。"), 12, "#FF9A76");
+        var hint = Label(Tr("请输入 0.1 到 5 秒之间的数值。"), 12, Palette.Danger);
         bool Valid()
         {
             bool ok = TryNumber(delay.Text, out decimal value) && value is >= StudioSettings.MinDelay and <= StudioSettings.MaxDelay;
@@ -164,10 +178,10 @@ public sealed partial class MainWindow
         delay.TextChanging += (_, _) => UpdateSteps();
         UpdateSteps();
         var stepper = Pair(decrease, Pair(delay, increase, "76,32"), "32,Auto");
-        var delayRow = Pair(Label(Tr("长按转移动时间（秒）"), 14, "#EDF2F8"), stepper, "*,Auto");
+        var delayRow = Pair(Label(Tr("长按转移动时间（秒）"), 14, Palette.Text), stepper, "*,Auto");
         ToolTip.SetTip(delayRow, Fmt($"范围 0.1–5 秒  ·  默认 {Num(StudioSettings.DefaultMoveDelay)} 秒") + "\n" +
             Tr("短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。"));
-        var mergeLabel = Label(Tr("自动合并同头星星"), 14, "#EDF2F8");
+        var mergeLabel = Label(Tr("自动合并同头星星"), 14, Palette.Text);
         mergeLabel.FlowDirection = FlowDirection.LeftToRight;
         var mergeHeads = new CheckBox
         {
@@ -187,7 +201,7 @@ public sealed partial class MainWindow
         {
             var box = choice = Choice(choices, (int)current);
             AutomationProperties.SetName(box, name);
-            var row = Pair(Label(name, 14, "#EDF2F8"), box, "*,214");
+            var row = Pair(Label(name, 14, Palette.Text), box, "*,214");
             ToolTip.SetTip(row, explanations[(int)current]);
             box.SelectionChanged += (_, _) =>
             {
@@ -215,6 +229,8 @@ public sealed partial class MainWindow
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
             SelectLanguage(initial.Language);
+            appearance = initial.Appearance;
+            SelectOption(themes, (int)appearance);
             resetReach();
         });
         defaults.Classes.Add("flat");
@@ -232,7 +248,7 @@ public sealed partial class MainWindow
             var next = _settings with
             {
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
-                MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
+                Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
                 TouchSwipeSpeed = chosen.SwipeSpeed,
                 TailWarningSeconds = chosen.TailWarningSeconds,
@@ -249,6 +265,13 @@ public sealed partial class MainWindow
             return true;
         }, footer: defaults);
         if (saved == null) return;
+        if (saved.Appearance != original.Appearance)
+        {
+            Palette.Apply(saved.Appearance);
+            RefreshDifficulties();
+            Redraw();
+            OutputTimeline.InvalidateVisual();
+        }
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
         if (saved.Reach != original.Reach) RefreshAnalysisLimits();
         Info(Tr("MaiForge 设置已应用"));

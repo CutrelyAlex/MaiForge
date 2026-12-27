@@ -13,12 +13,12 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static TextBlock Label(string text, double size = 13, string color = "#BBC0CB") =>
+    private static TextBlock Label(string text, double size = 13, IBrush? color = null) =>
         new()
         {
             Text = text,
             FontSize = size,
-            Foreground = Brush.Parse(color),
+            Foreground = color ?? Palette.Secondary,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
             TextTrimming = TextTrimming.None
@@ -64,8 +64,8 @@ public sealed partial class MainWindow
     {
         foreach (var c in controls) Inspector.Children.Add(c);
     }
-    private void TitleRow(string text) => Add(Label(text, 15, "#F3F5FB"),
-        new Border { Height = 1, Background = Brush.Parse("#32353E") });
+    private void TitleRow(string text) => Add(Label(text, 15, Palette.Text),
+        new Border { Height = 1, Background = Palette.Line });
     private TextBox Input(string label, string? value, bool stepper = false, bool duration = false)
     {
         var box = new TextBox { Text = value ?? "" };
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
         var items = Selection;
         if (items.Length > 1)
         {
-            var summary = Label(Fmt($"已选 {items.Length} 个音符"), 14, "#F3F5FB");
+            var summary = Label(Fmt($"已选 {items.Length} 个音符"), 14, Palette.Text);
             ToolTip.SetTip(summary, $"{Clock((double)items.Min(n => n.TimeSeconds))}   —   {Clock((double)items.Max(n => n.EndSeconds))}");
             Add(summary);
             BatchPanel();
@@ -114,13 +114,13 @@ public sealed partial class MainWindow
         int last = n != null && slide ? n.Branches[0].Segments[^1].Path[^1] - '0' : _endKey;
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
         string Caption() => n == null ? Tr("放置  ") + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? Tr("星星") : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}";
-        var caption = Label(Caption(), 15, "#F3F5FB");
-        Add(caption, new Border { Height = 1, Background = Brush.Parse("#32353E") });
+        var caption = Label(Caption(), 15, Palette.Text);
+        Add(caption, new Border { Height = 1, Background = Palette.Line });
         TextBox? token = null;
         if (n == null && _tool == Tool.Slide) Add(Btn(Tr("连续绘制    C"), StartChain), Label(Tr("按住 D 在圆盘手绘形状。"), 11));
         if (n != null)
         {
-            token = new TextBox { Text = n.Token, FontFamily = new FontFamily(OperatingSystem.IsMacOS() ? "Menlo" : "Consolas"), Foreground = Brush.Parse("#8EEBFA"), FontSize = 15 };
+            token = new TextBox { Text = n.Token, FontFamily = new FontFamily(OperatingSystem.IsMacOS() ? "Menlo" : "Consolas"), Foreground = Palette.Aqua, FontSize = 15 };
             token.Classes.Add("noteInput");
             void ApplyToken()
             {
@@ -281,10 +281,10 @@ public sealed partial class MainWindow
     {
         bool slide = Notation.IsSlide(n);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(slide || Notation.Key(n) == 0 ? "*,*,*" : "*,*"), ColumnSpacing = 4 };
-        void Icon(NoteFlags flag, string title, string path, string key, string accent)
+        void Icon(NoteFlags flag, string title, string path, string key, IBrush accent)
         {
             bool on = Notation.Flags(n.Token).HasFlag(flag);
-            var color = Brush.Parse(on ? accent : "#ACB3C2");
+            var color = on ? accent : Palette.Muted;
             var btn = Btn("", () => Flags(flag));
             btn.Padding = new Thickness(2, 4);
             var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
@@ -300,28 +300,28 @@ public sealed partial class MainWindow
                 Data = Geometry.Parse(path)
             };
             content.Children.Add(icon);
-            var caption = Label(title, 11, on ? accent : "#BFC7D5");
+            var caption = Label(title, 11, on ? accent : Palette.Secondary);
             caption.HorizontalAlignment = HorizontalAlignment.Center;
             content.Children.Add(caption);
             btn.Content = content;
-            if (on) { btn.BorderBrush = color; btn.Background = Brush.Parse("#353137"); }
+            if (on) { btn.BorderBrush = color; btn.Background = Palette.Tint; }
             string hint = $"{title}   {key}    ·    {(on ? Tr("已启用，点击移除") : Tr("点击添加"))}";
             ToolTip.SetTip(btn, hint);
             Avalonia.Automation.AutomationProperties.SetName(btn, hint);
             Grid.SetColumn(btn, grid.Children.Count);
             grid.Children.Add(btn);
         }
-        Icon(NoteFlags.Break, Tr("绝赞"), ToolIcons.Break, "B", "#FF9558");
-        Icon(NoteFlags.Ex, Tr("保护套"), ToolIcons.Ex, "X", "#7BDADC");
-        if (Notation.Key(n) == 0) Icon(NoteFlags.Firework, Tr("烟花"), ToolIcons.Firework, "F", "#FFD166");
-        if (slide) Icon(NoteFlags.SlideBreak, Tr("星星绝赞"), "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z", "S", "#FFB760");
+        Icon(NoteFlags.Break, Tr("绝赞"), ToolIcons.Break, "B", Palette.Orange);
+        Icon(NoteFlags.Ex, Tr("保护套"), ToolIcons.Ex, "X", Palette.Aqua);
+        if (Notation.Key(n) == 0) Icon(NoteFlags.Firework, Tr("烟花"), ToolIcons.Firework, "F", Palette.Warning);
+        if (slide) Icon(NoteFlags.SlideBreak, Tr("星星绝赞"), "M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z", "S", Palette.Warning);
         return grid;
     }
 
     private int _batchGroup;
 
-    private static Grid Heading(string title) => Pair(Label(title, 12, "#79DDC7"),
-        new Border { Background = Brush.Parse("#393D47"), Height = 1, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
+    private static Grid Heading(string title) => Pair(Label(title, 12, Palette.Accent),
+        new Border { Background = Palette.Line, Height = 1, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
 
     private void BatchTabs(params (string Name, StackPanel Panel)[] groups)
     {
@@ -366,8 +366,8 @@ public sealed partial class MainWindow
     {
         var notes = Selection;
         bool locked = notes.Any(Locked);
-        if (_tab == 1) Add(Label(Fmt($"已选 {notes.Length} 个音符"), 14, "#F3F5FB"));
-        if (locked) Add(Label(Tr("选区含锁定轨道，请先解锁。"), 12, "#FFB78F"));
+        if (_tab == 1) Add(Label(Fmt($"已选 {notes.Length} 个音符"), 14, Palette.Text));
+        if (locked) Add(Label(Tr("选区含锁定轨道，请先解锁。"), 12, Palette.Warning));
         Button Operation(string name, Action action, bool available = true, string? hint = null)
         {
             var button = Btn(name, action);
@@ -398,7 +398,7 @@ public sealed partial class MainWindow
                 _ => Tr("请选择星星")
             };
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("62,*,*,*"), ColumnSpacing = 4 };
-            row.Children.Add(Label(title, 12, eligible.Length == 0 ? "#777E8D" : "#C7CDDA"));
+            row.Children.Add(Label(title, 12, eligible.Length == 0 ? Palette.Disabled : Palette.Secondary));
             void Mark(string verb, bool enabled, Action action, string tip)
             {
                 var button = Operation(verb, action, enabled, reason ?? tip);
@@ -450,7 +450,7 @@ public sealed partial class MainWindow
             Operation(Tr("合成连续星星"), () => Run(ConnectSlides), connectIssue == null, connectIssue ?? Tr("合成 FESTiVAL 连续星星")),
             Operation(Tr("续接星星 / 添加分支"), () => Run(AppendSlide), onlySlides && slides.Length == 1, Tr("只选择一条星星")));
         BatchTabs((Tr("标记"), markers), (Tr("变换"), position), (Tr("星星"), paths));
-        Add(new Border { Height = 1, Background = Brush.Parse("#32353E") }, Operation(Tr("删除选区"), DeleteNotes));
+        Add(new Border { Height = 1, Background = Palette.Line }, Operation(Tr("删除选区"), DeleteNotes));
     }
     private void SongPanel()
     {

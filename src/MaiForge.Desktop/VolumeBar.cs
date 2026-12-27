@@ -9,7 +9,7 @@ namespace MaiForge.Desktop;
 internal sealed class VolumeBar : RangeBase
 {
     private const double Edge = 6;
-    private static readonly IBrush Track = Brush.Parse("#535866"), Fill = Brush.Parse("#65D8C1");
+    private static readonly IBrush Track = Palette.Disabled, Fill = Palette.Accent;
     static VolumeBar() => AffectsRender<VolumeBar>(ValueProperty, IsPointerOverProperty, IsFocusedProperty);
 
     public VolumeBar()

@@ -47,13 +47,17 @@ public sealed partial class MainWindow
             {
                 "2" => "#69DB95", "3" => "#FFD464", "4" => "#FF7780", "6" => "#F4F1FF", _ => "#C79AFF"
             };
+            string ink = _settings.Appearance != Appearance.Mist ? accent : id switch
+            {
+                "2" => "#176B42", "3" => "#825900", "4" => "#A12736", "6" => "#584E81", _ => "#6C40AB"
+            };
             var level = string.IsNullOrWhiteSpace(chart.Level) ? "#" + id : chart.Level.Trim();
             string hint = Fmt($"{Difficulty(id)}   {level}   ·   难度编号 {id}") + (current ? Tr("   ·   当前难度") : "");
             var button = new Button
             {
                 Tag = id, Height = 26, MinWidth = 42, MaxWidth = 82,
                 Padding = new Thickness(7, 0), FontWeight = FontWeight.SemiBold,
-                Content = new TextBlock { Text = level, Foreground = Brush.Parse(current ? "#171820" : accent) },
+                Content = new TextBlock { Text = level, Foreground = Brush.Parse(current ? "#171820" : ink) },
                 BorderBrush = Brush.Parse(current ? accent : "#65" + accent[1..]),
                 Background = Brush.Parse(current ? accent : "#18" + accent[1..])
             };

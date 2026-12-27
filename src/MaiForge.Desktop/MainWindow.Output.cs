@@ -41,7 +41,7 @@ public sealed partial class MainWindow
             {
                 Content = labels[i], IsChecked = selected == i, Padding = new Thickness(2, 1),
                 HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = labels[i].Length > 12 ? 11 : 12,
-                MinHeight = 28, CornerRadius = new CornerRadius(4)
+                MinHeight = 28, CornerRadius = new CornerRadius(7)
             };
             button.Click += (_, _) =>
             {

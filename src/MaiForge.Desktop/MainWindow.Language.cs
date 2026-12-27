@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         {
             chain.Length = new TextBox { Text = chain.Length.Text };
             chain.Wait = new TextBox { Text = chain.Wait.Text };
-            chain.Preview = Label("", 13, "#8EEBFA");
+            chain.Preview = Label("", 13, Palette.Aqua);
         }
         RefreshInspector(_tab == 1);
         if (pending != null && _projectInputs is { } current)

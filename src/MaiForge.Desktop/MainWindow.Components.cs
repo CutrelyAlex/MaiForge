@@ -30,7 +30,7 @@ public sealed partial class MainWindow
             null => "FFmpeg  ·  " + Tr("查看问题"),
             _ => "FFmpeg  ·  " + Tr("验证组件")
         };
-        ComponentStatus.Foreground = Brush.Parse(_components.Failed ? "#FFAB91" : "#70E1C5");
+        ComponentStatus.Foreground = _components.Failed ? Palette.Danger : Palette.Accent;
         ToolTip.SetTip(ComponentStatus, _components.Message ?? Tr("组件"));
     }
 
@@ -68,9 +68,9 @@ public sealed partial class MainWindow
     {
         var title = SettingTitle(Tr("FFmpeg 音视频组件"));
         var state = Label("", 13);
-        var info = Label("", 13, "#D8E1EA");
+        var info = Label("", 13, Palette.Text);
         var detail = Label("", 12);
-        var location = Label("", 12, "#AAB5C5");
+        var location = Label("", 12, Palette.Muted);
         location.TextWrapping = TextWrapping.Wrap;
         var progress = new ProgressBar { Height = 5, Maximum = ComponentPackage.Current.Bytes };
         var notice = Label("", 13);
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         statusBox.Spacing = 8;
         var panel = Section(new Border
         {
-            Background = Brush.Parse("#16191F"), Padding = new Thickness(16, 14), CornerRadius = new CornerRadius(7),
+            Background = Palette.Input, Padding = new Thickness(16, 14), CornerRadius = new CornerRadius(7),
             Child = statusBox
         }, progress, notice, Section(buttons, maintenance));
         panel.Spacing = 11;
@@ -136,13 +136,13 @@ public sealed partial class MainWindow
                 InstallStage.Validate => Tr("验证组件"),
                 _ => Tr("正在检测")
             } : ready ? Tr("已就绪") : tool == null ? Tr("未安装") : Tr("部分可用");
-            state.Foreground = Brush.Parse(busy ? "#B1C6D9" : ready ? "#75E6C9" : "#FFBC89");
+            state.Foreground = busy ? Palette.Muted : ready ? Palette.Accent : Palette.Warning;
             info.Text = tool == null ? Tr("导入音乐、预览背景视频和导出 MP4 时需要 FFmpeg。")
                 : $"{tool.Version}   ·   {ComponentSource(tool.Source)}   ·   {tool.Size / 1048576d:0.0} MiB";
             detail.Text = tool == null ? request == null ? Tr("仅编辑谱面和使用内置练习时可跳过。")
                     : Tr("安装或选择可用的 FFmpeg 后会自动继续。")
                 : ready ? Capabilities(tool.Features) : Tr("缺少能力  ") + Capabilities(needs);
-            detail.Foreground = Brush.Parse(tool != null && !ready ? "#FFBC89" : "#AAB5C5");
+            detail.Foreground = tool != null && !ready ? Palette.Warning : Palette.Muted;
             location.IsVisible = tool != null && manage;
             location.Text = tool?.Executable;
             progress.IsVisible = activity != null;
@@ -154,7 +154,7 @@ public sealed partial class MainWindow
             else if (busy) message = null;
             notice.Text = message;
             notice.IsVisible = !string.IsNullOrEmpty(message);
-            notice.Foreground = Brush.Parse(_components.Failed || pickerError != null ? "#FFAB91" : "#C0CBDB");
+            notice.Foreground = _components.Failed || pickerError != null ? Palette.Danger : Palette.Secondary;
             download.IsVisible = !busy && (manage || !ready) && ComponentPackage.Supported;
             download.Content = (_components.Failed && !ready ? Tr("重试下载") : tool?.Source == ToolSource.Managed
                 ? Tr("重新安装") : Tr("下载安装")) + $"  ·  {package.Bytes / 1048576d:0.0} MiB";

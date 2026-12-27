@@ -173,7 +173,7 @@ public sealed partial class MainWindow
     private async Task TapTempo(TextBox destination)
     {
         var taps = new Queue<long>();
-        var reading = Label("—   BPM", 36, "#7BE6D1");
+        var reading = Label("—   BPM", 36, Palette.Accent);
         reading.HorizontalAlignment = HorizontalAlignment.Center;
         var counter = Label(Tr("连续敲击至少两次，停顿三秒重新测量。"), 12);
         decimal tempo = 0;

@@ -12,7 +12,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly IBrush EnabledLight = Brush.Parse("#60DFC0"), DisabledLight = Brush.Parse("#737C8C");
+    private static readonly IBrush EnabledLight = Palette.Accent, DisabledLight = Palette.Disabled;
     private bool _syncLayers;
 
     private bool CloseLayerMenus()

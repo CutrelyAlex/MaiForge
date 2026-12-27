@@ -3,7 +3,7 @@
         x:Class="MaiForge.Desktop.WarningWindow"
         Title="{DynamicResource 'ui.无理问题列表'}" Icon="/Brand/MaiForge.ico"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
-        Background="#191B20" Foreground="#EBEDF4" FontSize="13"
+        Background="{DynamicResource Studio.Panel}" Foreground="{DynamicResource Studio.Text}" FontSize="13"
         Width="442" Height="405" MinWidth="374" MinHeight="295" ShowInTaskbar="False">
   <Window.WindowDecorationsTheme>
     <ControlTheme TargetType="WindowDrawnDecorations">
@@ -19,18 +19,18 @@
       <Setter Property="CornerRadius" Value="4"/>
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-      <Setter Property="Background" Value="#293F46"/>
+      <Setter Property="Background" Value="{DynamicResource Studio.Tint}"/>
     </Style>
     <Style Selector="Button">
-      <Setter Property="Foreground" Value="#D4DBE6"/>
+      <Setter Property="Foreground" Value="{DynamicResource Studio.Secondary}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Padding" Value="9,5"/>
     </Style>
   </Window.Styles>
-  <Border BorderBrush="#41454E" BorderThickness="1">
+  <Border BorderBrush="{DynamicResource Studio.Edge}" BorderThickness="1">
     <Grid RowDefinitions="40,Auto,*,Auto">
-      <Grid ColumnDefinitions="*,Auto" Background="#202329" WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="*,Auto" Background="{DynamicResource Studio.Raised}" WindowDecorationProperties.ElementRole="TitleBar">
         <TextBlock x:Name="Heading" Margin="14,0" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <Button Grid.Column="1" x:Name="CloseList" WindowDecorationProperties.ElementRole="User" Width="42" Height="38"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="{DynamicResource 'ui.关闭列表'}" ToolTip.Tip="{DynamicResource 'ui.关闭列表   Esc'}">
@@ -38,19 +38,19 @@
         </Button>
       </Grid>
       <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="14,6,8,6">
-        <TextBlock VerticalAlignment="Center" x:Name="Summary" TextWrapping="Wrap" Foreground="#B5BBC8"/>
+        <TextBlock VerticalAlignment="Center" x:Name="Summary" TextWrapping="Wrap" Foreground="{DynamicResource Studio.Secondary}"/>
         <Button x:Name="Scan" Grid.Column="1" Content="{DynamicResource 'ui.静态检测'}"/>
         <Button x:Name="Simulate" Grid.Column="2" Content="{DynamicResource 'ui.动态检测'}"/>
       </Grid>
       <ListBox Grid.Row="2" x:Name="Problems" Margin="5,0" Background="Transparent" BorderThickness="0"
                AutomationProperties.Name="{DynamicResource 'ui.无理检测结果'}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-      <TextBlock Grid.Row="2" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#929DAE"/>
-      <Border Grid.Row="3" Background="#20232A" Padding="14,10">
+      <TextBlock Grid.Row="2" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Studio.Muted}"/>
+      <Border Grid.Row="3" Background="{DynamicResource Studio.Raised}" Padding="14,10">
         <ScrollViewer MaxHeight="122" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="5">
             <TextBlock x:Name="Reason" TextWrapping="Wrap" FontWeight="Medium"/>
-            <TextBlock x:Name="Involved" TextWrapping="Wrap" Foreground="#D8DEEA"/>
-            <TextBlock x:Name="Evidence" TextWrapping="Wrap" Foreground="#AAB6C7" FontSize="12"/>
+            <TextBlock x:Name="Involved" TextWrapping="Wrap" Foreground="{DynamicResource Studio.Text}"/>
+            <TextBlock x:Name="Evidence" TextWrapping="Wrap" Foreground="{DynamicResource Studio.Muted}" FontSize="12"/>
           </StackPanel>
         </ScrollViewer>
       </Border>

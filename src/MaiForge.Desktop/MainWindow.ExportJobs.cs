@@ -138,7 +138,7 @@ public sealed partial class MainWindow
         var current = jobs.FirstOrDefault(j => j.Active) ?? jobs.LastOrDefault(j => j.State == ExportState.Failed) ?? jobs[^1];
         var waiting = jobs.Count(j => j.Active) - 1;
         ExportStatus.IsVisible = true;
-        ExportStatus.Foreground = Brush.Parse(current.State == ExportState.Failed ? "#FFA184" : "#70E1C5");
+        ExportStatus.Foreground = current.State == ExportState.Failed ? Palette.Danger : Palette.Accent;
         ExportStatus.Content = Tr("导出") + "  ·  " + JobText(current) + (waiting > 0 ? $"   +{waiting}" : "") + (ExportTasks.IsVisible ? "  ⌄" : "  ⌃");
         ClearJobs.IsEnabled = jobs.Any(j => !j.Active);
         if (!ExportTasks.IsVisible)
@@ -176,9 +176,9 @@ public sealed partial class MainWindow
 
     private void AddJobRow(ExportJob job)
     {
-        var status = Label("", 12, job.State == ExportState.Failed ? "#FFAB90" : "#79DDC7");
-        var bar = new ProgressBar { Maximum = 100, Height = 3, IsVisible = job.Active, Foreground = Brush.Parse("#6BDFC2") };
-        var title = Label(job.Title, 14, "#F1F4FA");
+        var status = Label("", 12, job.State == ExportState.Failed ? Palette.Danger : Palette.Accent);
+        var bar = new ProgressBar { Maximum = 100, Height = 3, IsVisible = job.Active, Foreground = Palette.Accent };
+        var title = Label(job.Title, 14, Palette.Text);
         title.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -210,10 +210,10 @@ public sealed partial class MainWindow
         if (job.State == ExportState.Completed)
             level += (job.Codec == null ? "" : "  ·  " + job.Codec) + $"  ·  {job.OutputBytes / 1_000_000d:0.###} MB";
         var content = Section(Rule(), Pair(title, status, "*,Auto"),
-            Pair(Section(Label(level, 11, "#94A4BB"), name), actions, "*,Auto"), bar);
+            Pair(Section(Label(level, 11, Palette.Muted), name), actions, "*,Auto"), bar);
         if (job.Error != null)
         {
-            var error = Label(job.Error.Replace(Path.GetDirectoryName(job.Target)! + Path.DirectorySeparatorChar, ""), 12, "#FFB394");
+            var error = Label(job.Error.Replace(Path.GetDirectoryName(job.Target)! + Path.DirectorySeparatorChar, ""), 12, Palette.Warning);
             error.MaxLines = 3;
             ToolTip.SetTip(error, job.Error);
             content.Children.Add(error);

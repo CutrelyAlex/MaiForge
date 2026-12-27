@@ -50,10 +50,10 @@ public sealed partial class MainWindow
 
     private static MenuItem CheckMenuItem(string title, out TextBlock check)
     {
-        check = Label("✓", 15, "#74DDC5");
+        check = Label("✓", 15, Palette.Accent);
         var item = new MenuItem
         {
-            Header = Pair(Label(title, 13, "#EBEDF4"), check, "140,20"), StaysOpenOnClick = true
+            Header = Pair(Label(title, 13, Palette.Text), check, "140,20"), StaysOpenOnClick = true
         };
         AutomationProperties.SetName(item, title);
         return item;

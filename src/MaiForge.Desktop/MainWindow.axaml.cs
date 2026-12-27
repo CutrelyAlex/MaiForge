@@ -129,6 +129,7 @@ public sealed partial class MainWindow : Window
         }
         _components = new(LocalMedia.Root, _settings.FfmpegPath,
             path => Persist(_settings with { FfmpegPath = path }), installer, environment);
+        Palette.Apply(_settings.Appearance);
         InterfaceLanguage.Apply(_settings.Language);
         _editor = new(SimaiDocument.Parse(Blank));
         InitializeComponent();
@@ -208,7 +209,7 @@ public sealed partial class MainWindow : Window
     private void Info(string text, bool warning = false)
     {
         Status.Text = text.ReplaceLineEndings(" ");
-        Status.Foreground = Brush.Parse(warning ? "#FFB78F" : "#ACB3C2");
+        Status.Foreground = warning ? Palette.Warning : Palette.Muted;
         ToolTip.SetTip(Status, text);
     }
     private void Error(string message) => Info(message, true);
@@ -243,7 +244,7 @@ public sealed partial class MainWindow : Window
         SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + SourceLabel;
         ToolTip.SetTip(SongName, _session?.ChartPath ?? SourceLabel);
         Syntax.Text = _pendingText ? Tr("正在解析…") : Drafts.ContainsKey(_id) ? Tr("草稿 · 近似预览") : Tr("✓  语法正常");
-        Syntax.Foreground = Brush.Parse(Drafts.ContainsKey(_id) ? "#FFB78F" : "#6BE0C4");
+        Syntax.Foreground = Drafts.ContainsKey(_id) ? Palette.Warning : Palette.Accent;
         AudioInfo.Text = _track == null ? Tr("未载入音频") : Path.GetFileName(_track.Path) + "   ·   48 kHz";
         AudioInfo.MaxWidth = 220;
         ToolTip.SetTip(AudioInfo, AudioPath);

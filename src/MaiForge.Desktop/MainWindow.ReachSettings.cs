@@ -58,7 +58,7 @@ public sealed partial class MainWindow
             Grid.SetRow(item, row);
             grid.Children.Add(item);
         }
-        const string yellow = "#FFBD5E", red = "#FF8896", quiet = "#8ADBC8";
+        IBrush yellow = Palette.Warning, red = Palette.Danger, quiet = Palette.Accent;
         var warnings = new ToggleButton[count];
         var risks = new ToggleButton[count];
         var grades = new TextBlock[count];
@@ -70,7 +70,7 @@ public sealed partial class MainWindow
                 warnings[i].IsChecked = i == next.Warning;
                 risks[i].IsChecked = i == next.Risk;
                 grades[i].Text = i >= next.Risk ? Tr("高风险") : i >= next.Warning ? Tr("警告") : Tr("不提示");
-                grades[i].Foreground = Brush.Parse(i >= next.Risk ? red : i >= next.Warning ? yellow : quiet);
+                grades[i].Foreground = i >= next.Risk ? red : i >= next.Warning ? yellow : quiet;
             }
         }
         var warning = Tr("开始标黄");
@@ -101,7 +101,7 @@ public sealed partial class MainWindow
         {
             var (a, b) = examples[i];
             var pads = $"{a} + {b}";
-            var caption = Label(pads, 12, "#E1E6EE");
+            var caption = Label(pads, 12, Palette.Text);
             caption.HorizontalAlignment = HorizontalAlignment.Center;
             var grade = grades[i] = Label("", 12);
             grade.HorizontalAlignment = HorizontalAlignment.Center;
@@ -109,7 +109,7 @@ public sealed partial class MainWindow
             panel.Spacing = 3;
             Place(new Border
             {
-                Background = Brush.Parse("#131519"), CornerRadius = new(6),
+                Background = Palette.Input, CornerRadius = new(6),
                 Padding = new Thickness(0, 7), Child = panel
             }, 0, i + 1);
             Place(warnings[i] = Choice(i, false, pads), 1, i + 1);
@@ -129,8 +129,8 @@ public sealed partial class MainWindow
                 FlowDirection = FlowDirection.LeftToRight,
                 Orientation = Orientation.Horizontal, Spacing = 9, Children =
                 {
-                    Label(Tr("允许暂时离开星星进行双押"), 14, "#EDF2F8"),
-                    Label(Tr("实验功能"), 11, "#91C9F6")
+                    Label(Tr("允许暂时离开星星进行双押"), 14, Palette.Text),
+                    Label(Tr("实验功能"), 11, Palette.Info)
                 }
             }
         };
@@ -167,7 +167,7 @@ public sealed partial class MainWindow
                 !orderOk ? Tr("严重撞尾阈值不能大于撞尾阈值。") :
                 !detourOk ? Tr("最大处理速度须在 100 到 5000 毫米每秒之间。") : "";
             valuesHint.IsVisible = !(speedOk && orderOk && detourOk);
-            valuesHint.Foreground = Brush.Parse("#FF9A76");
+            valuesHint.Foreground = Palette.Danger;
             return speedOk && orderOk && detourOk;
         }
         validate = ValidateValues;
@@ -210,7 +210,7 @@ public sealed partial class MainWindow
         return SettingPage(Tr("无理检测"), "M10,1 A9,9 0 1 1 9.99,1 M10,5 V11 M10,15 V15.5",
             title, grid, Rule(), movement);
 
-        static Grid NumberRow(string name, TextBox input) => Pair(Label(name, 14, "#EDF2F8"), input, "*,102");
+        static Grid NumberRow(string name, TextBox input) => Pair(Label(name, 14, Palette.Text), input, "*,102");
         static TextBox NumberBox(double value) => new()
         {
             Text = Num((decimal)value), MinHeight = 32, Width = 102,

@@ -21,7 +21,7 @@ internal static class ToolIcons
             canvas.Children.Add(new SvgPath
             {
                 Data = Geometry.Parse(path), Fill = fill == null ? null : Brush.Parse(fill),
-                Stroke = Brush.Parse(stroke), StrokeThickness = width, StrokeJoin = PenLineJoin.Round,
+                Stroke = stroke == neutral ? Palette.Secondary : Brush.Parse(stroke), StrokeThickness = width, StrokeJoin = PenLineJoin.Round,
                 Width = 24, Height = 24
             });
         }

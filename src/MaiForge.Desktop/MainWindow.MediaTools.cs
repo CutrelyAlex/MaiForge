@@ -134,7 +134,7 @@ public sealed partial class MainWindow
             c.StartMs <= _outputPosition * 1000 && c.EndMs > _outputPosition * 1000) ?? _editor.Video.Clips.FirstOrDefault();
         string? path = batch ? null : video ? clip?.Source ?? VideoPath : AudioPath;
         var source = new TextBox { Text = path, IsReadOnly = true, PlaceholderText = Tr("选择素材") };
-        var result = Label("", 12, "#8ADDC7");
+        var result = Label("", 12, Palette.Accent);
         result.MaxLines = 3;
         result.IsVisible = false;
         void Report(string message) { result.IsVisible = true; result.Text = message; }

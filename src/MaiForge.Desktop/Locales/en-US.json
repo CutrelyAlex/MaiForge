@@ -1141,5 +1141,9 @@
   "倒数": "Countdown",
   "起点定格": "Freeze start",
   "开场数拍": "Count-in",
-  "按谱面的 clock_count 和初始 BPM 数拍。": "Count beats using the chart’s clock_count and opening BPM."
+  "按谱面的 clock_count 和初始 BPM 数拍。": "Count beats using the chart’s clock_count and opening BPM.",
+  "锻橙": "Forge Orange",
+  "曜黑": "Black",
+  "雾白": "Mist White",
+  "外观": "Appearance"
 }

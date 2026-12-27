@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         }
         var close = Btn("×", () => Finish(0));
         close.Classes.Add("flat"); close.FontSize = 18; close.Width = 30;
-        var header = Pair(Label(title, 18, "#F1F4FA"), close, "*,Auto");
+        var header = Pair(Label(title, 18, Palette.Text), close, "*,Auto");
         body.Children.Add(header);
         var scroll = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
@@ -54,8 +54,8 @@ public sealed partial class MainWindow
         body.Children.Add(bottom);
         var panel = new Border
         {
-            Background = Brush.Parse("#1C1E24"),
-            BorderBrush = Brush.Parse("#424550"),
+            Background = Palette.Panel,
+            BorderBrush = Palette.Edge,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(9),
             Child = body,
@@ -118,8 +118,8 @@ public sealed partial class MainWindow
         {
             bool ok = TryNumber(star.Text, out var value)
                 && value >= (decimal)Display.MinStarLead && value <= (decimal)Display.MaxStarLead;
-            starHint.Foreground = Brush.Parse(ok ? "#BBC0CB" : "#FF9A76");
-            star.BorderBrush = Brush.Parse(ok ? "#393C45" : "#FF9A76");
+            starHint.Foreground = ok ? Palette.Secondary : Palette.Danger;
+            star.BorderBrush = ok ? Palette.Edge : Palette.Danger;
             return ok;
         }
         star.TextChanging += (_, _) => ValidStar();
@@ -246,7 +246,7 @@ public sealed partial class MainWindow
     {
         var notes = RequireNotes();
         var result = SlideEditing.Connect(notes, Chart.Tempo);
-        if (await Dialog(Tr("合成 FESTiVAL 连续星星"), [Label(Fmt($"将 {notes.Length} 条星星合为一个星头，保留首段等待与各段滑动时长，移除中间的星头和间隔。")), Label(result.Token, 14, "#6DE3CA")], Tr("合成"), Tr("取消")) == 1)
+        if (await Dialog(Tr("合成 FESTiVAL 连续星星"), [Label(Fmt($"将 {notes.Length} 条星星合为一个星头，保留首段等待与各段滑动时长，移除中间的星头和间隔。")), Label(result.Token, 14, Palette.Accent)], Tr("合成"), Tr("取消")) == 1)
             Change(notes, [result], Tr("合成 FESTiVAL 星星"));
     }
 }

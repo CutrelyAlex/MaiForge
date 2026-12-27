@@ -41,11 +41,11 @@ internal sealed partial class WarningWindow : Window
         {
             if (item == null) return null; // A virtualized row may lose its data while being recycled.
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("82,82,*,Auto"), ColumnSpacing = 5 };
-            void Cell(string text, string color, int column)
+            void Cell(string text, IBrush color, int column)
             {
                 var label = new TextBlock
                 {
-                    Text = text, Foreground = Brush.Parse(color), VerticalAlignment = VerticalAlignment.Center,
+                    Text = text, Foreground = color, VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 };
                 Grid.SetColumn(label, column);
@@ -65,10 +65,10 @@ internal sealed partial class WarningWindow : Window
                 ToolTip.SetTip(icon, item.Severity);
                 grid.Children.Add(icon);
             }
-            else Cell(item.Severity, item.Caution ? "#FFB65E" : "#FF8596", 0);
-            Cell(MainWindow.Clock(item.Time), "#C5CDDD", 1);
-            Cell($"{item.KindLabel}    {item.Pad}", "#E9ECF4", 2);
-            Cell(item.Delta, "#C5CDDD", 3);
+            else Cell(item.Severity, item.Caution ? Palette.Warning : Palette.Danger, 0);
+            Cell(MainWindow.Clock(item.Time), Palette.Secondary, 1);
+            Cell($"{item.KindLabel}    {item.Pad}", Palette.Text, 2);
+            Cell(item.Delta, Palette.Secondary, 3);
             return grid;
         });
         Problems.SelectionChanged += (_, _) =>
@@ -112,13 +112,13 @@ internal sealed partial class WarningWindow : Window
                 Problems.ScrollIntoView(selected);
                 var loc = selected.Target.Location;
                 Reason.Text = selected.HandHint ?? selected.Reason;
-                Reason.Foreground = Brush.Parse(selected.Informational ? "#83CFFF" : selected.Caution ? "#FFB65E" : "#FF8596");
+                Reason.Foreground = selected.Informational ? Palette.Info : selected.Caution ? Palette.Warning : Palette.Danger;
                 Involved.Text = selected.Detail;
                 Evidence.Text = Fmt($"原谱 {loc.Line} 行 {loc.Column} 列   ·   {selected.Evidence}\n{MainWindow.EvidenceText(selected)}");
             }
             else
             {
-                Reason.Foreground = Brush.Parse("#C0C9D6");
+                Reason.Foreground = Palette.Secondary;
                 Reason.Text = issues.Length == 0 ? Tr("检测结果随当前难度更新") : Tr("点选问题可同步查看 Simai、圆盘和时间轴");
                 Involved.Text = "";
                 Evidence.Text = Tr("按双手操作估算，负值表示提前触发。");

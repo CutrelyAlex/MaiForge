@@ -117,12 +117,12 @@ public sealed partial class MainWindow
         if (VideoHeight == 0) return;
         var track = _editor.Video;
         float y = AudioBottom, h = VideoHeight, mid = y + h / 2;
-        d.Box(0, y, Gutter, h, 0x1B2029);
-        d.Line(new(0, y), new(width, y), 0x343947, 1);
-        uint text = 0xB4C3DA, eye = track.Hidden ? 0xEF9765u : text, padlock = _videoLocked ? 0xFFBF79u : text;
+        d.Box(0, y, Gutter, h, Palette.Rgb(Palette.Panel));
+        d.Line(new(0, y), new(width, y), Palette.Rgb(Palette.Line), 1);
+        uint text = Palette.Rgb(Palette.Secondary), eye = track.Hidden ? 0xEF9765u : text, padlock = _videoLocked ? 0xFFBF79u : text;
         d.Line(new(10, mid - (_videoCollapsed ? 4 : 2)), new(14, mid + (_videoCollapsed ? 0 : 2)), text, 1.4f);
         d.Line(new(14, mid + (_videoCollapsed ? 0 : 2)), new(_videoCollapsed ? 10 : 18, mid + (_videoCollapsed ? 4 : -2)), text, 1.4f);
-        d.Label("PV", new(34, mid), 12, 0xABC7FF);
+        d.Label("PV", new(34, mid), 12, Palette.Rgb(Palette.Info));
         d.Line(new(57, mid), new(67, mid), text, 1.3f);
         d.Line(new(62, mid - 5), new(62, mid + 5), text, 1.3f);
         d.C.DrawOval(88, mid, 6, 3.7f, d.Color(eye, 1.1f));

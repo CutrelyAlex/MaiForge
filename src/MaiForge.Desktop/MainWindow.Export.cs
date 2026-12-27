@@ -254,8 +254,8 @@ public sealed partial class MainWindow
             Redraw();
             return;
         }
-        var summary = Label("", 12, "#A9DCD1");
-        var problem = Label("", 12, "#FFB78F");
+        var summary = Label("", 12, Palette.Accent);
+        var problem = Label("", 12, Palette.Warning);
         problem.MaxLines = 2;
         problem.TextTrimming = TextTrimming.CharacterEllipsis;
         var location = new TextBox { IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12,
@@ -265,7 +265,7 @@ public sealed partial class MainWindow
         submit.MinHeight = 31;
         submit.MinWidth = 98;
         var footer = Section(problem, Pair(location, browse, "*,Auto"), Pair(summary, submit, "*,Auto"));
-        var bottom = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush.Parse("#393D47"),
+        var bottom = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Line,
             Padding = new Thickness(12, 7, 12, 9) };
         Grid.SetRow(bottom, 2);
         layout.Children.Add(bottom);
@@ -281,7 +281,7 @@ public sealed partial class MainWindow
 
         if (_exportTab == 4) BuildCoverPanel(body, Changed);
         var details = Label("", 12);
-        var header = Label("", 13, "#DDE5EE");
+        var header = Label("", 13, Palette.Text);
         var levels = new StackPanel { Spacing = 4 };
         Action? updateRange = null, updateIntro = null;
         if (_exportTab == 0)
@@ -351,7 +351,7 @@ public sealed partial class MainWindow
                     shown = Doc;
                     levels.Children.Clear();
                     foreach (var d in Doc.Difficulties)
-                        levels.Children.Add(Pair(Label(Difficulty(d.Id) + "   " + d.Level, 12, "#D4C7FF"),
+                        levels.Children.Add(Pair(Label(Difficulty(d.Id) + "   " + d.Level, 12, Palette.Violet),
                             Label(d.Notes.Count + Tr(" 个音符"), 12), "*,Auto"));
                 }
                 summary.Text = Doc.Difficulties.Count + Tr(" 个难度");

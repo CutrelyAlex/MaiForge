@@ -117,8 +117,8 @@ public sealed partial class MainWindow
     }
 
     private TextBlock _warningCheck = null!;
-    private static readonly IBrush RiskBrush = Brush.Parse("#FF8596"), CautionBrush = Brush.Parse("#FFB65E"),
-        InformationBrush = Brush.Parse("#83CFFF");
+    private static readonly IBrush RiskBrush = Palette.Danger, CautionBrush = Palette.Warning,
+        InformationBrush = Palette.Info;
 
     private void BuildWarningMenu(MenuItem menu)
     {
@@ -174,7 +174,7 @@ public sealed partial class MainWindow
         var loc = SimaiDocument.LocateInBody(Code.Text ?? "", item.Target.Span.Start - offset);
         OpenWarnings.Foreground = _warnings.Any(w => !w.Caution && !w.Informational) ? RiskBrush :
             _warnings.Any(w => w.Caution) ? CautionBrush : InformationBrush;
-        WarningPanel.Background = Brush.Parse(item.Informational ? "#1F2C38" : item.Caution ? "#342B21" : "#35212A");
+        WarningPanel.Background = item.Informational ? Palette.InfoTint : item.Caution ? Palette.WarningTint : Palette.DangerTint;
         WarningChevron.Foreground = WarningCount.Foreground = WarningDetail.Foreground = item.Informational ? InformationBrush :
             item.Caution ? CautionBrush : RiskBrush;
         WarningCount.Text = $"{item.Severity}  {Array.IndexOf(_warnings, item) + 1}/{_warnings.Length}";

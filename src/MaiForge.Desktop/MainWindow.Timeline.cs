@@ -163,12 +163,13 @@ public sealed partial class MainWindow
         var c = d.C;
         _hits.Clear();
         _holdBodies.Clear();
-        c.Clear(new SKColor(0xFF191B20));
+        c.Clear(new SKColor(0xff000000 | Palette.Rgb(Palette.Panel)));
         var rh = RowHeight;
         var active = Selection;
 
+        uint waveColor = Palette.Rgb(Palette.Muted);
         float font = Math.Clamp(rh * .66f, 9, 12);
-        d.Label(Fmt($"轨道  {Rows + (VideoHeight > 0 ? 2 : 1)}"), new(14, Ruler / 2), 11, 0x9DA5B6, SKTextAlign.Left);
+        d.Label(Fmt($"轨道  {Rows + (VideoHeight > 0 ? 2 : 1)}"), new(14, Ruler / 2), 11, Palette.Rgb(Palette.Muted), SKTextAlign.Left);
         c.Save();
         for (int row = 0; row <= Rows; row++)
         {
@@ -179,21 +180,21 @@ public sealed partial class MainWindow
             if (row > 0 && y + h / 2 <= Top) continue;
             if (y - h / 2 >= height) break;
             bool focus = row != 0 && active.Any(n => Occupies(n, row));
-            d.Box(0, y - h / 2, width, h, focus ? 0x20333Bu : row % 2 == 0 ? 0x1D1F25u : 0x191B20u);
-            d.Line(new(0, y - h / 2), new(width, y - h / 2), 0x33353E, .8f);
-            if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? 0x355866u : 0x30343E, 3);
+            d.Box(0, y - h / 2, width, h, focus ? Palette.Rgb(Palette.Tint) : row % 2 == 0 ? Palette.Rgb(Palette.Input) : Palette.Rgb(Palette.Panel));
+            d.Line(new(0, y - h / 2), new(width, y - h / 2), Palette.Rgb(Palette.Line), .8f);
+            if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? Palette.Rgb(Palette.Tint) : Palette.Rgb(Palette.Raised), 3);
             string label = Tr(LaneNames[lane]);
             if (Types && row != 0 && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
-            d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, focus ? 0x8FE7F6u : 0xD0D4DF, SKTextAlign.Left);
+            d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, focus ? Palette.Rgb(Palette.Accent) : Palette.Rgb(Palette.Text), SKTextAlign.Left);
             bool off = row == 0 ? !_waveform : _hidden.Contains(lane);
-            uint tone = off ? 0xEB9362u : 0x9199AB;
+            uint tone = off ? 0xEB9362u : Palette.Rgb(Palette.Muted);
             c.DrawOval(88, y, 6, 3.7f, d.Color(tone, 1.1f));
             d.Ring(new(88, y), 1.7f, tone);
             if (off) d.Line(new(83, y - 5), new(93, y + 5), tone, 1.5f);
             if (row == 0)
             {
                 c.Save(); c.Translate(111, y); c.Scale(.83f);
-                uint speaker = Volume.Value > 0 ? 0xC0CDDFu : 0xFC9F78u;
+                uint speaker = Volume.Value > 0 ? Palette.Rgb(Palette.Secondary) : 0xFC9F78u;
                 c.DrawPath(Speaker, d.Color(speaker));
                 c.DrawPath(Volume.Value > 0 ? SoundOn : SoundOff, d.Color(speaker, 1.7f));
                 c.Restore();
@@ -201,13 +202,13 @@ public sealed partial class MainWindow
             else
             {
                 bool locked = _locked.Contains(lane);
-                uint col = locked ? 0xFFBF79u : 0x959EAE;
+                uint col = locked ? 0xFFBF79u : Palette.Rgb(Palette.Muted);
                 c.DrawRect(108, y - 1, 8, 6, d.Color(col, locked ? 0 : 1));
                 c.DrawArc(SKRect.Create(109, y - 6, 6, 9), 180, locked ? 180 : 130, false, d.Color(col, 1.3f));
             }
         }
         c.Restore();
-        d.Line(new(Gutter, 0), new(Gutter, height), 0x484C59, 1);
+        d.Line(new(Gutter, 0), new(Gutter, height), Palette.Rgb(Palette.Edge), 1);
         c.Save();
         c.ClipRect(new SKRect(Gutter, 0, width, height));
         if (_loopB > _loopA) d.Box(X(_loopA), 0, X(_loopB) - X(_loopA), height, 0x1328CF9D);
@@ -230,10 +231,10 @@ public sealed partial class MainWindow
                 float value = peaks[i];
                 for (int j = i + 1; j < Math.Min(peaks.Length, (int)((Time(x + 1) - shift) * 200)); ++j) value = Math.Max(value, peaks[j]);
                 float h = Math.Max(.45f, MathF.Sqrt(value) * AudioHeight * .47f);
-                d.Line(new(x, y - h), new(x, y + h), 0x88A3C3, .92f);
+                d.Line(new(x, y - h), new(x, y + h), waveColor, .92f);
             }
         }
-        else if (_track == null) d.Label(Tr("＋   单击导入音频"), new(Gutter + 15, Ruler + AudioHeight / 2), 12, 0x98A5BD, SKTextAlign.Left);
+        else if (_track == null) d.Label(Tr("＋   单击导入音频"), new(Gutter + 15, Ruler + AudioHeight / 2), 12, Palette.Rgb(Palette.Muted), SKTextAlign.Left);
         c.Restore();
         DrawVideoLane(d, width);
         c.Save();
@@ -305,7 +306,7 @@ public sealed partial class MainWindow
             if (Types && Notation.Key(n) != 0 && n.HoldLength == null && !v.Flags.HasFlag(NoteFlags.Headless))
             {
                 if (v.Routes.Count == 0 && r >= 6) d.Label(Notation.Zone(n), center, Math.Min(10, r), 0xF2FAFF);
-                else if (v.Routes.Count > 0) d.Label(Notation.Zone(n), new(x + r + 5, y - r * .7f), font * .8f, 0xBAD7E9, SKTextAlign.Left);
+                else if (v.Routes.Count > 0) d.Label(Notation.Zone(n), new(x + r + 5, y - r * .7f), font * .8f, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
             }
             _hits.Add(new(n, x, y, false));
         }
@@ -323,8 +324,8 @@ public sealed partial class MainWindow
         float firstVisible = Top;
         _hits.RemoveAll(h => h.Y < firstVisible || h.Y >= height);
         float cursor = X(_seconds);
-        d.Line(new(cursor, 0), new(cursor, height), Playfield.Mint, 1.4f);
-        d.Box(cursor - 5, 0, 10, 12, Playfield.Mint, 2);
+        d.Line(new(cursor, 0), new(cursor, height), Palette.Rgb(Palette.Accent), 1.4f);
+        d.Box(cursor - 5, 0, 10, 12, Palette.Rgb(Palette.Accent), 2);
         for (int i = 0; i < _marks.Count; i++)
         {
             float mx = _gesture is { Mode: Drag.Marker } moving && moving.MarkerIndex == i ? X(MovingMarkerTime(moving)) : X(_marks[i]);
@@ -451,12 +452,12 @@ public sealed partial class MainWindow
             if (x > width) break;
             if (pulse) pulseWidth = _pps * 240 / (double)tempo.BpmAt(beat) / unit;
             if (!bar && pulse && pulseWidth < 4) continue;
-            d.Line(new(x, pulse ? 4 : Ruler), new(x, height), bar ? 0x515661u : pulse ? 0x393D48u : 0x282B32u, bar ? 1.2f : .8f);
+            d.Line(new(x, pulse ? 4 : Ruler), new(x, height), bar ? Palette.Rgb(Palette.Disabled) : pulse ? Palette.Rgb(Palette.Edge) : Palette.Rgb(Palette.Line), bar ? 1.2f : .8f);
             if (!pulse || i < 0 || x <= last + 21) continue;
             if (bar || pulseWidth * (_meter.Numerator - i / perPulse % _meter.Numerator) > 21)
             {
                 long number = bar ? i / perBar + 1 : i / perPulse % _meter.Numerator + 1;
-                d.Label(number.ToString(), new(x + 5, 10), bar ? 12 : 10, bar ? 0xD3DBEAu : 0x8A95ABu, SKTextAlign.Left);
+                d.Label(number.ToString(), new(x + 5, 10), bar ? 12 : 10, bar ? Palette.Rgb(Palette.Text) : Palette.Rgb(Palette.Muted), SKTextAlign.Left);
                 last = x;
             }
         }

@@ -92,8 +92,8 @@ public sealed partial class MainWindow
             {
                 if (item.Label.StartsWith('#'))
                 {
-                    var heading = Pair(Label(item.Label[1..], 11, "#74DDC5"),
-                        new Border { Background = Brush.Parse("#444955"), Height = 1, Width = 125, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
+                    var heading = Pair(Label(item.Label[1..], 11, Palette.Accent),
+                        new Border { Background = Palette.Edge, Height = 1, Width = 125, VerticalAlignment = VerticalAlignment.Center }, "Auto,*");
                     group.Items.Add(new MenuItem { Header = heading, IsEnabled = false, IsHitTestVisible = false, Height = 25 });
                     continue;
                 }

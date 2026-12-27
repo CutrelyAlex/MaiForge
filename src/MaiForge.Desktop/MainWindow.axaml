@@ -5,7 +5,7 @@
         Icon="/Brand/MaiForge.ico"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="36"
         Title="MaiForge" Width="1280" Height="760" MinWidth="920" MinHeight="580"
-        Background="#121317" Foreground="#EBEDF4" FontSize="13" WindowStartupLocation="CenterScreen">
+        Background="{DynamicResource Studio.Canvas}" Foreground="{DynamicResource Studio.Text}" FontSize="13" WindowStartupLocation="CenterScreen">
   <Window.WindowDecorationsTheme>
     <ControlTheme TargetType="WindowDrawnDecorations">
       <Setter Property="Template">
@@ -15,183 +15,9 @@
       </Setter>
     </ControlTheme>
   </Window.WindowDecorationsTheme>
-  <Window.Styles>
-    <Style Selector="TextBlock">
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-    </Style>
-    <Style Selector="TextBlock.dim"><Setter Property="Foreground" Value="#A9AFBF"/></Style>
-    <Style Selector="TextBlock.mint"><Setter Property="Foreground" Value="#6BE0C4"/></Style>
-    <Style Selector="Button, ToggleButton, ComboBox, TextBox">
-      <Setter Property="MinHeight" Value="26"/>
-      <Setter Property="MinWidth" Value="0"/>
-      <Setter Property="Padding" Value="8,3"/>
-      <Setter Property="CornerRadius" Value="4"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush" Value="#393C45"/>
-      <Setter Property="Background" Value="#272930"/>
-
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="Button, ToggleButton">
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="Button.flat, ToggleButton.flat">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Foreground" Value="#C4C9D4"/>
-    </Style>
-    <Style Selector="ToggleButton:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#294842"/>
-      <Setter Property="Foreground" Value="#76F3D4"/>
-      <Setter Property="BorderBrush" Value="#427A6E"/>
-    </Style>
-    <Style Selector="ToggleButton.reachWarning:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#493621"/>
-      <Setter Property="Foreground" Value="#FFD388"/>
-      <Setter Property="BorderBrush" Value="#E7AA53"/>
-    </Style>
-    <Style Selector="ToggleButton.reachRisk:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#462832"/>
-      <Setter Property="Foreground" Value="#FFA1AC"/>
-      <Setter Property="BorderBrush" Value="#EA7485"/>
-    </Style>
-    <Style Selector="Border#LayerMenus CheckBox">
-      <Setter Property="Height" Value="26"/>
-      <Setter Property="MinHeight" Value="26"/>
-      <Setter Property="Padding" Value="7,1,0,1"/>
-    </Style>
-    <Style Selector="ToggleButton#ZoneMenu:checked PathIcon, ToggleButton#GuideMenu:checked PathIcon">
-      <Setter Property="RenderTransform" Value="rotate(180deg)"/>
-    </Style>
-    <Style Selector="Button.transport, ToggleButton.transport">
-      <Setter Property="Width" Value="30"/>
-      <Setter Property="Height" Value="30"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="FontWeight" Value="Medium"/>
-    </Style>
-    <Style Selector="ToggleButton#Record:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#492B35"/>
-      <Setter Property="BorderBrush" Value="#AF5465"/>
-      <Setter Property="Foreground" Value="#FF7C85"/>
-    </Style>
-    <Style Selector="ToggleButton.magnet:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#433654"/>
-      <Setter Property="Foreground" Value="#DABFFF"/>
-      <Setter Property="BorderBrush" Value="#7859A1"/>
-    </Style>
-    <Style Selector="ToggleButton.lock">
-      <Setter Property="Width" Value="36"/>
-      <Setter Property="Height" Value="29"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="BorderThickness" Value="1.5"/>
-    </Style>
-    <Style Selector="ToggleButton#BreakLock:checked /template/ ContentPresenter, ToggleButton#BreakLock.momentary /template/ ContentPresenter">
-      <Setter Property="BorderBrush" Value="#FF9955"/>
-      <Setter Property="Background" Value="#482E22"/>
-    </Style>
-    <Style Selector="ToggleButton#ExLock:checked /template/ ContentPresenter, ToggleButton#ExLock.momentary /template/ ContentPresenter">
-      <Setter Property="BorderBrush" Value="#6CDEEE"/>
-      <Setter Property="Background" Value="#193C48"/>
-    </Style>
-    <Style Selector="Button.caption">
-      <Setter Property="Width" Value="46"/>
-      <Setter Property="Height" Value="35"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="CornerRadius" Value="0"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="Focusable" Value="False"/>
-    </Style>
-    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#353841"/>
-      <Setter Property="Foreground" Value="White"/>
-    </Style>
-    <Style Selector="Button#CloseWindow:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#C42B1C"/>
-    </Style>
-    <Style Selector="ToggleButton.category">
-      <Setter Property="Padding" Value="2,3"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="0,0,0,2"/>
-      <Setter Property="CornerRadius" Value="0"/>
-      <Setter Property="Foreground" Value="#ABB2C2"/>
-    </Style>
-    <Style Selector="ToggleButton.category /template/ ContentPresenter">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-    </Style>
-    <Style Selector="ToggleButton.category:pointerover /template/ ContentPresenter">
-      <Setter Property="Foreground" Value="#F1F5FF"/>
-      <Setter Property="BorderBrush" Value="#637385"/>
-    </Style>
-    <Style Selector="ToggleButton.category:checked /template/ ContentPresenter">
-      <Setter Property="Foreground" Value="#70E4C7"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="#60D8BB"/>
-    </Style>
-    <Style Selector="Button.operation:disabled /template/ ContentPresenter">
-      <Setter Property="Background" Value="#202126"/>
-      <Setter Property="BorderBrush" Value="#2B2D34"/>
-      <Setter Property="Foreground" Value="#717886"/>
-    </Style>
-    <Style Selector="TabControl.preferences TabItem">
-      <Setter Property="Foreground" Value="#B8C0CE"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Name="TabFill" Background="{TemplateBinding Background}" CornerRadius="6">
-            <ContentPresenter Content="{TemplateBinding Header}" Padding="{TemplateBinding Padding}" />
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="TabControl.preferences TabItem:pointerover /template/ Border#TabFill">
-      <Setter Property="Background" Value="#2B3039"/>
-    </Style>
-    <Style Selector="TabControl.preferences TabItem:selected">
-      <Setter Property="Foreground" Value="#83EBD3"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-    <Style Selector="TabControl.preferences TabItem:selected /template/ Border#TabFill">
-      <Setter Property="Background" Value="#24433F"/>
-    </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#67DFC3"/>
-      <Setter Property="Foreground" Value="#122923"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-    <Style Selector="TextBox">
-      <Setter Property="Background" Value="#15171C"/>
-      <Setter Property="Padding" Value="7,3"/>
-      <Setter Property="SelectionBrush" Value="#245B6E"/>
-      <Setter Property="CaretBrush" Value="#66E0C6"/>
-    </Style>
-    <Style Selector="ComboBox">
-      <Setter Property="Padding" Value="7,2,0,2"/>
-    </Style>
-    <Style Selector="TextBox.pending, ComboBox.pending">
-      <Setter Property="BorderBrush" Value="#F6B55D"/>
-      <Setter Property="Background" Value="#30271E"/>
-    </Style>
-    <Style Selector="TextBox.invalidValue">
-      <Setter Property="BorderBrush" Value="#FF8278"/>
-      <Setter Property="Background" Value="#392127"/>
-    </Style>
-    <Style Selector="Border.pane">
-      <Setter Property="Background" Value="#1C1D22"/>
-      <Setter Property="BorderBrush" Value="#31343D"/>
-    </Style>
-    <Style Selector="StackPanel.bar">
-      <Setter Property="Orientation" Value="Horizontal"/>
-      <Setter Property="Spacing" Value="5"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-  </Window.Styles>
   <Grid>
   <Grid x:Name="Layout" RowDefinitions="36,36,*,4,38,245,23">
-    <Border x:Name="FileBar" Background="#18191D" BorderBrush="#30323A" BorderThickness="0,0,0,1"
+    <Border x:Name="FileBar" Background="{DynamicResource Studio.Panel}" BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,0,0,1"
             WindowDecorationProperties.ElementRole="TitleBar">
       <Grid x:Name="CaptionGrid" ColumnDefinitions="*,Auto,*">
         <StackPanel Classes="bar" Spacing="10" Margin="12,0,0,0" HorizontalAlignment="Left">
@@ -213,7 +39,7 @@
         </StackPanel>
       </Grid>
     </Border>
-    <Border Grid.Row="1" Background="#202126" Padding="8,0">
+    <Border Grid.Row="1" Background="{DynamicResource Studio.Panel}" Padding="8,0">
       <Grid ColumnDefinitions="*,Auto,*">
         <Grid x:Name="LevelArea" Margin="0,0,8,0">
           <Grid ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -245,7 +71,7 @@
             </Border>
             <TextBox x:Name="BpmInput" IsVisible="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource 'ui.编辑当前 BPM'}"/>
           </Grid>
-          <Border Width="1" Height="15" Background="#414550"/>
+          <Border Width="1" Height="15" Background="{DynamicResource Studio.Edge}"/>
           <TextBlock Margin="5,0,0,0" Classes="dim" Text="{DynamicResource 'ui.吸附'}"/>
           <ComboBox x:Name="GridSize" Width="77" ToolTip.Tip="{DynamicResource 'ui.网格细分'}"/>
           <Button x:Name="ResetLayout" Content="◫" FontSize="16" Classes="flat" ToolTip.Tip="{DynamicResource 'ui.恢复默认布局'}"/>
@@ -253,13 +79,13 @@
       </Grid>
     </Border>
     <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="46,255,4,*,4,254" ClipToBounds="True">
-      <Border x:Name="ToolsPane" Classes="pane" Background="#202126" BorderThickness="0,0,1,0">
+      <Border x:Name="ToolsPane" Classes="pane" Background="{DynamicResource Studio.Panel}" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="*,Auto">
           <ScrollViewer x:Name="ToolScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="Rail" Spacing="1" Margin="4,3"/>
           </ScrollViewer>
           <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="2" Margin="0,2,0,4">
-            <Border Height="1" Width="28" Background="#454953" Margin="0,0,0,2"/>
+            <Border Height="1" Width="28" Background="{DynamicResource Studio.Edge}" Margin="0,0,0,2"/>
             <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定绝赞   Ctrl+B    ·    按住 Ctrl 临时使用'}"
                           AutomationProperties.Name="{DynamicResource 'ui.锁定绝赞'}">
               <local:StudioCanvas x:Name="BreakIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
@@ -279,15 +105,15 @@
                           ToolTip.Tip="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}"/>
             <Button Grid.Column="2" x:Name="Find" Content="{DynamicResource 'ui.查找'}" Classes="flat" ToolTip.Tip="{DynamicResource 'ui.查找   Ctrl+F'}"/>
           </Grid>
-          <Border Grid.Row="1" x:Name="ErrorPanel" IsVisible="False" Background="#35242B" Padding="7,3,7,5">
+          <Border Grid.Row="1" x:Name="ErrorPanel" IsVisible="False" Background="{DynamicResource Studio.DangerTint}" Padding="7,3,7,5">
             <StackPanel Spacing="2">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
                 <Button x:Name="FoldError" Classes="flat" Padding="1,0" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left" Focusable="False">
                   <StackPanel Orientation="Horizontal" Spacing="5">
-                    <PathIcon x:Name="ErrorChevron" Width="10" Height="6" Foreground="#FFAD94"
+                    <PathIcon x:Name="ErrorChevron" Width="10" Height="6" Foreground="{DynamicResource Studio.Danger}"
                               Data="M0 1.4L1.4 0L5 3.6L8.6 0L10 1.4L5 6Z"/>
-                    <TextBlock x:Name="ErrorCount" Foreground="#FFAD94" FontSize="12"/>
+                    <TextBlock x:Name="ErrorCount" Foreground="{DynamicResource Studio.Danger}" FontSize="12"/>
                   </StackPanel>
                 </Button>
                 <Button x:Name="PrevError" Grid.Column="1" Classes="flat" Content="{DynamicResource 'ui.上一个'}" Padding="3,1" FontSize="12"
@@ -297,7 +123,7 @@
               </Grid>
               <Button x:Name="ErrorJump" Classes="flat" Padding="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                       ToolTip.Tip="{DynamicResource 'ui.跳转到当前错误'}" AutomationProperties.Name="{DynamicResource 'ui.定位当前错误'}">
-                <TextBlock x:Name="ErrorDetail" TextWrapping="Wrap" TextTrimming="None" Foreground="#FFD0BF" FontSize="12"/>
+                <TextBlock x:Name="ErrorDetail" TextWrapping="Wrap" TextTrimming="None" Foreground="{DynamicResource Studio.Danger}" FontSize="12"/>
               </Button>
             </StackPanel>
           </Border>
@@ -307,9 +133,9 @@
                 <Button x:Name="FoldWarning" Classes="flat" Padding="1,0" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left" Focusable="False">
                   <StackPanel Orientation="Horizontal" Spacing="5">
-                    <PathIcon x:Name="WarningChevron" Width="10" Height="6" Foreground="#FFB65E"
+                    <PathIcon x:Name="WarningChevron" Width="10" Height="6" Foreground="{DynamicResource Studio.Warning}"
                               Data="M0 1.4L1.4 0L5 3.6L8.6 0L10 1.4L5 6Z"/>
-                    <TextBlock x:Name="WarningCount" Foreground="#FFB65E" FontSize="12"/>
+                    <TextBlock x:Name="WarningCount" Foreground="{DynamicResource Studio.Warning}" FontSize="12"/>
                   </StackPanel>
                 </Button>
                 <Button Grid.Column="1" x:Name="PrevWarning" Classes="flat" Content="{DynamicResource 'ui.上一个'}" Padding="3,1" FontSize="12"
@@ -326,11 +152,11 @@
           <TextBox x:Name="Code" Grid.Row="2" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
                    FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" LineHeight="20" IsInactiveSelectionHighlightEnabled="True"
                    VerticalAlignment="Stretch" VerticalContentAlignment="Top" TextWrapping="Wrap"
-                   Padding="12,8" BorderThickness="0,1" CornerRadius="0" Background="#191B20"
+                   Padding="12,8" BorderThickness="0,1" CornerRadius="0" Background="{DynamicResource Studio.Panel}"
                    ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{DynamicResource 'ui.Simai 谱面正文'}">
             <TextBox.Template>
               <ControlTemplate>
-                <Border BorderBrush="#323640" BorderThickness="0,1" Background="#191B20">
+                <Border BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,1" Background="{DynamicResource Studio.Panel}">
                   <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <Grid>
                     <local:SimaiPresenter Name="PART_TextPresenter" Margin="36,8,11,8" Text="{TemplateBinding Text}"
@@ -351,13 +177,13 @@
           </Grid>
         </Grid>
       </Border>
-      <GridSplitter x:Name="LeftSplit" Grid.Column="2" Background="#141519" ResizeDirection="Columns"/>
-      <Grid Grid.Column="3" ClipToBounds="True" Background="#131519">
+      <GridSplitter x:Name="LeftSplit" Grid.Column="2" Background="{DynamicResource Studio.Canvas}" ResizeDirection="Columns"/>
+      <Grid Grid.Column="3" ClipToBounds="True" Background="{DynamicResource Studio.Input}">
         <local:StudioCanvas x:Name="Field" AutomationProperties.Name="{DynamicResource 'ui.圆盘判定区'}"/>
         <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">
           <TextBlock x:Name="ToolLabel" Classes="mint"/>
           <Border Grid.Column="1" Grid.RowSpan="2" x:Name="LayerMenus" HorizontalAlignment="Right" VerticalAlignment="Top"
-                  Background="#F2191C22" BorderBrush="#373E48" BorderThickness="1" CornerRadius="6" Padding="3">
+                  Background="{DynamicResource Studio.Panel}" BorderBrush="{DynamicResource Studio.Edge}" BorderThickness="1" CornerRadius="6" Padding="3">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="2">
                 <ToggleButton Classes="flat" x:Name="ZoneMenu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -378,10 +204,10 @@
                       <TextBlock Grid.Column="2" Classes="mint" x:Name="ZonePercent" Text="50%" FontSize="12" HorizontalAlignment="Right"/>
                     </Grid>
                   </StackPanel>
-                  <Border Height="1" Background="#373E48" Margin="0,2"/>
+                  <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="0,2"/>
                   <CheckBox x:Name="HitEffects" Content="{DynamicResource 'ui.黄色命中特效'}" IsChecked="True" FontSize="12"/>
                 </StackPanel>
-                <Border Height="1" Background="#373E48" Margin="5,0"/>
+                <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="5,0"/>
                 <ToggleButton Classes="flat" x:Name="GuideMenu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                               AutomationProperties.Name="{DynamicResource 'ui.参考线设置'}">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -411,7 +237,7 @@
           </StackPanel>
         </Grid>
       </Grid>
-      <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="#141519" ResizeDirection="Columns"/>
+      <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="{DynamicResource Studio.Canvas}" ResizeDirection="Columns"/>
       <Border Grid.Column="5" Classes="pane" x:Name="ExportPane" IsVisible="False" ClipToBounds="True"/>
       <Border Grid.Column="5" Classes="pane" x:Name="InspectorPane">
         <Grid RowDefinitions="34,*,Auto">
@@ -423,13 +249,13 @@
           <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="12,6,12,5" Spacing="4" x:Name="Inspector"/>
           </ScrollViewer>
-          <Border Grid.Row="2" x:Name="InspectorFooter" BorderThickness="0,1,0,0" BorderBrush="#32353E" Padding="12,5,12,6" IsVisible="False"/>
+          <Border Grid.Row="2" x:Name="InspectorFooter" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Studio.Line}" Padding="12,5,12,6" IsVisible="False"/>
         </Grid>
       </Border>
     </Grid>
-    <Border x:Name="BottomSplit" Grid.Row="3" Cursor="SizeNorthSouth" Background="#101115"/>
-    <Grid Grid.Row="4" x:Name="OutputBar" IsVisible="False" Background="#20222B" ColumnDefinitions="*,Auto,*">
-      <TextBlock x:Name="OutputClock" Foreground="#9DE6D6" Margin="16,0" FontSize="13"/>
+    <Border x:Name="BottomSplit" Grid.Row="3" Cursor="SizeNorthSouth" Background="{DynamicResource Studio.Canvas}"/>
+    <Grid Grid.Row="4" x:Name="OutputBar" IsVisible="False" Background="{DynamicResource Studio.Panel}" ColumnDefinitions="*,Auto,*">
+      <TextBlock x:Name="OutputClock" Foreground="{DynamicResource Studio.Accent}" Margin="16,0" FontSize="13"/>
       <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
         <Button x:Name="OutputHome" Classes="flat" Content="{DynamicResource 'ui.从头'}"/>
         <Button x:Name="OutputPlay" Classes="transport" AutomationProperties.Name="{DynamicResource 'ui.播放或暂停'}">
@@ -443,7 +269,7 @@
       <TextBlock Grid.Column="2" x:Name="OutputFormat" HorizontalAlignment="Right" Classes="dim" Margin="0,0,16,0"/>
     </Grid>
     <local:StudioCanvas Grid.Row="5" x:Name="OutputTimeline" IsVisible="False" AutomationProperties.Name="{DynamicResource 'ui.成片时间轴'}"/>
-    <Border x:Name="TransportBar" Grid.Row="4" Background="#202126" Padding="9,0">
+    <Border x:Name="TransportBar" Grid.Row="4" Background="{DynamicResource Studio.Panel}" Padding="9,0">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Classes="bar">
           <TextBlock x:Name="AxisTitle" Text="{DynamicResource 'ui.时间轴'}" Margin="3,0,7,0"/>
@@ -481,7 +307,7 @@
           <ComboBox x:Name="Speed" Width="78" ToolTip.Tip="{DynamicResource 'ui.预览倍速'}"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Classes="bar">
-          <Border x:Name="WarningNav" IsVisible="False" Background="#181A20" CornerRadius="5" Padding="1,0">
+          <Border x:Name="WarningNav" IsVisible="False" Background="{DynamicResource Studio.Input}" CornerRadius="5" Padding="1,0">
             <StackPanel Classes="bar" Spacing="0">
               <Button x:Name="EarlierWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.上一个无理'}" ToolTip.Tip="{DynamicResource 'ui.上一个无理   Shift+F8'}">
                 <PathIcon Width="6" Height="10" Data="M6 0L0 5L6 10V7.5L3 5L6 2.5Z"/>
@@ -494,10 +320,10 @@
           </Border>
           <ToggleButton x:Name="Answer" Classes="flat" Content="{DynamicResource 'ui.正解音'}" IsChecked="True"/>
           <ToggleButton x:Name="Tick" Classes="flat" Content="{DynamicResource 'ui.节拍'}"/>
-          <Border Padding="6,0,8,0" Background="#181A20" CornerRadius="5" Height="30" VerticalAlignment="Center">
+          <Border Padding="6,0,8,0" Background="{DynamicResource Studio.Input}" CornerRadius="5" Height="30" VerticalAlignment="Center">
             <StackPanel Classes="bar" Spacing="5">
               <Button x:Name="Mute" Classes="flat" Width="21" Padding="1" ToolTip.Tip="{DynamicResource 'ui.原曲静音 / 恢复'}" AutomationProperties.Name="{DynamicResource 'ui.切换原曲静音'}">
-                <Path x:Name="SpeakerIcon" Stroke="#B7BFCE" StrokeThickness="1.5" Width="17" Height="15" Stretch="Uniform" VerticalAlignment="Center"/>
+                <Path x:Name="SpeakerIcon" Stroke="{DynamicResource Studio.Secondary}" StrokeThickness="1.5" Width="17" Height="15" Stretch="Uniform" VerticalAlignment="Center"/>
               </Button>
               <local:VolumeBar x:Name="Volume" Width="84" Height="28" Value="78" Minimum="0" Maximum="100"
                                ToolTip.Tip="{DynamicResource 'ui.原曲音量 · 单击或拖动'}" AutomationProperties.Name="{DynamicResource 'ui.原曲音量'}"/>
@@ -505,7 +331,7 @@
             </StackPanel>
           </Border>
           <StackPanel x:Name="TimelineZoom" Classes="bar" Spacing="0">
-            <Border Width="1" Height="18" Margin="6,0,11,0" Background="#464B55" VerticalAlignment="Center"/>
+            <Border Width="1" Height="18" Margin="6,0,11,0" Background="{DynamicResource Studio.Edge}" VerticalAlignment="Center"/>
             <Button Classes="flat" Content="−" x:Name="Less" Width="30" AutomationProperties.Name="{DynamicResource 'ui.缩小时间轴'}" ToolTip.Tip="{DynamicResource 'ui.缩小时间轴'}"/>
             <Button Classes="flat" Content="＋" x:Name="More" Width="30" AutomationProperties.Name="{DynamicResource 'ui.放大时间轴'}" ToolTip.Tip="{DynamicResource 'ui.放大时间轴'}"/>
           </StackPanel>
@@ -515,10 +341,10 @@
     <Grid Grid.Row="5" x:Name="TimelinePane" ColumnDefinitions="*,Auto">
       <local:StudioCanvas x:Name="Timeline" AutomationProperties.Name="{DynamicResource 'ui.时间轴与波形'}"/>
       <Border x:Name="TempoPopup" IsVisible="False" Width="234" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="6"
-                Background="#F91B2737" BorderBrush="#518FD9" BorderThickness="1" Padding="8,5">
+                Background="{DynamicResource Studio.InfoTint}" BorderBrush="#518FD9" BorderThickness="1" Padding="8,5">
           <StackPanel Spacing="3">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock x:Name="TempoTitle" Foreground="#9DCCFF" FontSize="12"/>
+              <TextBlock x:Name="TempoTitle" Foreground="{DynamicResource Studio.Info}" FontSize="12"/>
               <Button Grid.Column="1" x:Name="CancelTempo" Classes="flat" Content="×" Width="24" Padding="0"
                       ToolTip.Tip="{DynamicResource 'ui.取消   Esc'}" AutomationProperties.Name="{DynamicResource 'ui.取消变速编辑'}"/>
             </Grid>
@@ -527,18 +353,18 @@
               <TextBox Grid.Column="1" x:Name="TempoValue" AutomationProperties.Name="{DynamicResource 'ui.变速点 BPM'}"/>
               <Button Grid.Column="2" x:Name="ConfirmTempo" Content="{DynamicResource 'ui.确定'}" Background="#335F93" ToolTip.Tip="{DynamicResource 'ui.应用变速   Enter'}"/>
             </Grid>
-            <TextBlock x:Name="TempoError" IsVisible="False" FontSize="11" TextWrapping="Wrap" Foreground="#FFA295"/>
+            <TextBlock x:Name="TempoError" IsVisible="False" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Studio.Danger}"/>
           </StackPanel>
       </Border>
       <ScrollBar Grid.Column="1" x:Name="LaneScroll" Orientation="Vertical" AllowAutoHide="False" Width="14"
                  Minimum="0" IsVisible="False" AutomationProperties.Name="{DynamicResource 'ui.上下滚动音符轨道'}"/>
     </Grid>
-    <Border Grid.Row="6" Background="#1A1B20" Padding="14,0" BorderBrush="#33353F" BorderThickness="0,1,0,0">
+    <Border Grid.Row="6" Background="{DynamicResource Studio.Canvas}" Padding="14,0" BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
         <TextBlock x:Name="SelectionCount" Classes="mint" FontSize="12"/>
         <TextBlock Grid.Column="1" x:Name="Status" Classes="dim" FontSize="12"/>
         <Button Grid.Column="2" x:Name="ComponentStatus" Classes="flat" IsVisible="False"
-                MinHeight="0" Padding="4,0" FontSize="12" Foreground="#70E1C5"/>
+                MinHeight="0" Padding="4,0" FontSize="12" Foreground="{DynamicResource Studio.Accent}"/>
         <Button Grid.Column="3" x:Name="ExportStatus" Classes="flat" IsVisible="False" Focusable="False"
                 MinHeight="0" Padding="4,0" FontSize="12" ToolTip.Tip="{DynamicResource 'ui.导出任务'}"/>
         <TextBlock Grid.Column="4" x:Name="AudioInfo" Classes="dim" FontSize="12"/>
@@ -546,7 +372,7 @@
     </Border>
   </Grid>
   <Border x:Name="ExportTasks" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,30"
-          IsVisible="False" Background="#202229" CornerRadius="8" BorderBrush="#424855" BorderThickness="1"
+          IsVisible="False" Background="{DynamicResource Studio.Panel}" CornerRadius="8" BorderBrush="{DynamicResource Studio.Edge}" BorderThickness="1"
           Padding="15,9,15,13" Width="390" MaxHeight="408">
     <Grid RowDefinitions="Auto,*" RowSpacing="6">
       <Grid ColumnDefinitions="*,Auto,Auto">

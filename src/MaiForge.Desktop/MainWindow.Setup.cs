@@ -18,11 +18,11 @@ public sealed partial class MainWindow
         string[] labels = [Tr("界面语言"), Tr("音视频组件"), Tr("快速开始")];
         for (int i = 0; i < labels.Length; i++)
         {
-            string color = i == step ? "#7DEBD2" : i < step ? "#77B4A9" : "#909AAD";
+            var color = i == step ? Palette.Accent : i < step ? Palette.Accent : Palette.Muted;
             var part = Section(Label($"0{i + 1}    {labels[i]}", 12, color), new Border
             {
                 Height = 3, CornerRadius = new CornerRadius(2),
-                Background = Brush.Parse(i == step ? "#64DFC1" : i < step ? "#38766D" : "#383C47")
+                Background = i == step ? Palette.Accent : i < step ? Palette.Outline : Palette.Edge
             });
             Grid.SetColumn(part, i);
             steps.Children.Add(part);
@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     private Control Welcome(Action<string> select)
     {
         var mark = new Image { Source = BrandMark.Source, Width = 66, Height = 66 };
-        var headline = Label(Tr("欢迎使用 MaiForge"), 24, "#F6F7FC");
+        var headline = Label(Tr("欢迎使用 MaiForge"), 24, Palette.Text);
         headline.FontWeight = FontWeight.SemiBold;
         var description = Label(Tr("在圆盘上落键，沿波形对拍，随时回到 Simai 精修。"), 13);
         var intro = Pair(mark, Section(headline, description), "82,*");
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(button, choices.Children.Count);
             choices.Children.Add(button);
         }
-        return Section(intro, choices, Label(Tr("以后可以在「配置 → MaiForge 设置」中更改语言。"), 12, "#AAB5C5"));
+        return Section(intro, choices, Label(Tr("以后可以在「配置 → MaiForge 设置」中更改语言。"), 12, Palette.Muted));
     }
 
     private Control QuickStart(Action<int> finish)
@@ -65,14 +65,14 @@ public sealed partial class MainWindow
             var icon = new Avalonia.Controls.Shapes.Path
             {
                 Width = 21, Height = 21, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center,
-                Data = Geometry.Parse(geometry), Stroke = Brush.Parse("#7CE8CE"), StrokeThickness = 1.6
+                Data = Geometry.Parse(geometry), Stroke = Palette.Accent, StrokeThickness = 1.6
             };
-            var name = Label(title, 15, "#F2F5FB");
+            var name = Label(title, 15, Palette.Text);
             name.FontWeight = FontWeight.SemiBold;
             var button = Btn("", () => finish(id));
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             button.Padding = new Thickness(15, 11);
-            button.Content = Pair(icon, Section(name, Label(note, 12, "#B5C0D2")), "31,*");
+            button.Content = Pair(icon, Section(name, Label(note, 12, Palette.Secondary)), "31,*");
             button.Tag = id;
             AutomationProperties.SetName(button, title);
             return button;

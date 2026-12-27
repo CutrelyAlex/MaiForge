@@ -191,7 +191,7 @@ public sealed partial class MainWindow
         void Footer(Control child)
         {
             var bottom = new Border { Child = child, BorderThickness = new(0, 1, 0, 0),
-                BorderBrush = Brush.Parse("#393D47"), Padding = new Thickness(12, 8) };
+                BorderBrush = Palette.Line, Padding = new Thickness(12, 8) };
             Grid.SetRow(bottom, 2);
             layout.Children.Add(bottom);
         }
@@ -327,7 +327,7 @@ public sealed partial class MainWindow
         }));
         var scan = Btn(Tr("检查清单"), () => _ = CheckBatch(false), true);
         var cancel = Btn(Tr("取消"), () => _batchStop?.Cancel());
-        var reason = Label("", 11, "#FFBE93");
+        var reason = Label("", 11, Palette.Warning);
         Footer(Section(Pair(destinationBox, output, "*,Auto"), Pair(reason, new StackPanel
             { Orientation = Orientation.Horizontal, Children = { scan, cancel } }, "*,Auto")));
         _refreshBatch = () =>
@@ -350,7 +350,7 @@ public sealed partial class MainWindow
 
     private static StackPanel BatchLine(BatchItem row)
     {
-        var result = Section(Label("", 12, "#ECEEF5"), Label("", 11));
+        var result = Section(Label("", 12, Palette.Text), Label("", 11));
         result.Spacing = 2;
         UpdateBatchLine(result, row);
         return result;
@@ -369,7 +369,7 @@ public sealed partial class MainWindow
         status.Text = state + "   ·   " + (error ?? Path.GetFileName(row.Root));
         status.MaxLines = 2;
         status.TextTrimming = TextTrimming.CharacterEllipsis;
-        status.Foreground = Brush.Parse(row.Conflict ? "#FFC587" : row.Failed ? "#FF9385" : "#79DDC7");
+        status.Foreground = row.Conflict ? Palette.Warning : row.Failed ? Palette.Danger : Palette.Accent;
         ToolTip.SetTip(panel, row.Root + Environment.NewLine + row.Path + (error == null ? "" : Environment.NewLine + error));
     }
 }

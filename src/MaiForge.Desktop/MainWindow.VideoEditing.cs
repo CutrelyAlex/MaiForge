@@ -94,11 +94,11 @@ public sealed partial class MainWindow
 
     private void VideoPanel(VideoClip initial)
     {
-        var title = Label(Path.GetFileName(initial.Source), 14, "#D4C7FF");
+        var title = Label(Path.GetFileName(initial.Source), 14, Palette.Violet);
         title.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTip.SetTip(title, initial.Source);
-        var clock = Label("", 12, "#9CAEC2");
+        var clock = Label("", 12, Palette.Muted);
         var split = Btn(Tr("在播放头分割"), SplitVideo);
         var copy = Btn(Tr("复制"), () => Copy(false));
         var remove = Btn(Tr("删除"), DeleteVideo);

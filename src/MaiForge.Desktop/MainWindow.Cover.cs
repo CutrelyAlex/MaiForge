@@ -200,7 +200,7 @@ public sealed partial class MainWindow
         _layerWindow = new Window
         {
             Title = Tr("封面图层"), Width = 390, Height = 535, MinWidth = 350, MinHeight = 330,
-            Background = Brush.Parse("#191B23"), WindowStartupLocation = WindowStartupLocation.Manual,
+            Background = Palette.Panel, WindowStartupLocation = WindowStartupLocation.Manual,
             Position = new PixelPoint(Position.X + (int)((Bounds.Width - 402) * RenderScaling),
                 Position.Y + (int)(62 * RenderScaling))
         };
@@ -389,7 +389,7 @@ public sealed partial class MainWindow
         {
             font.SelectedIndex = -1;
             font.PlaceholderText = _coverLayout.Font;
-            var warning = Label(Tr("所选字体不可用，将使用系统字体。"), 12, "#FFC38A");
+            var warning = Label(Tr("所选字体不可用，将使用系统字体。"), 12, Palette.Warning);
             body.Children.Add(warning);
             font.SelectionChanged += (_, _) => warning.IsVisible = font.SelectedIndex < 0;
         }

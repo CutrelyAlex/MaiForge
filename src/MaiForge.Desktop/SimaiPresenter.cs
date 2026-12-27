@@ -16,8 +16,8 @@ internal readonly record struct WarningSpan(int Start, int Length, bool Caution,
 /// <summary>Keep Avalonia's own composition, cursor, selection and wrapping, adding Simai colour spans.</summary>
 internal sealed partial class SimaiPresenter : TextPresenter
 {
-    private static readonly IBrush Muted = Brush.Parse("#8F9AAE"), Timing = Brush.Parse("#FFD46C"),
-        Duration = Brush.Parse("#C5A4FB"), Slide = Brush.Parse("#6EDDF1"), Accent = Brush.Parse("#FCA879");
+    private static readonly IBrush Muted = Palette.Muted, Timing = Palette.Warning,
+        Duration = Palette.Violet, Slide = Palette.Aqua, Accent = Palette.Orange;
     [GeneratedRegex(@"\|\|[^\r\n]*|\([^\r\n)]*\)|\{[^\r\n}]*\}|\[[^\r\n\]]*\]|[bxf]+|(?:pp|qq|[-<>^vVpqszw])[1-8]{1,2}")]
     private static partial Regex Tokens();
 
@@ -95,14 +95,14 @@ internal sealed partial class SimaiPresenter : TextPresenter
 
 internal sealed class LineNumbers : Control
 {
-    private static readonly IBrush Error = Brush.Parse("#FF897B"), ErrorBand = Brush.Parse("#36FF695A");
-    private static readonly IBrush Caution = Brush.Parse("#FFB65E"), Risk = Brush.Parse("#FF7387"),
-        Information = Brush.Parse("#83CFFF");
+    private static readonly IBrush Error = Palette.Danger, ErrorBand = Brush.Parse("#36FF695A");
+    private static readonly IBrush Caution = Palette.Warning, Risk = Palette.Danger,
+        Information = Palette.Info;
     private static readonly IBrush CautionBand = Brush.Parse("#36FFA737"), RiskBand = Brush.Parse("#40FF456C"),
         InformationBand = Brush.Parse("#3383CFFF");
     private static readonly Pen Underline = new(Error, 2);
     private static readonly IBrush Playing = Brush.Parse("#5766EAC9");
-    private static readonly IBrush Muted = Brush.Parse("#858B9B"), Slide = Brush.Parse("#65E4CD");
+    private static readonly IBrush Muted = Palette.Muted, Slide = Palette.Aqua;
     public override void Render(DrawingContext context)
     {
         if (this.GetVisualParent() is not Grid panel || panel.Children[0] is not SimaiPresenter editor) return;
