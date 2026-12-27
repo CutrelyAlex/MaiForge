@@ -1199,5 +1199,6 @@
   "FFmpeg 已变化，请重新导出。": "FFmpeg has changed. Export again.",
   "素材已变化，请重新导出。": "A source file changed. Export again.",
   "请先添加来源工程。": "Add a source project first.",
-  "至少 {0:0.###} 秒": "Min. {0:0.###} s"
+  "至少 {0:0.###} 秒": "Min. {0:0.###} s",
+  "正在读取…": "Loading…"
 }

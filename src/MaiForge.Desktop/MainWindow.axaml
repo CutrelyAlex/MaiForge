@@ -69,6 +69,8 @@
           <ToggleButton x:Name="Export" Focusable="False" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.导出'}" ToolTip.Tip="{DynamicResource 'ui.导出谱面或视频'}"/>
         </StackPanel>
         </Border>
+        <TextBlock x:Name="BatchTitle" Grid.Column="2" IsVisible="False" Margin="12,0,8,0"
+                   VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
         <StackPanel x:Name="EditSettings" Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <Grid Width="108">
             <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"

@@ -279,6 +279,46 @@ internal partial class Program
             await Task.Delay(100);
             Check(Get<bool>("_batchMode") && pane.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "60 fps"),
                 "batch video settings inline");
+            async Task WaitPreview()
+            {
+                for (int i = 0; i < 160 && (Get<object?>("_previewStop") != null || Get<object?>("_indexStop") != null); i++)
+                    await Task.Delay(25);
+                Check(Get<object?>("_batchPreview") != null, "preview loaded");
+            }
+            Button Named(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b =>
+                Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            ToggleButton Format(string label) => pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == label);
+            var batchTitle = w.FindControl<TextBlock>("BatchTitle")!;
+            await WaitPreview();
+            Check(batchTitle.IsVisible && batchTitle.Text!.Contains("Rain / Blue") &&
+                ((AudioTrack)Call("get_OutputTrack")!).Path == Path.GetFullPath(At("One/custom.wav")), "isolated song preview: " + batchTitle.Text + " / " + ((AudioTrack?)Call("get_OutputTrack"))?.Path);
+            Click(Named("One  ·  MASTER  13"));
+            Check(batchTitle.Text!.Contains("MASTER") && ((Scene)Call("get_OutputScene")!).Chart.Id == "5", "select chart");
+            Click(Named("展开Two"));
+            await Task.Delay(50);
+            Click(Named("Two  ·  EXPERT  12"));
+            await WaitPreview();
+            Check(Call("get_OutputTrack") == null && ((Scene)Call("get_OutputScene")!).Chart.Id == "4", "no editor sound on missing audio");
+            Click(Named("One  ·  MASTER  13"));
+            Click(Named("Two  ·  MASTER  13"));
+            Click(Named("One  ·  EXPERT  12"));
+            await WaitPreview();
+            Check(((AudioTrack)Call("get_OutputTrack")!).Path == Path.GetFullPath(At("One/custom.wav")) && batchTitle.Text!.Contains("EXPERT"),
+                "superseded loads discarded");
+            Click(Named("收起Two"));
+            Click(Named("全部难度"));
+            Check(Get<object?>("_batchPreview") == null && !w.FindControl<Button>("OutputPlay")!.IsEnabled, "empty filter");
+            Click(Named("MASTER"));
+            await WaitPreview();
+            Check(!pane.GetVisualDescendants().OfType<Button>().Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == "收起One") &&
+                ((ToggleButton)Named("One  ·  MASTER  13")).IsChecked == true, "single match goes directly to chart");
+            Click(Named("全部难度"));
+            Click(Format("MP4"));
+            Check(!Get<bool>("_batchVideo") && Format("WAV").IsChecked == true && Format("PNG").IsChecked == true,
+                "independent format buttons");
+            Click(Format("MP4"));
+            await Task.Delay(75);
+            snapshot("publish-sources", scale);
             Choose("经典片头");
             Choose("MaiForge MAGiCAL");
             Choose("无");
@@ -311,7 +351,11 @@ internal partial class Program
             Check(items.Count == 18 && items.Count(r => r.Existing != null) == 1 && items.Count(r => r.Ready) == 12 &&
                 items.Count(r => r.Failed) == 6 && items.Where(r => r.Root == At("Three") && r.Kind == ExportKind.Wav).All(r => r.Ready),
                 "per-format missing dependencies: " + string.Join(" / ", items.Select(r => r.Problem)));
-            Check(pane.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 18, "complete manifest");
+            var manifest = pane.GetVisualDescendants().OfType<ListBox>().Single();
+            Check(manifest.ItemCount == 18, "complete manifest");
+            manifest.SelectedIndex = items.FindIndex(r => r.Root == At("One") && r.Id == "4");
+            await WaitPreview();
+            Check(batchTitle.Text!.Contains("EXPERT"), "manifest selection");
             snapshot("publish-check", scale);
             var bad = items.First(r => r.Ready && r.Kind == ExportKind.Wav);
             var protectedPath = bad.Path;
@@ -391,6 +435,8 @@ internal partial class Program
             }
             Call("ChangeLanguage", "zh-CN");
             Call("CloseExport");
+            Check(Get<object?>("_batchPreview") == null && ReferenceEquals(Call("get_OutputTrack"), audio) && Get<SimaiDocumentEditor>("_editor") == editor,
+                "close restores editor output");
         }
         finally
         {

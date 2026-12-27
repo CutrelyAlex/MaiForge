@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private string _batchTemplate = "{folder} - {difficulty}";
     private string _batchFrame = "0";
     private bool _batchMode, _batchAll = true, _batchVideo = true, _batchCover;
-    private bool BatchVideo => _exportTab == 1 && _batchMode;
+    private bool BatchVideo => ExportPane.IsVisible && _exportTab == 1 && _batchMode;
     private BatchRequest? _batchRequest;
     private Artwork? _batchSkin;
     private CancellationTokenSource? _batchStop;
@@ -44,12 +44,13 @@ public sealed partial class MainWindow
             }
         }
         finally { foreach (var item in items) item.Dispose(); }
+        _sourcesOpen = true;
         RebuildBatch();
     }
 
     private void RebuildBatch()
     {
-        if (ExportPane.IsVisible && BatchVideo) BuildExportPanel();
+        if (BatchVideo) BuildExportPanel();
     }
 
     private BatchRequest BatchSettings()
@@ -66,10 +67,10 @@ public sealed partial class MainWindow
         var (w, h) = Resolutions[_videoSize];
         if (_batchVideo) formats.Add(new(ExportKind.Mp4, w, h, VideoFps, mix, Encoder: _videoEncoder,
             Quality: _videoQuality, AudioKbps: _aacKbps, TargetMegabytes: _rateMode == 2 ? _videoTargetMB : null,
-            VideoKbps: _rateMode == 1 ? _videoRate : null, FrameSeconds: TrailerStart,
+            VideoKbps: _rateMode == 1 ? _videoRate : null, FrameSeconds: _introSource ?? 0,
             Overlay: _videoOverlay, Intro: _introSeconds, Trailer: _introTrailer,
             Lead: WholeLead, CountBeats: _leadIn && _countBeats, Opening: Opening));
-        if (_alsoWave) formats.Add(new(ExportKind.Wav, Mix: mix, FrameSeconds: TrailerStart,
+        if (_alsoWave) formats.Add(new(ExportKind.Wav, Mix: mix, FrameSeconds: _introSource ?? 0,
             Intro: _batchVideo ? _introSeconds : 0, Trailer: _batchVideo && _introTrailer,
             Lead: _batchVideo ? WholeLead : default, CountBeats: _batchVideo && _leadIn && _countBeats, Opening: _batchVideo ? Opening : default));
         var (cw, ch) = CoverResolutions[_coverSize];
@@ -211,6 +212,10 @@ public sealed partial class MainWindow
                 ItemsSource = _batchRows, Background = Brushes.Transparent, Margin = new Thickness(6, 2),
                 ItemTemplate = new FuncDataTemplate<BatchItem>((row, _) => BatchLine(row))
             };
+            list.SelectionChanged += (_, _) =>
+            {
+                if (list.SelectedItem is BatchItem row) SelectBatchChart(row.Root, row.Id);
+            };
             ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
             Grid.SetRow(list, 1);
             layout.Children.Add(list);
@@ -262,19 +267,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        var sources = new StackPanel { Spacing = 3 };
-        foreach (var dir in _batchFolders)
+        body.Children.Add(BatchSources());
+        void FilterChanged()
         {
-            var label = Label(Path.GetFileName(dir), 12);
-            ToolTip.SetTip(label, dir);
-            var remove = Btn("×", () => { _batchFolders.Remove(dir); RebuildBatch(); });
-            ToolTip.SetTip(remove, Tr("移除"));
-            sources.Children.Add(Pair(label, remove, "*,Auto"));
+            RefreshBatchSelection();
+            _refreshExport?.Invoke();
         }
-        var pick = Btn(Tr("添加文件夹"), () => Run(PickBatchFolders));
-        ToolTip.SetTip(pick, Tr("选择包含 maidata.txt 的工程文件夹"));
-        body.Children.Add(Pair(Heading(Tr("来源工程")), pick, "*,Auto"));
-        body.Children.Add(sources);
         var filters = new StackPanel { Spacing = 3, IsVisible = !_batchAll };
         var levels = new List<Control>();
         foreach (var id in Enumerable.Range(1, 7).Select(v => v.ToString()))
@@ -282,19 +280,19 @@ public sealed partial class MainWindow
             {
                 if (on) _batchDifficulties.Add(id);
                 else _batchDifficulties.Remove(id);
-                _refreshBatch?.Invoke();
+                FilterChanged();
             }));
         levels.Add(CoverCheck(Tr("其他难度"), _batchDifficulties.Contains("*"), on =>
         {
             if (on) _batchDifficulties.Add("*"); else _batchDifficulties.Remove("*");
-            _refreshBatch?.Invoke();
+            FilterChanged();
         }));
         for (int i = 0; i < levels.Count; i += 2) filters.Children.Add(Pair(levels[i], levels[i + 1]));
         body.Children.Add(CoverCheck(Tr("全部难度"), _batchAll, on =>
         {
             _batchAll = on;
             filters.IsVisible = !on;
-            _refreshBatch?.Invoke();
+            FilterChanged();
         }));
         body.Children.Add(filters);
         var formats = Heading(Tr("输出格式"));
@@ -304,9 +302,23 @@ public sealed partial class MainWindow
         frame.TextChanging += (_, _) => { _batchFrame = frame.Text ?? ""; _refreshBatch?.Invoke(); };
         var time = RowOf(Tr("取帧时间"), frame);
         ToolTip.SetTip(time, Tr("各曲共用的封面取帧时间，单位为秒。"));
-        body.Children.Add(Pair(CoverCheck("MP4", _batchVideo, on => { _batchVideo = on; _refreshBatch?.Invoke(); }),
-            Pair(CoverCheck("WAV", _alsoWave, on => { _alsoWave = on; _refreshBatch?.Invoke(); }),
-                CoverCheck(_coverJpeg ? "JPEG" : "PNG", _batchCover, on => { _batchCover = on; _refreshBatch?.Invoke(); })), "*,2*"));
+        var formatsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 5 };
+        void Format(string label, bool enabled, Action<bool> change)
+        {
+            var toggle = new ToggleButton { Content = label, IsChecked = enabled, MinHeight = 30,
+                HorizontalAlignment = HorizontalAlignment.Stretch };
+            toggle.Click += (_, _) =>
+            {
+                change(toggle.IsChecked == true);
+                _refreshExport?.Invoke();
+            };
+            Grid.SetColumn(toggle, formatsRow.Children.Count);
+            formatsRow.Children.Add(toggle);
+        }
+        Format("MP4", _batchVideo, on => _batchVideo = on);
+        Format("WAV", _alsoWave, on => _alsoWave = on);
+        Format(_coverJpeg ? "JPEG" : "PNG", _batchCover, on => _batchCover = on);
+        body.Children.Add(formatsRow);
         body.Children.Add(time);
         body.Children.Add(Heading(Tr("命名模板")));
         var name = new TextBox { Text = _batchTemplate, MaxLength = 180, FontSize = 12 };

@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         1 when Selection.Length > 0 => ExportRange.Selection(Selection, Duration),
         2 => HasLoopRange ? new(_loopA, _loopB) : throw new InvalidOperationException(Tr("请先设置 A/B 区间。")),
         3 => CustomRange(),
-        _ => ExportRange.Whole(_scene, _track)
+        _ => ExportRange.Whole(OutputScene, OutputTrack)
     };
 
     private ExportRange CustomRange()
@@ -154,14 +154,15 @@ public sealed partial class MainWindow
             UpdateOutput();
             return;
         }
-        CheckDrafts();
+        if (BatchVideo && _batchPreview == null) return;
+        if (!BatchVideo) CheckDrafts();
         if (Record.IsChecked == true) throw new InvalidOperationException(Tr("请先结束实时录入。"));
-        if (_pendingVideo != null && !_editor.Video.Hidden)
+        if (!BatchVideo && _pendingVideo != null && !_editor.Video.Hidden)
         {
             await RequireMedia(MediaFeature.Video);
             await SetVideo(_pendingVideo);
         }
-        if (!IsGif && _pendingAudio != null)
+        if (!BatchVideo && !IsGif && _pendingAudio != null)
         {
             await RequireMedia(MediaFeature.Audio);
             _track = await AudioTrack.Load(_pendingAudio, _components.Tool);
@@ -172,8 +173,8 @@ public sealed partial class MainWindow
         var range = _band ?? ResolveRange();
         if (_outputPosition >= range.End || _outputPosition < OutputStart) _outputPosition = OutputStart;
         _auditionEnd = range.End;
-        var warning = _transport.Start(_outputPosition, 1, IsGif ? null : _track, Chart, FinalMix, false, 0,
-            0, 0, _meter, range.Limit, OutputIntro, range.First, OutputLead, UseClock ? ClockCues.For(Doc, Chart) : default);
+        var warning = _transport.Start(_outputPosition, 1, IsGif ? null : OutputTrack, OutputScene.Chart, FinalMix, false, 0,
+            0, 0, _meter, range.Limit, OutputIntro, range.First, OutputLead, UseClock ? ClockCues.For(OutputDocument, OutputScene.Chart) : default);
         if (warning != null) Error(warning);
         _timer.Start();
         UpdateOutput();

@@ -179,6 +179,7 @@ public sealed partial class MainWindow : Window
             _timer.Stop(); _debounce.Stop(); _autosave.Stop();
             _audioCursor.Dispose();
             _batchStop?.Cancel();
+            CloseBatchPreview();
             _batchSkin?.Dispose();
             SaveCoverSettings();
             _coverPreview?.Dispose();

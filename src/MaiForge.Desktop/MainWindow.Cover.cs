@@ -47,10 +47,10 @@ public sealed partial class MainWindow
     private CoverCard? _cardData;
     private CoverCard CoverData()
     {
-        if (!ReferenceEquals(Chart, _cardChart) || _cardData == null || !ReferenceEquals(_coverLayout, _cardData.Layout))
+        if (!ReferenceEquals(OutputScene.Chart, _cardChart) || _cardData == null || !ReferenceEquals(_coverLayout, _cardData.Layout))
         {
-            _cardChart = Chart;
-            _cardData = MakeCard(_coverLayout, Doc, Chart);
+            _cardChart = OutputScene.Chart;
+            _cardData = MakeCard(_coverLayout, OutputDocument, OutputScene.Chart);
         }
         return _cardData;
     }
@@ -114,34 +114,41 @@ public sealed partial class MainWindow
             Playfield.DrawBackdrop(ink.C, width, height, _art.Video?.Current ?? _art.Background);
             return;
         }
+        if (BatchVideo && _batchPreview == null)
+        {
+            ink.Label(BatchPlaceholder, new(width / 2, height / 2), 14, Palette.Rgb(Palette.Secondary));
+            return;
+        }
+        var art = OutputArt;
+        var scene = OutputScene;
         bool cover = ExportPane.IsVisible && _exportTab == 4;
         bool overlay = MovieView && _videoOverlay;
         if (MovieView && _band.HasValue && _outputPosition < AfterIntro && OutputIntro.Duration > 0)
         {
             _coverPreview ??= new CoverRenderer(_coverLayout);
-            _coverPreview.DrawIntro(ink, width, height, CoverData(), _art.Background, OutputIntro,
-                _outputPosition - OutputStart, _art.Video?.Current, () =>
+            _coverPreview.DrawIntro(ink, width, height, CoverData(), art.Background, OutputIntro,
+                _outputPosition - OutputStart, art.Video?.Current, () =>
                 {
                     Playfield.DrawBase(ink, width, height, _display, null);
-                    Playfield.DrawNotes(ink, width, height, _scene, AfterIntro, _display, _art);
+                    Playfield.DrawNotes(ink, width, height, scene, AfterIntro, _display, art);
                 });
             return;
         }
         if (MovieView && _band is { } r && _outputPosition < r.Start && OutputLead.Duration > 0)
         {
             double at = OutputVideoTime, remaining = r.Start - _outputPosition;
-            OutputLead.Draw(ink, width, height, _scene, _display, _art, _art.Video?.Current ?? _art.Background, at, remaining);
+            OutputLead.Draw(ink, width, height, scene, _display, art, art.Video?.Current ?? art.Background, at, remaining);
             if (overlay)
             {
                 _coverPreview ??= new CoverRenderer(_coverLayout);
-                _coverPreview.Draw(ink, width, height, CoverData(), at, _art.Background, overlay: true);
+                _coverPreview.Draw(ink, width, height, CoverData(), at, art.Background, overlay: true);
             }
             OutputLead.DrawIndicator(ink, width, height, remaining);
             return;
         }
         var display = cover && _coverLayout.Brightness is int b
             ? _display with { Brightness = b } : _display;
-        void SceneFrame() => Playfield.Draw(ink, width, height, _scene, _outputPosition, display, _art);
+        void SceneFrame() => Playfield.Draw(ink, width, height, scene, _outputPosition, display, art);
         if (!cover) SceneFrame();
         else if (TransparentCover)
         {
@@ -153,7 +160,7 @@ public sealed partial class MainWindow
         else ink.Box(0, 0, width, height, 0x131519);
         if (!cover && !overlay) return;
         _coverPreview ??= new CoverRenderer(_coverLayout);
-        _coverPreview.Draw(ink, width, height, CoverData(), _outputPosition, _art.Background,
+        _coverPreview.Draw(ink, width, height, CoverData(), _outputPosition, art.Background,
             cover && !TransparentCover ? SceneFrame : null, overlay);
     }
 
@@ -470,7 +477,7 @@ public sealed partial class MainWindow
         var source = new TextBox { Text = RangeTime(TrailerStart), PlaceholderText = Tr("起点") };
         var row = Pair(RowOf(Tr("预告起点"), source), Btn(Tr("取播放头"), () =>
         {
-            _introSource = Math.Clamp(OutputVideoTime, 0, Duration - .001);
+            _introSource = Math.Clamp(OutputVideoTime, 0, OutputDuration - .001);
             source.Text = RangeTime(TrailerStart);
             ResetOutput();
             changed();
@@ -481,7 +488,7 @@ public sealed partial class MainWindow
             try
             {
                 double t = ParseExportTime(source.Text ?? "");
-                if (t < 0 || t >= Duration) throw new ArgumentException(Tr("区间超出工程时长。"));
+                if (t < 0 || t >= OutputDuration) throw new ArgumentException(Tr("区间超出工程时长。"));
                 if (t != TrailerStart) { _introSource = t; ResetOutput(); changed(); }
             }
             catch (ArgumentException ex) { Error(ex.Message); }
@@ -608,10 +615,11 @@ public sealed partial class MainWindow
             file.Text = Path.GetFileName(_customIntro?.Path);
             ToolTip.SetTip(file, _customIntro?.Path);
             freeze.IsVisible = !whole;
-            var cues = ClockCues.For(Doc, Chart);
+            if (BatchVideo && !source.IsFocused) source.Text = RangeTime(TrailerStart);
+            var cues = BatchVideo ? _batchClock : ClockCues.For(Doc, Chart);
             int fits = cues.Fitting((long)Math.Round(WholeLead.Duration * AudioTrack.Rate));
             clock.IsEnabled = _leadIn && (BatchVideo || cues.Count > 0);
-            warning.IsVisible = _leadIn && _countBeats && fits < cues.Count;
+            warning.IsVisible = _leadIn && _countBeats && (!BatchVideo || _batchVideo) && fits < cues.Count;
             warning.Text = warning.IsVisible ? "⚠  " + Fmt($"至少 {cues.MinimumSeconds:0.###} 秒") : "";
             ((CheckBox)clock.Children[1]).IsChecked = _countBeats && clock.IsEnabled;
             string count = fits == cues.Count ? $"{fits}" : $"{fits}/{cues.Count}";

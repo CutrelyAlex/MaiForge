@@ -141,6 +141,16 @@ public sealed partial class MainWindow
     private int PreviewWidth => HasExportFrame ? 540 * OutputFrameSize.Width / OutputFrameSize.Height : 960;
     private void UpdatePreviewAspect()
     {
+        if (BatchVideo)
+        {
+            if (_batchPreview is { Video.Visible: true } preview && preview.Art.Video?.Width != PreviewWidth &&
+                _components.Active is { } tool)
+            {
+                preview.Art.SetVideo(new BackgroundPreview(tool, Field.InvalidateVisual, Error, PreviewWidth));
+                preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running);
+            }
+            return;
+        }
         if (_art.Video is { } video && video.Width != PreviewWidth && _components.Active is not null) RefreshVideo(true);
     }
 

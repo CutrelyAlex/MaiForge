@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     // Project seconds, including a virtual pre-roll. Never write the pre-roll to the editor cursor.
     private double _outputPosition;
     private double? _introSource;
-    private double TrailerStart => Math.Clamp(_introSource ?? _seconds, 0, Duration - .001);
+    private double TrailerStart => Math.Clamp(_introSource ?? (BatchVideo ? 0 : _seconds), 0, OutputDuration - .001);
     private bool _leadIn = true, _freezeStart = true, _countBeats;
     private double _countdown = 2;
     private WipeStyle _wipeStyle;
@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     private LeadIn WholeLead => _leadIn ? new(_countdown, false) : default;
     private LeadIn OutputLead => !MovieView ? default : (BatchVideo || _rangeMode == 0)
         ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);
-    private bool UseClock => MovieView && (BatchVideo || _rangeMode == 0) && _leadIn && _countBeats && ClockCues.For(Doc, Chart).Count > 0;
+    private bool UseClock => MovieView && (BatchVideo || _rangeMode == 0) && _leadIn && _countBeats && ClockCues.For(OutputDocument, OutputScene.Chart).Count > 0;
     private IntroSequence OutputIntro => MovieView && (BatchVideo || _rangeMode == 0) ? new(_introSeconds, _introTrailer ? TrailerStart : null, Opening) : default;
     private double AfterIntro => (_band?.Start ?? 0) - OutputLead.Duration;
     private double OutputStart => AfterIntro - OutputIntro.Duration - (_trim?.Padding ?? 0);
@@ -88,6 +88,7 @@ public sealed partial class MainWindow
     private void SyncOutputRange()
     {
         if (Trimming) { _band = _trim?.Range; UpdateOutput(); return; }
+        if (BatchVideo && _batchPreview == null) { _band = null; UpdateOutput(); return; }
         ExportRange? next;
         try
         {
@@ -114,7 +115,7 @@ public sealed partial class MainWindow
         OutputPause.IsVisible = _transport.Running;
         OutputMain.IsVisible = OutputIntro.Duration + OutputLead.Duration > 0;
         OutputClock.Text = _band is { } r ? Clock(_outputPosition - OutputStart) + "   /   " + Clock(r.End - OutputStart)
-            : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : Tr("请检查导出区间");
+            : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : BatchVideo ? BatchPlaceholder : Tr("请检查导出区间");
         var (w, h) = OutputFrameSize;
         OutputFormat.Text = MovieView || IsGif ? $"{w} × {h}    ·    {OutputRate} fps"
             : _exportTab == 4 ? $"{w} × {h}" : _exportTab == 2 ? "WAV   ·   48 kHz" : "";
@@ -122,6 +123,10 @@ public sealed partial class MainWindow
         {
             if (_trim is { } trim && _outputPosition >= trim.Range.Start)
                 _trimFrames?.Seek(_trimVideo, _outputPosition, _transport.Running);
+        }
+        else if (BatchVideo)
+        {
+            if (_batchPreview is { } preview) preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running);
         }
         else _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running);
         OutputTimeline.InvalidateVisual();
@@ -151,7 +156,7 @@ public sealed partial class MainWindow
 
     private const int OutputLeft = 104, OutputRight = 20;
     private double SourceLeft => Math.Min(0, _band?.Start ?? 0);
-    private double SourceSpan => Trimming ? _trimDuration : Math.Max(Duration, _band?.End ?? 0) - SourceLeft;
+    private double SourceSpan => Trimming ? _trimDuration : Math.Max(OutputDuration, _band?.End ?? 0) - SourceLeft;
     private double SourceX(double t) => OutputLeft + (t - SourceLeft) / SourceSpan *
         (OutputTimeline.Bounds.Width - OutputLeft - OutputRight);
 
@@ -286,7 +291,7 @@ public sealed partial class MainWindow
         float left = (float)SourceX(r.Start), right = (float)SourceX(r.End);
         d.Box(OutputLeft, 58, span, 38, Palette.Rgb(Palette.Raised), 4);
         d.Box(left, 58, right - left, 38, Palette.Rgb(Palette.InfoTint), 3);
-        if ((Trimming ? _trimAudio : _track) is { } track)
+        if ((Trimming ? _trimAudio : OutputTrack) is { } track)
         {
             var key = (track, (int)span, SourceLeft, SourceSpan);
             if (_peakKey != key)

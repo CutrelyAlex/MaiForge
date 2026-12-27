@@ -121,6 +121,7 @@ public sealed partial class MainWindow
         _layerWindow?.Close();
         if (_exportTab < 0) _exportTab = 1;
         ExportPane.IsVisible = false;
+        CloseBatchPreview();
         ExportPane.Child = null;
         _refreshExport = null;
         _refreshBatch = null;
@@ -224,6 +225,8 @@ public sealed partial class MainWindow
 
     private void BuildExportPanel()
     {
+        _refreshSources = null;
+        if (!BatchVideo) CloseBatchPreview();
         _refreshBatch = null;
         _refreshExport = null;
         ClearTrim();
@@ -271,6 +274,7 @@ public sealed partial class MainWindow
             if (BatchVideo)
             {
                 BuildBatchPanel(layout, body, scroll);
+                LoadBatchIndex();
                 if (_batchRequest != null)
                 {
                     ExportPane.Child = layout;

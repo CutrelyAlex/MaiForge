@@ -101,7 +101,9 @@ public sealed partial class MainWindow
         bool strip = !_full && OutputView && !still && (MovieView || _exportTab is -1 or 2 or 3 or 4);
         OutputBar.IsVisible = OutputTimeline.IsVisible = strip;
         NewLevel.IsVisible = editing;
-        LevelArea.IsVisible = editing || _preview || _exportTab is 1 or 2 or 3 or 4;
+        BatchTitle.IsVisible = BatchVideo;
+        SongName.IsVisible = !BatchVideo;
+        LevelArea.IsVisible = !BatchVideo && (editing || _preview || _exportTab is 1 or 2 or 3 or 4);
         TransportBar.IsVisible = SelectionCount.IsVisible = editing && !_full;
         Overlay.IsVisible = EditSettings.IsVisible = editing && !_full;
         CodePane.IsVisible = editing && _showCode;

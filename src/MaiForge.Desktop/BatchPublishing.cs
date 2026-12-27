@@ -96,6 +96,9 @@ public sealed partial class MainWindow
         return ExportVideo.Capture(track);
     }
 
+    private static bool IncludesDifficulty(IReadOnlyCollection<string>? ids, string id) =>
+        ids == null || ids.Contains(id) || ids.Contains("*") && (id.Length != 1 || id[0] is < '1' or > '7');
+
     private static async Task<List<BatchItem>> ScanPublication(BatchRequest request, Ffmpeg? tool,
         HashSet<string> occupied, CancellationToken token)
     {
@@ -110,8 +113,7 @@ public sealed partial class MainWindow
                 var broken = new Dictionary<string, string>();
                 var (doc, project) = await MaiForgeProjectSession.ReadForExportAsync(root,
                     (id, error) => broken[id] = error.Message, token);
-                bool Include(string id) => request.Difficulties == null || request.Difficulties.Contains(id) ||
-                    request.Difficulties.Contains("*") && (id.Length > 1 || id[0] > '7');
+                bool Include(string id) => IncludesDifficulty(request.Difficulties, id);
                 var charts = doc.Difficulties.Where(c => Include(c.Id)).ToList();
                 foreach (var (id, reason) in broken.Where(x => Include(x.Key)))
                     rows.Add(new(root, id, null, "") { Problem = reason });
