@@ -87,6 +87,13 @@ internal partial class Program
                         gpu.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == MaiForge.Core.Messages.Tr("GPU 合成")),
                         "GPU compositing defaults and translation " + lang);
                     gpu.IsChecked = true;
+                    var incremental = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "incremental-rendering");
+                    var idle = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "idle-pre-render");
+                    Require(incremental.IsChecked == true && idle.IsChecked == true && idle.IsEnabled &&
+                        idle.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == MaiForge.Core.Messages.Tr("空闲时预渲染")),
+                        "incremental and idle rendering defaults " + lang);
+                    incremental.IsChecked = false;
+                    Require(!idle.IsEnabled && idle.IsChecked == true, "disable idle without losing its preference");
                 }
                 if (index == 4)
                 {
@@ -209,9 +216,11 @@ internal partial class Program
         var performance = (Task)Call("ShowPreferences", 2)!;
         await Task.Delay(100);
         modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "gpu-composition").IsChecked = true;
+        modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "idle-pre-render").IsChecked = false;
         ActionField("_acceptSheet");
         await performance;
-        Require(StudioSettings.Load().GpuComposition, "remember GPU compositing");
+        Require(StudioSettings.Load() is { GpuComposition: true, IdlePreRender: false, IncrementalRendering: true },
+            "remember GPU compositing and idle setting");
         code.Text = "(150){16}1/,E";
         await Task.Delay(500);
         Require(Find<Border>("ErrorPanel").IsVisible, "error panel");
@@ -266,7 +275,7 @@ internal partial class Program
         await AdjustReach(true, true);
         Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) && Issues().Length == 2, "cancel reach reset");
         await AdjustReach(false, true);
-        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: true, PasteFromEnd: true, GpuComposition: false }, "restore defaults");
+        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: true, PasteFromEnd: true, GpuComposition: false, IncrementalRendering: true, IdlePreRender: true }, "restore defaults");
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 1, "restore reach defaults");
         code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
         await Task.Delay(450);

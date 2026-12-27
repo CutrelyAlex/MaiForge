@@ -170,6 +170,21 @@ public sealed partial class MainWindow
         finally { _refreshExport?.Invoke(); }
     }
 
+    // Also used in the editor, where the preview-only OutputIntro and
+    // OutputLead are deliberately hidden.
+    private ExportOptions MovieOptions()
+    {
+        var (width, height) = Resolutions[_videoSize];
+        var intro = MovieIntro;
+        return new(_alsoWave ? ExportKind.Mp4AndWav : ExportKind.Mp4, width, height, VideoFps,
+            OutputMix, _rangeMode == 0 ? null : ResolveRange(), Encoder: _videoEncoder,
+            Quality: _videoQuality, AudioKbps: _aacKbps, TargetMegabytes: _rateMode == 2 ? _videoTargetMB : null,
+            FrameSeconds: intro.IsPreview ? TrailerStart : 0, VideoKbps: _rateMode == 1 ? _videoRate : null,
+            Card: _videoOverlay || intro.Duration > 0 ? CoverData() : null, Overlay: _videoOverlay,
+            Intro: intro.Duration, Trailer: intro.IsPreview, Lead: MovieLead, CountBeats: MovieClock,
+            Opening: intro.Settings, GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering);
+    }
+
     private async Task QueueOutput()
     {
         _exportError = null;
@@ -178,15 +193,11 @@ public sealed partial class MainWindow
             CheckDrafts();
             var target = Destination(OutputKind);
             var (width, height) = OutputSize;
-            var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : VideoFps,
-                _exportTab is 1 or 2 ? OutputMix : null, _exportTab is 0 or 4 || _rangeMode == 0 ? null : ResolveRange(),
-                CopyGif: _exportTab == 3, Encoder: _videoEncoder, Quality: _videoQuality, AudioKbps: _aacKbps,
-                TargetMegabytes: _exportTab == 1 && _rateMode == 2 ? _videoTargetMB : null, FrameSeconds: _exportTab == 1 ? TrailerStart : _outputPosition,
-                VideoKbps: _rateMode == 1 ? _videoRate : null,
-                Card: _exportTab == 4 || _exportTab == 1 && (_videoOverlay || OutputIntro.Duration > 0) ? CoverData() : null,
-                Overlay: _exportTab == 1 && _videoOverlay, Intro: OutputIntro.Duration,
-                Trailer: OutputIntro.IsPreview, Lead: OutputLead, CountBeats: UseClock, Opening: OutputIntro.Settings,
-                GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering);
+            var options = _exportTab == 1 ? MovieOptions() :
+                new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : VideoFps,
+                    _exportTab == 2 ? OutputMix : null, _exportTab is 0 or 4 || _rangeMode == 0 ? null : ResolveRange(),
+                    CopyGif: _exportTab == 3, Encoder: _videoEncoder, Quality: _videoQuality, AudioKbps: _aacKbps,
+                    FrameSeconds: _outputPosition, Card: _exportTab == 4 ? CoverData() : null);
             await SubmitExport(target, options);
             Info(Tr("正在导出") + "   ·   " + Path.GetFileName(target));
         }

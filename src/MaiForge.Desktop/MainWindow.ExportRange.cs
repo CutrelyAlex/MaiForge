@@ -141,6 +141,7 @@ public sealed partial class MainWindow
 
     private async Task Audition()
     {
+        DeferPreRender();
         if (_auditionEnd != null) { Pause(); return; }
         if (Trimming)
         {

@@ -26,7 +26,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
     int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
     bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false,
-    bool IncrementalRendering = true)
+    bool IncrementalRendering = true, bool IdlePreRender = true)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -50,7 +50,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge,
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
-            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering);
+            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender);
     }
 
     internal void Save()
@@ -289,11 +289,17 @@ public sealed partial class MainWindow
         ToolTip.SetTip(gpu, Tr("自动编码时，使用 NVIDIA 显卡合成单段背景视频与谱面。不支持时自动切回 CPU 合成。"));
         var incremental = SettingCheck("incremental-rendering", Tr("增量渲染"), original.IncrementalRendering);
         ToolTip.SetTip(incremental, Tr("MP4 导出复用未变化的画面。限体积导出除外。缓存最多保留 3 GiB。"));
+        var idle = SettingCheck("idle-pre-render", Tr("空闲时预渲染"), original.IdlePreRender);
+        ToolTip.SetTip(idle, Tr("空闲 15 秒后按当前视频设置生成缓存。编辑、播放或导出时暂停。"));
+        idle.IsEnabled = incremental.IsChecked == true;
+        incremental.IsCheckedChanged += (_, _) => idle.IsEnabled = incremental.IsChecked == true;
         var clearCache = new Button { Content = Tr("清空视频缓存"), Padding = new Thickness(5, 4) };
         clearCache.Classes.Add("flat");
         clearCache.IsEnabled = !_exports.Busy;
         clearCache.Click += async (_, _) =>
         {
+            DeferPreRender();
+            _idleCleared = true;
             clearCache.IsEnabled = false;
             try
             {
@@ -312,7 +318,7 @@ public sealed partial class MainWindow
             SettingTitle(Tr("无理检测")),
             Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
             Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
-            Pair(SettingTitle(Tr("视频导出")), clearCache, "*,Auto"), gpu, incremental);
+            Pair(SettingTitle(Tr("视频导出")), clearCache, "*,Auto"), gpu, incremental, idle);
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
         var tabs = new TabControl
         {
@@ -328,6 +334,7 @@ public sealed partial class MainWindow
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             gpu.IsChecked = initial.GpuComposition;
             incremental.IsChecked = initial.IncrementalRendering;
+            idle.IsChecked = initial.IdlePreRender;
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
             advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
@@ -368,6 +375,7 @@ public sealed partial class MainWindow
                 AutoSaveHistory = keep > 0 ? keep : original.AutoSaveHistory,
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 GpuComposition = gpu.IsChecked == true, IncrementalRendering = incremental.IsChecked == true,
+                IdlePreRender = idle.IsChecked == true,
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
@@ -386,6 +394,12 @@ public sealed partial class MainWindow
             return true;
         }, footer: defaults);
         if (saved == null) return;
+        if (saved.IdlePreRender != original.IdlePreRender || saved.IncrementalRendering != original.IncrementalRendering)
+        {
+            _idleCleared = false;
+            _idleCompleted = null;
+            DeferPreRender();
+        }
         if (saved.AutoSaveEnabled != original.AutoSaveEnabled || saved.AutoSaveMinutes != original.AutoSaveMinutes)
             ConfigureAutoSave();
         if (saved.Appearance != original.Appearance)

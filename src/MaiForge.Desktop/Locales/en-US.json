@@ -376,6 +376,8 @@
   "缓存": "Cache",
   "增量渲染": "Incremental rendering",
   "MP4 导出复用未变化的画面。限体积导出除外。缓存最多保留 3 GiB。": "Reuse unchanged video in MP4 exports without a file size limit. Keep up to 3 GiB of cache.",
+  "空闲时预渲染": "Pre-render when idle",
+  "空闲 15 秒后按当前视频设置生成缓存。编辑、播放或导出时暂停。": "Cache the current video settings after 15 seconds of inactivity. Editing, playback or export pauses pre-rendering.",
   "清空视频缓存": "Clear video cache",
   "已清空": "Cleared",
   "GPU 合成": "GPU compositing",

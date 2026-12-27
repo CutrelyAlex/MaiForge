@@ -24,10 +24,13 @@ public sealed partial class MainWindow
     private IntroSettings Opening => new(_wipeStyle, _introSound, _introSound == IntroSound.Custom ? _customIntro : null,
         _wipeStyle == WipeStyle.External ? _transitionPack : null);
     private LeadIn WholeLead => _leadIn ? new(_countdown, false) : default;
-    private LeadIn OutputLead => !MovieView ? default : (BatchVideo || _rangeMode == 0)
-        ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);
-    private bool UseClock => MovieView && (BatchVideo || _rangeMode == 0) && _leadIn && _countBeats && ClockCues.For(OutputDocument, OutputScene.Chart).Count > 0;
-    private IntroSequence OutputIntro => MovieView && (BatchVideo || _rangeMode == 0) ? new(_introSeconds, _introTrailer ? TrailerStart : null, Opening) : default;
+    private bool WholeMovie => BatchVideo || _rangeMode == 0;
+    private LeadIn MovieLead => WholeMovie ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);
+    private IntroSequence MovieIntro => WholeMovie ? new(_introSeconds, _introTrailer ? TrailerStart : null, Opening) : default;
+    private bool MovieClock => WholeMovie && _leadIn && _countBeats && ClockCues.For(OutputDocument, OutputScene.Chart).Count > 0;
+    private LeadIn OutputLead => MovieView ? MovieLead : default;
+    private bool UseClock => MovieView && MovieClock;
+    private IntroSequence OutputIntro => MovieView ? MovieIntro : default;
     private double AfterIntro => (_band?.Start ?? 0) - OutputLead.Duration;
     private double OutputStart => AfterIntro - OutputIntro.Duration - (_trim?.Padding ?? 0);
     private bool Ranged => !BatchVideo && ExportPane.IsVisible && _exportTab is 1 or 2 or 3;

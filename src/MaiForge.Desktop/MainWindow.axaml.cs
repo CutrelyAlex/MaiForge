@@ -146,6 +146,7 @@ public sealed partial class MainWindow : Window
         WireTransport();
         WireCode();
         WireWorkspaceKeys(this);
+        WirePreRender();
         _timer.Tick += (_, _) => PlaybackTick();
         _recovery.Tick += async (_, _) =>
         {
@@ -196,6 +197,9 @@ public sealed partial class MainWindow : Window
 
     private void WireWorkspaceKeys(Window owner)
     {
+        owner.AddHandler(KeyDownEvent, (_, _) => DeferPreRender(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        owner.AddHandler(PointerPressedEvent, (_, _) => DeferPreRender(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        owner.AddHandler(PointerWheelChangedEvent, (_, _) => DeferPreRender(), RoutingStrategies.Tunnel, handledEventsToo: true);
         owner.AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel);
         owner.AddHandler(KeyUpEvent, (_, e) =>
         {
@@ -228,6 +232,8 @@ public sealed partial class MainWindow : Window
     private void Error(string message) => Info(message, true);
     private void Reload(bool keepCode = false, bool followCursor = true)
     {
+        _idleCleared = false;
+        DeferPreRender();
         if (_chain != null || _gesture != null || _hold != null) CancelGesture();
         TempoPopup.IsVisible = false;
         _sync = true;
@@ -355,6 +361,7 @@ public sealed partial class MainWindow : Window
     }
     private void SetDisplay(Display display, bool loadFrame = false)
     {
+        DeferPreRender();
         var layers = display.Layers with
         {
             Zones = display.Zones, Guides = display.Guides, Opacity = Math.Clamp(display.Layers.Opacity, 0, 100),
@@ -422,6 +429,7 @@ public sealed partial class MainWindow : Window
     private void Pause() => PauseAndUpdate(true);
     private void PauseAndUpdate(bool follow)
     {
+        DeferPreRender();
         if (_transport.Running)
         {
             if (_auditionEnd is double limit) _outputPosition = Math.Min(_transport.Position, limit);
@@ -468,6 +476,7 @@ public sealed partial class MainWindow : Window
     }
     private void Start()
     {
+        DeferPreRender();
         if (_seconds >= Duration) _seconds = StartTime;
         bool loop = Repeat.IsChecked == true;
         bool region = loop && _loopB > _loopA;

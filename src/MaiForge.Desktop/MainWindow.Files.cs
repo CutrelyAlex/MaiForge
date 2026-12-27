@@ -27,10 +27,11 @@ public sealed partial class MainWindow
     private void ClosingEditor(object? sender, WindowClosingEventArgs e)
     {
         if (_closeAllowed) return;
+        DeferPreRender();
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
         FlushText();
-        if (!_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy) return;
+        if (!_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
         e.Cancel = true;
         if (_busy) return;
         Run(async () =>
@@ -39,6 +40,7 @@ public sealed partial class MainWindow
             if (_exports.Busy && await Dialog(Tr("导出任务"), [Label(Tr("仍有任务未完成，退出将取消这些任务。"))],
                 Tr("取消任务并退出"), Tr("继续导出")) != 1) return;
             if (!await CanLeave()) return;
+            await _idleWork;
             await _exports.Shutdown();
             await _components.Cancel();
             _closeAllowed = true;
@@ -47,6 +49,8 @@ public sealed partial class MainWindow
     }
     private void ResetSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background)
     {
+        DeferPreRender();
+        _idleCompleted = null;
         CloseExport();
         if (_preview) SetPreview(false);
         Pause(); CancelGesture();

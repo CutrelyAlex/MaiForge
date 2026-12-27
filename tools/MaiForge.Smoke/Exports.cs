@@ -119,6 +119,46 @@ internal partial class Program
             await (Task)Call("ImportProject", FileAt("input.zip"))!;
             Find<Grid>("Layout").IsEnabled = true;
             var archiveRoot = Get<string>("_archiveRoot");
+            void Assign(string name, object value) => typeof(MainWindow).GetField(name, flags)!.SetValue(w, value);
+            void Idle(bool battery = false) => Call("CheckPreRender", Environment.TickCount64 + 16000, battery);
+            var setting = Get<StudioSettings>("_settings");
+            var previous = Get<Task>("_idleWork");
+            Assign("_settings", setting with { IdlePreRender = false });
+            Idle();
+            Assign("_settings", setting);
+            Idle(battery: true);
+            Call("CheckPreRender", Environment.TickCount64, false);
+            Check(previous == Get<Task>("_idleWork"), "disabled, battery and recent activity suppress idle work");
+            Assign("_videoEncoder", ExportEncoder.Software);
+            Assign("_videoFps", 1);
+            Assign("_videoSize", 7);
+            var expected = (ExportOptions)Call("MovieOptions")!;
+            Check(expected.Lead.Duration == 2 && expected.Fps == 30, "editing keeps the movie countdown and rate");
+            await VideoCache.Gate.WaitAsync();
+            try
+            {
+                Idle();
+                Check(Get<CancellationTokenSource>("_idleStop") != null, "idle scheduled");
+                Call("DeferPreRender");
+                await Get<Task>("_idleWork").WaitAsync(TimeSpan.FromSeconds(5));
+                Check(Get<CancellationTokenSource>("_idleStop") == null && !queue.Busy, "input cancels idle work");
+            }
+            finally { VideoCache.Gate.Release(); }
+            Idle();
+            await Get<Task>("_idleWork").WaitAsync(TimeSpan.FromSeconds(15));
+            var primed = Get<Task>("_idleWork");
+            Call("DeferPreRender");
+            Idle();
+            Check(Get<Task>("_idleWork") == primed || Get<Task>("_idleWork").IsCompleted,
+                "no duplicate work after idle completion");
+            Check(queue.Jobs.Count == 0 && !Directory.EnumerateFiles(root, "*.mp4").Except([FileAt("pv.mp4")]).Any(),
+                "background work never enqueues or publishes a movie");
+            await ExportAndWait(w, FileAt("primed.mp4"), expected);
+            Check(queue.Jobs[^1].Codec?.EndsWith("2/2") == true, "normal export uses the editor pre-render");
+            queue.Clear();
+            Assign("_videoEncoder", ExportEncoder.Automatic);
+            Assign("_videoFps", 0);
+            Assign("_videoSize", 0);
             await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30, GpuComposition: true));
             Check(queue.Jobs[^1].Codec?.StartsWith("libx264") == true && queue.Jobs[^1].OutputBytes == new FileInfo(FileAt("whole.mp4")).Length,
                 "actual codec and size");
