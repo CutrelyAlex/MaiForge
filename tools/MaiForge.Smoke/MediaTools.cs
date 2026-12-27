@@ -50,8 +50,9 @@ internal partial class Program
                 Check(data.All(b => b == 0), "leading silence");
             }
             var movie = new MediaEdit(ExportFile.Capture(At("source.mp4"))!, true, .5, 2, .25, LimitMB:.15);
-            await ExportAndWait(w, At("small.mp4"), new(ExportKind.Media, Edit: movie));
-            Check(new FileInfo(At("small.mp4")).Length <= 150000, "budget");
+            await ExportAndWait(w, At("small.mp4"), new(ExportKind.Media, Edit: movie, Encoder: ExportEncoder.Automatic));
+            Check(new FileInfo(At("small.mp4")).Length <= 150000 && QueueOf(w).Jobs[^1].Codec == "libx264",
+                "a file size limit always uses two-pass software encoding");
             using var decoder = new BackgroundReader(320, 180, 30, tool);
             using var bitmap = new SKBitmap(320, 180, SKColorType.Bgra8888, SKAlphaType.Opaque);
             decoder.Read(new(new(At("small.mp4"), 1750, 0, 0, 1750), .05), bitmap, default);

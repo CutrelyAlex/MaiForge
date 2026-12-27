@@ -33,7 +33,7 @@ internal static class ExportWriter
                 await VideoExporter.Cover(files[0], source.Document, source.Difficulty, source.Display, source.Art!,
                     source.Composition?.Track, options, token, source.Tool);
             else if (options.Edit is { } edit)
-                await edit.Write(files[0], source.Tool!, progress, token);
+                job.Codec = await edit.Write(files[0], source.Tool!, options, progress, token);
             else if (options.Chart)
             {
                 if (source.Composition is { } composition)

@@ -53,7 +53,7 @@ internal sealed record MediaEdit(ExportFile Source, bool Video, double Start = 0
         };
     }
 
-    public async Task Write(string path, Ffmpeg tool, IProgress<ExportProgress> progress, CancellationToken token)
+    public async Task<string?> Write(string path, Ffmpeg tool, ExportOptions options, IProgress<ExportProgress> progress, CancellationToken token)
     {
         using var input = Source.Open();
         double end = End ?? await MediaProcessing.Duration(input.Name, tool, token);
@@ -81,18 +81,36 @@ internal sealed record MediaEdit(ExportFile Source, bool Video, double Start = 0
             if (Prepend > 0) filters.Add($"adelay={Math.Round(Prepend * Rate)}S:all=1");
             args.AddRange(["-af", string.Join(',', filters), "-ar", Rate.ToString(), "-c:a", "pcm_s16le", path]);
             await MediaProcessing.Run(tool, [.. args], token, progress, length + Prepend);
-            return;
+            return null;
         }
         filters.Add("scale=trunc(iw/2)*2:trunc(ih/2)*2");
         if (FadeIn > 0) filters.Add($"fade=t=in:d={N(FadeIn)}");
         if (FadeOut > 0) filters.Add($"fade=t=out:st={N(length - FadeOut)}:d={N(FadeOut)}");
         if (Prepend > 0) filters.Add($"tpad=start_mode=add:start_duration={N(Prepend)}:color=black");
-        args.AddRange(["-map", "0:V:0", "-an", "-vf", string.Join(',', filters), "-c:v", "libx264",
-            "-pix_fmt", "yuv420p", "-preset", "fast", "-threads", "4"]);
+        args.AddRange(["-map", "0:V:0", "-an", "-vf", string.Join(',', filters), "-pix_fmt", "yuv420p"]);
+        if (LimitMB == null && options.Encoder == ExportEncoder.Automatic &&
+            await VideoExporter.Probe(tool, options, token) == "h264_nvenc")
+        {
+            // Keep frame-accurate cuts and filters. Hardware support for this
+            // particular source codec and profile is only known after opening it.
+            try
+            {
+                await MediaProcessing.Run(tool, ["-abort_on", "empty_output_stream", "-hwaccel", "cuda", .. args,
+                    "-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22", "-b:v", "0", "-movflags", "+faststart", path],
+                    token, progress, length + Prepend);
+                return "h264_nvenc";
+            }
+            catch (IOException)
+            {
+                token.ThrowIfCancellationRequested();
+                File.Delete(path); // private staging file owned by ExportWriter
+            }
+        }
+        args.AddRange(["-c:v", "libx264", "-preset", "fast", "-threads", "4"]);
         if (LimitMB is not { } budget)
         {
             await MediaProcessing.Run(tool, [.. args, "-crf", "18", "-movflags", "+faststart", path], token, progress, length + Prepend);
-            return;
+            return "libx264";
         }
         long max = (long)(budget * 1_000_000);
         int bitrate = (int)Math.Min(80000, max * .0078 / (length + Prepend));
@@ -102,7 +120,7 @@ internal sealed record MediaEdit(ExportFile Source, bool Video, double Start = 0
             await MediaProcessing.Run(tool, [.. encode, "-pass", "1", "-f", "null", "-"], token, progress, length + Prepend, 0, 45);
             await MediaProcessing.Run(tool, [.. encode, "-pass", "2", "-movflags", "+faststart", path], token, progress, length + Prepend, 45, 54);
             long size = new FileInfo(path).Length;
-            if (size <= max) return;
+            if (size <= max) return "libx264";
             File.Delete(path);
             bitrate = (int)(bitrate * .94 * max / size);
         }

@@ -371,6 +371,8 @@
   "已导出   ·   ": "Exported   ·    ",
   "正在准备编码器…": "Preparing encoder…",
   "视频导出": "Video export",
+  "不限制": "No limit",
+  "沿用视频导出的编码器设置。指定体积上限时使用两遍软件编码。": "Use the encoder selected for video export. A file size limit uses two-pass software encoding.",
   "GPU 合成": "GPU compositing",
   "自动编码时，使用 NVIDIA 显卡合成单段背景视频与谱面。不支持时自动切回 CPU 合成。": "With automatic encoding, use an NVIDIA GPU to composite the chart over a single video clip. Fall back to CPU compositing if unavailable.",
   "取消导出": "Cancel export",

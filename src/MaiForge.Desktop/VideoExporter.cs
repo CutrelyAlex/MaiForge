@@ -10,7 +10,7 @@ internal static class VideoExporter
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Ffmpeg, int, int, int), string> Encoders = new();
 
-    private static async Task<string> Probe(Ffmpeg tool, ExportOptions options, CancellationToken token)
+    internal static async Task<string> Probe(Ffmpeg tool, ExportOptions options, CancellationToken token)
     {
         var key = (tool, options.Width, options.Height, options.Fps);
         if (Encoders.TryGetValue(key, out var found)) return found;

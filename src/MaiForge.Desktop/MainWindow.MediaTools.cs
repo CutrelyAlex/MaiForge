@@ -220,7 +220,7 @@ public sealed partial class MainWindow
         var gain = FieldBox(inputs.Gain, v => inputs.Gain = v);
         var rate = Options(["48 kHz", "44.1 kHz"], inputs.Rate == 48000 ? 0 : 1, v => inputs.Rate = v == 0 ? 48000 : 44100);
         var loudness = FieldBox(inputs.Loudness, v => inputs.Loudness = v, Tr("不调整"));
-        var target = FieldBox(inputs.Target, v => inputs.Target = v, "CRF 18");
+        var target = FieldBox(inputs.Target, v => inputs.Target = v, Tr("不限制"));
         if (!batch)
         {
             panel.Children.Add(Heading(Tr("裁切") + "   ·   s"));
@@ -301,6 +301,7 @@ public sealed partial class MainWindow
         apply.Classes.Add("primary");
         apply.Click += (_, _) => Run(() => ProcessMedia(true));
         var action = Btn(Tr("导出副本"), () => Run(() => ProcessMedia(false)), batch);
+        if (video) ToolTip.SetTip(action, Tr("沿用视频导出的编码器设置。指定体积上限时使用两遍软件编码。"));
         apply.IsEnabled = !_applyingMedia && (!video || !_videoLocked);
         ToolTip.SetTip(apply, video ? Tr("直接编辑视频轨并保留原件。设置体积上限时生成压缩副本。") : Tr("使用处理后的新文件，保留原素材。"));
         void Validate()
@@ -378,7 +379,7 @@ public sealed partial class MainWindow
                     if (output == null) return;
                     if (batch && (File.Exists(output) || Directory.Exists(output)) || _exports.Jobs.Any(j => j.Active && j.Target == output))
                     { skipped++; continue; }
-                    await SubmitExport(output, new(ExportKind.Media, Edit: edit));
+                    await SubmitExport(output, new(ExportKind.Media, Edit: edit, Encoder: _videoEncoder));
                     Layout.IsEnabled = true;
                     queued++;
                 }
