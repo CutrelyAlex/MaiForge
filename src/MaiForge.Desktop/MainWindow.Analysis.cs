@@ -183,7 +183,7 @@ public sealed partial class MainWindow
         {
             string action = item.SwipeRoute == null ? item.KindLabel : Tr("快速横扫");
             string location = Fmt($"第 {loc.Line} 行 · 第 {loc.Column} 列　{action}");
-            string instruction = item.SwipeRoute == null ? item.HandHint ?? item.Reason : $"{item.SwipeRoute}  ·  {item.Delta}";
+            string instruction = item.MovementRoute == null ? item.HandHint ?? item.Reason : $"{item.MovementRoute}  ·  {item.Delta}";
             WarningDetail.Text = $"{location}\n{instruction}";
             detail = $"{location}\n{item.HandHint ?? item.Reason}";
         }
@@ -319,7 +319,7 @@ public sealed partial class MainWindow
         d.Box(left, Top + 3, 260, 60, 0xFC211B24, 5);
         uint accent = item.Informational ? 0x83CFFFu : item.Caution ? 0xFFB65Eu : 0xFF9199u;
         d.Label(item.Informational ? item.Severity + "   " + WarningTitle(item) : item.Severity + "   " + WarningTitle(item) + "   ·   " + item.Evidence, new(left + 12, Top + 15), 12, accent, SKTextAlign.Left);
-        var detail = item.SwipeRoute ?? item.Detail;
+        var detail = item.MovementRoute ?? item.Detail;
         if (detail.Length > 29) detail = detail[..28] + "…";
         d.Label(detail, new(left + 12, Top + 33), 11, 0xF6E8E9, SKTextAlign.Left);
         d.Label(Fmt($"{Clock(item.Time)}   ·   单击定位音符"), new(left + 12, Top + 50), 11, 0xC9BED0, SKTextAlign.Left);
@@ -335,7 +335,7 @@ public sealed partial class MainWindow
         float scale = Playfield.Scale(w, h, _display.Zoom);
         var anchor = new SKPoint(w / 2 + p.X * scale, h / 2 + p.Y * scale);
         string title = $"{item.Severity}  {item.KindLabel}  {item.Delta}";
-        string text = item.Informational ? item.SwipeRoute ?? item.HandHint ?? item.Reason : item.Pad + " · " + item.Reason;
+        string text = item.Informational ? item.MovementRoute ?? item.HandHint ?? item.Reason : item.Pad + " · " + item.Reason;
         float width = Math.Clamp(Math.Max(d.TextWidth(title, 11), d.TextWidth(text, 11)) + 22, 149, Math.Min(260, w - 24));
         string Fit(string value)
         {

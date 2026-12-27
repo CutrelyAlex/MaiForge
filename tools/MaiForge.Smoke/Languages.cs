@@ -84,6 +84,22 @@ internal partial class Program
                 {
                     ToggleButton Choice(string name) => modal.GetVisualDescendants().OfType<ToggleButton>()
                         .Single(button => (string?)button.Tag == name);
+                    var detour = Choice("slide-detour");
+                    var speed = modal.GetVisualDescendants().OfType<TextBox>().Single(t => t.Tag as string == "slide-detour-speed");
+                    Require(detour.IsChecked == false && !speed.IsEffectivelyVisible && speed.Text == "1300",
+                        "detour defaults and dependent speed");
+                    detour.IsChecked = true;
+                    await Task.Delay(90);
+                    var glyph = detour.GetVisualDescendants().OfType<Border>().FirstOrDefault(b =>
+                        b.Bounds.Width is >= 14 and <= 26 && b.Bounds.Height is >= 14 and <= 26);
+                    if (lang == "zh-CN") snapshot("slide-detour-enabled", scale);
+                    var right = speed.TranslatePoint(new Point(speed.Bounds.Width, 0), window)!.Value.X;
+                    Require(glyph != null && Math.Abs(glyph.TranslatePoint(new Point(10, 10), window)!.Value.X - right) < 25,
+                        $"detour checkbox on the right ({glyph?.Bounds}, {right})");
+                    Require(speed.IsEffectivelyVisible && modal.GetVisualDescendants().OfType<TextBlock>()
+                        .Any(t => t.Text == MaiForge.Core.Messages.Tr("实验功能") && t.FontSize < 14),
+                        "localized experimental label");
+                    CheckLabels();
                     Choice("warning-4").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Require(Choice("warning-4").IsChecked == true && Choice("risk-5").IsChecked == true,
                         "warning selection pushes red threshold");
@@ -231,10 +247,35 @@ internal partial class Program
         await Task.Delay(180);
         Require(StudioSettings.Load().Reach == new TouchLimits(0, 1, 1400, .05, .04) && Issues().Length == 0,
             "saved limits refresh completed static analysis");
+        code.Text = "(150){16}1-5[4:5]" + new string(',', 16) + "2/7,E";
+        await Task.Delay(460);
+        Call("SetPreview", true);
+        await Task.Delay(180);
+        Call("SetPreview", false);
+        Require(Issues() is [{ Hands: 3, Informational: false }], "original three-hand warning");
+        var detourSheet = (Task)Call("ShowPreferences", 4)!;
+        await Task.Delay(130);
+        modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "slide-detour").IsChecked = true;
+        var detourLimit = modal.GetVisualDescendants().OfType<TextBox>().Single(b => b.Tag as string == "slide-detour-speed");
+        detourLimit.Text = "5001";
+        ActionField("_acceptSheet");
+        Require(!detourSheet.IsCompleted && detourLimit.Classes.Contains("invalidValue"), "invalid detour limit");
+        detourLimit.Text = "1310";
+        ActionField("_acceptSheet");
+        await detourSheet;
+        await Task.Delay(200);
+        Require(StudioSettings.Load().Reach is { AllowSlideDetour: true, SlideDetourSpeed: 1310, SwipeSpeed: 1400 } &&
+            Issues() is [{ Informational: true, Detour.Speed: 1300 }] && tipText.Text!.Contains("星星暂离") &&
+            tipText.Text.Contains("C → 7 → B5") && !tipText.Text.Contains("横扫"), "apply detour and update current report");
+        await AdjustReach(false, true);
+        Require(StudioSettings.Load().Reach == new TouchLimits() && Issues() is [{ Hands: 3, Detour: null }],
+            "reset removes detour and restores original warning");
         window.GetType().GetField("_closeAllowed", flags)!.SetValue(window, true);
         var path = Path.Combine(LocalMedia.Root, "settings.json");
         File.WriteAllText(path, """{"Static":0,"Dynamic":1,"MoveDelay":0.55}""");
         Require(StudioSettings.Load() == new StudioSettings(CheckTiming.Manual, CheckTiming.Save, .55m), "legacy settings");
+        new StudioSettings(TouchSwipeSpeed: 1550, SlideDetourSpeed: 0).Save();
+        Require(StudioSettings.Load().Reach is { SwipeSpeed: 1550, SlideDetourSpeed: 1300 }, "invalid detour speed fallback");
         new StudioSettings(TouchWarning: -1, TouchRisk: 90).Save();
         Require(StudioSettings.Load().Reach == new TouchLimits(), "invalid reach settings");
         new StudioSettings(Language: "xx").Save();

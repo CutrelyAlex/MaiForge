@@ -18,9 +18,11 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool SetupComplete = false, string? FfmpegPath = null, int TouchWarning = 0, int TouchRisk = 1,
     double TouchSwipeSpeed = TouchLimits.DefaultSwipeSpeed,
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
-    double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds)
+    double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
+    bool AllowSlideDetour = false, double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed)
 {
-    internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds);
+    internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
+        AllowSlideDetour, SlideDetourSpeed);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
@@ -28,12 +30,15 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     {
         if (!File.Exists(SettingsPath)) return new();
         var value = JsonSerializer.Deserialize<StudioSettings>(File.ReadAllText(SettingsPath)) ?? new();
-        var reach = value.Reach.Valid ? value.Reach : new();
+        var reach = value.Reach;
+        if (reach.SlideDetourSpeed is < TouchLimits.MinSwipeSpeed or > TouchLimits.MaxSwipeSpeed)
+            reach = reach with { SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed };
+        if (!reach.Valid) reach = new();
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
             InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk,
-            reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds);
+            reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds, reach.AllowSlideDetour, reach.SlideDetourSpeed);
     }
 
     internal void Save()
@@ -218,7 +223,8 @@ public sealed partial class MainWindow
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
                 TouchSwipeSpeed = chosen.SwipeSpeed,
                 TailWarningSeconds = chosen.TailWarningSeconds,
-                TailSevereSeconds = chosen.TailSevereSeconds
+                TailSevereSeconds = chosen.TailSevereSeconds,
+                AllowSlideDetour = chosen.AllowSlideDetour, SlideDetourSpeed = chosen.SlideDetourSpeed
             };
             try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
