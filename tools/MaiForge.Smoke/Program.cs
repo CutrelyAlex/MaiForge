@@ -2078,11 +2078,9 @@ internal partial class Program
                 Assert(lastRequest is FolderPickerOpenOptions { AllowMultiple: false }, "project folder picker");
                 panel.IsEnabled = true;
                 Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == exported, "bind original folder");
-                var confirm = (Task<bool>)Call("SaveProject", false)!;
-                await Task.Delay(100);
-                Assert(modal.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text?.Contains(exported) == true), "save location");
-                Get<Action>("_dismiss")();
-                Assert(!await confirm, "cancel save");
+                Assert(await ((Task<bool>)Call("SaveProject", false)!).WaitAsync(TimeSpan.FromSeconds(5)) &&
+                    !modal.IsVisible && status.Text!.Contains(exported), "save in place without confirmation");
+                panel.IsEnabled = true;
                 foreach (string path in new[] { Path.Combine(folder, "export.zip"), adx })
                 {
                     var bytes = await File.ReadAllBytesAsync(path);

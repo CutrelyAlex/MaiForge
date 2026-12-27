@@ -351,9 +351,9 @@ public sealed partial class MainWindow
             target = await ChooseDestinationFolder(Tr("选择新建或空的工程文件夹"));
             if (target == null) return false;
         }
-        string destination = target ?? _session!.RootDirectory;
-        if (await Dialog(Tr("确认保存工程"), [Label(Tr("保存位置")), Label(Path.Combine(destination, "maidata.txt"), 14, Palette.Accent),
-            Label(target == null ? Tr("保存全部难度和工程信息，替换前备份旧谱面。") : Tr("新工程会包含谱面、音频和背景素材。"))], Tr("保存"), Tr("取消")) != 1) return false;
+        if (target != null && await Dialog(Tr("确认保存工程"), [Label(Tr("保存位置")),
+            Label(Path.Combine(target, "maidata.txt"), 14, Palette.Accent),
+            Label(Tr("新工程会包含谱面、音频和背景素材。"))], Tr("保存"), Tr("取消")) != 1) return false;
         Layout.IsEnabled = false;
         await WriteProject(target);
         Info(Tr("已保存   ·   ") + _session!.ChartPath);
