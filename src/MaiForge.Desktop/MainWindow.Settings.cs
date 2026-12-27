@@ -25,7 +25,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AutoMergeSlideHeads = true, Appearance Appearance = Appearance.Forge,
     bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
     int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
-    bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false)
+    bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false,
+    bool IncrementalRendering = true)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -49,7 +50,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge,
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
-            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition);
+            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering);
     }
 
     internal void Save()
@@ -286,11 +287,32 @@ public sealed partial class MainWindow
         }
         var gpu = SettingCheck("gpu-composition", Tr("GPU 合成"), original.GpuComposition, experimental: true);
         ToolTip.SetTip(gpu, Tr("自动编码时，使用 NVIDIA 显卡合成单段背景视频与谱面。不支持时自动切回 CPU 合成。"));
+        var incremental = SettingCheck("incremental-rendering", Tr("增量渲染"), original.IncrementalRendering);
+        ToolTip.SetTip(incremental, Tr("MP4 导出复用未变化的画面。限体积导出除外。缓存最多保留 3 GiB。"));
+        var clearCache = new Button { Content = Tr("清空视频缓存"), Padding = new Thickness(5, 4) };
+        clearCache.Classes.Add("flat");
+        clearCache.IsEnabled = !_exports.Busy;
+        clearCache.Click += async (_, _) =>
+        {
+            clearCache.IsEnabled = false;
+            try
+            {
+                await VideoCache.Gate.WaitAsync();
+                try { await Task.Run(() => VideoCache.Prune(clear: true)); }
+                finally { VideoCache.Gate.Release(); }
+                clearCache.Content = Tr("已清空");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                clearCache.IsEnabled = true;
+                Error(ex.Message);
+            }
+        };
         var performance = SettingPage(Tr("性能"), "M1,16 V11 H5 V16 Z M8,16 V6 H12 V16 Z M15,16 V1 H19 V16 Z",
             SettingTitle(Tr("无理检测")),
             Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
             Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
-            SettingTitle(Tr("视频导出")), gpu);
+            Pair(SettingTitle(Tr("视频导出")), clearCache, "*,Auto"), gpu, incremental);
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
         var tabs = new TabControl
         {
@@ -305,6 +327,7 @@ public sealed partial class MainWindow
             staticTime.SelectedIndex = (int)initial.Static;
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             gpu.IsChecked = initial.GpuComposition;
+            incremental.IsChecked = initial.IncrementalRendering;
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
             advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
@@ -344,7 +367,7 @@ public sealed partial class MainWindow
                 AutoSaveMinutes = interval > 0 ? interval : original.AutoSaveMinutes,
                 AutoSaveHistory = keep > 0 ? keep : original.AutoSaveHistory,
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
-                GpuComposition = gpu.IsChecked == true,
+                GpuComposition = gpu.IsChecked == true, IncrementalRendering = incremental.IsChecked == true,
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,

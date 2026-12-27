@@ -94,6 +94,20 @@ internal partial class Program
                 CudaComposition.Plan(single with { Hidden = true }, automatic, timeline) == null &&
                 CudaComposition.Plan(single.Replace(clip, clip, clip with { StartMs = 1600 }), automatic, timeline) == null &&
                 CudaComposition.Plan(single, automatic, new(1, 3)) == null, "CPU-only compositions");
+            using var emptyArt = new Artwork();
+            string[] Keys(Scene scene, ExportOptions options) => VideoCache.Plan(scene, new(), emptyArt, null,
+                options, new(0, 12), "libx264", false, tools.Tool, default).Select(p => p.Key).ToArray();
+            var cacheOptions = new ExportOptions(ExportKind.Mp4, 320, 180, 30);
+            var scene = new Scene(chart);
+            var keys = Keys(scene, cacheOptions);
+            Check(keys.Length == 3 && keys.SequenceEqual(Keys(scene, cacheOptions with { Mix = SoundMix.Default, AudioKbps = 128 })) &&
+                !keys.Intersect(Keys(scene, cacheOptions with { Quality = 24 })).Any(), "cache separates audio and visuals");
+            var moved = chart.Notes[^1] with { TimeSeconds = 7.95m };
+            var changed = Keys(new Scene(chart with { Notes = [.. chart.Notes, moved] }), cacheOptions);
+            Check(keys[0] == changed[0] && keys[1] != changed[1] && keys[2] != changed[2], "impact crosses cache boundary");
+            Check(!VideoCache.Eligible(cacheOptions with { TargetMegabytes = 10 }) &&
+                !VideoCache.Eligible(cacheOptions with { Incremental = false }) &&
+                !VideoCache.Eligible(cacheOptions with { Kind = ExportKind.Gif }), "uncached export paths");
             Transport.WriteMix(FileAt("full.wav"), null, chart, 3, SoundMix.Default, default);
             using (var silence = new WaveFileWriter(FileAt("track.wav"), new WaveFormat(48000, 16, 2)))
                 silence.Write(new byte[48000 * 4 * 3], 0, 48000 * 4 * 3);
@@ -106,8 +120,10 @@ internal partial class Program
             Find<Grid>("Layout").IsEnabled = true;
             var archiveRoot = Get<string>("_archiveRoot");
             await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30, GpuComposition: true));
-            Check(queue.Jobs[^1].Codec == "libx264" && queue.Jobs[^1].OutputBytes == new FileInfo(FileAt("whole.mp4")).Length,
+            Check(queue.Jobs[^1].Codec?.StartsWith("libx264") == true && queue.Jobs[^1].OutputBytes == new FileInfo(FileAt("whole.mp4")).Length,
                 "actual codec and size");
+            await ExportAndWait(w, FileAt("remix.mp4"), new(ExportKind.Mp4, 320, 180, 30, SoundMix.Default, GpuComposition: true));
+            Check(queue.Jobs[^1].Codec?.EndsWith("1/1") == true, "reuse video when only changing the mix");
             var entire = await Tool("-nostdin", "-i", FileAt("whole.mp4"), "-f", "null", "-");
             Check(entire.Contains("Duration: 00:00:03.00") && entire.Contains("Audio: aac"), "full song video");
             await ExportAndWait(w, FileAt("tail.mp4"), new(ExportKind.Mp4, 320, 180, 30, Range: new(2.5, 2.7)));

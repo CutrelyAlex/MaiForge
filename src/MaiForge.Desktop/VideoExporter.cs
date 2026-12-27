@@ -6,7 +6,7 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
-internal static class VideoExporter
+internal static partial class VideoExporter
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Ffmpeg, int, int, int), string> Encoders = new();
 
@@ -51,6 +51,21 @@ internal static class VideoExporter
         string codec = gif || passes == 2 || options.Encoder == ExportEncoder.Software
             ? "libx264" : await Probe(tool, options, token);
         var gpu = codec == "h264_nvenc" && scene != null ? CudaComposition.Plan(video, options, timeline) : null;
+        if (scene != null && VideoCache.Eligible(options))
+        {
+            try
+            {
+                var hits = await RenderCached(file, scene, display, art, video, wave, options, timeline, gpu,
+                    codec, progress, token, tool);
+                return (gpu == null ? codec : codec + " · CUDA") + $" · {Tr("缓存")} {hits.Reused}/{hits.Total}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Cache, segment muxer and forced keyframe support are optional.
+                token.ThrowIfCancellationRequested();
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
         for (int pass = 1; pass <= passes; ++pass)
         {
             token.ThrowIfCancellationRequested();
@@ -72,21 +87,7 @@ internal static class VideoExporter
                 if (!first && wave != null)
                     args.AddRange(["-map", gpu == null ? "1:a:0" : "2:a:0", "-c:a", "aac", "-b:a", options.AudioKbps + "k"]);
                 else args.Add("-an");
-                args.AddRange(["-c:v", codec, "-threads", threads]);
-                if (codec == "libx264") args.AddRange(["-preset", "veryfast"]);
-                if (rate != null) args.AddRange(["-b:v", rate + "k"]);
-                else
-                {
-                    string q = options.Quality.ToString();
-                    args.AddRange(codec switch
-                    {
-                        "h264_nvenc" => ["-preset", "p4", "-cq", q, "-b:v", "0"],
-                        "h264_qsv" => ["-global_quality", q],
-                        "h264_amf" => ["-rc", "cqp", "-qp_i", q, "-qp_p", q],
-                        "h264_videotoolbox" => ["-q:v", (100 - options.Quality * 2).ToString()],
-                        _ => ["-crf", q]
-                    });
-                }
+                AddEncoder(args, codec, options, rate);
                 if (passes == 2) args.AddRange(["-pass", pass.ToString(), "-passlogfile", file + ".stats"]);
                 bool partial = timeline.Samples * fps % AudioTrack.Rate != 0;
                 if (partial) args.AddRange(["-bf", "0", "-fps_mode", "passthrough", "-enc_time_base:v", "1:48000"]);
@@ -126,8 +127,28 @@ internal static class VideoExporter
         return gif ? "GIF" : gpu != null ? codec + " · CUDA" : codec;
     }
 
+    private static void AddEncoder(List<string> args, string codec, ExportOptions options, int? rate)
+    {
+        string threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString();
+        args.AddRange(["-c:v", codec, "-threads", threads]);
+        if (codec == "libx264") args.AddRange(["-preset", "veryfast"]);
+        if (rate != null) args.AddRange(["-b:v", rate + "k"]);
+        else
+        {
+            string q = options.Quality.ToString();
+            args.AddRange(codec switch
+            {
+                "h264_nvenc" => ["-preset", "p4", "-cq", q, "-b:v", "0"],
+                "h264_qsv" => ["-global_quality", q],
+                "h264_amf" => ["-rc", "cqp", "-qp_i", q, "-qp_p", q],
+                "h264_videotoolbox" => ["-q:v", (100 - options.Quality * 2).ToString()],
+                _ => ["-crf", q]
+            });
+        }
+    }
+
     private static async Task Encode(List<string> args, Scene? scene, Display display, Artwork art, VideoTrack? video,
-        ExportOptions options, ExportRange range, CudaComposition? gpu, Action<int> progress, CancellationToken token, Ffmpeg tool)
+        ExportOptions options, ExportRange range, CudaComposition? gpu, Action<int> progress, CancellationToken token, Ffmpeg tool, int firstFrame = 0, int? frameCount = null)
     {
         token.ThrowIfCancellationRequested();
         using var process = tool.Start(args.ToArray(), true);
@@ -137,9 +158,15 @@ internal static class VideoExporter
         {
             using (var pipe = process.StandardInput.BaseStream)
                 await RenderFrames(pipe, scene, display, art, video, options, range, gpu,
-                    progress, token, tool);
+                    progress, token, tool, firstFrame, frameCount);
             await process.WaitForExitAsync(token);
             if (process.ExitCode != 0) throw new IOException(await log);
+            if (frameCount.HasValue)
+            {
+                string? last = (await log).Split('\n').LastOrDefault(l => l.StartsWith("frame=", StringComparison.Ordinal));
+                if (last == null || !int.TryParse(last.AsSpan(6), out int frames) || frames != frameCount)
+                    throw new InvalidDataException();
+            }
         }
         catch (IOException error)
         {
@@ -258,10 +285,10 @@ internal static class VideoExporter
     }
 
     private static async Task RenderFrames(Stream pipe, Scene? scene, Display display, Artwork art, VideoTrack? video,
-        ExportOptions options, ExportRange range, CudaComposition? gpu, Action<int> progress, CancellationToken token, Ffmpeg tool)
+        ExportOptions options, ExportRange range, CudaComposition? gpu, Action<int> progress, CancellationToken token, Ffmpeg tool, int firstFrame, int? frameCount)
     {
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
-        int count = range.Frames(fps);
+        int count = frameCount ?? range.Frames(fps);
         var card = options.Card;
         using var renderer = card == null ? null : new CoverRenderer(card.Layout);
         var intro = new IntroSequence(options.Intro, options.Trailer ? options.FrameSeconds : null, options.Opening);
@@ -285,9 +312,10 @@ internal static class VideoExporter
             board.Bitmap.SetImmutable();
         }
         await using var queue = new FrameQueue(pipe, width, height, count, gpu != null, progress, token);
-        for (int i = 0; i < count; ++i)
+        for (int local = 0; local < count; ++local)
         {
-            var frame = await queue.Acquire(i);
+            int i = firstFrame + local;
+            var frame = await queue.Acquire(local);
             double time = range.FrameTime(i, fps);
             if (i < introFrames && card != null)
             {
@@ -312,10 +340,10 @@ internal static class VideoExporter
             else
             {
                 var sample = video?.Sample(time) ?? default;
-                bool transparent = gpu != null && i >= gpu.First && i < gpu.Limit;
+                bool transparent = gpu != null && local >= gpu.First && local < gpu.Limit;
                 bool ready = !transparent && decoder != null && decoder.Read(sample, frame.Bitmap, token,
                     sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
-                queue.Send(i, frame, () =>
+                queue.Send(local, frame, () =>
                 {
                     if (transparent)
                     {
@@ -342,7 +370,7 @@ internal static class VideoExporter
                 }, transparent);
                 continue;
             }
-            queue.Send(i, frame);
+            queue.Send(local, frame);
         }
     }
 }

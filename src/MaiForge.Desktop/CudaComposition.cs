@@ -22,6 +22,17 @@ internal sealed record CudaComposition(VideoClip Clip, int First, int Limit, dou
         return sample.Clip == null ? null : new(clip, first, limit, sample.SourceTime);
     }
 
+    // The filter sees a local frame clock. Note drawing still receives
+    // absolute timeline indices, even after skipping cached parts.
+    public CudaComposition? Slice(int start, int count, int fps)
+    {
+        int lo = Math.Max(start, First), hi = Math.Min(start + count, Limit);
+        return lo >= hi ? null : this with
+        {
+            First = lo - start, Limit = hi - start, SourceTime = SourceTime + (lo - First) / (double)fps
+        };
+    }
+
     public void AddInput(List<string> args)
     {
         args.AddRange(["-noaccurate_seek", "-ss", SourceTime.ToString("0.######", CultureInfo.InvariantCulture),

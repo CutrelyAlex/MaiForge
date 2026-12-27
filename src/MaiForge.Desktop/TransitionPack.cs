@@ -13,6 +13,7 @@ internal sealed class TransitionPack
     private const int MaxBytes = 96 * 1024 * 1024;
     private sealed record Manifest(string Name, int Fps, int CutFrame);
     private readonly byte[][] _frames;
+    internal IReadOnlyList<byte[]> Frames => _frames;
     public string Name { get; }
     public int Fps { get; }
     public int CutFrame { get; }
