@@ -914,7 +914,6 @@
   "准备中": "Preparing",
   "分享": "Share",
   "剪贴板不可用，GIF 已保存。": "Could not copy the GIF. File saved.",
-  "加入队列": "Queue export",
   "区间无效或超出 WAV 文件大小限制。": "Invalid range or audio exceeds the WAV file size limit.",
   "取消任务并退出": "Cancel exports and quit",
   "同时输出 WAV": "Also export WAV",
@@ -922,7 +921,6 @@
   "复制选段为 GIF": "Copy range as GIF",
   "失败": "Failed",
   "导出任务": "Export queue",
-  "已加入导出队列": "Added to export queue",
   "已完成": "Complete",
   "开始": "Start",
   "当前选区": "Selection",
@@ -1097,7 +1095,6 @@
   "添加文件夹": "Add folders",
   "移除": "Remove",
   "缺少素材": "Missing media",
-  "请先选择来源和输出目录。": "Choose projects and an output folder.",
   "请至少选择一个难度。": "Select a difficulty.",
   "请至少选择一种格式。": "Select a format.",
   "输出名称冲突": "File name conflict",
@@ -1200,5 +1197,6 @@
   "目标已变化，请重新导出。": "The destination has changed. Export again.",
   "正在导出": "Exporting",
   "FFmpeg 已变化，请重新导出。": "FFmpeg has changed. Export again.",
-  "素材已变化，请重新导出。": "A source file changed. Export again."
+  "素材已变化，请重新导出。": "A source file changed. Export again.",
+  "请先添加来源工程。": "Add a source project first."
 }

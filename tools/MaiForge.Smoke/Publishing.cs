@@ -301,7 +301,7 @@ internal partial class Program
             await (Task)Call("CheckBatch", false)!;
             await Task.Delay(100);
             var items = Rows();
-            Check(items.Count == 18 && items.Count(r => r.Conflict) == 1 && items.Count(r => r.Ready) == 11 &&
+            Check(items.Count == 18 && items.Count(r => r.Existing != null) == 1 && items.Count(r => r.Ready) == 12 &&
                 items.Count(r => r.Failed) == 6 && items.Where(r => r.Root == At("Three") && r.Kind == ExportKind.Wav).All(r => r.Ready),
                 "per-format missing dependencies: " + string.Join(" / ", items.Select(r => r.Problem)));
             Check(pane.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 18, "complete manifest");
@@ -312,24 +312,27 @@ internal partial class Program
             var live = Get<SimaiDocumentEditor>("_editor");
             var seconds = Get<double>("_seconds");
             var dirty = live.IsDirty;
-            Call("QueueBatch");
+            var confirmBatch = (Task)Call("QueueBatch")!;
+            await Task.Delay(65);
+            Click(w.FindControl<Grid>("ModalLayer")!.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "覆盖"));
+            await confirmBatch;
             await queue.Idle.WaitAsync(TimeSpan.FromSeconds(30));
-            Check(items.Count(r => r.Job?.State == ExportState.Completed) == 10 && File.ReadAllText(existing) == "original" &&
-                File.ReadAllText(protectedPath) == "raced" && items.Count(r => r.Conflict) == 2, "independent queue and collision");
+            Check(items.Count(r => r.Job?.State == ExportState.Completed) == 11 && new FileInfo(existing).Length > 100 &&
+                File.ReadAllText(protectedPath) == "raced" && items.Count(r => r.Conflict) == 1, "independent queue and collision");
             var originalJobs = items.Where(r => r.Job != null).Select(r => r.Job!).ToArray();
             Wave("Two");
             File.WriteAllText(At("Three/.maiforge/project.json"), "{\"videoTrack\":{\"clips\":[]}}");
             await (Task)Call("CheckBatch", true)!;
             Check(Rows().Count(r => r.Ready) == 6, "rescan only repaired failures");
-            Call("QueueBatch");
+            await (Task)Call("QueueBatch")!;
             await queue.Idle.WaitAsync(TimeSpan.FromSeconds(30));
             await Task.Delay(100);
-            Check(Rows().Count(r => r.Job?.State == ExportState.Completed) == 16 &&
+            Check(Rows().Count(r => r.Job?.State == ExportState.Completed) == 17 &&
                 originalJobs.All(job => Rows().Any(r => r.Job == job)) && queue.Jobs.Count == 12, "summary beyond history limit");
             Check(Get<SimaiDocumentEditor>("_editor") == live && live.Document == doc && live.IsDirty == dirty &&
                 Get<double>("_seconds") == seconds && !Directory.Exists(At("out/.maiforge")), "editor isolation");
             snapshot("publish-results", scale);
-            Console.WriteLine("Batch: 3 folders, 2 difficulties, 18 items, 6 retried, 2 conflicts protected, editor unchanged");
+            Console.WriteLine("Batch: 3 folders, 2 difficulties, 18 items, 6 retried, one confirmed overwrite and one race protected, editor unchanged");
             Call("ResetBatch");
             // Make the first two renders fail after preflight. Both will roll
             // out of the 12-job flyout before the rest of the batch finishes.
@@ -347,13 +350,13 @@ internal partial class Program
             await (Task)Call("CheckBatch", false)!;
             Check(Rows().Count == 16 && Rows().All(r => r.Ready), "cover-only folders");
             File.Copy(At("transparent.png"), At("Cover0/bg.jpg"), true);
-            Call("QueueBatch");
+            await (Task)Call("QueueBatch")!;
             await queue.Idle.WaitAsync(TimeSpan.FromSeconds(15));
             Check(Rows().Count(r => r.Failed) == 2 && Rows().Take(2).All(r => r.Job is { Snapshot: null } &&
                 !queue.Jobs.Contains(r.Job)) && queue.Jobs.All(j => j.State == ExportState.Completed), "old failures retained");
             await (Task)Call("CheckBatch", true)!;
             Check(Rows().Count(r => r.Ready) == 2, "only failed jobs eligible");
-            Call("QueueBatch");
+            await (Task)Call("QueueBatch")!;
             await queue.Idle.WaitAsync(TimeSpan.FromSeconds(15));
             Check(Rows().All(r => r.Job?.State == ExportState.Completed), "failed render retried after eviction");
             Call("ResetBatch");

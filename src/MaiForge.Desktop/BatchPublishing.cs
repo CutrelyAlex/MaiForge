@@ -20,6 +20,7 @@ internal sealed class BatchItem(string root, string id, ExportKind? kind, string
     public ExportSnapshot? Source;
     public ExportJob? Job;
     public string? Problem;
+    public ExportFile? Existing;
     public bool Conflict;
     public bool NeedsTool;
     public bool Ready => Job == null && Problem == null && Source != null;
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
     private static async Task<List<BatchItem>> ScanPublication(BatchRequest request, Ffmpeg? tool,
         HashSet<string> occupied, CancellationToken token)
     {
-        if (!Directory.Exists(request.Output)) throw new DirectoryNotFoundException(request.Output);
+        if (File.Exists(request.Output)) throw new IOException(Tr("输出路径已被文件占用。") + " " + request.Output);
         var rows = new List<BatchItem>();
         if (tool?.Unchanged() != true) tool = null;
         foreach (var root in request.Roots)
@@ -185,9 +186,20 @@ public sealed partial class MainWindow
             catch (Exception ex) { rows.Add(new(root, "", null, "") { Problem = ex.Message }); }
         }
         // Never pick an arbitrary winner for a duplicate template.
+        var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (row.Source?.Audio is { } audio) sources.Add(audio.Path);
+            if (row.Source?.Image is { } image) sources.Add(image.Path);
+            if (row.Source?.Composition is { } pv) sources.UnionWith(pv.Files.Select(file => file.Path));
+        }
         foreach (var group in rows.Where(row => row.Path.Length != 0).GroupBy(row => row.Path, StringComparer.OrdinalIgnoreCase))
         {
-            if (group.Count() == 1 && !occupied.Contains(group.Key) && !Path.Exists(group.Key)) continue;
+            if (group.Count() == 1 && !occupied.Contains(group.Key) && !Directory.Exists(group.Key) && !sources.Contains(group.Key))
+            {
+                if (File.Exists(group.Key)) group.First().Existing = ExportFile.Capture(group.Key);
+                continue;
+            }
             foreach (var row in group)
             {
                 row.Conflict = true;

@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 {
     private readonly List<string> _batchFolders = [];
     private readonly HashSet<string> _batchDifficulties = [];
-    private string? _batchOutput;
+    private string _batchOutput = OutputDirectory;
     private string _batchTemplate = "{folder} - {difficulty}";
     private string _batchFrame = "0";
     private bool _batchMode, _batchAll = true, _batchVideo = true, _batchCover;
@@ -51,8 +51,8 @@ public sealed partial class MainWindow
 
     private BatchRequest BatchSettings()
     {
-        if (_batchFolders.Count == 0 || _batchOutput == null)
-            throw new InvalidOperationException(Tr("请先选择来源和输出目录。"));
+        if (_batchFolders.Count == 0)
+            throw new InvalidOperationException(Tr("请先添加来源工程。"));
         if (!_batchAll && _batchDifficulties.Count == 0) throw new InvalidOperationException(Tr("请至少选择一个难度。"));
         if (!_batchVideo && !_batchCover && !_alsoWave) throw new InvalidOperationException(Tr("请至少选择一种格式。"));
         if (_batchVideo && _badRate) throw new InvalidOperationException(Tr("请检查输出码率或体积。"));
@@ -105,7 +105,7 @@ public sealed partial class MainWindow
             if (!_components.Checked && !_components.Busy) await _components.Scan();
             token.ThrowIfCancellationRequested();
             var tool = _components.Active;
-            var occupied = _exports.Jobs.Where(j => j.Active).SelectMany(j => j.Paths).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var occupied = _exports.Jobs.Where(j => j.Active).SelectMany(j => j.Outputs).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var scanned = await Task.Run(() => ScanPublication(request, tool, occupied, token), token);
             token.ThrowIfCancellationRequested();
             if (retry)
@@ -144,9 +144,10 @@ public sealed partial class MainWindow
         }
     }
 
-    private void QueueBatch()
+    private async Task QueueBatch()
     {
         if (_batchStop != null || _batchStarted || _batchSkin == null) return;
+        await ConfirmOverwrite(_batchRows.Where(row => row.Ready && row.Existing != null).Select(row => row.Existing!).ToArray());
         _batchStarted = _batchAdding = true;
         try
         {
@@ -157,7 +158,10 @@ public sealed partial class MainWindow
                 row.Source = null;
                 try
                 {
-                    var job = new ExportJob(snapshot, options, row.Path);
+                    var job = new ExportJob(snapshot, options, row.Path)
+                    {
+                        Replacements = row.Existing == null ? [] : [row.Existing]
+                    };
                     _exports.Add(job);
                     row.Job = job;
                     _batchJobs.Add(job);
@@ -208,7 +212,7 @@ public sealed partial class MainWindow
             layout.Children.Add(list);
             var summary = Label("", 12);
             var back = Btn(Tr("返回设置"), ResetBatch);
-            var add = Btn(Tr("加入队列"), QueueBatch, true);
+            var add = Btn(Tr("导出"), () => Run(QueueBatch), true);
             var retry = Btn(Tr("仅重试失败"), () => _ = CheckBatch(true), true);
             var components = Btn(Tr("组件"), () => Run(() => ShowPreferences(3)));
             components.IsVisible = _batchRows.Any(row => row.NeedsTool);
@@ -316,7 +320,7 @@ public sealed partial class MainWindow
         });
         body.Children.Add(Pair(tokens, insert, "*,Auto"));
         var destinationBox = new TextBox { Text = _batchOutput, IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12 };
-        destinationBox.CaretIndex = _batchOutput?.Length ?? 0;
+        destinationBox.CaretIndex = _batchOutput.Length;
         ToolTip.SetTip(destinationBox, _batchOutput);
         var output = Btn(Tr("输出目录"), () => Run(async () =>
         {
@@ -364,8 +368,8 @@ public sealed partial class MainWindow
             Path.GetFileName(row.Path);
         name.TextWrapping = TextWrapping.Wrap;
         string? error = row.Problem ?? row.Job?.Error;
-        string state = row.Conflict ? Tr("跳过") : row.Failed ? Tr("失败") : row.Job == null ? Tr("已就绪") :
-            row.Active ? Tr("已加入导出队列") : JobText(row.Job);
+        string state = row.Conflict ? Tr("跳过") : row.Failed ? Tr("失败") : row.Job == null ?
+            (row.Existing == null ? Tr("已就绪") : Tr("覆盖")) : JobText(row.Job);
         status.Text = state + "   ·   " + (error ?? Path.GetFileName(row.Root));
         status.MaxLines = 2;
         status.TextTrimming = TextTrimming.CharacterEllipsis;
