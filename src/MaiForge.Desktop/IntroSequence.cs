@@ -43,6 +43,37 @@ internal readonly record struct ClockCues(int Count, double Bpm)
         if (bpm <= 0) bpm = (double)(doc.WholeBpm ?? 0);
         return bpm > 0 ? new(doc.ClockCount > 0 ? doc.ClockCount : 4, bpm) : default;
     }
+
+    // Count backwards from the first music sample. Rounding each beat
+    // separately avoids accumulated drift at fractional tempos.
+    private long BeforeStart(int beat) => (long)Math.Round(beat * 60d * AudioTrack.Rate / Bpm);
+
+    public int Fitting(long leadSamples)
+    {
+        if (leadSamples <= 0 || Bpm <= 0) return 0;
+        int count = Count;
+        while (count > 0 && BeforeStart(count) > leadSamples) --count;
+        return count;
+    }
+
+    // The caller supplies only the countdown part of the buffer. A seek
+    // inside a tick resumes its tail, and no sample can spill into the song.
+    public void Render(Span<short> stereo, long untilStart, long leadSamples, float master)
+    {
+        stereo.Clear();
+        if (Count == 0 || master <= 0 || untilStart <= 0) return;
+        var tick = LocalMedia.Clock;
+        for (int i = Fitting(leadSamples); i > 0; --i)
+        {
+            long offset = (untilStart - BeforeStart(i)) * 2;
+            if (offset >= stereo.Length) break;
+            if (offset <= -tick.Length) continue;
+            int src = Math.Max(0, -(int)offset), dst = Math.Max(0, (int)offset);
+            int length = Math.Min(stereo.Length - dst, tick.Length - src);
+            for (int j = 0; j < length; ++j)
+                stereo[dst + j] = (short)Math.Clamp(stereo[dst + j] + tick[src + j] * master, short.MinValue, short.MaxValue);
+        }
+    }
 }
 
 // The reference clock is MiaCode's IntroConfig.h at 60 fps. Transport, WAV,

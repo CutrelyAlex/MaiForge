@@ -122,13 +122,13 @@ internal sealed class Transport : IDisposable
     {
         // A clean music stem is already PCM. Copy it by block, padding the
         // portion outside the track with silence without synthesizing cues.
-        bool original = cues.Count == 0 && levels is { Master: 1, Music: 1, Notes: 0, Answer: 0 };
-        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime, cues);
+        bool original = levels is { Master: 1, Music: 1, Notes: 0, Answer: 0 };
+        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
         using var writer = new WaveFileWriter(path, mixer?.WaveFormat ?? new WaveFormat(AudioTrack.Rate, 16, 2));
         var block = new byte[AudioTrack.Rate * 4];
         long length = (long)Math.Round(intro * AudioTrack.Rate);
-        long silent = (long)Math.Round(lead.Duration * AudioTrack.Rate);
-        if ((length + silent + range.Samples) * 4 + 64 > uint.MaxValue) throw new IOException(Tr("区间无效或超出 WAV 文件大小限制。"));
+        long leadSamples = (long)Math.Round(lead.Duration * AudioTrack.Rate);
+        if ((length + leadSamples + range.Samples) * 4 + 64 > uint.MaxValue) throw new IOException(Tr("区间无效或超出 WAV 文件大小限制。"));
         if (intro > 0)
         {
             for (long i = 0; i < length; i += AudioTrack.Rate)
@@ -140,11 +140,12 @@ internal sealed class Transport : IDisposable
                 writer.Write(block, 0, count * 4);
             }
         }
-        if (silent > 0)
+        for (long left = leadSamples; left > 0; left -= AudioTrack.Rate)
         {
-            Array.Clear(block);
-            for (long i = 0; i < silent; i += AudioTrack.Rate)
-                writer.Write(block, 0, (int)Math.Min(AudioTrack.Rate, silent - i) * 4);
+            token.ThrowIfCancellationRequested();
+            int bytes = (int)Math.Min(AudioTrack.Rate, left) * 4;
+            cues.Render(MemoryMarshal.Cast<byte, short>(block.AsSpan(0, bytes)), left, leadSamples, levels.Master);
+            writer.Write(block, 0, bytes);
         }
         long frames = range.Samples;
         progress?.Invoke(0);
@@ -169,7 +170,7 @@ internal sealed class Transport : IDisposable
         }
     }
 
-    private sealed class PreviewStream : IWaveProvider
+    internal sealed class PreviewStream : IWaveProvider
     {
         public WaveFormat WaveFormat { get; } = new(AudioTrack.Rate, 16, 2);
         private readonly byte[] _data;
@@ -180,6 +181,7 @@ internal sealed class Transport : IDisposable
         public IntroSequence Intro { get; init; }
         public long MainStart { get; init; }
         public long LeadSamples { get; init; }
+        private readonly ClockCues _countIn;
         private readonly long[] _beats;
         private readonly SoundVoices _voices;
         private readonly double _from, _to;
@@ -208,11 +210,7 @@ internal sealed class Transport : IDisposable
                     hits.Add(frame);
                 }
             }
-            else if (cues.Count > 0 && cues.Bpm > 0)
-            {
-                for (int i = 0; i < cues.Count; ++i)
-                    hits.Add((long)Math.Round(i * 60d * AudioTrack.Rate / cues.Bpm));
-            }
+            _countIn = cues;
             _beats = hits.ToArray();
             SeekEvents();
         }
@@ -245,13 +243,15 @@ internal sealed class Transport : IDisposable
             {
                 int frames = (int)Math.Min(dest.Length / 2, MainStart - _sample);
                 var preRoll = dest[..(frames * 2)];
-                preRoll.Clear();
                 long untilLead = MainStart - LeadSamples - (long)_sample;
-                if (Intro.Duration > 0 && untilLead > 0)
+                int introFrames = (int)Math.Clamp(untilLead, 0, frames);
+                if (introFrames > 0)
                 {
                     long offsetFrames = (long)Math.Round(Intro.Duration * AudioTrack.Rate) - untilLead;
-                    Intro.Audio(source, preRoll[..((int)Math.Min(frames, untilLead) * 2)], offsetFrames, Levels);
+                    Intro.Audio(source, preRoll[..(introFrames * 2)], offsetFrames, Levels);
                 }
+                if (frames > introFrames)
+                    _countIn.Render(preRoll[(introFrames * 2)..], MainStart - (long)_sample - introFrames, LeadSamples, Levels.Master);
                 dest = dest[(frames * 2)..];
                 _sample += frames;
                 if (_sample >= MainStart) SeekEvents();

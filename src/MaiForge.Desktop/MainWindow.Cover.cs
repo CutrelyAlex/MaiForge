@@ -520,7 +520,7 @@ public sealed partial class MainWindow
         var timing = Pair(lead, Pair(seconds, Label("s"), "Auto,Auto"), "*,Auto");
         var freeze = CoverCheck(Tr("起点定格") + "  1.5 s", _freezeStart, v => { _freezeStart = v; UpdateOpening(); });
         var clock = CoverCheck(Tr("开场数拍"), _countBeats, value => { _countBeats = value; UpdateOpening(); });
-        ToolTip.SetTip(clock, Tr("按初始 BPM 数拍，未指定 clock_count 时默认四拍。"));
+        ToolTip.SetTip(clock, Tr("在倒数内按初始 BPM 数拍，默认四拍。倒数较短时只播放能容纳的拍数。"));
         body.Children.Add(timing);
         body.Children.Add(clock);
         body.Children.Add(freeze);
@@ -533,8 +533,12 @@ public sealed partial class MainWindow
             seconds.IsEnabled = _leadIn;
             freeze.IsVisible = !whole;
             var cues = ClockCues.For(Doc, Chart);
-            clock.IsEnabled = cues.Count > 0;
-            ((TextBlock)clock.Children[0]).Text = Tr("开场数拍") + $"  {cues.Count}  ·  {cues.Bpm:0.##} BPM";
+            int fits = cues.Fitting((long)Math.Round(WholeLead.Duration * AudioTrack.Rate));
+            clock.IsEnabled = _leadIn && (BatchVideo || fits > 0);
+            ((CheckBox)clock.Children[1]).IsChecked = _countBeats && clock.IsEnabled;
+            string count = fits == cues.Count ? $"{fits}" : $"{fits}/{cues.Count}";
+            ((TextBlock)clock.Children[0]).Text = Tr("开场数拍") +
+                (BatchVideo || !_leadIn ? "" : $"  {count}  ·  {cues.Bpm:0.##} BPM");
         };
     }
 }

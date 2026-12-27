@@ -10,6 +10,10 @@
 
 [上游第三方声明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/THIRD_PARTY_NOTICES.md) 记录了这些素材随其非商业项目分发的情况。图片权利归各自权利人所有，未核实独立再分发许可，亦不包含在本项目代码的 GPL 授权中。
 
+## 开场数拍
+
+`Audio/clock.wav` 使用 [Team-MiaCode/MiaCode 的数拍音效](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/assets/SFX/clock.wav)，保留源文件。[上游声明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/THIRD_PARTY_NOTICES.md) 说明该音效随其非商业项目分发，未注明独立再分发许可。原权利人保留权利，不属于本项目代码的 GPL 授权范围。
+
 ## 经典片头音效
 
 `Audio/track_start.wav` 来自 [Team-MiaCode/MiaCode 的 track_start.wav](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/src/intro/audio/track_start.wav)，仅转换为 48 kHz 双声道 16 位 PCM，保留原速与尾音。[上游第三方声明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/THIRD_PARTY_NOTICES.md) 将音效列为随非商业项目分发的素材，未注明独立再分发许可。权利归原权利人所有，不包含在本项目代码的 GPL 授权中。

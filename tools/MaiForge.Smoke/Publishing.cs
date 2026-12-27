@@ -112,12 +112,38 @@ internal partial class Program
             {
                 var data = new byte[reader.Length];
                 reader.ReadExactly(data);
-                Check(data.Length == 4 * 192000 && !data.AsSpan(0, 384000).ContainsAnyExcept((byte)0), "silent countdown");
-                for (int i = 0; i <= 4; i++)
-                {
-                    int offset = 384000 + (int)Math.Round(i * 60.0 / 168 * 48000) * 4;
-                    Check(data.AsSpan(offset, 1000).ContainsAnyExcept((byte)0) == (i < 4), "clock cue " + i);
-                }
+                var tick = System.Runtime.InteropServices.MemoryMarshal.AsBytes(LocalMedia.Clock).ToArray();
+                Check(tick.Length == 36208 && tick.Any(b => b != 0), "stereo clock sample");
+                var expected = new byte[4 * 192000];
+                for (int i = 1; i <= 4; i++)
+                    tick.CopyTo(expected, 384000 - (int)Math.Round(i * 60.0 / 168 * 48000) * 4);
+                Check(data.AsSpan().SequenceEqual(expected), "count-in before zero only, including block boundaries");
+                Check(ticks.Fitting(48000) == 2 && ticks.Fitting(0) == 0 &&
+                    new ClockCues(4, 120).Fitting(96000) == 4, "fit beats without changing the lead length");
+
+                var audition = new Transport.PreviewStream(null, doc.Difficulties[0], -2, 1, ExportRange.Original,
+                    false, 0, 0, 0, MaiForge.Core.TimeSignature.CommonTime, ticks) { LeadSamples = 96000 };
+                var auditionBytes = new byte[data.Length];
+                for (int at = 0; at < auditionBytes.Length; at += 4092)
+                    audition.Read(auditionBytes, at, Math.Min(4092, auditionBytes.Length - at));
+                Check(auditionBytes.AsSpan().SequenceEqual(data), "live count-in matches WAV through song start");
+                var seekTick = new Transport.PreviewStream(null, doc.Difficulties[0], -.33, 1, ExportRange.Original,
+                    false, 0, 0, 0, MaiForge.Core.TimeSignature.CommonTime, ticks) { LeadSamples = 96000 };
+                seekTick.Read(auditionBytes, 0, 8192);
+                Check(auditionBytes.AsSpan(0, 8192).SequenceEqual(data.AsSpan(384000 - 15840 * 4, 8192)), "seek inside clock sample");
+            }
+            Transport.WriteRange(At("short.wav"), audio, doc.Difficulties[0], new(0, .5), ExportRange.Original, default,
+                intro: IntroSequence.Classic, lead: new(.5, false), cues: ticks);
+            using (var shortWave = new WaveFileReader(At("short.wav")))
+            {
+                shortWave.Position = shortWave.Length - 192000;
+                var tail = new byte[192000];
+                shortWave.ReadExactly(tail);
+                var expected = new byte[192000];
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(LocalMedia.Clock).CopyTo(
+                    expected.AsSpan(96000 - (int)Math.Round(60d / 168 * 48000) * 4));
+                pcm.AsSpan(0, 96000).CopyTo(expected.AsSpan(96000));
+                Check(tail.AsSpan().SequenceEqual(expected), "intro, one fitting tick, sample-exact start of original audio");
             }
             var card = MainWindow.MakeCard(design, doc, doc.Difficulties[0]);
             Check(card is { Deluxe: true, Designer: "天気雨", Bpm: "168", Level: "13+" }, "card metadata");
