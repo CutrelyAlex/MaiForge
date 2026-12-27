@@ -27,6 +27,37 @@ internal partial class Program
         var both = MuriAnalysis.Run(head, true, true);
         Check(both.Issues is [{ Actual: not null, Candidate: not null }], "two sources, one issue");
         Check(MuriAnalysis.Run(Parse("4h[4:2],,4"), true, false).Issues is [{ Kind: MuriKind.叠键 }], "overlap");
+        const string shared = "5-8[4:1]*>8[4:1]";
+        var stacked = Parse("5-8[4:1]/5>8[4:1]");
+        Check(stacked.Chart.Notes.Count == 2 && MuriAnalysis.Run(stacked, true, true).Issues is
+            [{ Kind: MuriKind.叠键, Pad: "A5", Candidate: not null, Actual: not null }], "explicit slash keeps both heads");
+        var fork = Parse(shared);
+        Check(fork.Notes is [{ Each: false, SlideEach: true, Note.Branches.Count: 2 }] &&
+            fork.Impacts.Count(i => i.Time == 0) == 1, "one non-each head with two paths");
+        var starHead = fork.Notes.Single();
+        Check(Playfield.Variant(starHead) == "" && starHead.Routes.All(r => Playfield.PathVariant(starHead, r) == "_each"),
+            "plain double star, both trails yellow");
+        Check(Parse(shared + "/1").Notes.All(v => v.Each), "a separate tap makes the shared head yellow");
+        Check(Parse("5-8[4:1]/1").Notes[0] is { Each: true, SlideEach: false }, "one trail stays plain with a tap");
+        Check(Parse("5w1[4:1]").Notes.Single() is { SlideEach: false, Routes.Count: 3 } &&
+            Parse("5-8[4:1]-3[4:1]").Notes.Single() is { SlideEach: false, Routes.Count: 2 },
+            "a fan and a chain each count as one trail");
+        var mixed = Parse("5-8[4:1]b*w1[4:1]").Notes.Single();
+        Check(Playfield.PathVariant(mixed, mixed.Routes[0]) == "_break" &&
+            mixed.Routes.Skip(1).All(r => Playfield.PathVariant(mixed, r) == "_each"),
+            "break applies to its branch only");
+        Check(MuriAnalysis.Run(fork, true, false).Issues.Length == 0, "one static press for a shared star");
+        var moving = MuriAnalysis.Run(fork, false, true);
+        Check(moving.Issues.Length == 0 && moving.Progress.Count == 2, "one dynamic press, both routes judged");
+        Check(MuriAnalysis.Run(Parse(shared + "/5"), true, true).Issues is [{ Kind: MuriKind.叠键 }],
+            "a real tap still overlaps the shared head once");
+        Check(MuriAnalysis.Run(Parse(shared + ",,,,1"), true, true).Issues is [{ Kind: MuriKind.多押, Hands: 3 }],
+            "shared head still needs both hands during travel");
+        Check(MuriAnalysis.Run(Parse(shared + ",,,,,,,,8"), true, true).Issues is
+            [{ Kind: MuriKind.撞尾 }, { Kind: MuriKind.撞尾 }], "both tail collisions still checked");
+        Check(MuriAnalysis.Run(Parse("5-8[4:1]`5>8[4:1]"), true, true).Issues is [{ Kind: MuriKind.叠键 }],
+            "staggered heads are independent");
+        Check(MuriAnalysis.Run(Parse("5-8[4:1]/5?>8[4:1]"), true, true).Issues.Length == 0, "no press for a headless slide");
         var tailChart = Parse("1-5[4:1],,,,,,,,5");
         var tailSample = MuriAnalysis.Run(tailChart, true, true);
         Check(MuriAnalysis.Run(tailChart, true, false).Issues is [{ Severe: true, Actual: null }],

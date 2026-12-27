@@ -230,10 +230,12 @@ internal sealed class Scene(SimaiDifficulty chart)
                     first = segment.Path[^1] - '0';
                 }
             }
-            var simultaneous = groups[n.Beat].Where(x => x.Stagger == 0 && x.Id != n.Id && Notation.Zone(x) != Notation.Zone(n));
+            var simultaneous = groups[n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id);
             bool each = n.Stagger == 0 && !flags.HasFlag(NoteFlags.Headless) &&
-                simultaneous.Any(x => !Notation.Flags(x.Token).HasFlag(NoteFlags.Headless));
-            bool slideEach = n.Stagger == 0 && routes.Count != 0 && simultaneous.Any(Notation.IsSlide);
+                simultaneous.Any(x => Notation.Zone(x) != Notation.Zone(n) && !Notation.Flags(x.Token).HasFlag(NoteFlags.Headless));
+            // A shared head is one press with multiple trails. A chain's segments
+            // and a single Wi-Fi's three lanes still form just one trail.
+            bool slideEach = n.Branches.Count > 1 || n.Branches.Count == 1 && simultaneous.Any(Notation.IsSlide);
             return new VisualNote(n, flags, each, slideEach, routes);
         }).ToArray();
     }
