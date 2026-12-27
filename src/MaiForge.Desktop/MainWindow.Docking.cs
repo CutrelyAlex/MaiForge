@@ -13,8 +13,11 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Pane { Inspector, Board, Simai, Timeline, Output }
-    private enum Toolbar { Floating, Left, Right }
+    private enum Pane { Inspector, Board, Simai, Timeline, Output, Tools }
+    private enum Toolbar { Floating, Left, Right, BoardTop, WindowTop, WindowBottom, AfterLeft, BeforeRight }
+    private bool VerticalTools => _toolbar is Toolbar.Left or Toolbar.Right or Toolbar.AfterLeft or Toolbar.BeforeRight;
+    private bool BoardTools => _toolbar is Toolbar.Floating or Toolbar.BoardTop;
+    private bool WindowTools => _toolbar is Toolbar.WindowTop or Toolbar.WindowBottom;
     private sealed record PanePlacement(Pane Pane, int X, int Y, double Width, double Height);
     private sealed record DockState(Pane[] Order, bool TimelineTop, bool OutputRight, double OutputWidth,
         Toolbar Toolbar, PanePlacement[] Windows);
@@ -32,13 +35,13 @@ public sealed partial class MainWindow
     private Control ContentOf(Pane pane) => pane switch
     {
         Pane.Inspector => InspectorPane, Pane.Board => PlayfieldPane, Pane.Simai => CodePane,
-        Pane.Timeline => TimelineHost, _ => ExportHost
+        Pane.Timeline => TimelineHost, Pane.Tools => ToolsPane, _ => ExportHost
     };
 
     private static string PaneName(Pane pane) => pane switch
     {
         Pane.Inspector => Tr("工程与属性"), Pane.Board => Tr("圆盘"), Pane.Simai => Tr("Simai 编辑页"),
-        Pane.Timeline => Tr("时间轴"), _ => Tr("输出设置")
+        Pane.Timeline => Tr("时间轴"), Pane.Tools => Tr("快捷工具栏"), _ => Tr("输出设置")
     };
 
     private IInputElement? WorkspaceFocus() =>
@@ -54,6 +57,7 @@ public sealed partial class MainWindow
         _grips.Add(Pane.Simai, CodeGrip);
         _grips.Add(Pane.Timeline, TimelineGrip);
         _grips.Add(Pane.Output, ExportGrip);
+        _grips.Add(Pane.Tools, ToolGrip);
         foreach (var (pane, grip) in _grips)
         {
             grip.Child = new PathIcon
@@ -92,7 +96,7 @@ public sealed partial class MainWindow
         PlayfieldPane.SizeChanged += (_, _) => FitTools();
         ToolScroll.PointerWheelChanged += (_, e) =>
         {
-            if (_toolbar != Toolbar.Floating || ToolScroll.Extent.Width <= ToolScroll.Viewport.Width || e.Delta.Y == 0) return;
+            if (VerticalTools || ToolScroll.Extent.Width <= ToolScroll.Viewport.Width || e.Delta.Y == 0) return;
             ToolScroll.Offset = new Vector(ToolScroll.Offset.X - 32 * e.Delta.Y, 0);
             e.Handled = true;
         };
@@ -111,12 +115,22 @@ public sealed partial class MainWindow
         menu.Items.Add(new Separator());
         var bar = new MenuItem { Header = Tr("快捷工具栏") };
         _toolbarChecks.Clear();
-        foreach (var (mode, label) in new[] { (Toolbar.Floating, Tr("悬浮横排")), (Toolbar.Left, Tr("固定在左侧")), (Toolbar.Right, Tr("固定在右侧")) })
+        foreach (var (mode, label) in new[] {
+            (Toolbar.Floating, Tr("横排 · 圆盘下方")), (Toolbar.Left, Tr("竖排 · 窗口左侧")), (Toolbar.Right, Tr("竖排 · 窗口右侧")),
+            (Toolbar.BoardTop, Tr("横排 · 圆盘上方")), (Toolbar.WindowTop, Tr("横排 · 窗口上方")),
+            (Toolbar.WindowBottom, Tr("横排 · 窗口下方")), (Toolbar.AfterLeft, Tr("竖排 · 左栏右侧")),
+            (Toolbar.BeforeRight, Tr("竖排 · 右栏左侧")) })
         {
             var item = CheckMenuItem(label, out var check);
             _toolbarChecks.Add(check);
             check.IsVisible = _toolbar == mode;
-            item.Click += (_, _) => SetToolbar(mode);
+            item.Click += (_, _) =>
+            {
+                _placements.Remove(Pane.Tools);
+                Reattach(Pane.Tools);
+                SetToolbar(mode);
+                ApplyPanels();
+            };
             bar.Items.Add(item);
         }
         menu.Items.Add(bar);
@@ -143,11 +157,26 @@ public sealed partial class MainWindow
     private void SetToolbar(Toolbar mode)
     {
         _toolbar = mode;
-        bool horizontal = mode == Toolbar.Floating;
-        ToolGrid.ColumnDefinitions = new ColumnDefinitions(horizontal ? "*,Auto" : "*");
-        ToolGrid.RowDefinitions = new RowDefinitions(horizontal ? "*" : "*,Auto");
-        Grid.SetColumn(Locks, horizontal ? 1 : 0);
-        Grid.SetRow(Locks, horizontal ? 0 : 1);
+        bool horizontal = !VerticalTools;
+        var home = Home(Pane.Tools);
+        if (ToolsPane.Parent is Grid old && old != home)
+        {
+            old.Children.Remove(ToolsPane);
+            home.Children.Add(ToolsPane);
+        }
+        ToolGrid.ColumnDefinitions = new ColumnDefinitions(horizontal ? "Auto,*,Auto" : "*");
+        ToolGrid.RowDefinitions = new RowDefinitions(horizontal ? "*" : "Auto,*,Auto");
+        Grid.SetColumn(ToolScroll, horizontal ? 1 : 0);
+        Grid.SetRow(ToolScroll, horizontal ? 0 : 1);
+        Grid.SetColumn(Locks, horizontal ? 2 : 0);
+        Grid.SetRow(Locks, horizontal ? 0 : 2);
+        ToolGrip.Height = horizontal ? 26 : 17;
+        ToolGrip.Width = horizontal ? 19 : 32;
+        ToolGrip.Child!.RenderTransform = horizontal ? null : new RotateTransform(90);
+        Grid.SetColumn(ToolsPane, mode switch { Toolbar.Right => 6, Toolbar.AfterLeft => 2, Toolbar.BeforeRight => 4, _ => 0 });
+        Grid.SetRow(ToolsPane, WindowTools ? 2 : 0);
+        Grid.SetRowSpan(ToolsPane, WindowTools ? 4 : 1);
+        ToolsPane.Margin = horizontal ? new Thickness(4) : new Thickness(1, 0);
         Rail.Orientation = Locks.Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical;
         ToolRule.Width = horizontal ? 1 : 25;
         ToolRule.Height = horizontal ? 22 : 1;
@@ -155,9 +184,9 @@ public sealed partial class MainWindow
         ToolScroll.HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         ToolScroll.VerticalScrollBarVisibility = horizontal ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         ToolScroll.Offset = default;
-        ToolsPane.HorizontalAlignment = horizontal ? HorizontalAlignment.Center :
-            mode == Toolbar.Left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        ToolsPane.VerticalAlignment = horizontal ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+        ToolsPane.HorizontalAlignment = HorizontalAlignment.Center;
+        ToolsPane.VerticalAlignment = mode is Toolbar.BoardTop or Toolbar.WindowTop ? VerticalAlignment.Top :
+            horizontal ? VerticalAlignment.Bottom : VerticalAlignment.Center;
         for (int i = 0; i < _toolbarChecks.Count; i++) _toolbarChecks[i].IsVisible = (int)mode == i;
         FitTools();
     }
@@ -169,17 +198,20 @@ public sealed partial class MainWindow
             Field.Margin = default;
             return;
         }
-        bool horizontal = _toolbar == Toolbar.Floating;
-        double width = PlayfieldPane.Bounds.Width, height = PlayfieldPane.Bounds.Height;
-        double size = horizontal ? Math.Clamp(Math.Floor((width - 42) / 11), 27, 36) : 36;
-        double buttonHeight = horizontal ? 29 : Math.Clamp(Math.Floor((height - 45) / 11), 26, 32);
+        bool horizontal = !VerticalTools;
+        bool detached = _floating.TryGetValue(Pane.Tools, out var host);
+        double width = detached ? host!.Bounds.Width : WindowTools ? Bounds.Width : PlayfieldPane.Bounds.Width;
+        double height = detached ? host!.Bounds.Height : Workspace.Bounds.Height;
+        double size = horizontal ? Math.Clamp(Math.Floor((width - 60) / 11), 26, 36) : 34;
+        double buttonHeight = horizontal ? 29 : Math.Clamp(Math.Floor((height - 49) / 11), 23, 32);
         foreach (var button in _buttons) { button.Width = size; button.Height = buttonHeight; }
         BreakLock.Width = ExLock.Width = size;
         BreakLock.Height = ExLock.Height = buttonHeight;
-        double bottom = horizontal ? (width < 342 ? 60 : 46) : 0;
-        double left = _toolbar == Toolbar.Left ? 52 : 0, right = _toolbar == Toolbar.Right ? 52 : 0;
-        Field.Margin = new Thickness(left, 0, right, bottom);
-        Overlay.Margin = new Thickness(left + 7, 6, right + 7, horizontal && width < 795 ? bottom + 3 : 6);
+        double pad = BoardTools && !detached ? (width < 350 ? 60 : 46) : 0;
+        double top = _toolbar == Toolbar.BoardTop ? pad : 0;
+        double bottom = _toolbar == Toolbar.Floating ? pad : 0;
+        Field.Margin = new Thickness(0, top, 0, bottom);
+        Overlay.Margin = new Thickness(7, top + 6, 7, width < 795 ? bottom + 3 : 6);
     }
 
     private void WireResize(Border handle, int side)
@@ -229,11 +261,16 @@ public sealed partial class MainWindow
         int trackRow = top ? 2 : 5, editorRow = top ? 5 : 2;
         Grid.SetRow(Workspace, editorRow);
         Grid.SetRow(TimelineHost, trackRow);
-        Workspace.Margin = _full ? default : new Thickness(9, top ? 0 : 7, 9, 0);
-        TimelineHost.Margin = floatingTrack ? default : new Thickness(9, top ? 7 : 0, 9, 0);
+        bool dockTools = ToolsPane.IsVisible && !_floating.ContainsKey(Pane.Tools);
+        double header = dockTools && _toolbar == Toolbar.WindowTop ? 47 : 0;
+        double footer = dockTools && _toolbar == Toolbar.WindowBottom ? 47 : 0;
+        bool trackLast = !top && !floatingTrack;
+        double trackPadding = top ? header : trackLast ? footer : 0;
+        Workspace.Margin = _full ? default : new Thickness(9, top ? 0 : header + 7, 9, trackLast ? 0 : footer);
+        TimelineHost.Margin = floatingTrack ? default : new Thickness(9, top ? header + 7 : 0, 9, trackLast ? footer : 0);
         BottomSplit.IsVisible = timeline && !floatingTrack;
         double height = Math.Clamp(_trackHeight, 130, Math.Max(130, Bounds.Height - 356));
-        double trackSize = strip ? 106 : OutputView || floatingTrack ? 0 : 41 + (timeline ? height : 0) + (top ? 7 : 0);
+        double trackSize = strip ? 106 : OutputView || floatingTrack ? 0 : 41 + (timeline ? height : 0) + (top ? 7 : 0) + trackPadding;
         var rows = Layout.RowDefinitions;
         rows[editorRow].Height = GridLength.Star;
         rows[trackRow].Height = new GridLength(trackSize);
@@ -260,7 +297,8 @@ public sealed partial class MainWindow
         double Size(int slot, double desired) => slots[slot] == null ? 0 :
             Math.Max(Minimum(slots[slot]), OutputView ? _exportWidth : desired);
         double left = Size(0, _leftWidth), right = Size(2, _rightWidth);
-        double available = Math.Max(0, Bounds.Width - 18 - (left > 0 ? 8 : 0) - (right > 0 ? 8 : 0)
+        double rail = dockTools && VerticalTools ? 54 : 0;
+        double available = Math.Max(0, Bounds.Width - 18 - rail - (left > 0 ? 8 : 0) - (right > 0 ? 8 : 0)
             - Math.Max(Minimum(slots[1]), 280));
         if (left + right > available)
         {
@@ -273,9 +311,14 @@ public sealed partial class MainWindow
         for (int i = 0; i < 3; i++)
             if (slots[i] is Pane pane) Grid.SetColumn(ContentOf(pane), i * 2 + 1);
         var columns = Workspace.ColumnDefinitions;
+        columns[0].Width = new GridLength(_toolbar == Toolbar.Left ? rail : 0);
+        columns[6].Width = new GridLength(_toolbar == Toolbar.Right ? rail : 0);
         columns[1].Width = new GridLength(left);
-        columns[2].Width = new GridLength(left > 0 ? 8 : 0);
-        columns[4].Width = new GridLength(right > 0 ? 8 : 0);
+        columns[2].Width = new GridLength((left > 0 ? 8 : 0) + (_toolbar == Toolbar.AfterLeft ? rail : 0));
+        columns[4].Width = new GridLength((right > 0 ? 8 : 0) + (_toolbar == Toolbar.BeforeRight ? rail : 0));
+        LeftSplit.Width = RightSplit.Width = 8;
+        LeftSplit.HorizontalAlignment = HorizontalAlignment.Left;
+        RightSplit.HorizontalAlignment = HorizontalAlignment.Right;
         columns[5].Width = new GridLength(right);
         LeftSplit.IsVisible = left > 0;
         RightSplit.IsVisible = right > 0;
@@ -321,6 +364,11 @@ public sealed partial class MainWindow
     private void Detach(Pane pane, PixelPoint position)
     {
         var bounds = ContentOf(pane).Bounds;
+        if (pane == Pane.Tools)
+        {
+            _placements[pane] = new(pane, position.X, position.Y, VerticalTools ? 68 : 482, VerticalTools ? 430 : 56);
+            return;
+        }
         _placements[pane] = new(pane, position.X, position.Y,
             Math.Max(pane == Pane.Timeline ? 920 : 335, bounds.Width),
             Math.Max(pane == Pane.Timeline ? 245 : 400, bounds.Height));
@@ -332,7 +380,11 @@ public sealed partial class MainWindow
             _placements[pane] = new(pane, win.Position.X, win.Position.Y, win.Bounds.Width, win.Bounds.Height);
     }
 
-    private Grid Home(Pane pane) => pane == Pane.Timeline ? Layout : Workspace;
+    private Grid Home(Pane pane) => pane switch
+    {
+        Pane.Timeline => Layout, Pane.Tools when BoardTools => BoardGrid,
+        Pane.Tools when WindowTools => Layout, _ => Workspace
+    };
 
     private void Float(Pane pane)
     {
@@ -342,6 +394,7 @@ public sealed partial class MainWindow
         var screen = Screens.ScreenFromPoint(requested) ?? Screens.ScreenFromWindow(this) ?? Screens.Primary;
         double minWidth = pane switch { Pane.Timeline => 920, Pane.Output => 360, Pane.Board => 320, Pane.Simai => 205, _ => 246 };
         double minHeight = pane == Pane.Timeline ? 190 : 260;
+        if (pane == Pane.Tools) (minWidth, minHeight) = VerticalTools ? (54, 200) : (260, 51);
         double scale = screen?.Scaling ?? RenderScaling;
         var area = screen?.WorkingArea ?? new PixelRect(Position, PixelSize.FromSize(Bounds.Size, scale));
         double width = Math.Clamp(saved.Width, minWidth, Math.Max(minWidth, area.Width / scale - 20));
@@ -356,6 +409,7 @@ public sealed partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.Manual, Position = pos, MinWidth = minWidth, MinHeight = minHeight,
             Width = width, Height = height, IsEnabled = Layout.IsEnabled
         };
+        if (pane == Pane.Tools) win.SizeChanged += (_, _) => FitTools();
         WireWorkspaceKeys(win);
         bool closingOwner = false;
         win.Closing += (_, e) => closingOwner = e.CloseReason is WindowCloseReason.OwnerWindowClosing
@@ -447,7 +501,8 @@ public sealed partial class MainWindow
                 int slot = DockTarget(pane, local).Slot;
                 _placements.Remove(pane);
                 Reattach(pane);
-                if (pane == Pane.Timeline) _timelineTop = slot == 0;
+                if (pane == Pane.Tools) SetToolbar((Toolbar)slot);
+                else if (pane == Pane.Timeline) _timelineTop = slot == 0;
                 else if (pane == Pane.Output) _outputRight = slot == 2;
                 else
                 {
@@ -463,6 +518,7 @@ public sealed partial class MainWindow
     private (int Slot, Rect Hint, string Title) DockTarget(Pane pane, Point cursor)
     {
         var bounds = new Rect(9, 83, Bounds.Width - 18, Bounds.Height - 106);
+        if (pane == Pane.Tools) return ToolTarget(bounds, cursor);
         if (pane == Pane.Timeline)
         {
             bool top = cursor.Y < bounds.Center.Y;
@@ -490,5 +546,34 @@ public sealed partial class MainWindow
         double y = Workspace.TranslatePoint(default, this)?.Y ?? bounds.Y;
         return (slot, new(x, y, width, Workspace.Bounds.Height),
             slot == 0 ? Tr("停靠到左侧") : slot == 1 ? Tr("停靠到中间") : Tr("停靠到右侧"));
+    }
+
+    private (int Slot, Rect Hint, string Title) ToolTarget(Rect bounds, Point cursor)
+    {
+        var work = new Rect(Workspace.TranslatePoint(default, this) ?? bounds.TopLeft, Workspace.Bounds.Size);
+        if (VerticalTools)
+        {
+            (Toolbar mode, double x)[] stops = [
+                (Toolbar.Left, work.Left), (Toolbar.Right, work.Right),
+                (Toolbar.AfterLeft, work.Left + LeftSplit.Bounds.Center.X),
+                (Toolbar.BeforeRight, work.Left + RightSplit.Bounds.Center.X)];
+            var target = stops.Where(s => s.mode switch
+            {
+                Toolbar.AfterLeft => LeftSplit.IsVisible, Toolbar.BeforeRight => RightSplit.IsVisible, _ => true
+            }).MinBy(s => Math.Abs(cursor.X - s.x));
+            return ((int)target.mode, new(Math.Clamp(target.x - 30, work.Left, work.Right - 60), work.Top, 60, work.Height),
+                Tr("竖排"));
+        }
+        var board = new Rect(PlayfieldPane.TranslatePoint(default, this) ?? work.TopLeft, PlayfieldPane.Bounds.Size);
+        bool onBoard = !_floating.ContainsKey(Pane.Board) && board.Contains(cursor) &&
+            cursor.Y > bounds.Top + 25 && cursor.Y < bounds.Bottom - 25;
+        var zone = onBoard ? board : bounds;
+        bool above = cursor.Y < zone.Center.Y;
+        var mode = onBoard ? above ? Toolbar.BoardTop : Toolbar.Floating
+            : above ? Toolbar.WindowTop : Toolbar.WindowBottom;
+        double width = Math.Min(470, zone.Width);
+        return ((int)mode, new(zone.Center.X - width / 2, above ? zone.Top : zone.Bottom - 48, width, 48),
+            onBoard ? (above ? Tr("横排 · 圆盘上方") : Tr("横排 · 圆盘下方")) :
+                (above ? Tr("横排 · 窗口上方") : Tr("横排 · 窗口下方")));
     }
 }

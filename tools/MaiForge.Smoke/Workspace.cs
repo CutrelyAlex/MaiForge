@@ -30,7 +30,7 @@ internal partial class Program
         var board = Find<Border>("PlayfieldPane");
         var timeline = Find<Control>("Timeline");
         var rail = Find<StackPanel>("Rail");
-        Require(inspector.Bounds.X < board.Bounds.X && board.Bounds.X < Find<Border>("CodePane").Bounds.X, "B order");
+        Require(inspector.Bounds.X < board.Bounds.X && board.Bounds.X < Find<Border>("CodePane").Bounds.X, "default pane order");
         Require(rail.Orientation == Avalonia.Layout.Orientation.Horizontal && rail.Children.Count == 9, "tool row");
         void CheckTools()
         {
@@ -84,7 +84,35 @@ internal partial class Program
         var layout = Find<Menu>("Commands").Items.OfType<MenuItem>().Single(i => i.Header as string == "视图")
             .Items.OfType<MenuItem>().Single(i => i.Header as string == "布局");
         var toolMenu = layout.Items.OfType<MenuItem>().Single(i => i.Header as string == "快捷工具栏");
-        ((MenuItem)toolMenu.Items[1]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        void ToolbarMode(int mode) => ((MenuItem)toolMenu.Items[mode]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var bar = Find<Border>("ToolsPane");
+        var workspace = Find<Grid>("Workspace");
+        var windowLayout = Find<Grid>("Layout");
+        Drag("ToolGrip", new(70, 90));
+        await Task.Delay(70);
+        Require(bar.Parent == windowLayout && bar.VerticalAlignment == Avalonia.Layout.VerticalAlignment.Top, "window top");
+        CheckTools();
+        Drag("ToolGrip", new(600, 670));
+        await Task.Delay(70);
+        Require(bar.Parent == windowLayout && bar.VerticalAlignment == Avalonia.Layout.VerticalAlignment.Bottom, "window bottom");
+        CheckTools();
+        Drag("ToolGrip", new(620, 145));
+        await Task.Delay(70);
+        Require(bar.Parent == Find<Grid>("BoardGrid") && bar.VerticalAlignment == Avalonia.Layout.VerticalAlignment.Top, "board top");
+        CheckTools();
+        ToolbarMode(1);
+        await Task.Delay(90);
+        Require(bar.Parent == workspace && bar.Bounds.Right <= inspector.Bounds.Left, "rail on far left");
+        Drag("ToolGrip", new(inspector.Bounds.Right + 10, 175));
+        await Task.Delay(90);
+        Require(bar.Bounds.Left >= inspector.Bounds.Right && bar.Bounds.Right <= board.Bounds.Left, "rail after inspector");
+        CheckTools();
+        Drag("ToolGrip", new(-48, 190));
+        await Task.Delay(90);
+        Require(TopLevel.GetTopLevel(rail) != w, "floating rail");
+        Drag("ToolGrip", new(17, 150));
+        await Task.Delay(90);
+        Require(TopLevel.GetTopLevel(rail) == w && bar.Bounds.Right <= inspector.Bounds.Left, "redock rail");
         Drag("CodeGrip", new(50, 180));
         Drag("TimelineGrip", new(450, 93));
         await Task.Delay(130);

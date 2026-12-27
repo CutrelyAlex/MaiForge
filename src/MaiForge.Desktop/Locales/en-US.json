@@ -1172,5 +1172,14 @@
   "倒数时长": "Countdown length",
   "按初始 BPM 数拍，未指定 clock_count 时默认四拍。": "Uses the initial BPM. Defaults to four beats when clock_count is omitted.",
   "批量模式": "Batch mode",
-  "各曲共用的封面取帧时间，单位为秒。": "Cover frame time for all songs, in seconds."
+  "各曲共用的封面取帧时间，单位为秒。": "Cover frame time for all songs, in seconds.",
+  "横排 · 圆盘下方": "Horizontal · Below board",
+  "横排 · 圆盘上方": "Horizontal · Above board",
+  "横排 · 窗口上方": "Horizontal · Window top",
+  "横排 · 窗口下方": "Horizontal · Window bottom",
+  "竖排 · 窗口左侧": "Vertical · Window left",
+  "竖排 · 窗口右侧": "Vertical · Window right",
+  "竖排 · 左栏右侧": "Vertical · After left panel",
+  "竖排 · 右栏左侧": "Vertical · Before right panel",
+  "竖排": "Vertical"
 }
