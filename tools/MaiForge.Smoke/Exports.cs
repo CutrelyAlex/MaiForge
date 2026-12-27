@@ -157,8 +157,20 @@ internal partial class Program
             Check(count.IsEffectivelyEnabled && ClockCues.For(editor.Document, editor.Document.Difficulties[0]).Count == 4,
                 "fallback clock with no clock_count");
             Click(count);
-            Check(Get<bool>("_countBeats"), "enable clock");
+            var warning = pane.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ClockWarning");
+            Check(Get<bool>("_countBeats") && !warning.IsVisible, "complete clock");
+            void Countdown(double seconds)
+            {
+                typeof(MainWindow).GetField("_countdown", flags)!.SetValue(w, seconds);
+                Get<Action>("_refreshExport")();
+            }
+            Countdown(.1);
+            Check(count.IsEffectivelyEnabled && warning.IsVisible && warning.Text!.Contains("至少 2 秒"), "short clock warning");
             Click(count);
+            Check(!warning.IsVisible, "disabled clock hides warning");
+            Countdown(2);
+            var fractional = new ClockCues(4, 137.4);
+            Check(fractional.Fitting((long)Math.Round(fractional.MinimumSeconds * AudioTrack.Rate)) == 4, "rounded clock minimum");
             Click(PanelButton("经典片头"));
             Check(Math.Abs(Get<double>("_outputPosition") - (-2 - IntroSequence.Classic)) < .0001, "classic");
             Click(Find<Button>("OutputMain"));

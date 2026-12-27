@@ -48,6 +48,10 @@ internal readonly record struct ClockCues(int Count, double Bpm)
     // separately avoids accumulated drift at fractional tempos.
     private long BeforeStart(int beat) => (long)Math.Round(beat * 60d * AudioTrack.Rate / Bpm);
 
+    // Round up to a value the seconds field can accept without losing a sample.
+    public double MinimumSeconds => Count > 0 && Bpm > 0
+        ? Math.Ceiling(BeforeStart(Count) * 1000d / AudioTrack.Rate) / 1000 : 0;
+
     public int Fitting(long leadSamples)
     {
         if (leadSamples <= 0 || Bpm <= 0) return 0;
