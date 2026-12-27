@@ -38,6 +38,9 @@ public class VideoTrackTests
             Assert.Equal(original.Sample(t).SourceTime, split.Sample(t).SourceTime, 8);
         }
         Assert.Equal(6000, clip.Trim(21000, 32000).InMs);
+        var cropped = clip.Trim(23000, 32000);
+        Assert.Equal(original.Sample(23).Light, new VideoTrack([cropped]).Sample(23).Light, 8);
+        Assert.Equal(original.Sample(30).Light, new VideoTrack([cropped]).Sample(30).Light, 8);
     }
 
     [Fact]

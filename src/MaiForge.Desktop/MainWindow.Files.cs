@@ -131,10 +131,10 @@ public sealed partial class MainWindow
         _art.LoadBackground(file); _background = file; _mediaDirty = true;
         Redraw(); RefreshHeader();
     }
-    private bool SquarePreview => HasExportFrame && OutputSize.Width == OutputSize.Height;
+    private int PreviewWidth => HasExportFrame ? 540 * OutputSize.Width / OutputSize.Height : 960;
     private void UpdatePreviewAspect()
     {
-        if (_art.Video is { } video && video.Square != SquarePreview && _components.Active is not null) RefreshVideo(true);
+        if (_art.Video is { } video && video.Width != PreviewWidth && _components.Active is not null) RefreshVideo(true);
     }
 
     private async Task ReloadBackground()
@@ -307,6 +307,7 @@ public sealed partial class MainWindow
             catch (IOException ex) { warning = ex.Message; }
         }
         else UpdateLaneScroll();
+        _savedVideo = _editor.Video;
         RefreshHeader();
         if (drafts.Count > 0)
         {

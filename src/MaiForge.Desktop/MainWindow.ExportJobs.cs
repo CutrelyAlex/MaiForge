@@ -58,9 +58,10 @@ public sealed partial class MainWindow
 
     private async Task<ExportJob> SubmitExport(string path, ExportOptions options)
     {
-        CheckDrafts();
+        if (options.Edit == null) CheckDrafts();
         if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
         bool hasVideo = VideoPath != null && !_editor.Video.Hidden;
+        bool drawsVideo = options.Video || options.Kind == ExportKind.Png;
         bool compose = options.Package && hasVideo && (_editor.Video.Visible ? !_editor.Video.CanCopy :
             !Path.GetExtension(VideoPath!).Equals(".mp4", StringComparison.OrdinalIgnoreCase));
         var needs = options.Needs(AudioPath, _pendingAudio != null, hasVideo);
@@ -71,23 +72,23 @@ public sealed partial class MainWindow
             try { await RequireMedia(needs); }
             finally { Layout.IsEnabled = enabled; }
         }
-        CheckDrafts();
-        if (hasVideo && (options.Video || compose) && !_editor.Video.Visible)
+        if (options.Edit == null) CheckDrafts();
+        if (hasVideo && (drawsVideo || compose) && !_editor.Video.Visible)
             await SetVideo(VideoPath);
         // Freeze the same whole-song duration the sidebar displays, even for
         // a silent GIF. A pending audio stream is measured after decoding.
         if (!options.Chart && options.Range == null && (_pendingAudio == null || options.Kind == ExportKind.Gif))
             options = options with { Range = new(0, Duration) };
-        bool sound = !options.Chart && options.Kind != ExportKind.Gif;
+        bool sound = options.Edit == null && !options.Chart && options.Kind is not (ExportKind.Gif or ExportKind.Png);
         var audio = ExportFile.Capture(options.Package ? AudioPath : sound ? _pendingAudio : null);
         var image = ExportFile.Capture(options.Package ? _background : null);
         var video = ExportFile.Capture(options.Package && !compose && hasVideo ? VideoPath : null);
-        var composition = (compose || options.Video && hasVideo) ? ExportVideo.Capture(_editor.Video) : null;
+        var composition = (compose || drawsVideo && hasVideo) ? ExportVideo.Capture(_editor.Video) : null;
         double end = compose ? Math.Max(_editor.Video.Clips[^1].EndMs / 1000d,
             Math.Max(_track?.Duration ?? 0, (double)Doc.Difficulties.SelectMany(d => d.Notes).Select(n => n.EndSeconds).DefaultIfEmpty().Max() + 1)) : 0;
-        var snapshot = new ExportSnapshot(Doc, _id, _display, options.Video || compose ? _art.Snapshot() : null,
+        var snapshot = new ExportSnapshot(Doc, _id, _display, drawsVideo || compose ? _art.Snapshot() : null,
             sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
-            audio != null || image != null || video != null || composition != null ? _archive?.Retain() : null, composition, end);
+            options.Edit != null || audio != null || image != null || video != null || composition != null ? _archive?.Retain() : null, composition, end);
         try
         {
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
@@ -196,7 +197,9 @@ public sealed partial class MainWindow
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTip.SetTip(name, string.Join(Environment.NewLine, job.Paths));
-        var level = job.Options.Chart ? Tr("全部难度") : Difficulty(job.Difficulty);
+        var level = job.Options.Edit != null ? Tr("音视频工具") : job.Options.Chart ? Tr("全部难度") : Difficulty(job.Difficulty);
+        if (job.State == ExportState.Completed)
+            level += (job.Codec == null ? "" : "  ·  " + job.Codec) + $"  ·  {job.OutputBytes / 1_000_000d:0.###} MB";
         var content = Section(Rule(), Pair(title, status, "*,Auto"),
             Pair(Section(Label(level, 11, "#94A4BB"), name), actions, "*,Auto"), bar);
         if (job.Error != null)

@@ -29,9 +29,14 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         using var stop = timeout.Token.Register(() => Ffmpeg.Stop(p));
         await p.WaitForExitAsync();
-        var match = Regex.Match(await errors, @"Duration:\s*(\d+):(\d+):(\d+\.\d+)");
+        return ParseDuration(p.ExitCode == 0 ? await errors : "", path);
+    }
+
+    internal static long ParseDuration(string log, string path)
+    {
+        var match = Regex.Match(log, @"Duration:\s*(\d+):(\d+):(\d+\.\d+)");
         double Part(int i) => double.Parse(match.Groups[i].Value, CultureInfo.InvariantCulture);
-        if (p.ExitCode == 0 && match.Success && (Part(1) * 3600 + Part(2) * 60 + Part(3)) * 1000 is > 0 and <= int.MaxValue and var ms)
+        if (match.Success && (Part(1) * 3600 + Part(2) * 60 + Part(3)) * 1000 is > 0 and <= int.MaxValue and var ms)
             return (long)Math.Round(ms);
         throw new IOException(Tr("无法读取背景视频时长。") + " " + Path.GetFileName(path));
     }
@@ -124,12 +129,11 @@ internal sealed class BackgroundPreview : IDisposable
     private bool _disposed;
     public Task Completion { get; }
     public SKBitmap? Current { get; private set; }
-    public bool Square { get; }
+    public int Width { get; }
 
-    public BackgroundPreview(Ffmpeg tool, Action redraw, Action<string> error, bool square)
+    public BackgroundPreview(Ffmpeg tool, Action redraw, Action<string> error, int width)
     {
-        Square = square;
-        int width = square ? 540 : 960;
+        Width = width;
         Completion = Task.Run(async () =>
         {
             using var decoder = new BackgroundReader(width, 540, 30, tool);

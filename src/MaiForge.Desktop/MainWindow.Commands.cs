@@ -125,7 +125,7 @@ public sealed partial class MainWindow
             (Tr("#曲目与时间"), () => { }), (Tr("曲目信息与 BPM"), ShowProject), (Tr("插入或变化变速点"), EditTempoAtCursor), (Tr("音符统计"), () => Run(Statistics)),
             (Tr("#背景素材"), () => { }), (Tr("导入背景图"), () => Run(BackgroundImage)), (Tr("导入背景视频"), () => Run(BackgroundVideo)),
             (Tr("重新载入背景"), () => Run(ReloadBackground)));
-        MenuGroup(Tr("工具"), (Tr("连续绘制星星     C"), StartChain), (Tr("切换星星端点编辑     L"), ToggleEndpoints),
+        MenuGroup(Tr("工具"), (Tr("音视频工具"), OpenMediaTools), (Tr("连续绘制星星     C"), StartChain), (Tr("切换星星端点编辑     L"), ToggleEndpoints),
             (Tr("添加 / 删除标记     P"), Marker), (Tr("上个标记"), () => JumpMarker(-1)), (Tr("下个标记"), () => JumpMarker(1)),
             (Tr("清除所有标记"), () => { _marks.Clear(); TimelineChanged(); }
         ),

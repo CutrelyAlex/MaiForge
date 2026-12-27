@@ -19,8 +19,8 @@ public sealed record VideoClip(string Source, long SourceMs, long StartMs, long 
     public VideoClip Trim(long left, long right) => this with
     {
         StartMs = left, InMs = InMs + left - StartMs, DurationMs = right - left,
-        FadeInMs = Math.Min(FadeInMs, right - left + FadeInElapsedMs),
-        FadeOutMs = Math.Min(FadeOutMs, right - left + FadeOutRemainingMs)
+        FadeInElapsedMs = Math.Max(0, FadeInElapsedMs + left - StartMs),
+        FadeOutRemainingMs = Math.Max(0, FadeOutRemainingMs + EndMs - right)
     };
 
     public (VideoClip Left, VideoClip Right) Split(long at)
@@ -54,7 +54,7 @@ public sealed record VideoTrack(ImmutableArray<VideoClip> Clips, bool Hidden = f
         foreach (var c in Clips)
         {
             if (c == null || string.IsNullOrWhiteSpace(c.Source) || c.TrackIndex != 0 || c.Volume != 0 ||
-                c.SourceMs is <= 0 or > int.MaxValue || c.StartMs < end || c.StartMs > int.MaxValue ||
+                c.SourceMs is <= 0 or > int.MaxValue || c.StartMs < end || c.StartMs > int.MaxValue || c.EndMs > int.MaxValue ||
                 c.InMs < 0 || c.DurationMs <= 0 || c.DurationMs > c.SourceMs || c.InMs > c.SourceMs - c.DurationMs ||
                 c.Brightness is < 0 or > 100 || !Enum.IsDefined(c.Sizing) || !Enum.IsDefined(c.Tail) ||
                 c.FadeInMs is < 0 or > int.MaxValue || c.FadeOutMs is < 0 or > int.MaxValue ||

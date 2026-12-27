@@ -14,12 +14,14 @@ internal sealed class SharedAsset(Action release) : IDisposable
     public void Dispose() { if (--_owners == 0) release(); }
 }
 
-internal enum ExportKind { Folder, Zip, Adx, Text, Mp4, Wav, Mp4AndWav, Gif }
+internal enum ExportKind { Folder, Zip, Adx, Text, Mp4, Wav, Mp4AndWav, Gif, Media, Png }
+internal enum ExportEncoder { Automatic, Software }
 internal enum ExportState { Waiting, Running, Completed, Cancelled, Failed }
 internal enum ExportStep { Prepare, Package, Mix, Render, Publish }
 
 internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Height = 1080, int Fps = 60,
-    SoundMix? Mix = null, ExportRange? Range = null, bool CopyGif = false)
+    SoundMix? Mix = null, ExportRange? Range = null, bool CopyGif = false, MediaEdit? Edit = null,
+    ExportEncoder Encoder = ExportEncoder.Software, int Quality = 18, int AudioKbps = 192, double? TargetMegabytes = null, double FrameSeconds = 0, int? VideoKbps = null)
 {
     public bool Chart => Kind is ExportKind.Folder or ExportKind.Zip or ExportKind.Adx or ExportKind.Text;
     public bool Video => Kind is ExportKind.Mp4 or ExportKind.Mp4AndWav or ExportKind.Gif;
@@ -28,11 +30,12 @@ internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Heig
 
     public MediaFeature Needs(string? audio, bool pending, bool video)
     {
+        if (Edit != null) return Edit.Video ? MediaFeature.Video | MediaFeature.H264 : MediaFeature.Audio;
         if (Chart) return Kind == ExportKind.Adx && audio != null &&
             Path.GetExtension(audio).ToLowerInvariant() is not (".mp3" or ".ogg") ? MediaFeature.Vorbis : MediaFeature.None;
-        var needs = Video && video ? MediaFeature.Video : MediaFeature.None;
+        var needs = Kind == ExportKind.Png && video ? MediaFeature.Video : Video && video ? MediaFeature.Video : MediaFeature.None;
         if (Kind == ExportKind.Gif) return needs | MediaFeature.Gif;
-        if (pending) needs |= MediaFeature.Audio;
+        if (pending && Kind != ExportKind.Png) needs |= MediaFeature.Audio;
         if (Video) needs |= MediaFeature.H264 | (audio != null || Mix != null || WritesWave ? MediaFeature.Aac : MediaFeature.None);
         return needs;
     }
@@ -96,6 +99,8 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
     public string[] Paths { get; } = options.Kind == ExportKind.Mp4AndWav ? [target, Path.ChangeExtension(target, ".wav")] : [target];
     public ExportState State { get; internal set; }
     public ExportProgress Progress { get; internal set; }
+    public string? Codec { get; internal set; }
+    public long OutputBytes { get; internal set; }
     public string? Error { get; internal set; }
     public bool Active => State is ExportState.Waiting or ExportState.Running;
     public ExportSnapshot? Snapshot { get; private set; } = snapshot;
@@ -135,7 +140,8 @@ internal sealed class ExportQueue
         _jobs.Remove(job);
         job.State = ExportState.Waiting;
         job.Progress = default;
-        job.Error = null;
+        job.Codec = job.Error = null;
+        job.OutputBytes = 0;
         _jobs.Add(job);
         Changed?.Invoke();
         if (!_running) Idle = Process();

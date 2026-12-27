@@ -153,7 +153,7 @@ public sealed partial class MainWindow
             Number(Tr("亮度") + " %", c => c.Brightness, (c, t) => c with { Brightness = (int)t }),
             Number(Tr("淡入") + " ms", c => c.FadeInMs, (c, t) => c with { FadeInMs = Math.Min(t, c.DurationMs), FadeInElapsedMs = 0 }),
             Number(Tr("淡出") + " ms", c => c.FadeOutMs, (c, t) => c with { FadeOutMs = Math.Min(t, c.DurationMs), FadeOutRemainingMs = 0 }),
-            replace);
+            replace, Btn(Tr("音画对齐"), () => { _mediaMode = 3; OpenMediaTools(); }));
         var shown = (VideoClip?)null;
         _updateVideoPanel = () =>
         {

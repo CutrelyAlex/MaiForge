@@ -29,7 +29,7 @@ internal partial class Program
     private static async Task CheckCancelledExport(MainWindow w, string path)
     {
         var queue = QueueOf(w);
-        var job = await Submit(w, path, new(ExportKind.Mp4, 640, 360, 30, SoundMix.Default, new(0, 12)));
+        var job = await Submit(w, path, new(ExportKind.Mp4, 640, 360, 30, SoundMix.Default, new(0, 12), Encoder: ExportEncoder.Automatic));
         void Interrupt()
         {
             if (job.Progress.Step == ExportStep.Render && job.Progress.Percent >= 15 && job.Stop?.IsCancellationRequested == false)
@@ -92,10 +92,18 @@ internal partial class Program
             Find<Grid>("Layout").IsEnabled = true;
             var archiveRoot = Get<string>("_archiveRoot");
             await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30));
+            Check(queue.Jobs[^1].Codec == "libx264" && queue.Jobs[^1].OutputBytes == new FileInfo(FileAt("whole.mp4")).Length,
+                "actual codec and size");
             var entire = await Tool("-nostdin", "-i", FileAt("whole.mp4"), "-f", "null", "-");
             Check(entire.Contains("Duration: 00:00:03.00") && entire.Contains("Audio: aac"), "full song video");
             await ExportAndWait(w, FileAt("tail.mp4"), new(ExportKind.Mp4, 320, 180, 30, Range: new(2.5, 2.7)));
             Check(new FileInfo(FileAt("tail.mp4")).Length > 1000, "clip starting past last PV frame");
+            await ExportAndWait(w, FileAt("cover.png"), new(ExportKind.Png, FrameSeconds: .75));
+            Check(File.ReadAllBytes(FileAt("cover.png")) is [0x89, 0x50, 0x4e, 0x47, ..], "PNG cover");
+            await ExportAndWait(w, FileAt("target.mp4"), new(ExportKind.Mp4, 320, 180, 24,
+                Range: new(0, .5), Encoder: ExportEncoder.Software, TargetMegabytes: .3));
+            Check(new FileInfo(FileAt("target.mp4")).Length < 324000, "two pass target");
+
             var editor = Get<SimaiDocumentEditor>("_editor");
             Call("SelectNotes", editor.Document.Difficulties[0].Notes.Take(3).ToArray(), true);
             Call("Seek", .2, true); Call("SetLoop", true); Call("Seek", .6, true); Call("SetLoop", false);
@@ -251,7 +259,10 @@ internal partial class Program
         finally
         {
             await queue.Shutdown();
-            if (Directory.Exists(root)) Directory.Delete(root, true);
+            for (int attempt = 0; Directory.Exists(root) && attempt < 12; attempt++)
+                try { Directory.Delete(root, true); }
+                catch (IOException) when (attempt < 11) { await Task.Delay(60 << Math.Min(attempt, 4)); }
+                catch (UnauthorizedAccessException) when (attempt < 11) { await Task.Delay(60 << Math.Min(attempt, 4)); }
         }
     }
 }

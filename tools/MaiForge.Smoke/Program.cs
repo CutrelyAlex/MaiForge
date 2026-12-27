@@ -324,6 +324,13 @@ internal partial class Program
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
                 }
+                if (args.Contains("--media-tools"))
+                {
+                    await CheckMediaTools(w, Snapshot, scale);
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--video-track"))
                 {
                     await CheckVideoLane(w, Snapshot, scale, path => nextPath = path, (a,b) => Gesture(timeline, a, b));

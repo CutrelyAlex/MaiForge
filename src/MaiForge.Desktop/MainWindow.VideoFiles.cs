@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private static VideoTrack? ReadVideoTrack(string root, MaiForgeProjectFile? project)
     {
         if (project?.VideoTrack is not { } stored) return null;
+        if (stored.Clips.IsEmpty) return stored.Validate();
         return stored.Validate().MapSources(name =>
         {
             if (name.IndexOfAny(['/', '\\', ':']) >= 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -30,8 +31,7 @@ public sealed partial class MainWindow
             var editor = _editor;
             var ms = await BackgroundReader.DurationMs(file, _components.Tool);
             if (editor != _editor) throw new OperationCanceledException();
-            _savedVideo = new([new(file, ms, 0, 0, ms, VideoTail.Hold)]);
-            editor.BindVideo(_savedVideo);
+            editor.BindVideo(new([new(file, ms, 0, 0, ms, VideoTail.Hold)]));
         }
         _pendingVideo = null;
         RefreshVideo(true);
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         if (!_editor.Video.Visible || _pendingVideo != null)
             _art.SetVideo(null);
         else if (_art.Video == null && _components.Ready(MediaFeature.Video))
-            _art.SetVideo(new BackgroundPreview(_components.Tool, Field.InvalidateVisual, Error, SquarePreview));
+            _art.SetVideo(new BackgroundPreview(_components.Tool, Field.InvalidateVisual, Error, PreviewWidth));
         _art.Video?.Seek(_editor.Video, _seconds, _transport.Running);
         UpdateLaneScroll();
         _hits.Clear();

@@ -22,12 +22,17 @@ internal static class ExportWriter
         {
             var files = job.Paths.Select(path => Path.Combine(staging, Path.GetFileName(path))).ToArray();
             using var videos = source.Composition?.Open();
-            if (options.Chart)
+            if (options.Kind == ExportKind.Png)
+                await VideoExporter.Cover(files[0], source.Document, source.Difficulty, source.Display, source.Art!,
+                    source.Composition?.Track, options.FrameSeconds, options.Width, options.Height, token, source.Tool);
+            else if (options.Edit is { } edit)
+                await edit.Write(files[0], source.Tool!, progress, token);
+            else if (options.Chart)
             {
                 if (source.Composition is { } composition)
                 {
                     string path = Path.Combine(staging, "rendered.mp4");
-                    await VideoExporter.Render(path, null, source.Display, source.Art!, composition.Track, null,
+                    job.Codec = await VideoExporter.Render(path, null, source.Display, source.Art!, composition.Track, null,
                         new(ExportKind.Mp4, 1280, 720, 60), new(0, source.PackageEnd),
                         percent => progress.Report(new(ExportStep.Render, percent * 90 / 100)), token, source.Tool!);
                     source = source with { Video = ExportFile.Capture(path) };
@@ -54,7 +59,7 @@ internal static class ExportWriter
                 {
                     int start = wave == null ? 0 : 10;
                     token.ThrowIfCancellationRequested();
-                    await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, source.Composition?.Track,
+                    job.Codec = await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, source.Composition?.Track,
                         wave, options, range, value => progress.Report(new(ExportStep.Render, start + value * (99 - start) / 100)),
                         token, source.Tool!);
                 }
@@ -64,6 +69,8 @@ internal static class ExportWriter
             progress.Report(new(ExportStep.Publish, 99));
             // Publication is the only non-cancellable section. Never overwrite a
             // competing file. Roll back the first output if the second cannot move.
+            job.OutputBytes = (options.Kind == ExportKind.Folder ? Directory.GetFiles(staging) : files)
+                .Sum(file => new FileInfo(file).Length);
             if (options.Kind == ExportKind.Folder && !Directory.Exists(job.Target))
                 Directory.Move(staging, job.Target);
             else
@@ -87,7 +94,16 @@ internal static class ExportWriter
                 }
             }
         }
-        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+        finally
+        {
+            // A Windows hardware encoder can retain an output handle briefly after process exit.
+            for (int retry = 0; Directory.Exists(staging); retry++)
+            {
+                try { Directory.Delete(staging, true); break; }
+                catch (Exception e) when (retry < 7 && e is IOException or UnauthorizedAccessException)
+                { await Task.Delay(25 << retry); }
+            }
+        }
     }
 
     private static async Task Package(ExportSnapshot source, ExportKind kind, string destination,

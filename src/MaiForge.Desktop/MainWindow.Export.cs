@@ -47,18 +47,24 @@ public sealed partial class MainWindow
     private readonly Dictionary<ExportKind, string?> _exportFolders = [];
     private int _exportTab, _chartFormat, _videoSize, _videoFps;
     private bool _alsoWave, _mixAnswer, _mixNotes, _tryout;
+    private static readonly (int Width, int Height)[] Resolutions = [(1920,1080), (1280,720), (1080,1080), (720,720),
+        (2560,1440), (1440,1080), (1280,960), (960,720), (1440,1440)];
+    private int VideoFps => _videoFps switch { 1 => 30, 2 => 120, _ => 60 };
+    private double? _videoTargetMB;
+    private int? _videoRate;
+    private int _rateMode;
+    private bool _badRate;
+    private ExportEncoder _videoEncoder = ExportEncoder.Automatic;
+    private int _videoQuality = 18, _aacKbps = 192;
     private string? _exportError;
 
     private ExportKind OutputKind => _exportTab switch
     {
         0 => (ExportKind)_chartFormat, 1 => _alsoWave ? ExportKind.Mp4AndWav : ExportKind.Mp4,
-        2 => ExportKind.Wav, _ => ExportKind.Gif
+        2 => ExportKind.Wav, 3 => ExportKind.Gif, _ => ExportKind.Png
     };
 
-    private (int Width, int Height) OutputSize => _exportTab == 3 ? (480, 270) : _videoSize switch
-    {
-        1 => (1280, 720), 2 => (1080, 1080), 3 => (720, 720), _ => (1920, 1080)
-    };
+    private (int Width, int Height) OutputSize => _exportTab == 3 ? (480, 270) : Resolutions[_videoSize];
 
     private SoundMix? OutputMix => !_mixAnswer && !_mixNotes ? null :
         _mix with { Answer = _mixAnswer ? _mix.Answer : 0, Notes = _mixNotes ? _mix.Notes : 0 };
@@ -81,6 +87,7 @@ public sealed partial class MainWindow
     {
         if (!ExportPane.IsVisible) return;
         StopAudition();
+        if (_exportTab < 0) _exportTab = 1;
         _tryout = false;
         Overlay.IsVisible = !_full;
         ExportPane.IsVisible = false;
@@ -121,6 +128,7 @@ public sealed partial class MainWindow
             {
                 ExportKind.Folder => await ChooseDestinationFolder(Tr("导出谱面到文件夹"), folder),
                 ExportKind.Text => await ChooseOutput("maidata.txt", folder),
+                ExportKind.Png => await ChooseOutput(SafeName() + "-cover.png", folder),
                 _ => await ChooseOutput(SafeName() + (kind == ExportKind.Mp4AndWav ? ".mp4" : "." + kind.ToString().ToLowerInvariant()), folder)
             };
             if (selected == null) return;
@@ -142,9 +150,11 @@ public sealed partial class MainWindow
             if (!_destinations.ContainsKey(OutputKind)) await PickExportPath();
             if (!_destinations.TryGetValue(OutputKind, out var target)) return;
             var (width, height) = OutputSize;
-            var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : _videoFps == 0 ? 60 : 30,
+            var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : VideoFps,
                 _exportTab is 1 or 2 ? OutputMix : null, _exportTab == 0 || _rangeMode == 0 ? null : ResolveRange(),
-                CopyGif: _exportTab == 3);
+                CopyGif: _exportTab == 3, Encoder: _videoEncoder, Quality: _videoQuality, AudioKbps: _aacKbps,
+                TargetMegabytes: _exportTab == 1 && _rateMode == 2 ? _videoTargetMB : null, FrameSeconds: _seconds,
+                VideoKbps: _rateMode == 1 ? _videoRate : null);
             await SubmitExport(target, options);
             _destinations.Remove(options.Kind);
             Info(Tr("已加入导出队列") + "   ·   " + Path.GetFileName(target));
@@ -156,9 +166,10 @@ public sealed partial class MainWindow
 
     private void BuildExportPanel()
     {
+        if (_exportTab == -1) { BuildMediaPanel(); return; }
         var layout = new Grid { RowDefinitions = new RowDefinitions("34,*,Auto") };
-        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Margin = new Thickness(10, 0) };
-        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF"];
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Margin = new Thickness(10, 0) };
+        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面")];
         for (int i = 0; i < names.Length; i++)
         {
             int index = i;
@@ -208,6 +219,11 @@ public sealed partial class MainWindow
             return Pair(Label(name), check, "*,Auto");
         }
 
+        if (_exportTab == 4)
+        {
+            body.Children.Add(Heading(Tr("封面")));
+            body.Children.Add(Label(Tr("使用当前播放头、视频画面和圆盘生成 1920 × 1080 PNG。"), 12));
+        }
         var details = Label("", 12);
         var header = Label("", 13, "#DDE5EE");
         var levels = new StackPanel { Spacing = 4 };
@@ -225,7 +241,7 @@ public sealed partial class MainWindow
         else
         {
             var audition = Btn(Tr("试听区间"), () => Run(Audition));
-            var tryout = new ToggleButton { Content = Tr("试看"), IsChecked = _tryout, IsVisible = _exportTab != 2 };
+            var tryout = new ToggleButton { Content = Tr("试看"), IsChecked = _tryout, IsVisible = _exportTab is 1 or 3 };
             tryout.Click += (_, _) =>
             {
                 _tryout = tryout.IsChecked == true;
@@ -238,14 +254,15 @@ public sealed partial class MainWindow
             updateRange = BuildRangeControls(body, audition, Changed);
             if (_exportTab == 1)
             {
-                var size = Choice(["1920 × 1080", "1280 × 720", "1080 × 1080", "720 × 720"], _videoSize);
-                var fps = Choice(["60 fps", "30 fps"], _videoFps);
-                size.SelectionChanged += (_, _) => { _videoSize = size.SelectedIndex; UpdatePreviewAspect(); Changed(); };
-                fps.SelectionChanged += (_, _) => { _videoFps = fps.SelectedIndex; Changed(); };
+                var size = Choice(Resolutions.Select(r => $"{r.Width} × {r.Height}").ToArray(), _videoSize);
+                var fps = Choice(["60 fps", "30 fps", "120 fps"], _videoFps);
+                size.SelectionChanged += (_, _) => { if (size.SelectedIndex >= 0) { _videoSize = size.SelectedIndex; UpdatePreviewAspect(); Changed(); } };
+                fps.SelectionChanged += (_, _) => { if (fps.SelectedIndex >= 0) { _videoFps = fps.SelectedIndex; Changed(); } };
                 ToolTip.SetTip(size, Tr("画面"));
                 ToolTip.SetTip(fps, Tr("帧率"));
                 body.Children.Add(Rule());
                 body.Children.Add(Pair(size, fps, "*,100"));
+                body.Children.Add(EncodingControls(Changed));
                 body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
             }
             if (_exportTab == 3)
@@ -304,7 +321,16 @@ public sealed partial class MainWindow
                     var range = ResolveRange();
                     var seconds = range.Duration;
                     string size = _exportTab == 2 ? $"  ·  {seconds * 192000 / 1048576:0.0} MiB" : "";
+                    if (_exportTab == 1)
+                    {
+                        double mb = EstimateMB(seconds);
+                        size = $"  ·  ≈ {mb:0.0} MB";
+                        if (_badRate) reason = Tr("请检查输出码率或体积。");
+                        else if (_rateMode == 2 && _videoTargetMB * 7800 / seconds < 40 + (HasAudioOutput ? _aacKbps : 0))
+                            reason = Tr("目标体积不足以容纳输出音频。");
+                    }
                     summary.Text = Clock(seconds) + size;
+                    ToolTip.SetTip(summary, _exportTab == 1 ? Tr("估算体积会随画面复杂度变化。") : null);
                     if ((_exportTab == 2 || _exportTab == 1 && _alsoWave) && AudioPath == null && !_mixAnswer && !_mixNotes)
                         reason = Tr("请载入原曲或开启混音。");
                 }
