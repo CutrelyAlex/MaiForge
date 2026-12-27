@@ -76,18 +76,22 @@ internal sealed class Transport : IDisposable
     }
 
     public string? Start(double seconds, double rate, AudioTrack? track, SimaiDifficulty chart, SoundMix levels,
-        bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, long? limit = null)
+        bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, long? limit = null, IntroSequence intro = default, long mainStart = 0,
+        LeadIn lead = default, ClockCues cues = default)
     {
         Dispose();
         _origin = seconds;
         _loopStart = loopStart; _loopEnd = loopEnd;
         _rate = rate;
         string? warning = levels.Answer > 0 && LocalMedia.Answer.Length == 0 ? Tr("未找到本地 answer.wav，正解音已静音。") : null;
-        if (track != null || levels.Answer > 0 || levels.Notes > 0 || metronome)
+        if (track != null || levels.Answer > 0 || levels.Notes > 0 || metronome || intro.Duration > 0 || cues.Count > 0)
         {
             try
             {
-                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter) { Limit = limit };
+                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter, cues)
+                {
+                    Limit = limit, Intro = intro, MainStart = mainStart, LeadSamples = (long)(lead.Duration * AudioTrack.Rate)
+                };
                 _device = IAudioOutput.Start(_stream);
             }
             catch (Exception e)
@@ -113,38 +117,34 @@ internal sealed class Transport : IDisposable
         WriteRange(path, track, chart, new ExportRange(0, seconds), levels, token);
 
     public static void WriteRange(string path, AudioTrack? track, SimaiDifficulty chart, ExportRange range,
-        SoundMix levels, CancellationToken token, Action<int>? progress = null, double intro = 0, double? trailer = null)
+        SoundMix levels, CancellationToken token, Action<int>? progress = null, double intro = 0, double? trailer = null,
+        LeadIn lead = default, ClockCues cues = default)
     {
         // A clean music stem is already PCM. Copy it by block, padding the
         // portion outside the track with silence without synthesizing cues.
-        bool original = levels is { Master: 1, Music: 1, Notes: 0, Answer: 0 };
-        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
+        bool original = cues.Count == 0 && levels is { Master: 1, Music: 1, Notes: 0, Answer: 0 };
+        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime, cues);
         using var writer = new WaveFileWriter(path, mixer?.WaveFormat ?? new WaveFormat(AudioTrack.Rate, 16, 2));
         var block = new byte[AudioTrack.Rate * 4];
+        long length = (long)Math.Round(intro * AudioTrack.Rate);
+        long silent = (long)(lead.Duration * AudioTrack.Rate);
+        if ((length + silent + range.Samples) * 4 + 64 > uint.MaxValue) throw new IOException(Tr("区间无效或超出 WAV 文件大小限制。"));
         if (intro > 0)
         {
-            long length = (long)Math.Round(intro * AudioTrack.Rate);
-            if ((length + range.Samples) * 4 + 64 > uint.MaxValue) throw new IOException(Tr("区间无效或超出 WAV 文件大小限制。"));
             for (long i = 0; i < length; i += AudioTrack.Rate)
             {
                 token.ThrowIfCancellationRequested();
                 int count = (int)Math.Min(AudioTrack.Rate, length - i);
-                Array.Clear(block);
-                if (trailer is { } start && track != null)
-                {
-                    long from = (long)Math.Round(start * AudioTrack.Rate) + i;
-                    long first = Math.Max(0, from), lastFrame = Math.Min(track.Pcm.Length / 4, from + count);
-                    if (first < lastFrame)
-                    {
-                        var music = block.AsSpan((int)(first - from) * 4, (int)(lastFrame - first) * 4);
-                        track.Pcm.AsSpan((int)first * 4, music.Length).CopyTo(music);
-                        if (levels.Music != 1 || levels.Master != 1)
-                            foreach (ref short sample in MemoryMarshal.Cast<byte, short>(music))
-                                sample = (short)Math.Clamp((double)sample * levels.Music * levels.Master, short.MinValue, short.MaxValue);
-                    }
-                }
+                new IntroSequence(intro, trailer).Audio(MemoryMarshal.Cast<byte, short>(track?.Pcm ?? []),
+                    MemoryMarshal.Cast<byte, short>(block.AsSpan(0, count * 4)), i, levels);
                 writer.Write(block, 0, count * 4);
             }
+        }
+        if (silent > 0)
+        {
+            Array.Clear(block);
+            for (long i = 0; i < silent; i += AudioTrack.Rate)
+                writer.Write(block, 0, (int)Math.Min(AudioTrack.Rate, silent - i) * 4);
         }
         long frames = range.Samples;
         progress?.Invoke(0);
@@ -176,6 +176,9 @@ internal sealed class Transport : IDisposable
         private readonly double _rate;
         private double _sample;
         public long? Limit { get; init; }
+        public IntroSequence Intro { get; init; }
+        public long MainStart { get; init; }
+        public long LeadSamples { get; init; }
         private readonly long[] _beats;
         private readonly SoundVoices _voices;
         private readonly double _from, _to;
@@ -183,7 +186,7 @@ internal sealed class Transport : IDisposable
         public volatile SoundMix Levels;
 
         public PreviewStream(AudioTrack? track, SimaiDifficulty chart, double seconds, double rate, SoundMix levels,
-            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter)
+            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, ClockCues cues = default)
         {
             _data = track?.Pcm ?? [];
             _voices = new SoundVoices(chart, delay);
@@ -204,6 +207,11 @@ internal sealed class Transport : IDisposable
                     hits.Add(frame);
                 }
             }
+            else if (cues.Count > 0 && cues.Bpm > 0)
+            {
+                for (int i = 0; i < cues.Count; ++i)
+                    hits.Add((long)Math.Round(i * 60d * AudioTrack.Rate / cues.Bpm));
+            }
             _beats = hits.ToArray();
             SeekEvents();
         }
@@ -220,6 +228,21 @@ internal sealed class Transport : IDisposable
         {
             var source = MemoryMarshal.Cast<byte, short>(_data);
             var dest = MemoryMarshal.Cast<byte, short>(buffer.AsSpan(offset, count));
+            if ((Intro.Duration > 0 || LeadSamples > 0) && _sample < MainStart)
+            {
+                int frames = (int)Math.Min(dest.Length / 2, MainStart - _sample);
+                var preRoll = dest[..(frames * 2)];
+                preRoll.Clear();
+                long untilLead = MainStart - LeadSamples - (long)_sample;
+                if (Intro.Duration > 0 && untilLead > 0)
+                {
+                    long offsetFrames = (long)Math.Round(Intro.Duration * AudioTrack.Rate) - untilLead;
+                    Intro.Audio(source, preRoll[..((int)Math.Min(frames, untilLead) * 2)], offsetFrames, Levels);
+                }
+                dest = dest[(frames * 2)..];
+                _sample += frames;
+                if (_sample >= MainStart) SeekEvents();
+            }
             for (int i = 0; i < dest.Length; i += 2, _sample += _rate)
             {
                 if (Limit.HasValue && _sample >= Limit.Value)

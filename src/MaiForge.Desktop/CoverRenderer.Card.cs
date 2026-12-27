@@ -11,6 +11,7 @@ internal sealed partial class CoverRenderer
     private SKImage? _cardImage, _backdrop, _jacketImage;
     private SKBitmap? _jacket;
     private CoverCard? _rendered;
+    private int _reveal;
     private static readonly SKSamplingOptions Smooth = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     private void DisposeCard()
@@ -64,10 +65,10 @@ internal sealed partial class CoverRenderer
         ink.Box(0, 0, width, height, (uint)((100 - (layout.Brightness ?? 45)) * 255 / 100 << 24) | 0x0A0414);
     }
 
-    private void DrawCard(Ink ink, float width, float height, CoverCard card, SKBitmap? jacket, bool shadow, bool overlay)
+    private void DrawCard(Ink ink, float width, float height, CoverCard card, SKBitmap? jacket, bool shadow, bool overlay, int reveal = 19)
     {
         var image = Jacket(jacket);
-        if (_rendered != card || _cardImage == null)
+        if (_rendered != card || _cardImage == null || reveal != _reveal)
         {
             // Reuse the composite during playback. Only the source jacket and chart data change its contents.
             using var surface = SKSurface.Create(new SKImageInfo(840, 1380));
@@ -75,6 +76,7 @@ internal sealed partial class CoverRenderer
             surface.Canvas.Scale(2);
             surface.Canvas.Translate(0, 54);
             using var draw = new Ink(surface.Canvas);
+            _reveal = reveal;
             PaintCard(draw, card, image);
             _cardImage?.Dispose();
             _cardImage = surface.Snapshot();
@@ -84,7 +86,7 @@ internal sealed partial class CoverRenderer
         float w = h * 420 / 690;
         float x = overlay ? height * .015f : (width - w) / 2;
         float y = overlay ? height * .015f : (height - h) / 2;
-        if (shadow)
+        if (shadow && reveal >= 10)
         {
             using var mask = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, h * .022f);
             using var paint = new SKPaint { MaskFilter = mask, Color = new SKColor(0xA0000000) };
@@ -126,7 +128,18 @@ internal sealed partial class CoverRenderer
             c.DrawText(text, x, y, alignment, _cardFont, ink.Color(color));
         }
 
+        void Stage(int delay, float duration)
+        {
+            if (_reveal >= 19) return;
+            float f = Math.Clamp((_reveal - delay) / duration, 0, 1);
+            using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255 * f * f * (3 - 2 * f))) };
+            c.SaveLayer(paint);
+        }
+        void EndStage() { if (_reveal < 19) c.Restore(); }
+        Stage(0, 11);
         Part("MBase_" + key, 0, 0, 420, 636);
+        EndStage();
+        Stage(0, 12);
         ink.Box(51, 42, 320, 320, 0x15131E);
         c.DrawImage(jacket, Crop(jacket, 1), SKRect.Create(51, 42, 320, 320), Smooth);
         c.Save();
@@ -136,17 +149,28 @@ internal sealed partial class CoverRenderer
         if (card.Deluxe) Part("Infoicon_DeluxeMode", 13, -49, 200, 64);
         else Part("Infoicon_StandardMode", 207, -49, 200, 64);
         c.DrawRect(SKRect.Create(52, 43, 318, 318), ink.Color(0, 2));
+        EndStage();
+        Stage(4, 11);
         Part("MBase_LV_" + key, 223, 307, 180, 112);
         if (!DrawLevel(c, card.Level, atlas))
             Label(card.Level.Length == 0 ? "?" : card.Level, 336, 387, 53, 112, 0xffffff, true, outline);
+        EndStage();
+        Stage(1, 11);
         Label(card.Title, 210, 448.5f, 27, 366, 0xFFFFFF, true);
+        EndStage();
+        Stage(4, 11);
         Label(card.Artist, 210, 490, 16, 366, 0xE8E4F5, true);
+        EndStage();
+        Stage(6, 12);
         ink.Box(26, 518, 244, 30, 0xDDD9D2, 4);
         ink.Ring(new(302, 551), 26, 0xDDD9D2);
         ink.Ring(new(369, 551), 26, 0xDDD9D2);
+        EndStage();
+        Stage(7, 12);
         Label("NOTES DESIGNER", 28, 584.5f, 16, 243, 0x244A78);
         Label(card.Designer.Length == 0 ? "—" : card.Designer, 28, 607, 19, 243, 0x365B84);
         Label("BPM " + card.Bpm, 302, 607.5f, 19, 100, 0x4F4F4F);
+        EndStage();
     }
 
     private static bool DrawLevel(SKCanvas canvas, string level, string atlas)

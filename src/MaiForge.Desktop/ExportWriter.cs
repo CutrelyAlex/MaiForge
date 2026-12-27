@@ -55,13 +55,14 @@ internal static class ExportWriter
                 var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
                 var range = options.Range ?? ExportRange.Whole((double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track);
                 string? wave = options.WritesWave ? files[^1] :
-                    options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null) ? Path.Combine(staging, "mix.wav") : null;
+                    options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null || options.Intro > 0 || options.CountBeats) ? Path.Combine(staging, "mix.wav") : null;
                 if (wave != null)
                 {
                     int weight = options.Video ? 10 : 99;
                     Transport.WriteRange(wave, track, chart, range, options.Mix ?? ExportRange.Original, token,
                         value => progress.Report(new(ExportStep.Mix, value * weight / 100)), options.Intro,
-                        options.Trailer ? options.FrameSeconds : null);
+                        options.Trailer ? options.FrameSeconds : null, options.Lead,
+                        options.CountBeats ? ClockCues.For(source.Document, chart) : default);
                 }
                 if (options.Video)
                 {

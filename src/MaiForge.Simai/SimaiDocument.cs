@@ -21,6 +21,7 @@ public sealed class SimaiDocument
     public IReadOnlyList<SimaiDifficulty> Difficulties { get; }
 
     public decimal? WholeBpm { get; }
+    public int ClockCount { get; private init; }
     private sealed record Header(string Name, int Start, int ValueStart, string Value);
 
     private SimaiDocument(string text, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties, decimal? wholeBpm)
@@ -134,7 +135,10 @@ public sealed class SimaiDocument
         if (seen.Count == 0)
             throw source.Error(0, Tr("未找到 &inote_ 难度字段，请选择完整的 maidata.txt。"));
 
-        return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties, bpm);
+        return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties, bpm)
+        {
+            ClockCount = int.TryParse(Read("clock_count"), out int ticks) && ticks is > 0 and <= 256 ? ticks : 0
+        };
     }
 
     public static SourceLocation LocateInBody(string body, int offset) =>

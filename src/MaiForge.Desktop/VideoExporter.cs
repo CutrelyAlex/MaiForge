@@ -37,7 +37,8 @@ internal static class VideoExporter
     {
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         string threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString();
-        var timeline = options.Intro > 0 ? new ExportRange(range.Start - options.Intro, range.End) : range;
+        var padding = options.Intro + options.Lead.Duration;
+        var timeline = padding > 0 ? new ExportRange(range.Start - padding, range.End) : range;
         int? rate = options.VideoKbps;
         bool gif = options.Kind == ExportKind.Gif;
         int passes = options.TargetMegabytes.HasValue ? 2 : 1;
@@ -184,8 +185,11 @@ internal static class VideoExporter
         int count = range.Frames(fps);
         var card = options.Card;
         using var renderer = card == null ? null : new CoverRenderer(card.Layout);
-        int intro = (int)Math.Round(options.Intro * fps);
-        using var introPv = video == null || intro == 0 ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var intro = new IntroSequence(options.Intro, options.Trailer ? options.FrameSeconds : null);
+        int introFrames = (int)Math.Ceiling(options.Intro * fps);
+        var lead = options.Lead;
+        double main = range.Start + options.Intro + lead.Duration;
+        using var introPv = video == null || (lead.Duration == 0 && (!options.Trailer || introFrames == 0)) ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
         using var backdrop = decoder == null ? new Frame(width, height) : null;
         if (backdrop != null)
@@ -204,26 +208,25 @@ internal static class VideoExporter
                 token.ThrowIfCancellationRequested();
                 var frame = (i & 1) == 0 ? first : second;
                 double time = range.FrameTime(i, fps);
-                if (i < intro && card != null)
+                if (i < introFrames && card != null)
                 {
-                    double at = options.FrameSeconds + (options.Trailer ? (double)i / fps : 0);
-                    frame.Ink.C.Clear(new SKColor(0xff07090F));
-                    if (options.Trailer)
-                    {
-                        var background = decoder != null && decoder.Read(video!.Sample(at), introPv!, token)
-                            ? introPv : art.Background;
-                        renderer!.Draw(frame.Ink, width, height, card, at, art.Background, () =>
+                    double elapsed = (double)i / fps;
+                    bool showPv = intro.IsPreview && elapsed < intro.Hold + 1.25 && decoder != null &&
+                        decoder.Read(video!.Sample(intro.MediaTime(elapsed)), introPv!, token);
+                    renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
+                        showPv ? introPv : null, () =>
                         {
-                            Playfield.DrawBase(frame.Ink, width, height, display, background);
-                            Playfield.DrawNotes(frame.Ink, width, height, scene!, at, display, art);
-                        }, trailer: true);
-                    }
-                    else
-                    {
-                        renderer!.Draw(frame.Ink, width, height, card, at, art.Background);
-                        int countdown = Math.Max(1, (int)Math.Ceiling((intro - i) / (double)fps));
-                        frame.Ink.Label(countdown.ToString(), new(width / 2f, height * .44f), height * .22f, 0xF1F4FA);
-                    }
+                            Playfield.DrawBase(frame.Ink, width, height, display, null);
+                            Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
+                        });
+                }
+                else if (lead.Duration > 0 && time < main - .000001 && scene != null)
+                {
+                    double at = lead.Frozen ? main : time;
+                    bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
+                    lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
+                    if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true);
+                    lead.DrawIndicator(frame.Ink, width, height, main - time);
                 }
                 else
                 {

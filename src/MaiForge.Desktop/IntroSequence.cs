@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using SkiaSharp;
+using MaiForge.Simai;
+using MaiForge.Core;
+
+namespace MaiForge.Desktop;
+
+// Separate timing for a whole song and a selected excerpt. Chart seconds stay
+// independent of both the optional intro and this short lead-in.
+internal readonly record struct LeadIn(double Duration, bool Frozen)
+{
+    public static LeadIn Whole => new(2, false);
+    public static LeadIn Excerpt => new(1.5, true);
+
+    public void Draw(Ink ink, float w, float h, Scene scene, Display display, Artwork art,
+        SKBitmap? background, double at, double remaining)
+    {
+        Playfield.DrawBase(ink, w, h, display, background, fade: Frozen ? 0 : (float)Math.Min(1, remaining));
+        Playfield.DrawNotes(ink, w, h, scene, at, display, art);
+    }
+
+    public void DrawIndicator(Ink ink, float w, float h, double remaining)
+    {
+        if (Frozen)
+        {
+            var c = new SKPoint(w / 2, h / 2);
+            ink.Ring(c, h * .084f, 0xAD10151F);
+            for (int i = -1; i <= 1; i += 2)
+                ink.Box(c.X + i * h * .019f - h * .009f, c.Y - h * .036f, h * .018f, h * .072f, 0xECFFFFFF, .003f * h);
+            return;
+        }
+        float x = w - h * .115f, y = h * .068f;
+        ink.Box(x - .089f * h, y - .035f * h, h * .178f, h * .07f, 0xBD111722, h * .014f);
+        ink.Label(FormattableString.Invariant($"−{remaining:0.00}"), new(x, y), h * .035f, 0xF5F7FF);
+    }
+}
+
+internal readonly record struct ClockCues(int Count, double Bpm)
+{
+    public static ClockCues For(SimaiDocument doc, SimaiDifficulty chart) =>
+        new(doc.ClockCount, (double)(doc.WholeBpm ?? chart.Tempo.BpmAt(default)));
+}
+
+// The reference clock is MiaCode's IntroConfig.h at 60 fps. Transport, WAV,
+// the interactive preview and encoded frames all sample this same clock.
+internal readonly record struct IntroSequence(double Duration, double? Source)
+{
+    public const double Classic = 349d / 60;
+    public const double Preview = 664d / 60;
+    public bool IsPreview => Source.HasValue;
+    public double Hold => IsPreview ? 8.5 : 3.25;
+    public double Time(double elapsed) => Math.Clamp(elapsed / Duration, 0, 1) * (IsPreview ? Preview : Classic);
+    public double MediaTime(double elapsed) => Math.Max(0, Source ?? 0) + Math.Min(elapsed, Hold);
+
+    private static double Ease(double x)
+    {
+        x = Math.Clamp(x, 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+
+    // Shared PCM for a live seek (including a seek inside the intro) and the
+    // file writer. No answer/notes spill into the PV excerpt.
+    public void Audio(ReadOnlySpan<short> samples, Span<short> output, long first, SoundMix mix)
+    {
+        output.Clear();
+        if (!IsPreview)
+        {
+            // Play the complete stereo effect once at native speed. Keep the
+            // remaining frames silent until the lead-in, including after seeks.
+            var effect = LocalMedia.TrackStart;
+            if (first >= effect.Length / 2 || first <= -output.Length / 2) return;
+            if (first < 0) output = output[(int)(-first * 2)..];
+            else effect = effect[((int)first * 2)..];
+            int count = Math.Min(effect.Length, output.Length);
+            if (mix.Master == 1) effect[..count].CopyTo(output);
+            else for (int i = 0; i < count; i++)
+                output[i] = (short)Math.Clamp(effect[i] * mix.Master, short.MinValue, short.MaxValue);
+            return;
+        }
+
+        long origin = (long)Math.Round(Math.Max(0, Source ?? 0) * AudioTrack.Rate);
+        for (int i = 0; i < output.Length; i += 2)
+        {
+            long index = first + i / 2;
+            double t = Time(index / (double)AudioTrack.Rate);
+            long pos = (origin + index) * 2;
+            if (pos < 0 || pos + 1 >= samples.Length || t >= 9.75) break;
+            double gain = Ease(t / .8) * Ease((9.75 - t) / 3) * mix.Music * mix.Master;
+            for (int ch = 0; ch < 2; ch++)
+                output[i + ch] = (short)Math.Clamp(samples[(int)pos + ch] * gain, short.MinValue, short.MaxValue);
+        }
+    }
+}
+
+internal sealed partial class CoverRenderer
+{
+    public void DrawIntro(Ink ink, float w, float h, CoverCard card, SKBitmap? jacket,
+        IntroSequence intro, double elapsed, SKBitmap? pv, Action reveal)
+    {
+        int frame = (int)(intro.Time(elapsed) * 60 + .5);
+        int wipe = frame - (int)(intro.Hold * 60);
+        var c = ink.C;
+        ink.Box(0, 0, w, h, 0x03030A);
+        if (wipe < 75)
+        {
+            float fade = Math.Clamp(intro.IsPreview ? frame / 24f : (frame - 15) / 12f, 0, 1);
+            if (intro.IsPreview) Playfield.DrawBackdrop(c, w, h, pv ?? jacket);
+            else DrawCardBackground(ink, w, h, jacket, card.Layout);
+            if (fade < 1)
+            {
+                using var cover = new SKPaint { Color = SKColors.Black.WithAlpha((byte)(255 * Math.Pow(1 - fade, 3))) };
+                c.DrawRect(0, 0, w, h, cover);
+            }
+            int stage = frame - (intro.IsPreview ? 12 : 34);
+            if (stage >= 0)
+            {
+                var cardLayer = card.Layout.Layers.FirstOrDefault(l => l.Kind == CoverElement.Card && l.Visible);
+                DrawCard(ink, w, h, card, jacket, cardLayer?.Shadow ?? true, false, Math.Min(stage, 19));
+            }
+            if (wipe < 0 && (intro.IsPreview || frame >= 36)) return;
+        }
+        else if (wipe >= 131) reveal();
+
+        // Two opposing diagonal panels and a geometric crest, drawn at output resolution.
+        float t = wipe < 0 ? 1 - frame / 36f : wipe < 75 ? wipe / 75f : 1 - Math.Max(0, wipe - 131) / 23f;
+        t = Math.Clamp(t, 0, 1);
+        t = 1 - MathF.Pow(1 - t, 3);
+        c.Save();
+        c.Translate(w / 2, h / 2);
+        c.RotateDegrees(-32);
+        float reach = (w * .53f + h * .85f) / 2 + 1;
+        float edge = reach * (1 - t);
+        for (int i = 0; i < 2; i++)
+        {
+            c.RotateDegrees(180);
+            ink.Box(-w, edge, w * 2, h * 2, 0xCFB0FF);
+            ink.Box(-w, edge + 17 * (h / 1080), w * 2, h * 2, i == 0 ? 0x864ED9u : 0xA975F2u);
+            ink.Box(-w, edge + h * .072f, w * 2, h * 2, 0xF5F1FF);
+            for (int j = -10; j <= 10; ++j)
+                ink.Box((j + t * 2) * h * .17f, edge + h * .035f, h * .105f, h * .012f, 0xF2DEFF, h * .006f);
+        }
+        c.Restore();
+        if (t <= .62f) return;
+        float size = (t - .62f) / .38f * h * .135f;
+        var center = new SKPoint(w / 2, h / 2);
+        ink.Ring(center, size, 0xFFFFFF);
+        ink.Ring(center, size * .92f, 0x9662E5);
+        ink.Ring(center, size * .8f, 0xFDEEFF, size * .04f);
+        c.Save();
+        c.Translate(center.X, center.Y);
+        c.RotateDegrees(180 * (1 - t));
+        Playfield.Star(ink, new(0, 0), size * .64f, 0xFFFFFF);
+        c.Restore();
+    }
+}

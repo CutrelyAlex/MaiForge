@@ -9,3 +9,7 @@
 `Cover/trackstart` 的底板、肩标与模式图标和 `Cover/lv_atlas` 的等级图集来自 [Team-MiaCode/MiaCode 的封面素材](https://github.com/Team-MiaCode/MiaCode/tree/5af1192c49b4db2b51239516a131e06e45023850/src/intro/assets)。静态排版参考同版本的 `maimai_banner.json` 与 `MaimaiBannerCard.qml`。其中 EASY 和 UTAGE 包含社区配色。
 
 [上游第三方声明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/THIRD_PARTY_NOTICES.md) 记录了这些素材随其非商业项目分发的情况。图片权利归各自权利人所有，未核实独立再分发许可，亦不包含在本项目代码的 GPL 授权中。
+
+## 经典片头音效
+
+`Audio/track_start.wav` 来自 [Team-MiaCode/MiaCode 的 track_start.wav](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/src/intro/audio/track_start.wav)，仅转换为 48 kHz 双声道 16 位 PCM，保留原速与尾音。[上游第三方声明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/THIRD_PARTY_NOTICES.md) 将音效列为随非商业项目分发的素材，未注明独立再分发许可。权利归原权利人所有，不包含在本项目代码的 GPL 授权中。

@@ -22,7 +22,7 @@ internal enum ExportStep { Prepare, Package, Mix, Render, Publish }
 internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Height = 1080, int Fps = 60,
     SoundMix? Mix = null, ExportRange? Range = null, bool CopyGif = false, MediaEdit? Edit = null,
     ExportEncoder Encoder = ExportEncoder.Software, int Quality = 18, int AudioKbps = 192, double? TargetMegabytes = null, double FrameSeconds = 0, int? VideoKbps = null,
-    CoverCard? Card = null, bool Overlay = false, double Intro = 0, bool Trailer = false)
+    CoverCard? Card = null, bool Overlay = false, double Intro = 0, bool Trailer = false, LeadIn Lead = default, bool CountBeats = false)
 {
     public bool Still => Kind is ExportKind.Png or ExportKind.Jpeg;
     public bool UsesVideo => Video || Still && (Card?.Layout.UsesFrame ?? true) && !(Kind == ExportKind.Png && Card?.Layout.Transparent == true);
@@ -39,7 +39,7 @@ internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Heig
         var needs = UsesVideo && video ? MediaFeature.Video : MediaFeature.None;
         if (Kind == ExportKind.Gif) return needs | MediaFeature.Gif;
         if (pending && !Still) needs |= MediaFeature.Audio;
-        if (Video) needs |= MediaFeature.H264 | (audio != null || Mix != null || WritesWave ? MediaFeature.Aac : MediaFeature.None);
+        if (Video) needs |= MediaFeature.H264 | (audio != null || Mix != null || WritesWave || Intro > 0 || CountBeats ? MediaFeature.Aac : MediaFeature.None);
         return needs;
     }
 }
@@ -148,6 +148,16 @@ internal sealed class ExportQueue
         _jobs.Add(job);
         Changed?.Invoke();
         if (!_running) Idle = Process();
+    }
+
+    public async Task WaitFor(ExportJob job)
+    {
+        if (!job.Active) return;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Refresh() { if (!job.Active) done.TrySetResult(); }
+        Changed += Refresh;
+        try { await done.Task; }
+        finally { Changed -= Refresh; }
     }
 
     public void Cancel(ExportJob job)

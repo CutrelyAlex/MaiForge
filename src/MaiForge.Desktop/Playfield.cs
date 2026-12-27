@@ -170,12 +170,18 @@ internal static partial class Playfield
     }
 
     internal static void DrawBase(Ink d, float width, float height, Display options, SKBitmap? background,
-        int active = 0, int target = 0, bool videoReady = false)
+        int active = 0, int target = 0, bool videoReady = false, float fade = 0)
     {
         var c = d.C;
         if (!videoReady) DrawBackdrop(c, width, height, background);
         if (videoReady || background != null)
             c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
+        if (fade > 0)
+        {
+            var paint = d.Color(0x000000);
+            paint.Color = SKColors.Black.WithAlpha((byte)(255 * fade));
+            c.DrawRect(0, 0, width, height, paint);
+        }
         Center(c, width, height, options);
         Board(d, options, active, target, videoReady || background != null);
         c.Restore();

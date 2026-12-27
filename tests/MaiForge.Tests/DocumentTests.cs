@@ -9,6 +9,21 @@ namespace MaiForge.Tests;
 public sealed class DocumentTests
 {
     [Theory]
+    [InlineData("1", 1)]
+    [InlineData("256", 256)]
+    [InlineData("257", 0)]
+    [InlineData("-1", 0)]
+    [InlineData("4.5", 0)]
+    [InlineData("", 0)]
+    public void ClockCountIgnoresInvalidValuesWithoutRewritingSource(string value, int expected)
+    {
+        var source = Encoding.UTF8.GetBytes($"&clock_count={value}\r\n&inote_5=(120)1,E");
+        var chart = SimaiDocument.FromBytes(source);
+        Assert.Equal(expected, chart.ClockCount);
+        Assert.Equal(source, chart.GetEncodedBytes());
+    }
+
+    [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
     [InlineData("\r")]

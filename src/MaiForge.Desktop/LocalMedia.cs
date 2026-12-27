@@ -46,10 +46,17 @@ internal static class LocalMedia
     public static short[] Answer => Sample(Cue.Answer);
     private static readonly Lazy<short[][]> Bank = new(() => Enum.GetValues<Cue>().Select(Read).ToArray());
     public static short[] Sample(Cue cue) => Bank.Value[(int)cue];
+    private static readonly Lazy<short[]> Intro = new(() => ReadPcm(Path.Combine(Bundled, "Audio", "track_start.wav")));
+    public static ReadOnlySpan<short> TrackStart => Intro.Value;
     private static short[] Read(Cue cue)
     {
         string path = Path.Combine(Bundled, "Audio", Names[(int)cue] + ".wav");
         if (cue == Cue.Answer) path = Environment.GetEnvironmentVariable("MAIFORGE_ANSWER") ?? path;
+        return ReadPcm(path);
+    }
+
+    private static short[] ReadPcm(string path)
+    {
         if (!File.Exists(path)) return [];
         try
         {

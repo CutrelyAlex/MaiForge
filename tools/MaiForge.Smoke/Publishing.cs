@@ -31,7 +31,7 @@ internal partial class Program
         string At(string name) => Path.Combine(root, name);
         try
         {
-            var doc = SimaiDocument.Parse("&title=狐雨\n&artist=蒼い羽\n&des_5=天気雨\n&lv_5=13+\n&inote_5=(168){4}1/3,5,7,C,E");
+            var doc = SimaiDocument.Parse("&title=狐雨\n&clock_count=4\n&artist=蒼い羽\n&des_5=天気雨\n&lv_5=13+\n&inote_5=(168){4}1/3,5,7,C,E");
             var editor = new SimaiDocumentEditor(doc);
             var pcm = new byte[48000 * 4 * 2];
             new Random(20).NextBytes(pcm);
@@ -86,6 +86,21 @@ internal partial class Program
             await Task.Delay(70);
             Check(Get<CoverLayout>("_coverLayout").Layers.Length == 3, "duplicate");
             layers.Close();
+            Check(doc.ClockCount == 4, "read clock_count");
+            var ticks = ClockCues.For(doc, doc.Difficulties[0]);
+            Transport.WriteRange(At("ticks.wav"), null, doc.Difficulties[0], new(0, 2), ExportRange.Original, default,
+                lead: LeadIn.Whole, cues: ticks);
+            using (var reader = new WaveFileReader(At("ticks.wav")))
+            {
+                var data = new byte[reader.Length];
+                reader.ReadExactly(data);
+                Check(data.Length == 4 * 192000 && !data.AsSpan(0, 384000).ContainsAnyExcept((byte)0), "silent countdown");
+                for (int i = 0; i <= 4; i++)
+                {
+                    int offset = 384000 + (int)Math.Round(i * 60.0 / 168 * 48000) * 4;
+                    Check(data.AsSpan(offset, 1000).ContainsAnyExcept((byte)0) == (i < 4), "clock cue " + i);
+                }
+            }
             var card = MainWindow.MakeCard(design, doc, doc.Difficulties[0]);
             Check(card is { Deluxe: true, Designer: "天気雨", Bpm: "168", Level: "13+" }, "card metadata");
             var sd = SimaiDocument.Parse("&wholebpm=164.5\n&lv_5=15.0\n&inote_5=(174){4}1-5[4:1],E");
@@ -106,18 +121,32 @@ internal partial class Program
                 Check(jpg.Width == 480 && jpg.Height == 360 && jpg.GetPixel(0, 0).Alpha == 255, "JPEG");
             foreach (bool trailer in new[] { false, true })
             {
-                string name = trailer ? "trailer" : "count";
+                string name = trailer ? "trailer" : "classic";
+                double length = trailer ? IntroSequence.Preview : IntroSequence.Classic;
+                int bytes = (int)Math.Round((length + 2) * 48000) * 4;
                 await ExportAndWait(w, At(name + ".mp4"), new(ExportKind.Mp4AndWav, 320, 180, 30,
-                    Range: new(.25, .75), FrameSeconds: 1, Card: card, Overlay: true, Intro: 1, Trailer: trailer));
+                    Range: new(.25, .75), FrameSeconds: 1, Card: card, Overlay: true, Intro: length, Trailer: trailer, Lead: LeadIn.Whole));
                 using var wav = new WaveFileReader(At(name + ".wav"));
                 byte[] result = new byte[wav.Length];
                 wav.ReadExactly(result);
-                Check(result.Length == 288000 && result.AsSpan(192000).SequenceEqual(pcm.AsSpan(48000, 96000)) &&
-                    result.AsSpan(0, 192000).SequenceEqual(trailer ? pcm.AsSpan(192000) : new byte[192000]), name + " WAV timeline");
+                Check(result.Length == bytes + 96000 && result.AsSpan(bytes).SequenceEqual(pcm.AsSpan(48000, 96000)) &&
+                    result.AsSpan(0, 96000).ContainsAnyExcept((byte)0) && !result.AsSpan(bytes - 384000, 384000).ContainsAnyExcept((byte)0), name + " WAV timeline");
+                if (!trailer)
+                {
+                    var effect = LocalMedia.TrackStart.ToArray();
+                    Check(effect.Length > 5 * AudioTrack.Rate * 2 && result.AsSpan(0, effect.Length * 2)
+                        .SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(effect.AsSpan())), "classic stereo effect");
+                    var seek = new short[2048];
+                    var intro = new IntroSequence(length, null);
+                    intro.Audio([], seek, 96000, ExportRange.Original);
+                    Check(seek.AsSpan().SequenceEqual(effect.AsSpan(192000, seek.Length)), "classic seek");
+                    intro.Audio([], seek, 96000, ExportRange.Original with { Master = 0 });
+                    Check(seek.All(sample => sample == 0), "classic mute");
+                }
                 using var process = tools.Tool.Start(["-nostdin", "-i", At(name + ".mp4"), "-f", "null", "-"]);
                 var log = process.StandardError.ReadToEndAsync();
                 await process.WaitForExitAsync();
-                Check(process.ExitCode == 0 && (await log).Contains("Duration: 00:00:01.50") && (await log).Contains("Audio: aac"), name + " duration");
+                Check(process.ExitCode == 0 && (await log).Contains(trailer ? "Duration: 00:00:13.57" : "Duration: 00:00:08.32") && (await log).Contains("Audio: aac"), name + " duration " + await log);
             }
             foreach (float master in new[] { 0f, .5f })
             {
@@ -127,8 +156,8 @@ internal partial class Program
                 using var wav = new WaveFileReader(At("gain.wav"));
                 byte[] result = new byte[wav.Length];
                 wav.ReadExactly(result);
-                Check(result.AsSpan(0, 96000).SequenceEqual(result.AsSpan(96000)) &&
-                    result.Any(b => b != 0) == (master > 0), "trailer follows main music and master gain");
+                Check(result.AsSpan(16000, 20000).SequenceEqual(result.AsSpan(112000, 20000)) &&
+                    !result.AsSpan(90000, 6000).ContainsAnyExcept((byte)0) && result.Any(b => b != 0) == (master > 0), "trailer follows main music and master gain");
             }
             Console.WriteLine("Cover preset, layer editing, PNG alpha, JPEG, MP4/WAV intros and trailer gain OK");
             // Several saved folders and an unrelated unsaved live editor.
