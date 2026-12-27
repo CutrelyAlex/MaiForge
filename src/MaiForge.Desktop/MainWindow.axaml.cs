@@ -32,8 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(260) };
     private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(20) };
-    private readonly Dictionary<string, string> _looseDrafts = [];
-    private Dictionary<string, string> Drafts => _session?.TextDrafts ?? _looseDrafts;
+    private Dictionary<string, string> Drafts => _editor.TextDrafts;
     private bool _sync, _pendingText, _mediaDirty, _preview, _full, _busy, _closeAllowed;
     private WindowState _previousState;
     private double _seconds, _pps = 175, _origin = -.15, _loopA, _loopB;
@@ -90,7 +89,7 @@ public sealed partial class MainWindow : Window
         if (!clear) _selected.UnionWith(_editor.Selected);
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
     }
-    private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText || Drafts.Count > 0;
+    private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText;
     private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
     private Beat CursorBeat => SnapAt(_seconds);

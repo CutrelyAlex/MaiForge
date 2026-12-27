@@ -43,6 +43,36 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task RepairKeepsOriginalBytesAndDoesNotReviveDeletedDraftsOnRecovery()
+    {
+        await File.WriteAllTextAsync(Chart, "&inote_5=(150)1,E\r\n&inote_6=A9,E\r\n&inote_7=(150)2h[,E\r\n", Encoding.UTF8, _token);
+        byte[] before = await File.ReadAllBytesAsync(Chart, _token);
+        await Assert.ThrowsAsync<SimaiParseException>(Open);
+        Task<MaiForgeProjectSession> Repair() => MaiForgeProjectSession.OpenAsync(Root, token: _token, allowRepair: true);
+        var session = await Repair();
+        Assert.False(session.IsDirty);
+        await session.SaveDraftAsync(_token);
+        Assert.False(File.Exists(Recovery));
+        var edit = session.Editor;
+        var doc = edit.Document;
+        var next = SimaiDocument.Parse(NoteActions.RemoveDifficulty(doc, doc.Difficulties.Last()), doc.HasUtf8Bom);
+        edit.Apply(next, [], "删除", "7");
+        session.TextDrafts["6"] = "(150)1h[";
+        await session.SaveDraftAsync(_token);
+        var reopened = await Repair();
+        reopened.RestoreDraft();
+        Assert.Equal("(150)1h[", Assert.Single(reopened.TextDrafts).Value);
+        Assert.DoesNotContain("inote_7", reopened.Editor.Document.Text);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.SaveAsync(_token));
+        Assert.Equal(before, await File.ReadAllBytesAsync(Chart, _token));
+        // Even an intentional fix to exactly the placeholder counts as a change.
+        reopened.Editor.Apply(reopened.Editor.Document, [], "修正", "6");
+        await reopened.SaveAsync(_token);
+        Assert.Equal(before, await File.ReadAllBytesAsync(Chart + ".bak", _token));
+        Assert.True((await Open()).Editor.Document.HasUtf8Bom);
+    }
+
+    [Fact]
     public async Task UnfinishedBodyCanBeRecoveredWithoutChangingTheSource()
     {
         var project = await Open();

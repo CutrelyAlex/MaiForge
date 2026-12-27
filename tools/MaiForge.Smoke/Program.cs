@@ -363,6 +363,76 @@ internal partial class Program
                     await copy;
                     Console.WriteLine("Project metadata, pending timing, undo and difficulty options OK");
                 }
+                if (Array.IndexOf(args, "--repair-project") is var repairIndex && repairIndex >= 0)
+                {
+                    var copyRoot = Directory.CreateTempSubdirectory("MaiForge-Repair-");
+                    try
+                    {
+                        byte[] input = args.Length > repairIndex + 1 ? await File.ReadAllBytesAsync(args[repairIndex + 1])
+                            : System.Text.Encoding.UTF8.GetBytes("&title=demo\r\n&inote_5=(120){4}1,E\r\n&lv_7=14\r\n&inote_7=(120){4}1h[,E");
+                        var chartPath = Path.Combine(copyRoot.FullName, "maidata.txt");
+                        await File.WriteAllBytesAsync(chartPath, input);
+                        var dialog = Find<Panel>("ModalLayer");
+                        nextPath = copyRoot.FullName;
+                        var opening = (Task)Call("OpenFolder")!;
+                        for (int i = 0; i < 120 && !dialog.IsVisible && !opening.IsCompleted; i++) await Task.Delay(25);
+                        if (dialog.IsVisible) Get<Action>("_acceptSheet")();
+                        await opening.WaitAsync(TimeSpan.FromSeconds(5));
+                        Find<Control>("Layout").IsEnabled = true;
+                        lastRequest = null;
+                        var bound = Get<MaiForgeProjectSession>("_session");
+                        Assert(bound?.RootDirectory == copyRoot.FullName && Get<string>("_id") == "7", "repair folder binding");
+                        var errors = Get<DraftAnalysis>("_draftAnalysis").Errors;
+                        var body = bound!.TextDrafts["7"];
+                        Console.WriteLine($"UTAGE {errors.Count} issues");
+                        foreach (var item in errors.Take(8))
+                            Console.WriteLine($"{item.Location.Line}:{item.Location.Column} {item.Message} " +
+                                new string(body.ReplaceLineEndings("\n").Split('\n')[item.Location.Line - 1].Take(120).ToArray()));
+                        var before = bound.Editor.Document;
+                        string BodyOf(SimaiDocument doc, string id)
+                        {
+                            var span = doc.Difficulties.Single(d => d.Id == id).BodySpan;
+                            return doc.Text[span.Start..span.End];
+                        }
+                        Call("History", false);
+                        Assert(bound.TextDrafts["7"] == body && !bound.IsDirty, "undo cannot expose placeholder");
+                        var cancel = (Task)Call("RemoveDifficulty")!;
+                        Get<Action>("_acceptSheet")();
+                        await cancel;
+                        Assert(bound.TextDrafts["7"] == body && !bound.IsDirty, "cancel removal");
+                        var removing = (Task)Call("RemoveDifficulty")!;
+                        await Task.Delay(60);
+                        Click(dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "删除"));
+                        await removing;
+                        Assert(bound.TextDrafts.Count == 0 && bound.Editor.Document.Difficulties.All(d => d.Id != "7"), "remove error");
+                        Call("History", false);
+                        Assert(bound.TextDrafts["7"] == body && Get<string>("_id") == "7" && !bound.IsDirty, "undo restores verbatim draft");
+                        Call("History", true);
+                        Assert(bound.TextDrafts.Count == 0 && bound.IsDirty, "redo removal");
+                        Send(Key.S, KeyModifiers.Control);
+                        for (int i = 0; i < 120 && Get<bool>("_busy") && !dialog.IsVisible; i++) await Task.Delay(25);
+                        Assert(!dialog.IsVisible && lastRequest == null && !bound.IsDirty && File.Exists(chartPath + ".bak"),
+                            "Ctrl+S saves in place without picker or sheet");
+                        var after = SimaiDocument.FromBytes(await File.ReadAllBytesAsync(chartPath));
+                        var backup = await File.ReadAllBytesAsync(chartPath + ".bak");
+                        Assert(input.SequenceEqual(backup) &&
+                            after.Difficulties.Count == before.Difficulties.Count - 1 &&
+                            after.Difficulties.All(d => BodyOf(before, d.Id) == BodyOf(after, d.Id)), "backup and unchanged other charts");
+                        Call("History", false);
+                        Assert(bound.TextDrafts["7"] == body, "undo after save");
+                        code.Text = "(120){4}3,E\n";
+                        Call("FlushText");
+                        Assert(await ((Task<bool>)Call("SaveProject", false)!).WaitAsync(TimeSpan.FromSeconds(4)) &&
+                            !dialog.IsVisible && lastRequest == null &&
+                            (await MaiForgeProjectSession.OpenAsync(copyRoot.FullName)).Editor.Document.FindNote("7:0").Token == "3",
+                            "repair and save in place");
+                        Console.WriteLine("Folder repair, delete, undo, redo, Ctrl+S, backup and repair in place OK");
+                    }
+                    finally { copyRoot.Delete(true); }
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--project-fields"))
                 {
                     await CheckProjectFields(Get<SimaiDocumentEditor>("_editor"));
@@ -967,7 +1037,7 @@ internal partial class Program
                 var (repaired, drafts) = SimaiDocument.OpenForRepair(broken);
                 var repairEditor = new SimaiDocumentEditor(repaired);
                 Call("ResetSong", repairEditor, null, "诊断测试", null, null);
-                foreach (var pair in drafts) Get<Dictionary<string, string>>("_looseDrafts")[pair.Key] = pair.Value;
+                foreach (var pair in drafts) repairEditor.TextDrafts[pair.Key] = pair.Value;
                 Set("_id", drafts.Keys.First());
                 Call("Reload", false, true);
                 await Task.Delay(200);
@@ -1005,7 +1075,7 @@ internal partial class Program
                 await Task.Delay(120);
                 Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[^1].Span.Start, "previous error wraps");
                 Snapshot("errors-last", scale);
-                Assert(repairEditor.Document == repaired && !repairEditor.IsDirty, "repair preview must not change source");
+                Assert(repairEditor.Document == repaired && repairEditor.Revision == 0, "repair preview must not change source");
                 field.Focus();
                 var checkChart = new SimaiDocumentEditor(SimaiDocument.Parse(
                     "&title=无理检测练习\n&inote_5=(150){16}2-5[8:1],,,,,2,,,,,,,1/3/5,E"));

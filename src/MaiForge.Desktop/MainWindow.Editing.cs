@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         try
         {
             var next = SimaiDocument.Parse(ChartEdit.ReplaceBody(Doc, SourceChart, body), Doc.HasUtf8Bom);
-            _editor.Apply(next, [], Tr("Simai 文本"));
+            _editor.Apply(next, [], Tr("Simai 文本"), _editor.RepairBody(_id) == null ? null : _id);
             Drafts.Remove(_id);
             Reload(true);
             if (Code.IsFocused) FollowText();
@@ -171,18 +171,22 @@ public sealed partial class MainWindow
             Reload();
             return;
         }
-        if (!redo && Drafts.Remove(_id, out var draft))
+        if (!redo && Drafts.TryGetValue(_id, out var draft) && draft != _editor.RepairBody(_id))
         {
             _draftRedo = (_id, draft);
+            if (_editor.RepairBody(_id) is { } original) Drafts[_id] = original;
+            else Drafts.Remove(_id);
             Reload();
-            Info(Tr("已回到上次有效文本"));
+            Info(Tr("已撤销"));
             return;
         }
-        BeforeEdit();
-        if (Drafts.Count > 0) throw new InvalidOperationException(Tr("请先修复其他难度的草稿。"));
+        if (_transport.Running) Pause();
+        if (!(redo && _editor.CanRedoDraft) && Drafts.Any(pair => pair.Value != _editor.RepairBody(pair.Key)))
+            throw new InvalidOperationException(Tr("请先修复其他难度的草稿。"));
         var previousTrack = _editor.Video;
         var oldFirst = Doc.Metadata.FirstBeatSeconds ?? 0;
         if (!(redo ? _editor.Redo() : _editor.Undo())) return;
+        _draftRedo = null;
         if (previousTrack != _editor.Video)
         {
             _videoSelection = null;

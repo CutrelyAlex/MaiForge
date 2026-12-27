@@ -49,7 +49,6 @@ public sealed partial class MainWindow
         CloseExport();
         if (_preview) SetPreview(false);
         Pause(); CancelGesture();
-        _looseDrafts.Clear();
         _draftRedo = null;
         _openedSource = null;
         _editor = editor; _session = session; _source = source;
@@ -251,37 +250,25 @@ public sealed partial class MainWindow
     {
         Pause();
         var root = Path.GetDirectoryName(file)!;
-        MaiForgeProjectSession? session = null;
-        SimaiDocumentEditor editor;
-        Dictionary<string, string> drafts = [];
-        try
+        bool bound = !detached && Path.GetFileName(file).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase);
+        var session = bound ? await MaiForgeProjectSession.OpenAsync(root, allowRepair: true) : null;
+        if (session?.HasPendingRecovery == true)
         {
-            if (!detached && Path.GetFileName(file).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase))
-            {
-                session = await MaiForgeProjectSession.OpenAsync(root);
-                if (session.HasPendingRecovery)
-                {
-                    int action = await Dialog(Tr("发现恢复草稿"), [Label(file)], Tr("恢复"), Tr("丢弃草稿"), Tr("取消"));
-                    if (action == 1) session.RestoreDraft();
-                    else if (action == 2) await session.DiscardDraftAsync();
-                    else return;
-                }
-                editor = session.Editor;
-            }
-            else editor = new SimaiDocumentEditor(SimaiDocument.FromBytes(await File.ReadAllBytesAsync(file)));
+            int action = await Dialog(Tr("发现恢复草稿"), [Label(file)], Tr("恢复"), Tr("丢弃草稿"), Tr("取消"));
+            if (action == 1) session.RestoreDraft();
+            else if (action == 2) await session.DiscardDraftAsync();
+            else return;
         }
-        catch (SimaiParseException error)
+        var editor = session?.Editor ?? SimaiDocumentEditor.OpenForEditing(await File.ReadAllBytesAsync(file));
+        string? broken = editor.Document.Difficulties.FirstOrDefault(d => editor.TextDrafts.ContainsKey(d.Id))?.Id;
+        if (broken != null)
         {
-            var (snapshot, broken) = SimaiDocument.OpenForRepair(await File.ReadAllBytesAsync(file));
-            if (broken.Count == 0) throw;
-            var first = broken.OrderBy(pair => snapshot.Difficulties.ToList().FindIndex(d => d.Id == pair.Key)).First();
-            var issue = snapshot.AnalyzeBody(first.Key, first.Value).Errors.FirstOrDefault();
-            string detail = issue == null ? error.Message : Fmt($"{Difficulty(first.Key)} 正文第 {issue.Location.Line} 行第 {issue.Location.Column} 列　{issue.Message}");
-            if (await Dialog(Tr("部分难度需要修正"), [Label(detail), Label(Tr("问题难度以原文草稿打开。预览会跳过错误音符并估算缺失的分隔，修复后请另存新工程。"))],
-                Tr("打开修复副本"), Tr("取消")) != 1) return;
-            session = null;
-            editor = new SimaiDocumentEditor(snapshot);
-            drafts = broken;
+            var issue = editor.Document.AnalyzeBody(broken, editor.TextDrafts[broken]).Errors.FirstOrDefault();
+            string detail = issue == null ? Difficulty(broken) : Fmt($"{Difficulty(broken)} 正文第 {issue.Location.Line} 行第 {issue.Location.Column} 列　{issue.Message}");
+            string message = bound ? Tr("问题难度保留原文，修复或删除后可直接保存到原工程。")
+                : Tr("问题难度以原文草稿打开。预览会跳过错误音符并估算缺失的分隔，修复后请另存新工程。");
+            if (await Dialog(Tr("部分难度需要修正"), [Label(detail), Label(message)],
+                bound ? Tr("打开工程") : Tr("打开修复副本"), Tr("取消")) != 1) return;
         }
         var audio = ResolveMedia(root, session?.ProjectFile.AudioFile, AudioExtensions, "track", "music");
         if (audio == null && session?.ProjectFile.AudioFile == null)
@@ -330,11 +317,10 @@ public sealed partial class MainWindow
         else UpdateLaneScroll();
         _savedVideo = _editor.Video;
         RefreshHeader();
-        if (drafts.Count > 0)
+        if (broken != null)
         {
-            foreach (var pair in drafts) Drafts.Add(pair.Key, pair.Value);
-            _id = Doc.Difficulties.First(d => drafts.ContainsKey(d.Id)).Id; Reload();
-            Error(Tr("修复副本    ·    待修正难度 ") + string.Join("、", drafts.Keys.Select(Difficulty)));
+            if (_id != broken) { _id = broken; Reload(); }
+            Error(Tr("待修正难度 ") + string.Join("、", Drafts.Keys.Select(Difficulty)));
             return;
         }
         if (warning != null) Error(warning);

@@ -47,7 +47,7 @@ public sealed class SimaiDocument
 
     public static SimaiDocument Parse(string text, bool hasUtf8Bom = false) => Read(text, hasUtf8Bom, null);
 
-    /// <summary>Broken bodies remain verbatim drafts. The result must be saved as a new project.</summary>
+    /// <summary>Keep broken bodies as verbatim drafts until explicitly repaired or removed.</summary>
     public static (SimaiDocument Snapshot, Dictionary<string, string> Drafts) OpenForRepair(byte[] bytes)
     {
         var invalid = new HashSet<string>();

@@ -405,7 +405,6 @@
   "导入": "Import",
   "正在载入音频…": "Loading audio…",
   "找不到工程音频，请重新导入。": "Project audio not found. Import it again.",
-  "修复副本    ·    待修正难度 ": "Repair copy   ·   Fix difficulties ",
   "已打开 ": "Opened ",
   "选择新建或空的工程文件夹": "Choose a new or empty project folder",
   "确认保存工程": "Save project?",
@@ -1199,5 +1198,9 @@
   "素材已变化，请重新导出。": "A source file changed. Export again.",
   "请先添加来源工程。": "Add a source project first.",
   "至少 {0:0.###} 秒": "Min. {0:0.###} s",
-  "正在读取…": "Loading…"
+  "正在读取…": "Loading…",
+  "问题难度保留原文，修复或删除后可直接保存到原工程。": "The original text is preserved. Fix or delete the affected charts to save in this project.",
+  "打开工程": "Open project",
+  "待修正难度 ": "Charts to fix: ",
+  "将删除当前难度及其未修正的原文，可以撤销。": "Delete this chart and its unfinished text? You can undo this."
 }

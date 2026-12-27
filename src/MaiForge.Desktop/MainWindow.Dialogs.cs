@@ -196,9 +196,18 @@ public sealed partial class MainWindow
     }
     private async Task RemoveDifficulty()
     {
-        BeforeEdit();
-        if (await Dialog(Tr("删除 ") + Difficulty(_id), [Label(Fmt($"将移除当前难度的 {Chart.Notes.Count} 个音符，可以撤销。"))], Tr("取消"), Tr("删除")) == 2)
-            ReplaceDocument(NoteActions.RemoveDifficulty(Doc, Chart), Tr("删除难度"));
+        FlushText();
+        if (_transport.Running) Pause();
+        if (Doc.Difficulties.Count == 1) throw new InvalidOperationException(Tr("请保留至少一个难度。"));
+        string message = Drafts.ContainsKey(_id) ? Tr("将删除当前难度及其未修正的原文，可以撤销。")
+            : Fmt($"将移除当前难度的 {Chart.Notes.Count} 个音符，可以撤销。");
+        if (await Dialog(Tr("删除 ") + Difficulty(_id), [Label(message)], Tr("取消"), Tr("删除")) != 2) return;
+        // The repair preview uses body-relative offsets. Remove only the original document span.
+        var next = SimaiDocument.Parse(NoteActions.RemoveDifficulty(Doc, SourceChart), Doc.HasUtf8Bom);
+        _editor.Apply(next, [], Tr("删除难度"), _id);
+        _draftRedo = null;
+        Reload();
+        Info(Tr("删除难度") + Tr("   ·   Ctrl+Z 撤销"));
     }
     private async Task AppendSlide()
     {

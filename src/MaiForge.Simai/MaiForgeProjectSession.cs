@@ -26,7 +26,7 @@ public sealed class MaiForgeProjectSession
     public SimaiDocumentEditor Editor { get; private set; }
     public bool IsDirty => Editor.IsDirty || ProjectFile != _savedProject;
     public bool HasPendingRecovery { get; private set; }
-    public Dictionary<string, string> TextDrafts { get; } = [];
+    public Dictionary<string, string> TextDrafts => Editor.TextDrafts;
 
     public void SetMedia(string? audio, string? background, string? video = null)
     {
@@ -62,7 +62,7 @@ public sealed class MaiForgeProjectSession
     }
 
     private MaiForgeProjectSession(string root, byte[] bytes, MaiForgeUserSettings settings,
-        MaiForgeProjectFile project, byte[]? sidecar, byte[]? draft)
+        MaiForgeProjectFile project, byte[]? sidecar, byte[]? draft, bool allowRepair)
     {
         RootDirectory = root;
         _original = bytes;
@@ -70,19 +70,20 @@ public sealed class MaiForgeProjectSession
         _draft = draft;
         _settings = settings;
         ProjectFile = _savedProject = project;
-        Editor = new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes), settings.UndoLimit);
+        Editor = allowRepair ? SimaiDocumentEditor.OpenForEditing(bytes, settings.UndoLimit)
+            : new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes), settings.UndoLimit);
         HasPendingRecovery = draft is not null;
     }
 
     public static async Task<MaiForgeProjectSession> OpenAsync(string directory,
-        MaiForgeUserSettings? settings = null, CancellationToken token = default)
+        MaiForgeUserSettings? settings = null, CancellationToken token = default, bool allowRepair = false)
     {
         settings ??= new MaiForgeUserSettings();
         settings.Validate();
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         var (chart, project, sidecar) = await ReadSavedAsync(root, token).ConfigureAwait(false);
         var draft = await VerifiedFile.ReadOptionalAsync(Path.Combine(root, ".maiforge", "recovery.json"), token).ConfigureAwait(false);
-        return new MaiForgeProjectSession(root, chart, settings, project, sidecar, draft);
+        return new MaiForgeProjectSession(root, chart, settings, project, sidecar, draft, allowRepair);
     }
 
     /// <summary>Read saved files only. A malformed difficulty must not block other outputs.</summary>
@@ -135,10 +136,9 @@ public sealed class MaiForgeProjectSession
             !_sidecar.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(draft.Project, VerifiedFile.Json)))
             throw new IOException(Tr("工程信息已变化，无法直接恢复。草稿已保留。"));
         var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart), _settings.UndoLimit);
-        recovered.MarkSaved(Editor.Document);
+        recovered.RestoreText(Editor, draft.TextDrafts);
         Editor = recovered;
         ProjectFile = draft.Project;
-        foreach (var pair in draft.TextDrafts ?? []) TextDrafts[pair.Key] = pair.Value;
         HasPendingRecovery = false;
     }
 
@@ -177,7 +177,7 @@ public sealed class MaiForgeProjectSession
             bool changed = !_original.AsSpan().SequenceEqual(bytes);
             if (!draftOnly && TextDrafts.Count > 0)
                 throw new InvalidOperationException(Tr("请先修复未完成的文本草稿。"));
-            if (changed || project != _savedProject || TextDrafts.Count > 0)
+            if (Editor.IsDirty || project != _savedProject)
             {
                 var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts), VerifiedFile.Json);
                 if (!draft.AsSpan().SequenceEqual(_draft))

@@ -9,11 +9,42 @@ public sealed record SimaiEditResult(string Description, string NoteId, SourceSp
 /// <summary>Both text and visual gestures commit immutable chart source and selection together.</summary>
 public sealed class SimaiDocumentEditor
 {
-    private sealed record Snapshot(string Text, string[] Selection, string Description, string? Difficulty, double? Cursor, VideoTrack? Video = null);
+    private sealed record ResolvedDraft(string Id, string Body, string? Original);
+    private sealed record Snapshot(string Text, string[] Selection, string Description, string? Difficulty,
+        double? Cursor, VideoTrack? Video = null, ResolvedDraft? Draft = null);
     private readonly LinkedList<Snapshot> _undo = [];
     private readonly Stack<Snapshot> _redo = [];
     private readonly int _undoLimit;
     private string _saved;
+    private Dictionary<string, string> _savedDrafts = [];
+    private readonly Dictionary<string, string> _repairBodies = [];
+    public Dictionary<string, string> TextDrafts { get; } = [];
+
+    // A broken source body has no previous valid text. Never expose its temporary E placeholder on undo.
+    public string? RepairBody(string id) => _repairBodies.GetValueOrDefault(id);
+    public bool CanRedoDraft => _redo.TryPeek(out var item) && item.Draft is { } draft &&
+        TextDrafts.GetValueOrDefault(draft.Id) == draft.Body;
+
+    public static SimaiDocumentEditor OpenForEditing(byte[] bytes, int undoLimit = 100)
+    {
+        var (snapshot, broken) = SimaiDocument.OpenForRepair(bytes);
+        var editor = new SimaiDocumentEditor(snapshot, undoLimit);
+        foreach (var (id, body) in broken)
+            editor.TextDrafts[id] = editor._repairBodies[id] = body;
+        editor._savedDrafts = broken;
+        return editor;
+    }
+
+    internal void RestoreText(SimaiDocumentEditor source, Dictionary<string, string>? drafts)
+    {
+        _saved = source._saved;
+        _savedDrafts = source._savedDrafts;
+        foreach (var (id, body) in drafts ?? [])
+        {
+            TextDrafts[id] = body;
+            if (source.RepairBody(id) is { } original) _repairBodies[id] = original;
+        }
+    }
 
     public SimaiDocumentEditor(SimaiDocument document, int undoLimit = 100)
     {
@@ -31,7 +62,8 @@ public sealed class SimaiDocumentEditor
     public long Revision { get; private set; }
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public bool IsDirty => Document.Text != _saved;
+    public bool IsDirty => Document.Text != _saved || TextDrafts.Count != _savedDrafts.Count ||
+        TextDrafts.Any(pair => _savedDrafts.GetValueOrDefault(pair.Key) != pair.Value);
     public event Action<SimaiEditResult>? Changed;
 
     // Only video edits carry a track. This keeps media changes interleaved with
@@ -75,10 +107,16 @@ public sealed class SimaiDocumentEditor
         return Apply(Document.WithTapKey(note, key), [id], Fmt($"移动 Tap 到 {key} 号键"));
     }
 
-    public bool Apply(SimaiDocument next, IEnumerable<string> selection, string description)
+    public bool Apply(SimaiDocument next, IEnumerable<string> selection, string description, string? resolveDraft = null)
     {
-        if (next.Text == Document.Text) return false;
-        _undo.AddLast(Capture(description));
+        ResolvedDraft? draft = null;
+        if (resolveDraft != null && TextDrafts.Remove(resolveDraft, out var body))
+        {
+            _repairBodies.Remove(resolveDraft, out var original);
+            draft = new(resolveDraft, body, original);
+        }
+        if (next.Text == Document.Text && draft == null) return false;
+        _undo.AddLast(Capture(description) with { Draft = draft });
         if (_undo.Count > _undoLimit) _undo.RemoveFirst();
         _redo.Clear();
         Commit(next, selection, description);
@@ -99,8 +137,13 @@ public sealed class SimaiDocumentEditor
             return true;
         }
         var next = SimaiDocument.Parse(old.Text, Document.HasUtf8Bom);
-        _redo.Push(Capture(old.Description));
+        _redo.Push(Capture(old.Description) with { Draft = old.Draft });
         _undo.RemoveLast();
+        if (old.Draft is { } draft)
+        {
+            TextDrafts[draft.Id] = draft.Body;
+            if (draft.Original != null) _repairBodies[draft.Id] = draft.Original;
+        }
         (ActiveDifficulty, CursorSeconds) = (old.Difficulty, old.Cursor);
         Commit(next, old.Selection, Fmt($"撤销 · {old.Description}"));
         return true;
@@ -118,14 +161,24 @@ public sealed class SimaiDocumentEditor
             return true;
         }
         var next = SimaiDocument.Parse(old.Text, Document.HasUtf8Bom);
-        _undo.AddLast(Capture(old.Description));
+        if (old.Draft != null && !CanRedoDraft) return false;
+        _undo.AddLast(Capture(old.Description) with { Draft = old.Draft });
         _redo.Pop();
+        if (old.Draft is { } draft)
+        {
+            TextDrafts.Remove(draft.Id);
+            _repairBodies.Remove(draft.Id);
+        }
         (ActiveDifficulty, CursorSeconds) = (old.Difficulty, old.Cursor);
         Commit(next, old.Selection, Fmt($"重做 · {old.Description}"));
         return true;
     }
 
-    internal void MarkSaved(SimaiDocument written) => _saved = written.Text;
+    internal void MarkSaved(SimaiDocument written)
+    {
+        _saved = written.Text;
+        _savedDrafts = [];
+    }
 
     private void Commit(SimaiDocument document, IEnumerable<string> selection, string description)
     {
