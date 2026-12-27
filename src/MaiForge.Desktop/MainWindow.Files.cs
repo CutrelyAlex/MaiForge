@@ -74,6 +74,7 @@ public sealed partial class MainWindow
         Reload();
         SetTool(Tool.Select);
         if (_background != null) Guard(() => _art.LoadBackground(_background));
+        RefreshJacket();
         Redraw();
     }
     private async Task NewSong()
@@ -132,6 +133,7 @@ public sealed partial class MainWindow
         var file = await ChooseFile(Tr("导入背景图"), ImageExtensions);
         if (file == null) return;
         _art.LoadBackground(file); _background = file; _mediaDirty = true;
+        RefreshJacket();
         Redraw(); RefreshHeader();
     }
     private int PreviewWidth => HasExportFrame ? 540 * OutputFrameSize.Width / OutputFrameSize.Height : 960;
@@ -144,6 +146,7 @@ public sealed partial class MainWindow
     {
         if (VideoPath != null) await RequireMedia(MediaFeature.Video);
         _art.LoadBackground(_background);
+        RefreshJacket();
         await SetVideo(VideoPath);
         Redraw();
     }

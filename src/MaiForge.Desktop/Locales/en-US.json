@@ -1145,5 +1145,21 @@
   "锻橙": "Forge Orange",
   "曜黑": "Black",
   "雾白": "Mist White",
-  "外观": "Appearance"
+  "外观": "Appearance",
+  "工程与属性": "Project and properties",
+  "圆盘": "Playfield",
+  "输出设置": "Output settings",
+  "收回所有面板": "Dock all panels",
+  "拖动排布，拖出窗口独立显示，双击切换停靠": "Drag to reposition, drag outside to detach or double-click to toggle docking",
+  "快捷工具栏": "Tool palette",
+  "悬浮横排": "Floating row",
+  "固定在左侧": "Pin left",
+  "固定在右侧": "Pin right",
+  "独立窗口": "Floating windows",
+  "松开以独立显示": "Release to detach",
+  "停靠到顶部": "Dock at top",
+  "停靠到底部": "Dock at bottom",
+  "停靠到左侧": "Dock left",
+  "停靠到中间": "Dock center",
+  "停靠到右侧": "Dock right"
 }

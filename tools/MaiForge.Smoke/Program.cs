@@ -324,6 +324,14 @@ internal partial class Program
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
                 }
+                if (args.Contains("--workspace"))
+                {
+                    CheckModeBar();
+                    await CheckWorkspace(w, Snapshot, scale, (control, a, b, clicks) => Gesture(control, a, b, clicks: clicks));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--media-tools"))
                 {
                     await CheckMediaTools(w, Snapshot, scale);
@@ -592,16 +600,17 @@ internal partial class Program
                     bool right = false, Point[]? via = null, string? capture = null)
                 {
                     var ptr = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
-                    Point P(Point p) => c.TranslatePoint(p, w)!.Value;
+                    var root = TopLevel.GetTopLevel(c)!;
+                    Point P(Point p) => c.TranslatePoint(p, root)!.Value;
                     var press = new PointerPointProperties(right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton,
                         right ? PointerUpdateKind.RightButtonPressed : PointerUpdateKind.LeftButtonPressed);
-                    c.RaiseEvent(new PointerPressedEventArgs(c, ptr, w, P(from), 0, press, mods, clicks));
+                    c.RaiseEvent(new PointerPressedEventArgs(c, ptr, root, P(from), 0, press, mods, clicks));
                     foreach (var point in via ?? [])
-                        c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, w, P(point), 1, press, mods));
-                    c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, w, P(to), 1, press, mods));
+                        c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, root, P(point), 1, press, mods));
+                    c.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, c, ptr, root, P(to), 1, press, mods));
                     if (capture != null) Snapshot(capture, scale);
                     if (cancel) Send(Key.Escape);
-                    c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, w, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
+                    c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, root, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
                         mods, right ? MouseButton.Right : MouseButton.Left));
                 }
                 Assert(w.ExtendClientAreaToDecorationsHint && w.IsExtendedIntoWindowDecorations, "custom window caption");
@@ -621,7 +630,7 @@ internal partial class Program
                 var menuBar = Find<Menu>("Commands");
                 var viewMenu = menuBar.Items.OfType<MenuItem>().Single(m => m.Header as string == "视图");
                 var layoutMenu = viewMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");
-                var switches = layoutMenu.Items.OfType<MenuItem>().ToArray();
+                var switches = layoutMenu.Items.OfType<MenuItem>().Where(item => item.StaysOpenOnClick).ToArray();
                 var workspace = Find<Grid>("Workspace");
                 var layoutGrid = Find<Grid>("Layout");
                 async Task Flip(int index)
@@ -652,12 +661,12 @@ internal partial class Program
                 layoutMenu.IsSubMenuOpen = false;
                 viewMenu.IsSubMenuOpen = false;
                 menuBar.Close();
-                Assert(!codePane.IsVisible && workspace.ColumnDefinitions[1].ActualWidth == 0 &&
-                    workspace.ColumnDefinitions[2].ActualWidth == 0 && inspectorPane.IsVisible, "collapse Simai and splitter");
+                Assert(!codePane.IsVisible && workspace.ColumnDefinitions[5].ActualWidth == 0 &&
+                    workspace.ColumnDefinitions[4].ActualWidth == 0 && inspectorPane.IsVisible, "collapse Simai and splitter");
                 await Flip(1);
                 await Flip(2);
-                Assert(!inspectorPane.IsVisible && workspace.ColumnDefinitions[5].ActualWidth == 0 &&
-                    layoutGrid.RowDefinitions[3].ActualHeight == 0 && layoutGrid.RowDefinitions[5].ActualHeight == 0 &&
+                Assert(!inspectorPane.IsVisible && workspace.ColumnDefinitions[1].ActualWidth == 0 &&
+                    layoutGrid.RowDefinitions[3].ActualHeight == 0 && layoutGrid.RowDefinitions[5].ActualHeight <= 42 &&
                     !timeline.IsVisible && !Find<Button>("More").IsEffectivelyVisible && Find<Button>("Play").IsEffectivelyVisible,
                     "collapsed layout keeps playback");
                 Snapshot("panels-hidden", scale);

@@ -79,6 +79,8 @@ public sealed partial class MainWindow
         if (_applyingProperty || _chain?.Preview.Parent != null) return;
         ClearShapePreview();
         _projectInputs = null;
+        _songSummary = null;
+        _songArt = null;
         _updateVideoPanel = null;
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
@@ -98,9 +100,6 @@ public sealed partial class MainWindow
         var items = Selection;
         if (items.Length > 1)
         {
-            var summary = Label(Fmt($"已选 {items.Length} 个音符"), 14, Palette.Text);
-            ToolTip.SetTip(summary, $"{Clock((double)items.Min(n => n.TimeSeconds))}   —   {Clock((double)items.Max(n => n.EndSeconds))}");
-            Add(summary);
             BatchPanel();
             return;
         }
@@ -115,7 +114,8 @@ public sealed partial class MainWindow
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
         string Caption() => n == null ? Tr("放置  ") + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? Tr("星星") : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}";
         var caption = Label(Caption(), 15, Palette.Text);
-        Add(caption, new Border { Height = 1, Background = Palette.Line });
+        caption.FontWeight = FontWeight.SemiBold;
+        Add(n == null ? caption : Pair(ToolIcons.Create(NoteTool(n.Kind)), caption, "24,*"), Rule());
         TextBox? token = null;
         if (n == null && _tool == Tool.Slide) Add(Btn(Tr("连续绘制    C"), StartChain), Label(Tr("按住 D 在圆盘手绘形状。"), 11));
         if (n != null)
@@ -362,11 +362,36 @@ public sealed partial class MainWindow
         if (_tab == 1 || _tab == 0 && _selected.Count > 1) RefreshInspector(true);
     }
 
+    private static Tool NoteTool(SimaiNoteKind kind) => kind switch
+    {
+        SimaiNoteKind.Tap => Tool.Tap, SimaiNoteKind.Hold => Tool.Hold,
+        SimaiNoteKind.Slide => Tool.Slide, SimaiNoteKind.Wifi => Tool.Wifi,
+        SimaiNoteKind.Touch => Tool.Touch, SimaiNoteKind.TouchHold => Tool.TouchHold,
+        _ => Tool.Select
+    };
+
     private void BatchPanel()
     {
         var notes = Selection;
         bool locked = notes.Any(Locked);
-        if (_tab == 1) Add(Label(Fmt($"已选 {notes.Length} 个音符"), 14, Palette.Text));
+        var summary = Label(Fmt($"已选 {notes.Length} 个音符"), 14, Palette.Text);
+        summary.FontWeight = FontWeight.SemiBold;
+        if (notes.Length > 0)
+            ToolTip.SetTip(summary, $"{Clock((double)notes.Min(n => n.TimeSeconds))}   —   {Clock((double)notes.Max(n => n.EndSeconds))}");
+        Add(summary);
+        if (notes.Length > 1)
+        {
+            var counts = new WrapPanel();
+            foreach (var group in notes.GroupBy(n => n.Kind).OrderBy(g => g.Key))
+            {
+                var icon = new Viewbox { Child = ToolIcons.Create(NoteTool(group.Key)), Width = 15, Height = 15 };
+                var count = Pair(icon, Label(group.Count().ToString(), 12), "15,Auto");
+                count.Margin = new Thickness(0, 0, 10, 0);
+                ToolTip.SetTip(count, _names[(int)NoteTool(group.Key)]);
+                counts.Children.Add(count);
+            }
+            Add(counts);
+        }
         if (locked) Add(Label(Tr("选区含锁定轨道，请先解锁。"), 12, Palette.Warning));
         Button Operation(string name, Action action, bool available = true, string? hint = null)
         {
@@ -413,7 +438,7 @@ public sealed partial class MainWindow
                 Fmt($"逐个切换{title}，已标记的还原，未标记的加上"));
             markers.Children.Add(row);
         }
-        markers.Children.Add(Label(Tr("反向会逐个切换选中音符的标记。"), 11));
+        ToolTip.SetTip(markers, Tr("反向会逐个切换选中音符的标记。"));
 
         bool directional = notes.Any(n => n.Token[0] != 'C');
         bool simultaneous = notes.Any(n => n.Stagger != 0) || notes.GroupBy(n => n.SlotBeat).Any(g => g.Count() > 1);
@@ -452,8 +477,42 @@ public sealed partial class MainWindow
         BatchTabs((Tr("标记"), markers), (Tr("变换"), position), (Tr("星星"), paths));
         Add(new Border { Height = 1, Background = Palette.Line }, Operation(Tr("删除选区"), DeleteNotes));
     }
+    private Grid? _songSummary;
+    private StudioCanvas? _songArt;
+
+    private void DrawJacket(Ink ink, float width, float height)
+    {
+        ink.C.Clear(SkiaSharp.SKColors.Transparent);
+        if (_art.Background is not { } art) return;
+        ink.C.Save();
+        using var clip = new SkiaSharp.SKRoundRect(SkiaSharp.SKRect.Create(width, height), width * .18f);
+        ink.C.ClipRoundRect(clip, antialias: true);
+        Playfield.DrawBackdrop(ink.C, width, height, art);
+        ink.C.Restore();
+    }
+
+    private void RefreshJacket()
+    {
+        SongArt.IsVisible = _art.Background != null;
+        SongArt.InvalidateVisual();
+        if (_songSummary != null) _songSummary.IsVisible = SongArt.IsVisible;
+        _songArt?.InvalidateVisual();
+    }
+
     private void SongPanel()
     {
+        _songArt = new StudioCanvas { Width = 44, Height = 44, Draw = DrawJacket, Focusable = false };
+        var titleCaption = Label(Doc.Metadata.Title ?? Tr("未命名"), 16, Palette.Text);
+        titleCaption.FontWeight = FontWeight.SemiBold;
+        var artistCaption = Label(Doc.Metadata.Artist ?? "", 12, Palette.Muted);
+        foreach (var label in new[] { titleCaption, artistCaption })
+        {
+            label.TextWrapping = TextWrapping.NoWrap;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
+        _songSummary = Pair(_songArt, Section(titleCaption, artistCaption), "44,*");
+        _songSummary.IsVisible = _art.Background != null;
+        Add(_songSummary);
         var title = new TextBox { Text = Doc.Metadata.Title ?? "" };
         var artist = new TextBox { Text = Doc.Metadata.Artist ?? "" };
         var level = new TextBox { Text = Chart.Level ?? "" };
@@ -470,7 +529,8 @@ public sealed partial class MainWindow
         var song = Section(RowOf(Tr("曲名"), title), RowOf(Tr("曲师"), artist), RowOf(Tr("等级"), level), RowOf(Tr("谱师"), designer));
         var timing = Section(RowOf(Tr("首拍 / 秒"), first), RowOf(Tr("起始 BPM"), bpm), signature,
             Pair(Btn(Tr("此处设首拍"), () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn(Tr("敲击测速"), () => Run(() => TapTempo(bpm)))),
-            Btn(Tr("插入或变化变速点"), EditTempoAtCursor), Label(Tr("Shift 拖动原曲可校准所有难度的首拍。"), 12));
+            Btn(Tr("插入或变化变速点"), EditTempoAtCursor));
+        ToolTip.SetTip(first, Tr("Shift 拖动原曲可校准所有难度的首拍。"));
         var manage = Section(
             Pair(Btn(Tr("新建难度"), () => Run(() => AddDifficulty(false))), Btn(Tr("复制难度"), () => Run(() => AddDifficulty(true)))),
             Btn(Tr("更换音频"), () => Run(Import)),

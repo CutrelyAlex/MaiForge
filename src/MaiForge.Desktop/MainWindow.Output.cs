@@ -204,7 +204,7 @@ public sealed partial class MainWindow
     private (AudioTrack? Track, int Width, double Left, double Span) _peakKey;
     private void DrawOutputTimeline(Ink d, float width, float height)
     {
-        d.C.Clear(new SKColor(0xFF191B22));
+        d.C.Clear(new SKColor(0xff000000 | Palette.Rgb(Palette.Input)));
         float span = width - OutputLeft - OutputRight;
         if (_band is not { } r || span <= 0) return;
         var intro = OutputIntro;
@@ -212,28 +212,28 @@ public sealed partial class MainWindow
         float split = (float)(span * intro.Duration / total);
         float lead = (float)(span * OutputLead.Duration / total);
         float x = OutputLeft + (float)(span * (_outputPosition - OutputStart) / total);
-        d.Label(Tr("输出"), new(18, 37), 12, 0xBCD2E1, SKTextAlign.Left);
-        d.Label(Tr("原曲"), new(18, 77), 12, 0xBCD2E1, SKTextAlign.Left);
+        d.Label(Tr("输出"), new(18, 37), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
+        d.Label(Tr("原曲"), new(18, 77), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
         int divisions = Math.Max(2, (int)(span / 130));
         for (int i = 0; i <= divisions; i++)
         {
             float at = OutputLeft + span * i / divisions;
-            d.Label(Clock(total * i / divisions), new(at, 12), 10, 0x9DA9C0,
+            d.Label(Clock(total * i / divisions), new(at, 12), 10, Palette.Rgb(Palette.Muted),
                 i == 0 ? SKTextAlign.Left : i == divisions ? SKTextAlign.Right : SKTextAlign.Center);
-            d.Line(new(at, 20), new(at, 53), 0x474C59, 1);
+            d.Line(new(at, 20), new(at, 53), Palette.Rgb(Palette.Edge), 1);
         }
-        d.Box(OutputLeft, 24, span, 26, 0x284844, 4);
+        d.Box(OutputLeft, 24, span, 26, Palette.Rgb(Palette.Tint), 4);
         if (split > 0) d.Box(OutputLeft, 24, split, 26, 0x674992, 3);
         if (split > 64) d.Label(Tr("片头"), new(OutputLeft + split / 2, 37), 12, 0xF0DAFF);
-        if (lead > 0) d.Box(OutputLeft + split, 24, lead, 26, 0x375681, 3);
-        if (lead > 54) d.Label(OutputLead.Frozen ? Tr("定格") : Tr("倒数"), new(OutputLeft + split + lead / 2, 37), 12, 0xCEE6FF);
+        if (lead > 0) d.Box(OutputLeft + split, 24, lead, 26, Palette.Rgb(Palette.InfoTint), 3);
+        if (lead > 54) d.Label(OutputLead.Frozen ? Tr("定格") : Tr("倒数"), new(OutputLeft + split + lead / 2, 37), 12, Palette.Rgb(Palette.Info));
         split += lead;
-        if (span - split > 60) d.Label(MovieView ? Tr("正片") : Tr("选段"), new(OutputLeft + (split + span) / 2, 37), 12, 0x9DE6D6);
-        d.Box(x - 1, 19, 2, 35, 0xF5F7FF);
-        d.Box(x - 4, 19, 8, 5, 0xF5F7FF, 1);
+        if (span - split > 60) d.Label(MovieView ? Tr("正片") : Tr("选段"), new(OutputLeft + (split + span) / 2, 37), 12, Palette.Rgb(Palette.Accent));
+        d.Box(x - 1, 19, 2, 35, Palette.Rgb(Palette.Text));
+        d.Box(x - 4, 19, 8, 5, Palette.Rgb(Palette.Text), 1);
         float left = (float)SourceX(r.Start), right = (float)SourceX(r.End);
-        d.Box(OutputLeft, 58, span, 38, 0x232630, 4);
-        d.Box(left, 58, right - left, 38, 0x2D3947, 3);
+        d.Box(OutputLeft, 58, span, 38, Palette.Rgb(Palette.Raised), 4);
+        d.Box(left, 58, right - left, 38, Palette.Rgb(Palette.InfoTint), 3);
         if (_track is { } track)
         {
             var key = (track, (int)span, SourceLeft, SourceSpan);
@@ -250,18 +250,19 @@ public sealed partial class MainWindow
                     _outputPeaks[i] = MathF.Sqrt(peak) * 16;
                 }
             }
+            uint wave = Palette.Rgb(Palette.Info), inactive = Palette.Rgb(Palette.Disabled);
             for (int i = 0; i < _outputPeaks.Length; i++)
             {
                 float p = OutputLeft + i, h = Math.Max(.6f, _outputPeaks[i]);
-                d.Line(new(p, 77 - h), new(p, 77 + h), p >= left && p <= right ? 0x8EACC9u : 0x485569u, 1);
+                d.Line(new(p, 77 - h), new(p, 77 + h), p >= left && p <= right ? wave : inactive, 1);
             }
         }
         if (Ranged)
             foreach (float p in new[] { left, right })
             {
-                d.Box(p - 5, 57, 10, 40, 0x8EDBC9, 3);
-                d.Box(p - 1, 71, 2, 12, 0x214C44);
+                d.Box(p - 5, 57, 10, 40, Palette.Rgb(Palette.Primary), 3);
+                d.Box(p - 1, 71, 2, 12, Palette.Rgb(Palette.OnPrimary));
             }
-        if (_outputPosition >= r.Start) d.Box((float)SourceX(_outputPosition) - 1, 57, 2, 40, 0xFFFFFF);
+        if (_outputPosition >= r.Start) d.Box((float)SourceX(_outputPosition) - 1, 57, 2, 40, Palette.Rgb(Palette.Text));
     }
 }

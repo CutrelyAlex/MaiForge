@@ -16,7 +16,7 @@
     </ControlTheme>
   </Window.WindowDecorationsTheme>
   <Grid>
-  <Grid x:Name="Layout" RowDefinitions="36,36,*,4,38,245,23">
+  <Grid x:Name="Layout" RowDefinitions="36,40,*,8,38,265,23">
     <Border x:Name="FileBar" Background="{DynamicResource Studio.Panel}" BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,0,0,1"
             WindowDecorationProperties.ElementRole="TitleBar">
       <Grid x:Name="CaptionGrid" ColumnDefinitions="*,Auto,*">
@@ -25,7 +25,11 @@
                  VerticalAlignment="Center" AutomationProperties.Name="MaiForge" ToolTip.Tip="MaiForge"/>
           <Menu x:Name="Commands" FontSize="12" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="User"/>
         </StackPanel>
-        <TextBlock x:Name="SongName" Grid.Column="1" HorizontalAlignment="Center" Classes="dim"/>
+        <Grid Grid.Column="1" x:Name="SongHeader" ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
+          <local:StudioCanvas x:Name="SongArt" Width="22" Height="22" Margin="0,0,8,0" VerticalAlignment="Center"
+                              Focusable="False" IsHitTestVisible="False" IsVisible="False"/>
+          <TextBlock x:Name="SongName" Grid.Column="1" TextTrimming="CharacterEllipsis" Classes="dim"/>
+        </Grid>
         <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right" Spacing="0" WindowDecorationProperties.ElementRole="User">
           <Button x:Name="MinimizeWindow" Classes="flat caption" AutomationProperties.Name="{DynamicResource 'ui.最小化'}" ToolTip.Tip="{DynamicResource 'ui.最小化'}">
             <PathIcon Width="11" Height="1" Data="M0 0H11V1H0Z"/>
@@ -57,12 +61,14 @@
             </StackPanel>
           </Grid>
         </Grid>
-        <StackPanel Grid.Column="1" Classes="bar" HorizontalAlignment="Center">
-          <ToggleButton x:Name="PrepareMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.预处理'}"/>
-          <ToggleButton x:Name="EditMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.制谱'}" IsChecked="True"/>
-          <ToggleButton x:Name="ViewMode" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.预览'}"/>
-          <ToggleButton x:Name="Export" Focusable="False" Classes="flat" MinWidth="64" Content="{DynamicResource 'ui.导出'}" ToolTip.Tip="{DynamicResource 'ui.导出谱面或视频'}"/>
+        <Border Grid.Column="1" CornerRadius="11" Background="{DynamicResource Studio.Input}" Padding="3" VerticalAlignment="Center">
+        <StackPanel Classes="bar" Spacing="2" HorizontalAlignment="Center">
+          <ToggleButton x:Name="PrepareMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.预处理'}"/>
+          <ToggleButton x:Name="EditMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.制谱'}" IsChecked="True"/>
+          <ToggleButton x:Name="ViewMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.预览'}"/>
+          <ToggleButton x:Name="Export" Focusable="False" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.导出'}" ToolTip.Tip="{DynamicResource 'ui.导出谱面或视频'}"/>
         </StackPanel>
+        </Border>
         <StackPanel x:Name="EditSettings" Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <Grid Width="108">
             <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"
@@ -78,32 +84,19 @@
         </StackPanel>
       </Grid>
     </Border>
-    <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="46,255,4,*,4,254" ClipToBounds="True">
-      <Border x:Name="ToolsPane" Classes="pane" Background="{DynamicResource Studio.Panel}" BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="*,Auto">
-          <ScrollViewer x:Name="ToolScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="Rail" Spacing="1" Margin="4,3"/>
-          </ScrollViewer>
-          <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="2" Margin="0,2,0,4">
-            <Border Height="1" Width="28" Background="{DynamicResource Studio.Edge}" Margin="0,0,0,2"/>
-            <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定绝赞   Ctrl+B    ·    按住 Ctrl 临时使用'}"
-                          AutomationProperties.Name="{DynamicResource 'ui.锁定绝赞'}">
-              <local:StudioCanvas x:Name="BreakIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
-            </ToggleButton>
-            <ToggleButton x:Name="ExLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定保护套   Ctrl+E    ·    按住 Alt 临时使用'}"
-                          AutomationProperties.Name="{DynamicResource 'ui.锁定保护套'}">
-              <local:StudioCanvas x:Name="ExIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
-            </ToggleButton>
-          </StackPanel>
-        </Grid>
-      </Border>
-      <Border Grid.Column="1" x:Name="CodePane" Classes="pane">
-        <Grid RowDefinitions="34,Auto,*,26">
-          <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0,5,0">
-            <TextBlock Text="〈/〉  Simai" Classes="mint" FontWeight="Medium"/>
+    <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="0,268,8,*,8,250" Margin="9,7,9,0" ClipToBounds="True">
+      <Border Grid.Column="5" x:Name="CodePane" Classes="pane">
+        <Grid RowDefinitions="38,Auto,*,26">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0,5,0">
+            <StackPanel Classes="bar" Spacing="2">
+              <Border x:Name="CodeGrip" Classes="grip"/>
+              <TextBlock Text="Simai" FontWeight="SemiBold"/>
+            </StackPanel>
             <ToggleButton Grid.Column="1" x:Name="FollowCode" Classes="flat" Content="{DynamicResource 'ui.追踪'}" IsChecked="True" HorizontalAlignment="Right"
                           ToolTip.Tip="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}"/>
-            <Button Grid.Column="2" x:Name="Find" Content="{DynamicResource 'ui.查找'}" Classes="flat" ToolTip.Tip="{DynamicResource 'ui.查找   Ctrl+F'}"/>
+            <Button Grid.Column="2" x:Name="Find" Width="28" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.查找'}" Classes="flat" ToolTip.Tip="{DynamicResource 'ui.查找   Ctrl+F'}">
+              <PathIcon Width="14" Height="14" Data="M6 0A6 6 0 1 0 9.67 10.75L14 15 15 14 10.75 9.67A6 6 0 0 0 6 0M6 1.5A4.5 4.5 0 1 1 6 10.5A4.5 4.5 0 1 1 6 1.5"/>
+            </Button>
           </Grid>
           <Border Grid.Row="1" x:Name="ErrorPanel" IsVisible="False" Background="{DynamicResource Studio.DangerTint}" Padding="7,3,7,5">
             <StackPanel Spacing="2">
@@ -177,11 +170,18 @@
           </Grid>
         </Grid>
       </Border>
-      <GridSplitter x:Name="LeftSplit" Grid.Column="2" Background="{DynamicResource Studio.Canvas}" ResizeDirection="Columns"/>
-      <Grid Grid.Column="3" ClipToBounds="True" Background="{DynamicResource Studio.Input}">
+      <Border x:Name="LeftSplit" Grid.Column="2" Background="{DynamicResource Studio.Canvas}" Cursor="SizeWestEast"/>
+      <Border x:Name="PlayfieldPane" Grid.Column="3" Classes="pane" Background="#131519">
+        <Grid x:Name="BoardGrid" ClipToBounds="True">
         <local:StudioCanvas x:Name="Field" AutomationProperties.Name="{DynamicResource 'ui.圆盘判定区'}"/>
         <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">
-          <TextBlock x:Name="ToolLabel" Classes="mint"/>
+          <Border HorizontalAlignment="Left" Background="{DynamicResource Studio.Panel}" CornerRadius="9" Padding="2,1,9,1">
+            <StackPanel Classes="bar" Spacing="1">
+              <Border x:Name="FieldGrip" Classes="grip"/>
+              <Viewbox x:Name="ActiveToolIcon" Width="16" Height="16" Margin="0,0,4,0"/>
+              <TextBlock x:Name="ToolLabel" Classes="mint"/>
+            </StackPanel>
+          </Border>
           <Border Grid.Column="1" Grid.RowSpan="2" x:Name="LayerMenus" HorizontalAlignment="Right" VerticalAlignment="Top"
                   Background="{DynamicResource Studio.Panel}" BorderBrush="{DynamicResource Studio.Edge}" BorderThickness="1" CornerRadius="6" Padding="3">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -226,8 +226,9 @@
               </StackPanel>
             </ScrollViewer>
           </Border>
-          <TextBlock Grid.Row="2" x:Name="MeasureText" Classes="dim" FontSize="12"/>
-          <StackPanel Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Classes="bar" Spacing="0">
+          <TextBlock Grid.Row="2" x:Name="MeasureText" Foreground="#C7CCD6" FontSize="12"/>
+          <Border Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Background="{DynamicResource Studio.Panel}" CornerRadius="9">
+          <StackPanel Classes="bar" Spacing="0">
             <Button x:Name="ZoomOut" Content="−" Classes="flat"/>
             <Button x:Name="ZoomReset" Content="100%" Classes="flat" FontSize="12"/>
             <Button x:Name="ZoomIn" Content="＋" Classes="flat"/>
@@ -235,17 +236,46 @@
               <PathIcon Width="14" Height="14" Data="M0 0H6V1.6H1.6V6H0Z M16 0H10V1.6H14.4V6H16Z M0 16H6V14.4H1.6V10H0Z M16 16H10V14.4H14.4V10H16Z"/>
             </Button>
           </StackPanel>
+          </Border>
         </Grid>
-      </Grid>
-      <GridSplitter Grid.Column="4" x:Name="RightSplit" Background="{DynamicResource Studio.Canvas}" ResizeDirection="Columns"/>
-      <Border Grid.Column="5" Classes="pane" x:Name="ExportPane" IsVisible="False" ClipToBounds="True"/>
-      <Border Grid.Column="5" Classes="pane" x:Name="InspectorPane">
-        <Grid RowDefinitions="34,*,Auto">
-          <UniformGrid Rows="1" Margin="9,0">
-            <ToggleButton x:Name="Properties" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.属性'}" IsChecked="True" HorizontalAlignment="Stretch" Height="33"/>
-            <ToggleButton x:Name="Batch" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.批量'}" HorizontalAlignment="Stretch" Height="33"/>
-            <ToggleButton x:Name="Project" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.工程'}" HorizontalAlignment="Stretch" Height="33"/>
-          </UniformGrid>
+          <Border x:Name="ToolsPane" Background="{DynamicResource Studio.Panel}" BorderThickness="1" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                  BorderBrush="{DynamicResource Studio.Edge}" Margin="6" Padding="4" CornerRadius="14">
+            <Grid x:Name="ToolGrid" ColumnDefinitions="*,Auto" RowDefinitions="*">
+              <ScrollViewer x:Name="ToolScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="Rail" Orientation="Horizontal" Spacing="1"/>
+              </ScrollViewer>
+              <StackPanel x:Name="Locks" Grid.Column="1" Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center">
+                <Border x:Name="ToolRule" Height="22" Width="1" Background="{DynamicResource Studio.Edge}" Margin="4,0"/>
+                <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定绝赞   Ctrl+B    ·    按住 Ctrl 临时使用'}"
+                              AutomationProperties.Name="{DynamicResource 'ui.锁定绝赞'}">
+                  <local:StudioCanvas x:Name="BreakIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
+                </ToggleButton>
+                <ToggleButton x:Name="ExLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定保护套   Ctrl+E    ·    按住 Alt 临时使用'}"
+                              AutomationProperties.Name="{DynamicResource 'ui.锁定保护套'}">
+                  <local:StudioCanvas x:Name="ExIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
+                </ToggleButton>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+      <Border Grid.Column="4" x:Name="RightSplit" Background="{DynamicResource Studio.Canvas}" Cursor="SizeWestEast"/>
+      <Border Grid.Column="1" Classes="pane" x:Name="ExportHost" IsVisible="False">
+        <Grid ColumnDefinitions="20,*">
+          <Border x:Name="ExportGrip" Classes="grip" VerticalAlignment="Top" Margin="0,7,0,0"/>
+          <Border x:Name="ExportPane" Grid.Column="1" IsVisible="False" ClipToBounds="True"/>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="pane" x:Name="InspectorPane">
+        <Grid RowDefinitions="38,*,Auto">
+          <Grid ColumnDefinitions="Auto,*" Margin="4,0,5,0">
+            <Border x:Name="InspectorGrip" Classes="grip"/>
+            <UniformGrid Grid.Column="1" Rows="1">
+              <ToggleButton x:Name="Project" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.工程'}" HorizontalAlignment="Stretch" Height="28"/>
+              <ToggleButton x:Name="Batch" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.批量'}" HorizontalAlignment="Stretch" Height="28"/>
+              <ToggleButton x:Name="Properties" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.属性'}" IsChecked="True" HorizontalAlignment="Stretch" Height="28"/>
+            </UniformGrid>
+          </Grid>
           <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="12,6,12,5" Spacing="4" x:Name="Inspector"/>
           </ScrollViewer>
@@ -269,10 +299,13 @@
       <TextBlock Grid.Column="2" x:Name="OutputFormat" HorizontalAlignment="Right" Classes="dim" Margin="0,0,16,0"/>
     </Grid>
     <local:StudioCanvas Grid.Row="5" x:Name="OutputTimeline" IsVisible="False" AutomationProperties.Name="{DynamicResource 'ui.成片时间轴'}"/>
-    <Border x:Name="TransportBar" Grid.Row="4" Background="{DynamicResource Studio.Panel}" Padding="9,0">
+    <Border x:Name="TimelineHost" Classes="pane" Grid.Row="5" Margin="9,0">
+      <Grid x:Name="TrackGrid" RowDefinitions="39,*">
+    <Border x:Name="TransportBar" Background="{DynamicResource Studio.Panel}" Padding="9,0">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Classes="bar">
-          <TextBlock x:Name="AxisTitle" Text="{DynamicResource 'ui.时间轴'}" Margin="3,0,7,0"/>
+          <Border x:Name="TimelineGrip" Classes="grip"/>
+          <TextBlock x:Name="AxisTitle" FontWeight="SemiBold" Text="{DynamicResource 'ui.时间轴'}" Margin="3,0,7,0"/>
           <ToggleButton Classes="flat" x:Name="ByKey" Content="{DynamicResource 'ui.按键位'}" IsChecked="True"/>
           <ToggleButton Classes="flat" x:Name="ByType" Content="{DynamicResource 'ui.按类型'}"/>
           <TextBlock x:Name="Timecode" Margin="9,0,0,0" FontFamily="Consolas" Classes="mint" FontSize="16"/>
@@ -338,7 +371,7 @@
         </StackPanel>
       </Grid>
     </Border>
-    <Grid Grid.Row="5" x:Name="TimelinePane" ColumnDefinitions="*,Auto">
+    <Grid Grid.Row="1" x:Name="TimelinePane" ColumnDefinitions="*,Auto">
       <local:StudioCanvas x:Name="Timeline" AutomationProperties.Name="{DynamicResource 'ui.时间轴与波形'}"/>
       <Border x:Name="TempoPopup" IsVisible="False" Width="234" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="6"
                 Background="{DynamicResource Studio.InfoTint}" BorderBrush="#518FD9" BorderThickness="1" Padding="8,5">
@@ -359,6 +392,8 @@
       <ScrollBar Grid.Column="1" x:Name="LaneScroll" Orientation="Vertical" AllowAutoHide="False" Width="14"
                  Minimum="0" IsVisible="False" AutomationProperties.Name="{DynamicResource 'ui.上下滚动音符轨道'}"/>
     </Grid>
+      </Grid>
+    </Border>
     <Border Grid.Row="6" Background="{DynamicResource Studio.Canvas}" Padding="14,0" BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
         <TextBlock x:Name="SelectionCount" Classes="mint" FontSize="12"/>
@@ -371,6 +406,14 @@
       </Grid>
     </Border>
   </Grid>
+  <Canvas IsHitTestVisible="False">
+    <Border x:Name="DropHint" BorderThickness="2" CornerRadius="12" IsVisible="False"
+            BorderBrush="{DynamicResource Studio.Accent}" Background="#30548EFF">
+      <Border Background="{DynamicResource Studio.Panel}" Padding="15,9" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock x:Name="DropText" Classes="mint" FontWeight="SemiBold"/>
+      </Border>
+    </Border>
+  </Canvas>
   <Border x:Name="ExportTasks" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,30"
           IsVisible="False" Background="{DynamicResource Studio.Panel}" CornerRadius="8" BorderBrush="{DynamicResource Studio.Edge}" BorderThickness="1"
           Padding="15,9,15,13" Width="390" MaxHeight="408">

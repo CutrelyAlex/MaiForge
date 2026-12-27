@@ -685,7 +685,7 @@ public sealed partial class MainWindow
         if (_chain != null)
         {
             _chain = null;
-            ToolLabel.Text = "◎   " + _names[(int)_tool];
+            ToolLabel.Text = _names[(int)_tool];
             RefreshInspector();
         }
         active?.Pointer.Capture(null);

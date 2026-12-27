@@ -34,6 +34,7 @@ public sealed partial class MainWindow
             button.Click += (_, _) => SetTool(tool);
             Rail.Children.Add(button); _buttons.Add(button);
         }
+        WireDocking();
         RefreshCommandLabels();
         WireWarningControls();
         WireCaption();
@@ -47,30 +48,18 @@ public sealed partial class MainWindow
         Batch.Click += (_, _) => SelectTab(1);
         Project.Click += (_, _) => SelectTab(2);
         ResetLayout.Click += (_, _) => ResetLayoutNow();
-        double y = 0, height = 0;
-        BottomSplit.PointerPressed += (_, e) => { y = e.GetPosition(this).Y; height = Timeline.Bounds.Height; e.Pointer.Capture(BottomSplit); };
-        BottomSplit.PointerMoved += (_, e) =>
-        {
-            if (e.Pointer.Captured == BottomSplit)
-                Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(height + y - e.GetPosition(this).Y, 170, Math.Max(170, Bounds.Height - 350)));
-        };
-        BottomSplit.PointerReleased += (_, e) => e.Pointer.Capture(null);
         void FitCaption()
         {
             // Keep the title centered when possible, but give longer menu labels priority.
             double menuWidth = Commands.Bounds.Right + 24;
             CaptionGrid.ColumnDefinitions[0].MinWidth = menuWidth;
-            SongName.MaxWidth = Math.Max(128, Bounds.Width - 2 * menuWidth);
+            SongHeader.MaxWidth = Math.Max(128, Bounds.Width - 2 * menuWidth);
         }
         Commands.SizeChanged += (_, _) => FitCaption();
         SizeChanged += (_, _) =>
         {
-            FitWarningNav();
             FitCaption();
-            AxisTitle.IsVisible = Timeline.IsVisible && Bounds.Width >= 1100;
-            Answer.IsVisible = Tick.IsVisible = Bounds.Width >= 1120;
-            if (CodePane.IsVisible && Bounds.Width < 1200 && Workspace.ColumnDefinitions[1].ActualWidth > 225)
-                Workspace.ColumnDefinitions[1].Width = new GridLength(208);
+            if (IsLoaded) ApplyPanels();
         };
     }
 
@@ -82,7 +71,7 @@ public sealed partial class MainWindow
             ToolTip.SetTip(_buttons[i], $"{_names[i]}    {KeysByTool[i]}");
             Avalonia.Automation.AutomationProperties.SetName(_buttons[i], _names[i]);
         }
-        ToolLabel.Text = _chain == null ? "◎   " + _names[(int)_tool] : Tr("◎   连续星星");
+        ToolLabel.Text = _chain == null ? _names[(int)_tool] : Tr("连续星星");
         Commands.Items.Clear();
         MenuItem MenuGroup(string label, params (string Label, Action Action)[] items)
         {
@@ -145,7 +134,8 @@ public sealed partial class MainWindow
         _videoSelection = null;
         _tool = tool;
         for (int i = 0; i < _buttons.Count; i++) _buttons[i].IsChecked = (int)tool == i;
-        ToolLabel.Text = "◎   " + _names[(int)tool];
+        ActiveToolIcon.Child = ToolIcons.Create(tool);
+        ToolLabel.Text = _names[(int)tool];
         if (tool != Tool.Select) SelectNotes([]);
         SelectTab(0);
         Field.Focus();
@@ -217,7 +207,7 @@ public sealed partial class MainWindow
     private void RefreshModifierLights()
     {
         // IsChecked is the persistent lock. A momentary highlight must never toggle it.
-        bool placing = !_preview && _dismiss == null && !InTextBox(FocusManager?.GetFocusedElement()) &&
+        bool placing = !_preview && _dismiss == null && !InTextBox(WorkspaceFocus()) &&
             (_tool is Tool.Tap or Tool.Hold or Tool.Slide or Tool.Wifi or Tool.Touch or Tool.TouchHold || _held.Contains(Key.D));
         var mods = placing ? HeldModifiers : KeyModifiers.None;
         BreakLock.Classes.Set("momentary", mods.HasFlag(Primary));
@@ -246,7 +236,7 @@ public sealed partial class MainWindow
         {
             Action? mac = e.Key switch
             {
-                Key.W => Close,
+                Key.W => sender is Window window ? window.Close : Close,
                 Key.OemComma => () => Run(StudioPreferences),
                 Key.F when e.KeyModifiers.HasFlag(KeyModifiers.Control) => ToggleFull,
                 _ => null
@@ -274,7 +264,7 @@ public sealed partial class MainWindow
             Guard(() => StepWarningPanel(shift ? -1 : 1));
             return;
         }
-        var focused = FocusManager?.GetFocusedElement();
+        var focused = WorkspaceFocus();
         bool input = InTextBox(focused);
         if (OutputView && e.Key is not (Key.Escape or Key.F11) && !(ctrl && e.Key is Key.S or Key.O))
         {

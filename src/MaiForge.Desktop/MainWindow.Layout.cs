@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     private sealed record WorkspaceSettings(double Left, double Right, double Bottom, Display Display, bool Types,
         int Division, double Scale, double Volume, double ClickLevel, double Offset, bool Advance, double AnswerDelay = 0,
         bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true, bool SnapMarkers = true,
-        float LaneHeight = DefaultLaneHeight);
+        float LaneHeight = DefaultLaneHeight, DockState? Docking = null);
 
     private bool _showCode = true, _showInspector = true, _showTimeline = true;
 
@@ -80,6 +80,7 @@ public sealed partial class MainWindow
         AddSwitch(Tr("Simai 编辑页"), CodePane, show => _showCode = show);
         AddSwitch(Tr("属性页"), InspectorPane, show => _showInspector = show);
         AddSwitch(Tr("时间轴"), Timeline, show => _showTimeline = show);
+        AddDockCommands(menu);
         return menu;
     }
 
@@ -93,16 +94,7 @@ public sealed partial class MainWindow
 
     private void ApplyPanels()
     {
-        // Clamp the measured size only. The user's splitter positions stay in Width / Height.
-        void Column(int index, Control control, bool visible, double minimum = 0)
-        {
-            var column = Workspace.ColumnDefinitions[index];
-            column.MinWidth = visible ? minimum : 0;
-            column.MaxWidth = visible ? double.PositiveInfinity : 0;
-            control.IsVisible = visible;
-        }
         bool editing = !OutputView;
-        bool code = _showCode && editing, inspector = _showInspector && editing;
         bool timeline = _showTimeline && !_full && editing;
         bool still = ExportPane.IsVisible && _exportTab == 4 && !_coverLayout.UsesFrame &&
             !_coverLayout.Layers.Any(l => l.Visible && l.Text.Contains("{time}"));
@@ -112,19 +104,15 @@ public sealed partial class MainWindow
         LevelArea.IsVisible = editing || _preview || _exportTab is 1 or 2 or 3 or 4;
         TransportBar.IsVisible = SelectionCount.IsVisible = editing && !_full;
         Overlay.IsVisible = EditSettings.IsVisible = editing && !_full;
-        Column(0, ToolsPane, editing);
-        Column(1, CodePane, code, 150);
-        Column(2, LeftSplit, code);
-        bool exporting = ExportPane.IsVisible;
-        Column(4, RightSplit, inspector || exporting);
-        Column(5, exporting ? ExportPane : InspectorPane, inspector || exporting, exporting ? 284 : 218);
-        InspectorPane.IsVisible = inspector && !exporting;
-        Layout.RowDefinitions[3].MaxHeight = timeline ? double.PositiveInfinity : 0;
-        Layout.RowDefinitions[4].MaxHeight = strip || TransportBar.IsVisible ? double.PositiveInfinity : 0;
-        Layout.RowDefinitions[5].MaxHeight = strip ? 106 : timeline ? double.PositiveInfinity : 0;
-        BottomSplit.IsVisible = TimelinePane.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
+        CodePane.IsVisible = editing && _showCode;
+        InspectorPane.IsVisible = editing && _showInspector;
+        ExportHost.IsVisible = ExportPane.IsVisible;
+        ToolsPane.IsVisible = editing;
+        TimelineHost.IsVisible = editing && !_full;
+        TimelineGrip.IsVisible = TimelinePane.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
+        ArrangeWorkspace(timeline, strip);
         ByKey.IsVisible = ByType.IsVisible = timeline;
-        AxisTitle.IsVisible = timeline && Bounds.Width >= 1100;
+        FitTransport();
         if (timeline) Timeline.InvalidateVisual();
         else { TempoPopup.IsVisible = false; SetRulerPointer(null); }
         Field.InvalidateVisual();
@@ -137,10 +125,12 @@ public sealed partial class MainWindow
         if (_preview) SetPreview(false);
         _showCode = _showInspector = _showTimeline = true;
         MarkerSnap.IsChecked = true;
-        Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(Bounds.Width * .205, 196, 390));
-        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .203, 237, 360));
-        Workspace.ColumnDefinitions[3].MinWidth = 210;
-        Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(Bounds.Height * .32, 190, 370));
+        RestoreDocking(null);
+        _leftWidth = Math.Clamp(Bounds.Width * .205, 244, 390);
+        _rightWidth = Math.Clamp(Bounds.Width * .19, 196, 360);
+        // Leave room for the ruler, the audio waveform and ten unscaled key lanes.
+        _trackHeight = Math.Clamp(Bounds.Height * .31, 240, 370);
+        _exportWidth = Math.Clamp(Bounds.Width * .28, 352, 416);
         ApplyPanels();
         SetDisplay(_display with { Zoom = 1, Zones = true, Guides = false });
         ResetLaneHeight();
@@ -191,10 +181,9 @@ public sealed partial class MainWindow
 
     private void SaveLayout()
     {
-        var cols = Workspace.ColumnDefinitions;
-        var state = new WorkspaceSettings(cols[1].Width.Value, (_inspectorWidth ?? cols[5].Width).Value, Layout.RowDefinitions[5].Height.Value,
+        var state = new WorkspaceSettings(_leftWidth, _rightWidth, _trackHeight,
             _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs,
-            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true, RowHeight);
+            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true, RowHeight, CaptureDocking());
         Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
         string temp = LayoutPath + "." + Guid.NewGuid().ToString("N");
         try
@@ -211,9 +200,11 @@ public sealed partial class MainWindow
         if (!File.Exists(LayoutPath)) return;
         var state = JsonSerializer.Deserialize<WorkspaceSettings>(File.ReadAllText(LayoutPath));
         if (state?.Display == null) return;
-        Workspace.ColumnDefinitions[1].Width = new GridLength(Math.Clamp(state.Left, 150, Bounds.Width * .3));
-        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(state.Right, 218, Bounds.Width * .3));
-        Layout.RowDefinitions[5].Height = new GridLength(Math.Clamp(state.Bottom, 170, Bounds.Height * .45));
+        // Previous workspaces used the reverse order for the two side panels.
+        _leftWidth = Math.Clamp(state.Docking == null ? state.Right : state.Left, 180, 1600);
+        _rightWidth = Math.Clamp(state.Docking == null ? state.Left : state.Right, 180, 1600);
+        _trackHeight = Math.Clamp(state.Bottom, 130, 1200);
+        RestoreDocking(state.Docking);
         MarkerSnap.IsChecked = state.SnapMarkers;
         (_showCode, _showInspector, _showTimeline) = (state.ShowCode, state.ShowInspector, state.ShowTimeline);
         ApplyPanels();

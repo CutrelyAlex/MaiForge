@@ -40,7 +40,6 @@ public sealed partial class MainWindow
         });
     }
 
-    private GridLength? _inspectorWidth;
     private IInputElement? _exportFocus;
     private Action? _refreshExport;
     private readonly Dictionary<ExportKind, string> _destinations = [];
@@ -83,9 +82,7 @@ public sealed partial class MainWindow
         CancelGesture();
         Record.IsChecked = false;
         if (_preview) _exportTab = 1;
-        _exportFocus = FocusManager?.GetFocusedElement();
-        _inspectorWidth = Workspace.ColumnDefinitions[5].Width;
-        Workspace.ColumnDefinitions[5].Width = new GridLength(Math.Clamp(Bounds.Width * .27, 342, 396));
+        _exportFocus = WorkspaceFocus();
         ExportPane.IsVisible = true;
         if (_exportFocus is Control c && InspectorPane.IsVisualAncestorOf(c)) Field.Focus();
         Export.IsChecked = true;
@@ -108,8 +105,6 @@ public sealed partial class MainWindow
         PrepareMode.IsChecked = Export.IsChecked = false;
         ViewMode.IsChecked = _preview;
         EditMode.IsChecked = !_preview;
-        if (_inspectorWidth is { } width) Workspace.ColumnDefinitions[5].Width = width;
-        _inspectorWidth = null;
         ApplyPanels();
         if (_preview) ResetOutput(); else UpdateCursor(false);
         ShowOutputHint();

@@ -93,9 +93,10 @@
     </Style>
     <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Studio.Raised}"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Foreground" Value="{DynamicResource Studio.Text}"/>
     </Style>
     <Style Selector="Button#CloseWindow:pointerover /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="#C42B1C"/>
     </Style>
     <Style Selector="ToggleButton.category">
@@ -167,6 +168,16 @@
     <Style Selector="TextBox.invalidValue">
       <Setter Property="BorderBrush" Value="{DynamicResource Studio.Danger}"/>
       <Setter Property="Background" Value="{DynamicResource Studio.DangerTint}"/>
+    </Style>
+    <Style Selector="Border.grip">
+      <Setter Property="Width" Value="20"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Cursor" Value="SizeAll"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.grip:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Studio.Tint}"/>
     </Style>
     <Style Selector="Border.pane">
       <Setter Property="CornerRadius" Value="12"/>

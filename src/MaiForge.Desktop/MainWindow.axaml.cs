@@ -133,6 +133,7 @@ public sealed partial class MainWindow : Window
         InterfaceLanguage.Apply(_settings.Language);
         _editor = new(SimaiDocument.Parse(Blank));
         InitializeComponent();
+        SongArt.Draw = DrawJacket;
         WireComponentStatus();
         Speed.ItemsSource = _rates.Select(x => x.ToString("0.##", CultureInfo.InvariantCulture) + "×").ToArray();
         Speed.SelectedIndex = 4;
@@ -143,22 +144,7 @@ public sealed partial class MainWindow : Window
         WireGestures();
         WireTransport();
         WireCode();
-        AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, (_, e) =>
-        {
-            if (!_held.Remove(e.Key)) return;
-            if (e.Key == Key.D) ClearFreehandHint();
-            if (PlacementModifier(e.Key) || e.Key == Key.D) RefreshModifierLights();
-        }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        GotFocus += (_, _) => RefreshModifierLights();
-        Deactivated += (_, _) =>
-        {
-            _held.Clear();
-            RefreshModifierLights();
-            ClearFreehandHint();
-            if (_gesture is { Mode: Drag.Draw }) CancelStroke();
-            else if (_gesture != null) CancelGesture();
-        };
+        WireWorkspaceKeys(this);
         _timer.Tick += (_, _) => PlaybackTick();
         _autosave.Tick += async (_, _) =>
         {
@@ -198,6 +184,26 @@ public sealed partial class MainWindow : Window
             _coverPreview?.Dispose();
             _exports.Clear();
             _transport.Dispose(); ClearThumbnails(); _art.Dispose(); ReleaseArchive();
+        };
+    }
+
+    private void WireWorkspaceKeys(Window owner)
+    {
+        owner.AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel);
+        owner.AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (!_held.Remove(e.Key)) return;
+            if (e.Key == Key.D) ClearFreehandHint();
+            if (PlacementModifier(e.Key) || e.Key == Key.D) RefreshModifierLights();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        owner.GotFocus += (_, _) => RefreshModifierLights();
+        owner.Deactivated += (_, _) =>
+        {
+            _held.Clear();
+            RefreshModifierLights();
+            ClearFreehandHint();
+            if (_gesture is { Mode: Drag.Draw }) CancelStroke();
+            else if (_gesture != null) CancelGesture();
         };
     }
 
@@ -241,7 +247,7 @@ public sealed partial class MainWindow : Window
     private void RefreshHeader()
     {
         Title = $"{Doc.Metadata.Title ?? SourceLabel}{(Dirty ? " *" : "")} · MaiForge";
-        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + SourceLabel;
+        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + Difficulty(_id) + "   " + Chart.Level;
         ToolTip.SetTip(SongName, _session?.ChartPath ?? SourceLabel);
         Syntax.Text = _pendingText ? Tr("正在解析…") : Drafts.ContainsKey(_id) ? Tr("草稿 · 近似预览") : Tr("✓  语法正常");
         Syntax.Foreground = Drafts.ContainsKey(_id) ? Palette.Warning : Palette.Accent;

@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         BeforeEdit();
         SetTool(Tool.Slide);
         _chain = new(CursorBeat, _shape == "w" ? "-" : _shape, _length, _wait);
-        ToolLabel.Text = Tr("◎   连续星星");
+        ToolLabel.Text = Tr("连续星星");
         RefreshInspector();
         Info(Tr("点击起点和各段终点　·　右键撤回一段　·　Enter 确认　·　Esc 取消"));
     }
