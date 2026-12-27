@@ -4,7 +4,6 @@ using MaiForge.Core;
 using SkiaSharp;
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using static MaiForge.Core.Messages;
 
@@ -18,7 +17,8 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
     private int _frame;
     private double _origin;
     private VideoClip? _clip;
-    private readonly byte[] _pixels = new byte[width * height * 4];
+    private byte[]? _pixels;
+    private bool _cached;
     private Task<string>? _log;
     private bool _end;
 
@@ -43,11 +43,11 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
         throw new IOException(Tr("无法读取背景视频时长。") + " " + Path.GetFileName(path));
     }
 
-    private string Scale(VideoClip clip) => clip.Sizing == VideoSizing.Fit
+    internal static string Scale(VideoClip clip, int width, int height) => clip.Sizing == VideoSizing.Fit
         ? $"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black"
         : $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}";
 
-    public bool Read(VideoSample sample, SKBitmap bitmap, CancellationToken cancel)
+    public bool Read(VideoSample sample, SKBitmap bitmap, CancellationToken cancel, bool sequential = false)
     {
         cancel.ThrowIfCancellationRequested();
         if (sample.Clip is not { } clip)
@@ -58,7 +58,8 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
         }
         double position = (sample.SourceTime - _origin) * fps;
         int frame = (int)Math.Round(position);
-        if (_decoder == null || _clip != clip || frame < _frame || frame > _frame + fps || Math.Abs(frame - position) > .0001)
+        if (_decoder == null || _clip != clip || frame < _frame || frame > _frame + fps || Math.Abs(frame - position) > .0001 ||
+            !_cached && (frame == _frame || _end))
         {
             Dispose();
             _origin = sample.SourceTime;
@@ -66,29 +67,37 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
             _end = false;
             _frame = -1;
             frame = 0;
+            string threads = sequential && Environment.ProcessorCount >= 8 ? "4" : "2";
             _decoder = tool.Start(["-v", "error", "-nostdin", "-noaccurate_seek", "-ss", _origin.ToString("0.######", CultureInfo.InvariantCulture),
-                "-threads", "2", "-filter_threads", "2", "-i", clip.Source, "-map", "0:V:0", "-an", "-vf",
-                $"fps={fps}:start_time=0:round=up:eof_action=pass,{Scale(clip)}", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
+                "-threads", threads, "-filter_threads", threads, "-i", clip.Source, "-map", "0:V:0", "-an", "-vf",
+                $"fps={fps}:start_time=0:round=up:eof_action=pass,{Scale(clip, width, height)}", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
             _log = _decoder.StandardError.ReadToEndAsync();
         }
         using var stop = cancel.Register(() => Ffmpeg.Stop(_decoder));
+        var target = bitmap.GetPixelSpan();
         while (!_end && _frame < frame)
         {
             cancel.ThrowIfCancellationRequested();
-            int count = _decoder.StandardOutput.BaseStream.ReadAtLeast(_pixels, _pixels.Length, false);
-            if (count != _pixels.Length)
+            // Decode moving export frames straight into the free render slot. A frozen
+            // preview or a held last frame needs an unpainted copy for repeated reads.
+            bool direct = sequential && frame == _frame + 1;
+            Span<byte> pixels = direct ? target : _pixels ??= new byte[width * height * 4];
+            int count = _decoder.StandardOutput.BaseStream.ReadAtLeast(pixels, pixels.Length, false);
+            if (count != pixels.Length)
             {
                 cancel.ThrowIfCancellationRequested();
                 _decoder.WaitForExit();
                 if (_decoder.ExitCode != 0 || count != 0) throw new IOException(Tr("背景视频解码失败 ") + _log!.GetAwaiter().GetResult());
-                if (_frame < 0) ReadTail(clip, cancel);
+                if (_frame < 0 || !_cached) ReadTail(clip, cancel);
+                _cached = true;
                 _end = true;
                 break;
             }
+            _cached = !direct;
             _frame++;
         }
         if (_end) _frame = frame;
-        Marshal.Copy(_pixels, 0, bitmap.GetPixels(), _pixels.Length);
+        if (_cached) _pixels!.AsSpan().CopyTo(target);
         bitmap.NotifyPixelsChanged();
         if (sample.Light < 1)
         {
@@ -101,9 +110,10 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
     private void ReadTail(VideoClip clip, CancellationToken cancel)
     {
         using var tail = tool.Start(["-v", "error", "-nostdin", "-sseof", "-1", "-threads", "2", "-filter_threads", "2",
-            "-i", clip.Source, "-map", "0:V:0", "-an", "-vf", Scale(clip), "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
+            "-i", clip.Source, "-map", "0:V:0", "-an", "-vf", Scale(clip, width, height), "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
         using var kill = cancel.Register(() => Ffmpeg.Stop(tail));
         var errors = tail.StandardError.ReadToEndAsync();
+        _pixels ??= new byte[width * height * 4];
         bool found = false;
         while (tail.StandardOutput.BaseStream.ReadAtLeast(_pixels, _pixels.Length, false) == _pixels.Length) found = true;
         tail.WaitForExit();

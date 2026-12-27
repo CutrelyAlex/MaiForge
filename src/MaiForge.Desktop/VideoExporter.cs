@@ -163,6 +163,7 @@ internal static class VideoExporter
     {
         public SKBitmap Bitmap { get; }
         public Ink Ink { get; }
+        public Task Sent { get; set; } = Task.CompletedTask;
 
         public Frame(int width, int height)
         {
@@ -175,6 +176,51 @@ internal static class VideoExporter
             Ink.Dispose();
             Ink.C.Dispose();
             Bitmap.Dispose();
+        }
+    }
+
+    // Decode on one producer. Draw independent frames in parallel and let only
+    // the next completed frame write to the encoder. A slot cannot be reused
+    // until its write completes, including on cancellation or a broken pipe.
+    private sealed class FrameQueue(Stream pipe, int width, int height, int count, Action<int> progress,
+        CancellationToken token) : IAsyncDisposable
+    {
+        private readonly Frame?[] _slots = new Frame?[Math.Clamp(Math.Min(Environment.ProcessorCount,
+            48 * 1024 * 1024 / (width * height * 4)), 2, 4)];
+        private Task _tail = Task.CompletedTask;
+        private int _last = -1;
+
+        public async ValueTask<Frame> Acquire(int index)
+        {
+            var frame = _slots[index % _slots.Length] ??= new Frame(width, height);
+            await frame.Sent;
+            token.ThrowIfCancellationRequested();
+            return frame;
+        }
+
+        public void Send(int index, Frame frame, Action? draw = null)
+        {
+            var previous = _tail;
+            frame.Sent = _tail = Task.Run(async () =>
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    draw?.Invoke();
+                    frame.Ink.C.Flush();
+                }
+                finally { await previous; }
+                token.ThrowIfCancellationRequested();
+                pipe.Write(frame.Bitmap.GetPixelSpan());
+                int percent = (int)((index + 1L) * 100 / count);
+                if (percent != _last) progress(_last = percent);
+            });
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try { await _tail; }
+            finally { foreach (var slot in _slots) slot?.Dispose(); }
         }
     }
 
@@ -197,59 +243,63 @@ internal static class VideoExporter
             Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background, frame: art.BoardFrame);
             backdrop.Ink.C.Flush();
         }
-        using var first = new Frame(width, height);
-        using var second = new Frame(width, height);
-        int last = -1;
-        Task pending = Task.CompletedTask;
-        try
+        using var board = decoder != null && scene != null ? new Frame(width, height) : null;
+        if (board != null)
         {
-            for (int i = 0; i < count; ++i)
-            {
-                token.ThrowIfCancellationRequested();
-                var frame = (i & 1) == 0 ? first : second;
-                double time = range.FrameTime(i, fps);
-                if (i < introFrames && card != null)
-                {
-                    double elapsed = (double)i / fps;
-                    bool showPv = intro.IsPreview && intro.ShowingCard(elapsed) && decoder != null &&
-                        decoder.Read(video!.Sample(intro.MediaTime(elapsed)), introPv!, token);
-                    renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
-                        showPv ? introPv : null, () =>
-                        {
-                            Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame);
-                            Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
-                        });
-                }
-                else if (lead.Duration > 0 && time < main - .000001 && scene != null)
-                {
-                    double at = lead.Frozen ? main : time;
-                    bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
-                    lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
-                    if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true);
-                    lead.DrawIndicator(frame.Ink, width, height, main - time);
-                }
-                else
-                {
-                    if (decoder != null)
-                    {
-                        bool ready = decoder.Read(video!.Sample(time), frame.Bitmap, token);
-                        // A packaged PV must contain no board, cover or titles.
-                        if (scene != null) Playfield.DrawBase(frame.Ink, width, height, display, ready ? null : art.Background, videoReady: ready, frame: art.BoardFrame);
-                        else if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
-                    }
-                    else backdrop!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
-                    if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
-                    if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);
-                }
-                frame.Ink.C.Flush();
-
-                // One writer at a time. While it sends this frame, render into the other buffer.
-                await pending;
-                pending = Task.Run(() => pipe.Write(frame.Bitmap.GetPixelSpan()), token);
-                int percent = (int)((i + 1L) * 100 / count);
-                if (percent != last) progress(last = percent);
-            }
+            board.Ink.C.Clear(SKColors.Transparent);
+            Playfield.DrawBase(board.Ink, width, height, display, null, videoReady: true, frame: art.BoardFrame);
+            board.Ink.C.Flush();
+            board.Bitmap.SetImmutable();
         }
-        finally { await pending; }
+        await using var queue = new FrameQueue(pipe, width, height, count, progress, token);
+        for (int i = 0; i < count; ++i)
+        {
+            var frame = await queue.Acquire(i);
+            double time = range.FrameTime(i, fps);
+            if (i < introFrames && card != null)
+            {
+                double elapsed = (double)i / fps;
+                bool showPv = intro.IsPreview && intro.ShowingCard(elapsed) && decoder != null &&
+                    decoder.Read(video!.Sample(intro.MediaTime(elapsed)), introPv!, token);
+                renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
+                    showPv ? introPv : null, () =>
+                    {
+                        Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame);
+                        Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
+                    });
+            }
+            else if (lead.Duration > 0 && time < main - .000001 && scene != null)
+            {
+                double at = lead.Frozen ? main : time;
+                bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
+                lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
+                if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true);
+                lead.DrawIndicator(frame.Ink, width, height, main - time);
+            }
+            else
+            {
+                var sample = video?.Sample(time) ?? default;
+                bool ready = decoder != null && decoder.Read(sample, frame.Bitmap, token,
+                    sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
+                queue.Send(i, frame, () =>
+                {
+                    if (backdrop != null) backdrop.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
+                    else if (scene == null)
+                    {
+                        // Packaged PVs never include the editor's board.
+                        if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
+                    }
+                    else if (ready) frame.Ink.C.DrawBitmap(board!.Bitmap, 0, 0);
+                    else Playfield.DrawBase(frame.Ink, width, height, display, art.Background, frame: art.BoardFrame);
+
+                    if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                    // The cover renderer owns mutable font and paint objects.
+                    if (options.Overlay && card != null)
+                        lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);
+                });
+                continue;
+            }
+            queue.Send(i, frame);
+        }
     }
 }
