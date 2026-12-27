@@ -142,6 +142,18 @@ public sealed partial class MainWindow
     private async Task Audition()
     {
         if (_auditionEnd != null) { Pause(); return; }
+        if (Trimming)
+        {
+            if (_trim is not { } cut) return;
+            if (_outputPosition >= cut.Range.End || _outputPosition < OutputStart) _outputPosition = OutputStart;
+            _auditionEnd = cut.Range.End;
+            var error = _transport.Start(_outputPosition, 1, _trimAudio, Chart, ExportRange.Original, false, 0,
+                0, 0, _meter, trim: cut);
+            if (error != null) Error(error);
+            _timer.Start();
+            UpdateOutput();
+            return;
+        }
         CheckDrafts();
         if (Record.IsChecked == true) throw new InvalidOperationException(Tr("请先结束实时录入。"));
         if (_pendingVideo != null && !_editor.Video.Hidden)

@@ -183,7 +183,7 @@ public sealed partial class MainWindow : Window
             SaveCoverSettings();
             _coverPreview?.Dispose();
             _exports.Clear();
-            _transport.Dispose(); ClearThumbnails(); _art.Dispose(); ReleaseArchive();
+            _transport.Dispose(); ClearTrim(); ClearThumbnails(); _art.Dispose(); ReleaseArchive();
         };
     }
 

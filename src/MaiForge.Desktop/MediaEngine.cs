@@ -77,7 +77,7 @@ internal sealed class Transport : IDisposable
 
     public string? Start(double seconds, double rate, AudioTrack? track, SimaiDifficulty chart, SoundMix levels,
         bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, long? limit = null, IntroSequence intro = default, long mainStart = 0,
-        LeadIn lead = default, ClockCues cues = default)
+        LeadIn lead = default, ClockCues cues = default, TrimPreview? trim = null)
     {
         Dispose();
         _origin = seconds;
@@ -90,7 +90,7 @@ internal sealed class Transport : IDisposable
             {
                 _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter, cues)
                 {
-                    Limit = limit, Intro = intro, MainStart = mainStart, LeadSamples = (long)(lead.Duration * AudioTrack.Rate)
+                    Trim = trim, Limit = limit, Intro = intro, MainStart = mainStart, LeadSamples = (long)(lead.Duration * AudioTrack.Rate)
                 };
                 _device = IAudioOutput.Start(_stream);
             }
@@ -175,6 +175,7 @@ internal sealed class Transport : IDisposable
         private readonly byte[] _data;
         private readonly double _rate;
         private double _sample;
+        public TrimPreview? Trim { get; init; }
         public long? Limit { get; init; }
         public IntroSequence Intro { get; init; }
         public long MainStart { get; init; }
@@ -228,6 +229,18 @@ internal sealed class Transport : IDisposable
         {
             var source = MemoryMarshal.Cast<byte, short>(_data);
             var dest = MemoryMarshal.Cast<byte, short>(buffer.AsSpan(offset, count));
+            if (Trim is { } cut)
+            {
+                for (int i = 0; i < dest.Length; i += 2, _sample++)
+                {
+                    int index = (int)_sample * 2;
+                    double level = cut.Level(_sample / AudioTrack.Rate);
+                    for (int ch = 0; ch < 2; ++ch)
+                        dest[i + ch] = (uint)(index + ch) < source.Length
+                            ? (short)Math.Clamp(source[index + ch] * level, short.MinValue, short.MaxValue) : (short)0;
+                }
+                return count;
+            }
             if ((Intro.Duration > 0 || LeadSamples > 0) && _sample < MainStart)
             {
                 int frames = (int)Math.Min(dest.Length / 2, MainStart - _sample);

@@ -6,6 +6,19 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
+// Transport runs on source time. Padding precedes the cut, fades start at the cut.
+internal readonly record struct TrimPreview(ExportRange Range, double Padding, double FadeIn, double FadeOut, double Gain)
+{
+    public double Level(double time)
+    {
+        if (time < Range.Start || time >= Range.End) return 0;
+        double level = Gain;
+        if (FadeIn > 0) level *= Math.Min(1, (time - Range.Start) / FadeIn);
+        if (FadeOut > 0) level *= Math.Min(1, (Range.End - time) / FadeOut);
+        return level;
+    }
+}
+
 internal sealed record MediaEdit(ExportFile Source, bool Video, double Start = 0, double? End = null,
     double Prepend = 0, double Gain = 0, double FadeIn = 0, double FadeOut = 0, int Rate = 48000,
     double? Loudness = null, double? LimitMB = null)

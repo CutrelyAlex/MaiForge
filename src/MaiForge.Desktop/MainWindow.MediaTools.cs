@@ -112,6 +112,9 @@ public sealed partial class MainWindow
 
     private void BuildMediaPanel()
     {
+        StopAudition();
+        ClearTrim();
+        if (!Trimming) ResetOutput();
         var panel = new StackPanel { Margin = new Thickness(16, 12), Spacing = 9 };
         panel.Children.Add(Heading(Tr("预处理")));
         Field.InvalidateVisual();
@@ -141,6 +144,8 @@ public sealed partial class MainWindow
         var begin = new TextBox { Text = "0" };
         var end = new TextBox { PlaceholderText = Tr("至末尾") };
         var prepend = new TextBox { Text = "0" };
+        Action reload = () => { };
+        Action sync = () => { };
         panel.Children.Add(Heading(Tr("选择素材")));
         if (!align)
         {
@@ -155,6 +160,7 @@ public sealed partial class MainWindow
                 ToolTip.SetTip(source, path);
                 source.CaretIndex = file.Length;
                 result.IsVisible = false;
+                reload();
             })), "*,Auto"));
         }
         else
@@ -165,7 +171,7 @@ public sealed partial class MainWindow
         source.CaretIndex = path?.Length ?? 0;
         ToolTip.SetTip(source, path);
         int units = 0, sampleRate = 48000;
-        var unit = Options([Tr("秒"), Tr("拍")], 0, v => units = v);
+        var unit = Options([Tr("秒"), Tr("拍")], 0, v => { units = v; sync(); });
         var fadeIn = new TextBox { Text = "0" };
         var fadeOut = new TextBox { Text = "0" };
         var gain = new TextBox { Text = "0" };
@@ -183,15 +189,16 @@ public sealed partial class MainWindow
             panel.Children.Add(Pair(Pair(Label(Tr("开始")), begin, "Auto,*"), Pair(Label(Tr("结束")), end, "Auto,*")));
             double SourceTime(double at) => video && clip != null && path == clip.Source
                 ? Math.Clamp(at + (clip.InMs - clip.StartMs) / 1000d, 0, clip.SourceMs / 1000d) : Math.Max(0, at);
-            panel.Children.Add(Pair(Btn(Tr("以播放头为起点"), () => begin.Text = RangeTime(SourceTime(_outputPosition))),
-                Btn(Tr("以播放头为终点"), () => end.Text = RangeTime(SourceTime(_outputPosition)))));
+            double Playhead() => Math.Max(_band?.Start ?? 0, _outputPosition);
+            panel.Children.Add(Pair(Btn(Tr("以播放头为起点"), () => begin.Text = RangeTime(Playhead())),
+                Btn(Tr("以播放头为终点"), () => end.Text = RangeTime(Playhead()))));
             var loop = Btn(Tr("使用 A/B 区间"), () =>
             {
                 if (_loopB <= _loopA) throw new InvalidOperationException(Tr("请先设置 A/B 区间。"));
                 begin.Text = RangeTime(SourceTime(_loopA)); end.Text = RangeTime(SourceTime(_loopB));
             });
             loop.IsEnabled = HasLoopRange;
-            panel.Children.Add(loop);
+            panel.Children.Add(Pair(loop, Btn(Tr("重置裁切"), () => { begin.Text = "0"; end.Text = ""; })));
             panel.Children.Add(Heading(Tr("片头与渐变")));
             panel.Children.Add(RowOf(video ? Tr("补黑屏") : Tr("补静音"), Pair(prepend, unit)));
             panel.Children.Add(RowOf(Tr("淡入") + " / s", fadeIn));
@@ -203,7 +210,8 @@ public sealed partial class MainWindow
             panel.Children.Add(RowOf(Tr("采样率"), rate));
             panel.Children.Add(RowOf(Tr("增益") + " dB", gain));
             panel.Children.Add(RowOf("LUFS", loudness));
-            ToolTip.SetTip(loudness, Tr("目标响度，真峰值限制为 −1 dBTP。手动增益在此之后叠加。"));
+            ToolTip.SetTip(loudness, Tr("目标响度，真峰值限制为 −1 dBTP。手动增益在此之后叠加。") + " " +
+                Tr("响度归一化和采样率转换仅在输出时应用。"));
         }
         else if (!align)
         {
@@ -220,6 +228,48 @@ public sealed partial class MainWindow
         var action = Btn(align ? Tr("分析对齐") : Tr("导出副本"), () => Run(() => ProcessMedia(false)), batch || align);
         apply.IsEnabled = !_applyingMedia && (!video || !_videoLocked);
         ToolTip.SetTip(apply, Tr("使用处理后的新文件，保留原素材。"));
+        // Beat padding is anchored to the cut, never to the moving preview cursor.
+        double Padding() => Read(prepend) * (units == 1
+            ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)Read(begin)).Bpm : 1);
+        if (!batch && !align)
+        {
+            bool moving = false;
+            void Move(double a, double b)
+            {
+                moving = true;
+                begin.Text = RangeTime(a);
+                end.Text = RangeTime(b);
+                moving = false;
+                sync();
+            }
+            sync = () =>
+            {
+                if (moving || !Trimming || _trimDuration <= 0) return;
+                StopAudition();
+                _moveCut = Move;
+                try
+                {
+                    double a = Read(begin), b = string.IsNullOrWhiteSpace(end.Text) ? _trimDuration : Read(end);
+                    double pad = Padding(), fi = Read(fadeIn), fo = Read(fadeOut), db = Read(gain);
+                    if (a < 0 || b > _trimDuration + .00001 || pad is < 0 or > 3600 || fi < 0 || fo < 0 ||
+                        Math.Max(fi, fo) > b - a || db is < -96 or > 24) throw new ArgumentException();
+                    var range = new ExportRange(a, b);
+                    _trim = new(range, pad, fi, fo, Math.Pow(10, db / 20));
+                    _band = range;
+                    _outputPosition = OutputStart;
+                }
+                catch (Exception ex) when (ex is ArgumentException or ArithmeticException)
+                {
+                    _trim = null;
+                    _band = null;
+                }
+                UpdateOutput();
+            };
+            foreach (var input in new[] { begin, end, prepend, fadeIn, fadeOut, gain })
+                input.TextChanging += (_, _) => sync();
+            reload = () => { _ = LoadTrim(path, clip, sync, Report); };
+            reload();
+        }
         async Task ProcessMedia(bool bind)
         {
             try
@@ -253,7 +303,9 @@ public sealed partial class MainWindow
                     panel.Children.Add(confirm);
                     return;
                 }
-                double pad = Read(prepend) * (units == 1 ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)_outputPosition).Bpm : 1);
+                if (!batch && _trimDuration > 0 && _trim == null)
+                    throw new ArgumentException(Tr("请检查裁切范围、淡入淡出和输出参数。"));
+                double pad = Padding();
                 string? folder = batch ? await ChooseFolder(Tr("选择输出目录")) : null;
                 if (batch && folder == null) return;
                 string[] sources = batch ? await Task.Run(() => Directory.EnumerateFiles(path, "*",

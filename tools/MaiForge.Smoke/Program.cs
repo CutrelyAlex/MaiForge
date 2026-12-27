@@ -334,7 +334,7 @@ internal partial class Program
                 }
                 if (args.Contains("--media-tools"))
                 {
-                    await CheckMediaTools(w, Snapshot, scale);
+                    await CheckMediaTools(w, Snapshot, scale, (a, b) => Gesture(Find<Control>("OutputTimeline"), a, b));
                     w.Close();
                     Environment.ExitCode = 0;
                     return;

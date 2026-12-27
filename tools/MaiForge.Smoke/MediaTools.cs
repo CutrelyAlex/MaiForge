@@ -9,7 +9,7 @@ using SkiaSharp;
 
 internal partial class Program
 {
-    private static async Task CheckMediaTools(MainWindow w, Action<string, double> snapshot, double scale)
+    private static async Task CheckMediaTools(MainWindow w, Action<string, double> snapshot, double scale, Action<Avalonia.Point, Avalonia.Point> drag)
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, flags)!.Invoke(w, args);
@@ -71,7 +71,23 @@ internal partial class Program
                 for (int i = 0; i < 300 && Get<bool>("_applyingMedia"); i++) await Task.Delay(50);
                 await Task.Delay(85);
             }
+            Avalonia.Point AtSource(double t) => new((double)Call("SourceX", t)!, 76);
+            drag(AtSource(0), AtSource(1));
+            drag(AtSource(8), AtSource(5));
+            drag(AtSource(3), AtSource(4));
+            var cut = Get<TrimPreview>("_trim");
+            Check(Math.Abs(cut.Range.Start - 2) < .01 && Math.Abs(cut.Range.End - 6) < .01, "move trim");
+            var edits = pane.GetVisualDescendants().OfType<TextBox>().Where(t => !t.IsReadOnly).ToArray();
+            edits[2].Text = "1";
+            edits[3].Text = "1";
+            edits[4].Text = ".5";
+            cut = Get<TrimPreview>("_trim");
+            Check(Math.Abs(Get<double>("_outputPosition") - cut.Range.Start + 1) < .001 &&
+                cut.Level(cut.Range.Start - .1) == 0 && Math.Abs(cut.Level(cut.Range.Start + .5) - .5) < .001 &&
+                Math.Abs(cut.Level(cut.Range.End - .25) - .5) < .001, "silence and fade preview");
             snapshot("media-tools", scale);
+            edits[2].Text = edits[3].Text = edits[4].Text = "0";
+            Click("重置裁切");
             Call("SeekOutput", 1d);
             Click("以播放头为起点");
             await Apply();

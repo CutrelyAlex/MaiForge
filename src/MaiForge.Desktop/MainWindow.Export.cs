@@ -95,6 +95,7 @@ public sealed partial class MainWindow
     {
         if (!ExportPane.IsVisible) return;
         StopAudition();
+        ClearTrim();
         _layerWindow?.Close();
         if (_exportTab < 0) _exportTab = 1;
         ExportPane.IsVisible = false;
@@ -209,6 +210,8 @@ public sealed partial class MainWindow
     private void BuildExportPanel()
     {
         _refreshBatch = null;
+        _refreshExport = null;
+        ClearTrim();
         if (_exportTab != 4) _layerWindow?.Close();
         PrepareMode.IsChecked = _exportTab == -1;
         Export.IsChecked = _exportTab != -1;

@@ -103,6 +103,11 @@ public sealed partial class MainWindow
 
     private void DrawOutputPreview(Ink ink, float width, float height)
     {
+        if (Trimming)
+        {
+            DrawTrimPreview(ink, width, height);
+            return;
+        }
         if (ExportPane.IsVisible && _exportTab == -1 && _mediaMode > 0)
         {
             Playfield.DrawBackdrop(ink.C, width, height, _art.Video?.Current ?? _art.Background);

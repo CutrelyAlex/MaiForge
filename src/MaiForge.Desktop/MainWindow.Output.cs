@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private bool UseClock => MovieView && _rangeMode == 0 && _countBeats && Doc.ClockCount > 0;
     private IntroSequence OutputIntro => MovieView && _rangeMode == 0 ? new(_introSeconds, _introTrailer ? TrailerStart : null) : default;
     private double AfterIntro => (_band?.Start ?? 0) - OutputLead.Duration;
-    private double OutputStart => AfterIntro - OutputIntro.Duration;
+    private double OutputStart => AfterIntro - OutputIntro.Duration - (_trim?.Padding ?? 0);
     private bool Ranged => ExportPane.IsVisible && _exportTab is 1 or 2 or 3;
     private double OutputVideoTime => OutputIntro.IsPreview && _outputPosition < AfterIntro
         ? OutputIntro.MediaTime(_outputPosition - OutputStart)
@@ -65,6 +65,7 @@ public sealed partial class MainWindow
     {
         if (!OutputView) { ShowToolHint(); return; }
         if (!OutputBar.IsVisible && !_full) { Info(""); return; }
+        if (Trimming) { Info(Tr("拖动选区移动裁切范围，拖动两端调整长度。")); return; }
         Info(Tr("空格播放或暂停   ·   ← → 逐帧") + (Ranged ? "   ·   " + Tr("拖动波形两端调整范围") : ""));
     }
 
@@ -78,6 +79,7 @@ public sealed partial class MainWindow
 
     private void SyncOutputRange()
     {
+        if (Trimming) { _band = _trim?.Range; UpdateOutput(); return; }
         ExportRange? next;
         try
         {
@@ -104,11 +106,16 @@ public sealed partial class MainWindow
         OutputPause.IsVisible = _transport.Running;
         OutputMain.IsVisible = OutputIntro.Duration + OutputLead.Duration > 0;
         OutputClock.Text = _band is { } r ? Clock(_outputPosition - OutputStart) + "   /   " + Clock(r.End - OutputStart)
-            : Tr("请检查导出区间");
+            : Trimming ? (_trimDuration > 0 ? Tr("请检查裁切范围、淡入淡出和输出参数。") : Tr("选择素材")) : Tr("请检查导出区间");
         var (w, h) = OutputFrameSize;
         OutputFormat.Text = MovieView || IsGif ? $"{w} × {h}    ·    {OutputRate} fps"
             : _exportTab == 4 ? $"{w} × {h}" : _exportTab == 2 ? "WAV   ·   48 kHz" : "";
-        _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running);
+        if (Trimming)
+        {
+            if (_trim is { } trim && _outputPosition >= trim.Range.Start)
+                _trimFrames?.Seek(_trimVideo, _outputPosition, _transport.Running);
+        }
+        else _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running);
         OutputTimeline.InvalidateVisual();
         Field.InvalidateVisual();
     }
@@ -136,7 +143,7 @@ public sealed partial class MainWindow
 
     private const int OutputLeft = 104, OutputRight = 20;
     private double SourceLeft => Math.Min(0, _band?.Start ?? 0);
-    private double SourceSpan => Math.Max(Duration, _band?.End ?? 0) - SourceLeft;
+    private double SourceSpan => Trimming ? _trimDuration : Math.Max(Duration, _band?.End ?? 0) - SourceLeft;
     private double SourceX(double t) => OutputLeft + (t - SourceLeft) / SourceSpan *
         (OutputTimeline.Bounds.Width - OutputLeft - OutputRight);
 
@@ -148,18 +155,41 @@ public sealed partial class MainWindow
         OutputTimeline.Draw = DrawOutputTimeline;
         bool dragging = false, waveform = false, resume = false;
         Drag? edge = null;
+        ExportRange initial = default;
+        double pressX = 0;
+        bool moved = false;
+        var move = new Cursor(StandardCursorType.SizeAll);
         Drag? Handle(Point p)
         {
-            if (!Ranged || p.Y < 56 || _band is not { } r) return null;
+            if ((!Ranged && !Trimming) || p.Y < 56 || _band is not { } r) return null;
             double a = Math.Abs(p.X - SourceX(r.Start)), b = Math.Abs(p.X - SourceX(r.End));
-            return Math.Min(a, b) <= 9 ? a < b ? Drag.InPoint : Drag.OutPoint : null;
+            if (Math.Min(a, b) <= 9) return a < b ? Drag.InPoint : Drag.OutPoint;
+            return Trimming && p.X > SourceX(r.Start) && p.X < SourceX(r.End) ? Drag.Move : null;
         }
         void Scrub(Point p)
         {
             if (_band is not { } r) return;
             double pct = Math.Clamp((p.X - OutputLeft) / Math.Max(1, OutputTimeline.Bounds.Width - OutputLeft - OutputRight), 0, 1);
             double time = SourceLeft + pct * SourceSpan;
-            if (edge == Drag.InPoint) SetExportRange(Math.Min(time, r.End - .001), r.End);
+            if (_trim is { } cut && edge != null)
+            {
+                double length = Math.Max(.001, Math.Max(cut.FadeIn, cut.FadeOut));
+                if (edge == Drag.Move)
+                {
+                    if (Math.Abs(p.X - pressX) < 3 && !moved) return;
+                    moved = true;
+                    double delta = (p.X - pressX) * SourceSpan / Math.Max(1, OutputTimeline.Bounds.Width - OutputLeft - OutputRight);
+                    double start = Math.Clamp(initial.Start + delta, 0, Math.Max(0, SourceSpan - initial.Duration));
+                    _moveCut?.Invoke(start, start + initial.Duration);
+                }
+                else if (edge == Drag.InPoint) _moveCut?.Invoke(Math.Clamp(time, 0, Math.Max(0, r.End - length)), r.End);
+                else
+                {
+                    _moveCut?.Invoke(r.Start, Math.Min(SourceSpan, Math.Max(time, r.Start + length)));
+                    if (_band is { } next) SeekOutput(Math.Max(next.Start, next.End - 1d / 30));
+                }
+            }
+            else if (edge == Drag.InPoint) SetExportRange(Math.Min(time, r.End - .001), r.End);
             else if (edge == Drag.OutPoint) SetExportRange(r.Start, Math.Max(time, r.Start + .001));
             else SeekOutput(waveform ? Math.Max(time, r.Start) : OutputStart + pct * (r.End - OutputStart));
         }
@@ -174,6 +204,9 @@ public sealed partial class MainWindow
             if (!buttons.IsLeftButtonPressed || _band == null) return;
             var p = e.GetPosition(OutputTimeline);
             if (p.X < OutputLeft - 9) return;
+            initial = _band.Value;
+            pressX = p.X;
+            moved = false;
             edge = Handle(p);
             waveform = p.Y >= 56;
             resume = _transport.Running && edge == null;
@@ -187,13 +220,15 @@ public sealed partial class MainWindow
         {
             var p = e.GetPosition(OutputTimeline);
             if (dragging) Scrub(p);
-            else OutputTimeline.Cursor = Handle(p) == null ? Cursor.Default : _audioCursor;
+            else OutputTimeline.Cursor = Handle(p) switch { null => Cursor.Default, Drag.Move => move, _ => _audioCursor };
         };
         OutputTimeline.PointerCaptureLost += (_, _) => dragging = false;
         OutputTimeline.PointerReleased += (_, e) =>
         {
             if (!dragging) return;
             Scrub(e.GetPosition(OutputTimeline));
+            if (edge == Drag.Move && !moved) { edge = null; Scrub(e.GetPosition(OutputTimeline)); }
+            else if (Trimming && edge != null) SeekOutput(OutputStart);
             dragging = false;
             e.Pointer.Capture(null);
             if (resume && _outputPosition < _band?.End) TogglePlay();
@@ -213,7 +248,7 @@ public sealed partial class MainWindow
         float lead = (float)(span * OutputLead.Duration / total);
         float x = OutputLeft + (float)(span * (_outputPosition - OutputStart) / total);
         d.Label(Tr("输出"), new(18, 37), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
-        d.Label(Tr("原曲"), new(18, 77), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
+        d.Label(Trimming ? Tr("素材") : Tr("原曲"), new(18, 77), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
         int divisions = Math.Max(2, (int)(span / 130));
         for (int i = 0; i <= divisions; i++)
         {
@@ -228,13 +263,22 @@ public sealed partial class MainWindow
         if (lead > 0) d.Box(OutputLeft + split, 24, lead, 26, Palette.Rgb(Palette.InfoTint), 3);
         if (lead > 54) d.Label(OutputLead.Frozen ? Tr("定格") : Tr("倒数"), new(OutputLeft + split + lead / 2, 37), 12, Palette.Rgb(Palette.Info));
         split += lead;
+        if (_trim is { } edit)
+        {
+            split = (float)(span * edit.Padding / total);
+            if (split > 0) d.Box(OutputLeft, 24, split, 26, Palette.Rgb(Palette.Edge), 3);
+            if (split > 64) d.Label(_mediaMode == 1 ? Tr("补黑屏") : Tr("补静音"), new(OutputLeft + split / 2, 37), 11, Palette.Rgb(Palette.Text));
+            float fi = (float)(span * edit.FadeIn / total), fo = (float)(span * edit.FadeOut / total);
+            if (fi > 0) d.Line(new(OutputLeft + split, 49), new(OutputLeft + split + fi, 25), Palette.Rgb(Palette.Accent), 2);
+            if (fo > 0) d.Line(new(width - OutputRight - fo, 25), new(width - OutputRight, 49), Palette.Rgb(Palette.Accent), 2);
+        }
         if (span - split > 60) d.Label(MovieView ? Tr("正片") : Tr("选段"), new(OutputLeft + (split + span) / 2, 37), 12, Palette.Rgb(Palette.Accent));
         d.Box(x - 1, 19, 2, 35, Palette.Rgb(Palette.Text));
         d.Box(x - 4, 19, 8, 5, Palette.Rgb(Palette.Text), 1);
         float left = (float)SourceX(r.Start), right = (float)SourceX(r.End);
         d.Box(OutputLeft, 58, span, 38, Palette.Rgb(Palette.Raised), 4);
         d.Box(left, 58, right - left, 38, Palette.Rgb(Palette.InfoTint), 3);
-        if (_track is { } track)
+        if ((Trimming ? _trimAudio : _track) is { } track)
         {
             var key = (track, (int)span, SourceLeft, SourceSpan);
             if (_peakKey != key)
@@ -243,10 +287,7 @@ public sealed partial class MainWindow
                 _outputPeaks = new float[(int)span];
                 for (int i = 0; i < _outputPeaks.Length; i++)
                 {
-                    int from = Math.Max(0, (int)((SourceLeft + SourceSpan * i / span) * 200));
-                    int to = Math.Min(track.Peaks.Length, Math.Max(from + 1, (int)((SourceLeft + SourceSpan * (i + 1) / span) * 200)));
-                    float peak = 0;
-                    for (int j = from; j < to; j++) peak = Math.Max(peak, track.Peaks[j]);
+                    float peak = Peak(track, SourceLeft + SourceSpan * i / span, SourceLeft + SourceSpan * (i + 1) / span);
                     _outputPeaks[i] = MathF.Sqrt(peak) * 16;
                 }
             }
@@ -257,7 +298,20 @@ public sealed partial class MainWindow
                 d.Line(new(p, 77 - h), new(p, 77 + h), p >= left && p <= right ? wave : inactive, 1);
             }
         }
-        if (Ranged)
+        if (Trimming)
+        {
+            d.Box(OutputLeft, 58, Math.Max(0, left - OutputLeft), 38, 0x88101822);
+            d.Box(right, 58, Math.Max(0, width - OutputRight - right), 38, 0x88101822);
+            d.Box(left, 57, right - left, 2, Palette.Rgb(Palette.Primary));
+            d.Box(left, 95, right - left, 2, Palette.Rgb(Palette.Primary));
+            float mid = (left + right) / 2;
+            if (right - left > 48)
+            {
+                d.Box(mid - 14, 67, 28, 20, 0xDC1D232D, 5);
+                for (int i = -1; i <= 1; ++i) d.Box(mid + i * 5, 72, 2, 10, 0xFFFFFF, 1);
+            }
+        }
+        if (Ranged || Trimming)
             foreach (float p in new[] { left, right })
             {
                 d.Box(p - 5, 57, 10, 40, Palette.Rgb(Palette.Primary), 3);
