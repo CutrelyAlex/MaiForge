@@ -232,7 +232,19 @@ public sealed partial class MainWindow
         Change(notes, NoteActions.Toggle(notes, flag, enabled), Fmt($"已转换 {notes.Length} 个音符"));
     }
     private void Map(Transform transform) => ApplyTo(n => n.At(Notation.Map(n, transform, Chart.Tempo.BpmAt(n.Beat))), Tr("已变换选区"));
-    private void Move(int sign) => ApplyTo(n => n.Position() with { Beat = sign > 0 ? n.SlotBeat + Step : n.SlotBeat - Step }, Tr("移动一格"));
+    private void Move(int sign) => MoveSelection(n => n.Position() with { Beat = sign > 0 ? n.SlotBeat + Step : n.SlotBeat - Step }, Tr("移动一格"));
+    private void MoveSelection(Func<SimaiNote, Placement> action, string description)
+    {
+        var notes = RequireNotes();
+        MoveNotes(notes, notes.Select(action).ToArray(), description);
+    }
+    private void MoveNotes(SimaiNote[] notes, Placement[] moves, string description)
+    {
+        if (_settings.AutoMergeSlideHeads && SlideEditing.MergeMovedHeads(Chart, notes, moves) is { } merged)
+            Change(merged.Remove, merged.Insert, Tr("合并同头星"));
+        else
+            Change(notes, moves, description);
+    }
     private void DeleteNotes() => Change(RequireNotes(), [], Tr("删除选区"));
     private void Copy(bool cut)
     {

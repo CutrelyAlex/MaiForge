@@ -176,7 +176,7 @@ public sealed partial class MainWindow
             FlowDirection = FlowDirection.RightToLeft
         };
         AutomationProperties.SetName(mergeHeads, mergeLabel.Text);
-        ToolTip.SetTip(mergeHeads, Tr("同拍同键绘制的新星星会以 * 追加分支。关闭后用 / 分开放置。"));
+        ToolTip.SetTip(mergeHeads, Tr("绘制或移动星星到同拍同键时，用 * 合并分支。关闭后用 / 分开放置。"));
         var editing = SettingPage(Tr("制谱"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
             SettingTitle(Tr("鼠标操作")), delayRow, hint, Rule(), mergeHeads);
 

@@ -103,6 +103,47 @@ public class VisualEditTests
     }
 
     [Fact]
+    public void MovingWifiAndBranchesOntoOneHeadKeepsTimingSelectionAndUndo()
+    {
+        var editor = Open("2/1bw5[4:1]/A1,1x-5[0.25##8:1]b*-6[4:1],1-4[4:1],E");
+        var before = editor.Document.Text;
+        var chart = editor.Document.Difficulties[0];
+        var moving = chart.Notes.Skip(3).ToArray();
+        var (remove, insert) = SlideEditing.MergeMovedHeads(chart, moving,
+            moving.Select(n => n.Position() with { Beat = default }).ToArray())!.Value;
+        editor.Change("5", remove, insert, "移动选区");
+        const string expected = "1bxw5[4:1]*-5[0.25##8:1]b*-6[4:1]*-4[4:1]";
+        Assert.Contains("2/" + expected + "/A1,,,E", editor.Document.Text);
+        Assert.Equal(expected, editor.Document.FindNote(Assert.Single(editor.Selected)).Token);
+        Assert.True(editor.Undo());
+        Assert.Equal(before, editor.Document.Text);
+        Assert.True(editor.Redo());
+        Assert.Equal(4, editor.Document.FindNote(Assert.Single(editor.Selected)).Branches.Count);
+    }
+
+    [Fact]
+    public void MovingAGroupIgnoresVacatedHeadsAndKeepsExplicitStacksSeparate()
+    {
+        var chart = Open("1-5[4:1]/1>5[4:1],1w5[4:1],E").Document.Difficulties[0];
+        var notes = chart.Notes.ToArray();
+        var forward = notes.Select(n => n.Position() with { Beat = n.SlotBeat + new Beat(1, 1) }).ToArray();
+        Assert.Null(SlideEditing.MergeMovedHeads(chart, notes, forward));
+        var align = notes.Select(n => n.Position() with { Beat = default }).ToArray();
+        var merged = SlideEditing.MergeMovedHeads(chart, notes, align)!.Value;
+        Assert.Equal(["1-5[4:1]*w5[4:1]", "1>5[4:1]"], merged.Insert.Select(p => p.Token));
+    }
+
+    [Fact]
+    public void AlignedMovedHeadsCanMergeWithoutAStationaryTarget()
+    {
+        var chart = Open("1-5[4:1],1w5[4:1],1?-6[4:1],A1,E").Document.Difficulties[0];
+        var notes = chart.Notes.ToArray();
+        var align = notes.Select(n => n.Position() with { Beat = new Beat(5, 1) }).ToArray();
+        var merged = SlideEditing.MergeMovedHeads(chart, notes, align)!.Value;
+        Assert.Equal(["1-5[4:1]*w5[4:1]", "1?-6[4:1]", "A1"], merged.Insert.Select(p => p.Token));
+    }
+
+    [Fact]
     public void UndoReturnsToPreviousDifficultyAndCursor()
     {
         var e = Open("1,E");

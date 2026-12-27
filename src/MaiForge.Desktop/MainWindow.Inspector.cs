@@ -184,16 +184,21 @@ public sealed partial class MainWindow
             if (n == null || syncing || _applyingProperty || !ReferenceEquals(n, Selection.FirstOrDefault())) return;
             var beat = at ?? n.SlotBeat;
             if (beat == n.SlotBeat && value == n.Token) return;
+            int originalBranches = n.Branches.Count;
             _applyingProperty = true;
             try
             {
-                Change([n], [new(beat, value, n.Stagger)], Tr("修改属性"));
+                if (slide && (beat != n.SlotBeat || value[0] != n.Token[0]))
+                    MoveNotes([n], [new(beat, value, n.Stagger)], Tr("修改属性"));
+                else
+                    Change([n], [new(beat, value, n.Stagger)], Tr("修改属性"));
                 n = Selection.Single();
                 caption.Text = Caption();
                 token!.Text = n.Token;
                 Seek((double)n.TimeSeconds);
             }
             finally { _applyingProperty = false; }
+            if (n.Branches.Count != originalBranches) RefreshInspector();
         }
 
         if (start != null)
@@ -418,9 +423,9 @@ public sealed partial class MainWindow
             Heading(Tr("时间与对齐")),
             Pair(Operation(Tr("前移一格"), () => Move(-1), notes.All(n => n.SlotBeat.CompareTo(Step) >= 0), Tr("不能移到第 0 拍前")),
                 Operation(Tr("后移一格"), () => Move(1))),
-            Pair(Operation(Tr("吸附网格"), () => ApplyTo(n => n.Position() with { Beat = Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) }, Tr("吸附网格")),
+            Pair(Operation(Tr("吸附网格"), () => MoveSelection(n => n.Position() with { Beat = Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) }, Tr("吸附网格")),
                     notes.Any(n => Chart.Tempo.NearestGridBeat(Chart.Tempo.SecondsAt(n.SlotBeat), Step) != n.SlotBeat), Tr("按当前细分对齐最近的网格")),
-                Operation(Tr("对齐播放头"), () => ApplyTo(n => n.Position() with { Beat = CursorBeat }, Tr("对齐播放头")))),
+                Operation(Tr("对齐播放头"), () => MoveSelection(n => n.Position() with { Beat = CursorBeat }, Tr("对齐播放头")))),
             Heading(Tr("音符转换")),
             Pair(Operation(Tr("长按转连打"), Jacks, notes.Any(n => n.HoldLength != null), Tr("选择 Hold 或 Touch Hold")),
                 Operation(Tr("伪双押"), Stagger, simultaneous, Tr("选择同拍音符，或还原已有伪双押"))));

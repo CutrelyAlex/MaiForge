@@ -422,6 +422,22 @@ internal partial class Program
                     Get<Action>("_acceptSheet")();
                     await mergeSheet;
                     Assert(!StudioSettings.Load().AutoMergeSlideHeads, "merge setting saved");
+                    const string moveSource = "&first=1\n&inote_5=(150){16}1w5[4:1],1-5[4:1],E";
+                    void MoveBack(bool enabled)
+                    {
+                        var song = new SimaiDocumentEditor(SimaiDocument.Parse(moveSource));
+                        Call("ResetSong", song, null, "移动同头星星", null, null);
+                        Call("SelectNotes", new[] { song.Document.FindNote("5:1") }, true);
+                        field.Focus();
+                        Send(Key.Left, OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+                        Assert(song.Document.Text.Contains(enabled ? "1w5[4:1]*-5[4:1]" : "1w5[4:1]/1-5[4:1]"),
+                            "keyboard move respects merge setting: " + song.Document.Text);
+                        Call("History", false);
+                        Assert(song.Document.Text == moveSource, "undo keyboard move");
+                    }
+                    MoveBack(false);
+                    Call("ResetSong", slides, null, "同头星星", null, null);
+                    Call("Seek", 1d, true);
                     Set("_shape", ">");
                     Send(Key.Q);
                     Gesture(field, Pad(5), Pad(5));
@@ -438,7 +454,31 @@ internal partial class Program
                     Assert(StudioSettings.Load().AutoMergeSlideHeads && slides.Document.Text.Contains("5-8[4:1]/5>8[4:1],E"),
                         "enabling merge leaves existing stacked heads alone");
                     UndoSlide();
-                    Console.WriteLine("Shared star gestures, undo, settings persistence and explicit stacking OK");
+                    MoveBack(true);
+                    var moved = Get<SimaiDocumentEditor>("_editor");
+                    await Task.Delay(100);
+                    Point OnLane(double second, int key) => new((float)Call("X", second)!, (float)Call("Y", key)!);
+                    Gesture(timeline, OnLane(1.1, 1), OnLane(1, 1));
+                    Assert(moved.Document.Text.Contains("1w5[4:1]*-5[4:1]") && moved.Selected.Count == 1 &&
+                        MuriAnalysis.Run(Get<Scene>("_scene"), true, true).Issues.Length == 0,
+                        "drag onto Wi-Fi: " + moved.Document.Text);
+                    Call("History", false);
+                    Assert(moved.Document.Text == moveSource, "undo drag and merge together");
+                    Call("SelectNotes", new[] { moved.Document.FindNote("5:1") }, true);
+                    var startBeat = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<TextBox>()
+                        .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "起拍");
+                    startBeat.Text = "0";
+                    Assert(moved.Document.Text.Contains("1w5[4:1]*-5[4:1]") &&
+                        Find<StackPanel>("Inspector").GetVisualDescendants().OfType<Button>()
+                            .Any(b => b.Content as string == "编辑分段与分支"), "property move refreshes the shared head inspector");
+                    Call("History", false);
+                    var rotate = new SimaiDocumentEditor(SimaiDocument.Parse("&first=1\n&inote_5=(150){16}1w5[4:1]/2-6[4:1],E"));
+                    Call("ResetSong", rotate, null, "圆盘移动", null, null);
+                    Call("Seek", 1d, true);
+                    Gesture(field, Pad(2), Pad(1));
+                    Assert(rotate.Document.Text.Contains("1w5[4:1]*-5[4:1]"), "rotate onto another head by dragging on field");
+                    Call("History", false);
+                    Console.WriteLine("Shared stars: draw, keyboard/field/timeline moves, inspector, undo, settings and stacking OK");
                     w.Close();
                     Environment.ExitCode = 0;
                     return;

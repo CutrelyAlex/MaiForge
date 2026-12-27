@@ -784,7 +784,7 @@
   "增加 0.1 秒": "Increase by 0.1 s",
   "鼠标操作": "Mouse controls",
   "自动合并同头星星": "Auto-merge slides with the same head",
-  "同拍同键绘制的新星星会以 * 追加分支。关闭后用 / 分开放置。": "Slides drawn on the same key and beat share a head using *. Turn this off to place separate heads using /.",
+  "绘制或移动星星到同拍同键时，用 * 合并分支。关闭后用 / 分开放置。": "Slides drawn or moved to the same key and beat share a head using *. Turn this off to keep separate heads using /.",
   "长按转移动时间（秒）": "Hold to drag (seconds)",
   "短按同类音符可叠放。按住并保持鼠标稳定，到达设定时间后即可拖动。": "Click a note of the same type to stack another. Hold the pointer still for the set time to move it instead.",
   "仅手动": "Manual only",

@@ -576,7 +576,7 @@ public sealed partial class MainWindow
                 if (!drag) { Seek((double)note.TimeSeconds); return; }
                 var delta = finish - start;
                 int shift = (Types || Row(b.Y) is 0 or > 8) && !g.OnField || Notation.Key(note) == 0 ? 0 : end - (g.OnField ? Notation.Key(note) : first);
-                ApplyTo(n =>
+                MoveSelection(n =>
                 {
                     string text = n.Token;
                     if (Notation.Key(n) == 0 && g.OnField) text = ZoneAt(Local(b)) + n.Token[Notation.HeadSize(n.Token)..];

@@ -11,22 +11,76 @@ public sealed record SlideStep(int Branch, int Index, int Start, string Shape, i
 
 public static class SlideEditing
 {
-    // Only a newly drawn star may attach to an existing head. A literal slash in
+    private static bool OrdinaryStar(string token) => token.IndexOfAny(['?', '!', '@', 'm']) < 0;
+
+    // Only visual placement and moves may attach to a head. A literal slash in
     // imported or typed Simai always means two independent presses.
     public static (SimaiNote Head, Placement Replacement)? MatchHead(SimaiDifficulty chart, Placement slide)
     {
-        static bool OrdinaryStar(string token) => token.IndexOfAny(['?', '!', '@', 'm']) < 0;
-        var path = Notation.PathParts().Match(slide.Token);
-        if (!path.Success || !OrdinaryStar(slide.Token)) return null;
+        if (!OrdinaryStar(slide.Token) || !Notation.PathParts().IsMatch(slide.Token)) return null;
         var head = chart.Notes.FirstOrDefault(n => Notation.IsSlide(n) && n.Token[0] == slide.Token[0] &&
             n.Stagger == slide.Stagger && n.SlotBeat == slide.Beat && OrdinaryStar(n.Token));
-        if (head == null) return null;
+        return head == null ? null : (head, head.At(AppendBranches(head.Token, slide.Token)));
+    }
 
+    private static string AppendBranches(string head, string added)
+    {
         // The shared button inherits Break/EX. Keep each path's own break suffix,
         // wait and segment timings verbatim, including any existing branches.
-        var flags = Notation.Flags(slide.Token) & (NoteFlags.Break | NoteFlags.Ex);
-        string token = Notation.SetFlags(head.Token, flags) + "*" + slide.Token[path.Index..];
-        return (head, head.At(token));
+        var flags = Notation.Flags(added) & (NoteFlags.Break | NoteFlags.Ex);
+        return Notation.SetFlags(head, flags) + "*" + added[Notation.PathParts().Match(added).Index..];
+    }
+
+    // Resolve all destinations before editing. A head moving out of a slot
+    // cannot receive a branch from a note moving into the vacated slot.
+    public static (SimaiNote[] Remove, Placement[] Insert)? MergeMovedHeads(
+        SimaiDifficulty chart, SimaiNote[] notes, Placement[] moves)
+    {
+        if (notes.Length != moves.Length) throw new ArgumentException("Expected one destination per note.", nameof(moves));
+        var arrivals = new Dictionary<(Beat Beat, int Stagger, char Key), List<int>>();
+        var departing = new HashSet<string>();
+        for (int i = 0; i < notes.Length; i++)
+        {
+            var n = notes[i];
+            var p = moves[i];
+            if (!Notation.IsSlide(n) || n.SlotBeat == p.Beat && n.Stagger == p.Stagger && n.Token[0] == p.Token[0]) continue;
+            departing.Add(n.Id);
+            if (!OrdinaryStar(n.Token) || !OrdinaryStar(p.Token)) continue;
+            var target = (p.Beat, p.Stagger, p.Token[0]);
+            if (!arrivals.TryGetValue(target, out var indices)) arrivals[target] = indices = [];
+            indices.Add(i);
+        }
+        if (arrivals.Count == 0) return null;
+
+        var stationary = new Dictionary<(Beat, int, char), SimaiNote>();
+        foreach (var n in chart.Notes)
+        {
+            if (!Notation.IsSlide(n) || departing.Contains(n.Id)) continue;
+            var key = (n.SlotBeat, n.Stagger, n.Token[0]);
+            if (arrivals.ContainsKey(key) && OrdinaryStar(n.Token)) stationary.TryAdd(key, n);
+        }
+        var remove = notes.ToList();
+        var insert = moves.ToList();
+        var absorbed = new HashSet<int>();
+        var selected = notes.Select((n, i) => (n.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        foreach (var (target, indices) in arrivals)
+        {
+            int anchor = indices[0];
+            if (stationary.TryGetValue(target, out var existing) && !selected.TryGetValue(existing.Id, out anchor))
+            {
+                anchor = insert.Count;
+                remove.Add(existing);
+                insert.Add(existing.Position());
+            }
+            // Explicit stacks moved as a group retain their separate presses.
+            foreach (int i in indices.DistinctBy(i => (notes[i].SlotBeat, notes[i].Stagger, notes[i].Token[0])))
+            {
+                if (i == anchor) continue;
+                insert[anchor] = insert[anchor] with { Token = AppendBranches(insert[anchor].Token, moves[i].Token) };
+                absorbed.Add(i);
+            }
+        }
+        return absorbed.Count == 0 ? null : (remove.ToArray(), insert.Where((_, i) => !absorbed.Contains(i)).ToArray());
     }
 
     public static IReadOnlyList<SlideStep> Steps(string token)
