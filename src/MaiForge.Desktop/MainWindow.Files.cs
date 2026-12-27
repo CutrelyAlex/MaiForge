@@ -110,7 +110,7 @@ public sealed partial class MainWindow
         _track = audio; _pendingAudio = null; _mediaDirty = true;
         SelectTab(2);
         RefreshHeader(); Redraw();
-        Info(Tr("音频已载入   ·   设置 BPM 和首拍后点击“应用工程信息”"));
+        Info(Tr("音频已载入   ·   设置 BPM 和首拍后点击“应用节奏变化”"));
     }
     private async Task ChooseSkin()
     {

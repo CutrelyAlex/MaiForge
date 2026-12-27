@@ -187,9 +187,11 @@ public sealed partial class MainWindow
         BeforeEdit();
         string[] ids = Enumerable.Range(1, 20).Select(i => i.ToString()).Where(id => Doc.Difficulties.All(d => d.Id != id)).ToArray();
         if (ids.Length == 0) throw new InvalidOperationException(Tr("可在 Simai 文件中添加更高编号。"));
-        var selector = Choice(ids.Select(id => id + "   " + Difficulty(id)).ToArray(), Array.IndexOf(ids, "6"));
-        if (await Dialog(copy ? Tr("复制当前难度") : Tr("新增难度"), [selector], Tr("确定"), Tr("取消")) != 1) return;
-        string id = ids[selector.SelectedIndex];
+        int selected = Math.Max(0, Array.IndexOf(ids, "6"));
+        var selector = Options(ids.Select(key => int.Parse(key) <= 7 ? key + "  " + Difficulty(key) : Difficulty(key)).ToArray(),
+            selected, i => selected = i, columns: 3);
+        if (await Dialog(copy ? Tr("复制当前难度为") : Tr("新增难度"), [selector], Tr("确定"), Tr("取消")) != 1) return;
+        string id = ids[selected];
         ReplaceDocument(NoteActions.AddDifficulty(Doc, id, copy ? Body : $"({Num(Chart.Tempo.BpmAt(default))}){{16}}\nE"), Tr("新增难度 ") + id, id);
     }
     private async Task RemoveDifficulty()

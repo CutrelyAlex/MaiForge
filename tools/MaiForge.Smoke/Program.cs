@@ -324,6 +324,52 @@ internal partial class Program
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
                         throw new Exception("Mode bar misaligned or obscured");
                 }
+                Button ApplyButton() => Find<StackPanel>("Inspector").GetVisualDescendants().OfType<Button>()
+                    .Single(b => b.Classes.Contains("primary"));
+                async Task CheckProjectFields(SimaiDocumentEditor live)
+                {
+                    string original = live.Document.Text;
+                    Call("SelectTab", 2);
+                    await Task.Delay(70);
+                    var form = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<TextBox>()
+                        .Where(box => box.FindAncestorOfType<ComboBox>() == null).ToArray();
+                    var songTitle = form.First();
+                    var projectBpm = form.Last();
+                    Assert(!ApplyButton().IsVisible && form.Length == 6, "unchanged project is quiet");
+                    projectBpm.Text = "-1";
+                    Assert(!ApplyButton().IsEnabled && projectBpm.Classes.Contains("invalidValue"), "invalid BPM highlighted");
+                    projectBpm.Text = "126.5";
+                    songTitle.Focus();
+                    songTitle.Text = "练习谱 · 修订";
+                    projectBpm.Focus();
+                    Click(Find<Button>("Project"));
+                    Assert(live.Document.Metadata.Title == "练习谱 · 修订" && projectBpm.IsFocused &&
+                        ApplyButton().IsVisible && ApplyButton().IsEnabled && projectBpm.Text == "126.5" &&
+                        live.Document.Difficulties[0].Tempo.BpmAt(default) != 126.5m, "blur keeps pending rhythm and focus");
+                    Snapshot("project-pending", scale);
+                    projectBpm.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                    Assert(live.Document.Difficulties[0].Tempo.BpmAt(default) == 126.5m && !ApplyButton().IsVisible, "apply rhythm");
+                    Call("History", false);
+                    Assert(live.Document.Metadata.Title == "练习谱 · 修订", "independent undo");
+                    Call("History", false);
+                    Assert(live.Document.Text == original, "undo metadata");
+                    var copy = (Task)Call("AddDifficulty", true)!;
+                    var modalPanel = Find<Panel>("ModalLayer");
+                    await Task.Delay(60);
+                    Assert(!modalPanel.GetVisualDescendants().OfType<ComboBox>().Any() &&
+                        modalPanel.GetVisualDescendants().OfType<ToggleButton>().Count() == 20 - live.Document.Difficulties.Count,
+                        "available difficulty buttons");
+                    Click(modalPanel.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "取消"));
+                    await copy;
+                    Console.WriteLine("Project metadata, pending timing, undo and difficulty options OK");
+                }
+                if (args.Contains("--project-fields"))
+                {
+                    await CheckProjectFields(Get<SimaiDocumentEditor>("_editor"));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--workspace"))
                 {
                     CheckModeBar();
@@ -816,33 +862,7 @@ internal partial class Program
                 await Task.Delay(90);
                 Assert(!Find<Button>("LaterLevels").IsVisible && Find<ToggleButton>("BreakLock").IsChecked == false, "reset locks and overflow");
                 var grid = Find<ComboBox>("GridSize");
-                Button ApplyButton() => (Button)Find<Border>("InspectorFooter").Child!;
-                Call("SelectTab", 2);
-                var form = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<TextBox>().ToArray();
-                var songTitle = form.First();
-                var projectBpm = form.Last();
-                string? originalTitle = songTitle.Text, originalBpm = projectBpm.Text;
-                Assert(!ApplyButton().IsEnabled && form.Length == 6, "unchanged project is quiet");
-                songTitle.Text += " · 编辑";
-                Assert(ApplyButton().IsEnabled && songTitle.Classes.Contains("pending") && !editor.IsDirty, "highlight only until applied");
-                projectBpm.Text = "-1";
-                Assert(!ApplyButton().IsEnabled && projectBpm.Classes.Contains("invalidValue"), "invalid BPM highlighted");
-                projectBpm.Text = originalBpm + ".00";
-                songTitle.Text = originalTitle;
-                Assert(!ApplyButton().IsEnabled && !form.Any(b => b.Classes.Contains("pending")), "reverting clears highlights");
-                songTitle.Text = "练习谱 · 修订";
-                projectBpm.Text = "126.5";
-                Click(Find<Button>("Project"));
-                Assert(songTitle.IsEffectivelyVisible && Find<ToggleButton>("Project").IsChecked == true, "reselect project keeps edits");
-                await Task.Delay(100);
-                Snapshot("project-pending", scale);
-                Assert(ApplyButton().IsEnabled && ApplyButton().Content!.ToString()!.Contains("2 项") && !editor.IsDirty, "pending count");
-                songTitle.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-                Assert(editor.Document.Metadata.Title == "练习谱 · 修订" && editor.Document.Difficulties[0].Tempo.BpmAt(default) == 126.5m &&
-                    !ApplyButton().IsEnabled, "apply project by Enter");
-                Call("History", false);
-                Assert(editor.Document.Text == baseDoc.Text && !editor.IsDirty, "undo metadata as one edit");
-                Console.WriteLine("Pending project highlights, validation, Enter and undo OK");
+                await CheckProjectFields(editor);
                 void ApplyMeter(int numerator, int denominator)
                 {
                     Call("SelectTab", 2);

@@ -279,7 +279,6 @@
   "未找到匹配音符": "No matching notes.",
   "匹配 {0} / {1}   ·   {2}": "Match {0} / {1}   ·   {2}",
   "可在 Simai 文件中添加更高编号。": "Add higher IDs directly in the Simai file.",
-  "复制当前难度": "Duplicate current difficulty",
   "新增难度 ": "Added difficulty ",
   "删除 ": "Delete ",
   "将移除当前难度的 {0} 个音符，可以撤销。": "Remove {0} notes from this difficulty? You can undo this.",
@@ -384,7 +383,6 @@
   "用于当前谱面": "Use in current chart",
   "新建空谱": "New chart",
   "解码音频并生成波形…": "Decoding audio and building waveform…",
-  "音频已载入   ·   设置 BPM 和首拍后点击“应用工程信息”": "Audio loaded   ·   Set BPM and first beat, then click Apply project info",
   "选择包含 tap.png 和 star.png 的皮肤目录": "Choose a skin folder containing tap.png and star.png",
   "皮肤尚未安装。请选择其他皮肤目录。": "Skin not installed. Choose another skin folder.",
   "皮肤  ·  ": "Skin  ·   ",
@@ -569,11 +567,8 @@
   "背景视频": "Video",
   "修改工程信息": "Edit project info",
   "已应用拍号 {0}   ·   每小节 {1} 拍，原有音符时间不变": "Meter {0} applied   ·   {1} beats per bar, note timing unchanged",
-  "应用工程信息": "Apply project info",
-  "点击或在输入框中按 Enter 应用全部修改，再保存工程。": "Click or press Enter in a field to apply all changes before saving.",
   "请填写有效的首拍秒数": "Enter a valid offset",
   "请检查起始 BPM": "Check the starting BPM",
-  "应用工程信息  ·  {0} 项修改": "Apply changes ({0})",
   "曲目": "Song",
   "节奏": "Timing",
   "难度与媒体": "Difficulty and media",
@@ -1195,5 +1190,8 @@
   "请粘贴 GitHub Release 的 ZIP 附件链接。": "Paste the URL of a ZIP asset from a GitHub release.",
   "转场包需包含 transition.json 和 PNG 帧序列。仅安装有权使用的素材。": "Choose a ZIP with transition.json and numbered PNG frames. Use only assets you have permission to use.",
   "转场包无效或过大。需要 transition.json 和从 0 开始连续编号的 PNG 帧。": "Invalid or oversized transition pack. Include transition.json and consecutive PNG frames starting at 0.png.",
-  "移除已安装的转场？原始 ZIP 和已排队的任务不受影响。": "Remove the installed transition? The source ZIP and queued jobs will be kept."
+  "移除已安装的转场？原始 ZIP 和已排队的任务不受影响。": "Remove the installed transition? The source ZIP and queued jobs will be kept.",
+  "音频已载入   ·   设置 BPM 和首拍后点击“应用节奏变化”": "Audio loaded   ·   Set the BPM and first beat, then click Apply timing changes",
+  "应用节奏变化": "Apply timing changes",
+  "复制当前难度为": "Duplicate current difficulty as"
 }

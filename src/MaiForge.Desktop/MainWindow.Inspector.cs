@@ -49,7 +49,7 @@ public sealed partial class MainWindow
     {
         if (_chain != null && index != 0) CancelGesture();
         if (_preview) SetPreview(false);
-        if (index == 2 && _tab == 2 && InspectorFooter.Child is Button)
+        if (index == 2 && _tab == 2 && _projectInputs != null)
         {
             // Reselecting the open project tab must not discard pending inputs.
             Project.IsChecked = true;
@@ -531,9 +531,15 @@ public sealed partial class MainWindow
             Pair(Btn(Tr("此处设首拍"), () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn(Tr("敲击测速"), () => Run(() => TapTempo(bpm)))),
             Btn(Tr("插入或变化变速点"), EditTempoAtCursor));
         ToolTip.SetTip(first, Tr("Shift 拖动原曲可校准所有难度的首拍。"));
+        var remove = Btn(Tr("删除当前难度"), () => Run(RemoveDifficulty));
+        remove.Background = Brush.Parse("#25FF7884");
+        remove.Foreground = Palette.Danger;
+        remove.BorderBrush = Brush.Parse("#66FF7884");
+        remove.IsEnabled = Doc.Difficulties.Count > 1;
+        if (!remove.IsEnabled) ToolTip.SetTip(remove, Tr("请保留至少一个难度。"));
         var manage = Section(
             Pair(Btn(Tr("新建难度"), () => Run(() => AddDifficulty(false))), Btn(Tr("复制难度"), () => Run(() => AddDifficulty(true)))),
-            Btn(Tr("更换音频"), () => Run(Import)),
+            remove, Btn(Tr("更换音频"), () => Run(Import)),
             Pair(Btn(Tr("背景图片"), () => Run(BackgroundImage)), Btn(Tr("背景视频"), () => Run(BackgroundVideo))));
         void Apply()
         {
@@ -541,11 +547,9 @@ public sealed partial class MainWindow
             var text = Doc.Text;
             if (Number(bpm.Text) != Chart.Tempo.BpmAt(default))
                 text = ChartEdit.TempoAt(Doc, Chart, default, Number(bpm.Text));
-            foreach (var (key, value, current) in new[] { ("title", title.Text, Doc.Metadata.Title),
-                ("artist", artist.Text, Doc.Metadata.Artist), ("first", Num(Number(first.Text)), Num(Doc.Metadata.FirstBeatSeconds ?? 0)),
-                ("lv_" + _id, level.Text, Chart.Level), ("des_" + _id, designer.Text, Chart.Designer) })
-                if ((value ?? "") != (current ?? "")) text = ChartEdit.Field(text, key, value ?? "");
-            if (text != Doc.Text) ReplaceDocument(text, Tr("修改工程信息"));
+            if (Number(first.Text) != (Doc.Metadata.FirstBeatSeconds ?? 0))
+                text = ChartEdit.Field(text, "first", Num(Number(first.Text)));
+            if (text != Doc.Text) ReplaceDocument(text, Tr("应用节奏变化"));
             if (_meter == meter) return;
             SetGridMeter(meter);
             if (_session != null) _session.SetMeter(meter);
@@ -557,10 +561,41 @@ public sealed partial class MainWindow
             Info(Fmt($"已应用拍号 {meter}   ·   每小节 {meter.Numerator} 拍，原有音符时间不变"));
         }
 
-        var apply = Btn(Tr("应用工程信息"), Apply);
-        ToolTip.SetTip(apply, Tr("点击或在输入框中按 Enter 应用全部修改，再保存工程。"));
-        var textFields = new[] { title, artist, level, designer }
-            .Select(box => (Box: box, Original: box.Text ?? "")).ToArray();
+        // Keep these controls alive when a focus change commits a single field.
+        // Rebuilding the inspector here would also swallow the next click.
+        void BindMetadata(TextBox box, string key, Func<string?> current)
+        {
+            void Commit()
+            {
+                if (_sync || _changingLanguage || _applyingProperty || _projectInputs?.Fields.Contains(box) != true) return;
+                string value = box.Text?.Trim() ?? "";
+                box.Text = value;
+                if (value == (current() ?? "")) return;
+                BeforeEdit();
+                string text = ChartEdit.Field(Doc.Text, key, value);
+                var next = SimaiDocument.Parse(text, Doc.HasUtf8Bom);
+                if (!_editor.Apply(next, _selected.ToArray(), Tr("修改工程信息"))) return;
+                _draftRedo = null;
+                _applyingProperty = true;
+                try { Reload(keepCode: true, followCursor: false); }
+                finally { _applyingProperty = false; }
+                titleCaption.Text = Doc.Metadata.Title ?? Tr("未命名");
+                artistCaption.Text = Doc.Metadata.Artist ?? "";
+            }
+            box.LostFocus += (_, _) => Guard(Commit);
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key != Avalonia.Input.Key.Enter) return;
+                e.Handled = true;
+                Field.Focus();
+            };
+        }
+        BindMetadata(title, "title", () => Doc.Metadata.Title);
+        BindMetadata(artist, "artist", () => Doc.Metadata.Artist);
+        BindMetadata(level, "lv_" + _id, () => Chart.Level);
+        BindMetadata(designer, "des_" + _id, () => Chart.Designer);
+        var apply = Btn(Tr("应用节奏变化"), Apply, true);
+        timing.Children.Insert(3, apply);
         decimal originalFirst = Number(first.Text), originalBpm = Number(bpm.Text);
         int originalCount = count.SelectedIndex, originalUnit = unit.SelectedIndex;
         void UpdatePending()
@@ -572,7 +607,6 @@ public sealed partial class MainWindow
                 input.Classes.Set("invalidValue", !valid);
                 if (changed) changes++;
             }
-            foreach (var (box, original) in textFields) Mark(box, (box.Text ?? "") != original);
             bool validFirst = TryNumber(first.Text, out var seconds);
             bool validBpm = TryNumber(bpm.Text, out var tempo) && tempo is >= .001m and <= 1000000m;
             Mark(first, !validFirst || seconds != originalFirst, validFirst);
@@ -580,11 +614,11 @@ public sealed partial class MainWindow
             Mark(count, count.SelectedIndex != originalCount);
             Mark(unit, unit.SelectedIndex != originalUnit);
             string? problem = !validFirst ? Tr("请填写有效的首拍秒数") : !validBpm ? Tr("请检查起始 BPM") : null;
+            apply.IsVisible = changes > 0;
             apply.IsEnabled = changes > 0 && problem == null;
-            apply.Classes.Set("primary", apply.IsEnabled);
-            apply.Content = problem ?? (changes > 0 ? Fmt($"应用工程信息  ·  {changes} 项修改") : Tr("应用工程信息"));
+            apply.Content = problem ?? Tr("应用节奏变化");
         }
-        foreach (var box in new[] { title, artist, level, designer, first, bpm })
+        foreach (var box in new[] { first, bpm })
         {
             box.TextChanging += (_, _) => UpdatePending();
             box.KeyDown += (_, e) =>
@@ -599,7 +633,5 @@ public sealed partial class MainWindow
         _projectInputs = new([title, artist, level, designer, first, bpm], count, unit);
         UpdatePending();
         Add(Heading(Tr("曲目")), song, Heading(Tr("节奏")), timing, Heading(Tr("难度与媒体")), manage);
-        InspectorFooter.Child = apply;
-        InspectorFooter.IsVisible = true;
     }
 }
