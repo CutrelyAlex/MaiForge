@@ -1202,5 +1202,17 @@
   "问题难度保留原文，修复或删除后可直接保存到原工程。": "The original text is preserved. Fix or delete the affected charts to save in this project.",
   "打开工程": "Open project",
   "待修正难度 ": "Charts to fix: ",
-  "将删除当前难度及其未修正的原文，可以撤销。": "Delete this chart and its unfinished text? You can undo this."
+  "将删除当前难度及其未修正的原文，可以撤销。": "Delete this chart and its unfinished text? You can undo this.",
+  "自动保存": "Auto-save",
+  "保存间隔（分钟）": "Interval (minutes)",
+  "保留历史版本数": "Versions to keep",
+  "已选定工程目录后，自动保存前会将旧版谱面和工程信息存入 auto-saves，不复制音视频和图片。": "Once a project folder is set, auto-save keeps the previous chart and project settings in auto-saves. Media files are excluded.",
+  "请输入 1–999 的整数。": "Enter a whole number from 1 to 999.",
+  "请输入 1–100 的整数。": "Enter a whole number from 1 to 100.",
+  "保存间隔须为 1–999 的整数。": "The interval must be a whole number from 1 to 999.",
+  "历史版本数须为 1–100 的整数。": "Keep between 1 and 100 versions. Enter a whole number.",
+  "auto-saves 目录是链接，已停止写入历史版本。": "The auto-saves folder is a link. History was not written.",
+  "已自动保存   ·   ": "Auto-saved   ·   ",
+  "自动保存失败   ·   ": "Auto-save failed   ·   ",
+  "已保存，但未能清理旧的历史版本。": "Saved, but older versions could not be removed."
 }

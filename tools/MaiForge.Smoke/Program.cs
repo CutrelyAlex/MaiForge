@@ -363,6 +363,13 @@ internal partial class Program
                     await copy;
                     Console.WriteLine("Project metadata, pending timing, undo and difficulty options OK");
                 }
+                if (args.Contains("--auto-save"))
+                {
+                    await CheckAutoSave(w, path => nextPath = path, () => lastRequest, () => Snapshot("settings-saving", scale));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (Array.IndexOf(args, "--repair-project") is var repairIndex && repairIndex >= 0)
                 {
                     var copyRoot = Directory.CreateTempSubdirectory("MaiForge-Repair-");

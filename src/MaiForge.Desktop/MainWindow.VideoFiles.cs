@@ -70,15 +70,16 @@ public sealed partial class MainWindow
     private async Task StageVideos(MaiForgeProjectSession session, string? audio, string? bg, Dictionary<string, string> names)
     {
         var track = _editor.Video;
+        var video = VideoPath;
         var root = session.RootDirectory;
         foreach (var file in track.Clips.Select(c => c.Source).Distinct())
             names[file] = (await StageMedia(file, root, names.Count == 0 ? "pv" : $"pv-{names.Count + 1}"))!;
-        if (track.Clips.IsEmpty && _pendingVideo is { } pending)
+        if (track.Clips.IsEmpty && video is { } pending)
             names[pending] = (await StageMedia(pending, root, "pv"))!;
-        string? first = VideoPath == null ? null : names[VideoPath];
+        string? first = video == null ? null : names[video];
         session.SetMedia(audio, bg, first);
         // An explicit empty list suppresses legacy pv.* discovery after deleting the last clip.
-        session.SetVideoTrack(track.Clips.IsEmpty && _pendingVideo != null ? null : track.MapSources(path => names[path]));
+        session.SetVideoTrack(track.Clips.IsEmpty && video != null ? null : track.MapSources(path => names[path]));
     }
 
     private void RebindVideos(MaiForgeProjectSession session, Dictionary<string, string> names)

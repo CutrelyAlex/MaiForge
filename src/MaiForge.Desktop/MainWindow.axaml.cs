@@ -31,7 +31,9 @@ public sealed partial class MainWindow : Window
     private Display _display = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(260) };
-    private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly DispatcherTimer _recovery = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly DispatcherTimer _autosave = new();
+    private Task _autoWrite = Task.CompletedTask;
     private Dictionary<string, string> Drafts => _editor.TextDrafts;
     private bool _sync, _pendingText, _mediaDirty, _preview, _full, _busy, _closeAllowed;
     private WindowState _previousState;
@@ -145,11 +147,15 @@ public sealed partial class MainWindow : Window
         WireCode();
         WireWorkspaceKeys(this);
         _timer.Tick += (_, _) => PlaybackTick();
-        _autosave.Tick += async (_, _) =>
+        _recovery.Tick += async (_, _) =>
         {
-            if (!_busy && _session is { HasPendingRecovery: false } s)
-                try { FlushText(); await s.SaveDraftAsync(); }
-                catch (Exception ex) { Error(ex.Message); }
+            if (!_busy && !_pendingText && _autoWrite.IsCompleted && _session is { HasPendingRecovery: false } s)
+                try { await s.SaveDraftAsync(); }
+                catch (Exception ex) { if (_session == s) Error(ex.Message); }
+        };
+        _autosave.Tick += (_, _) =>
+        {
+            if (_autoWrite.IsCompleted) _autoWrite = AutoSaveProject();
         };
         Opened += (_, _) =>
         {
@@ -167,7 +173,8 @@ public sealed partial class MainWindow : Window
             Reload();
             SetTool(Tool.Select);
             FocusPractice();
-            _autosave.Start();
+            _recovery.Start();
+            ConfigureAutoSave();
             if (!_settings.SetupComplete) Run(SetupWizard);
         };
         Closing += ClosingEditor;
@@ -175,7 +182,7 @@ public sealed partial class MainWindow : Window
         {
             ClearAnalysis();
             StopPressDelay();
-            _timer.Stop(); _debounce.Stop(); _autosave.Stop();
+            _timer.Stop(); _debounce.Stop(); _autosave.Stop(); _recovery.Stop();
             _audioCursor.Dispose();
             _batchStop?.Cancel();
             CloseBatchPreview();

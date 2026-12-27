@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     private static readonly string[] VideoExtensions = [".mp4", ".mkv", ".mov", ".webm", ".avi"];
     private async Task<bool> CanLeave()
     {
+        await _autoWrite;
         FlushText();
         if (_take.Count > 0) Pause();
         if (!Dirty) return true;
@@ -29,7 +30,7 @@ public sealed partial class MainWindow
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
         FlushText();
-        if (!_busy && !Dirty && !_components.Busy && !_exports.Busy) return;
+        if (!_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy) return;
         e.Cancel = true;
         if (_busy) return;
         Run(async () =>
@@ -52,6 +53,7 @@ public sealed partial class MainWindow
         _draftRedo = null;
         _openedSource = null;
         _editor = editor; _session = session; _source = source;
+        ConfigureAutoSave();
         _id = session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
         _track = track; _background = background;
         _pendingAudio = _pendingVideo = null;
@@ -327,8 +329,45 @@ public sealed partial class MainWindow
         else Info(Tr("已打开 ") + file);
     }
 
+    private void ConfigureAutoSave()
+    {
+        _autosave.Stop();
+        _autosave.Interval = TimeSpan.FromMinutes(_settings.AutoSaveMinutes);
+        if (_settings.AutoSaveEnabled && _session != null) _autosave.Start();
+    }
+
+    private async Task AutoSaveProject()
+    {
+        if (!_settings.AutoSaveEnabled || _session is not { HasPendingRecovery: false } session) return;
+        if (_busy || _pendingText || _applyingMedia || _gesture != null || _take.Count != 0 || _dismiss != null)
+        {
+            // Retry soon instead of missing an entire interval while the user finishes an edit.
+            _autosave.Interval = TimeSpan.FromSeconds(5);
+            return;
+        }
+        _autosave.Interval = TimeSpan.FromMinutes(_settings.AutoSaveMinutes);
+        if (!Dirty) return;
+        try
+        {
+            if (Drafts.Count != 0)
+            {
+                await session.SaveDraftAsync();
+                return;
+            }
+            await SaveProjectFiles(null, _settings.AutoSaveHistory);
+            if (_session != session) return;
+            if (session.HistoryCleanupFailed) Error(Tr("已保存，但未能清理旧的历史版本。"));
+            else if (!Dirty) Info(Tr("已自动保存   ·   ") + session.ChartPath);
+        }
+        catch (Exception ex)
+        {
+            if (_session == session) Error(Tr("自动保存失败   ·   ") + ex.Message);
+        }
+    }
+
     private async Task<bool> SaveProject(bool copy)
     {
+        await _autoWrite;
         CheckDrafts();
         Pause();
         string? target = null;
@@ -371,9 +410,16 @@ public sealed partial class MainWindow
     }
     private async Task WriteProject(string? target)
     {
+        await SaveProjectFiles(target, null);
+        ConfigureAutoSave();
+    }
+
+    private async Task SaveProjectFiles(string? target, int? history)
+    {
         CheckDrafts();
         var session = _session;
         var names = new Dictionary<string, string>();
+        var media = (AudioPath, _background, _editor.Video, _pendingVideo);
         if (target != null)
         {
             RequireEmpty(target);
@@ -410,9 +456,16 @@ public sealed partial class MainWindow
                 string? bg = _background == null ? session.ProjectFile.BackgroundFile : await StageMedia(_background, session.RootDirectory, "bg");
                 await StageVideos(session, audio, bg, names);
             }
-            await session.SaveAsync();
+            if (history is int limit) await session.AutoSaveAsync(limit);
+            else await session.SaveAsync();
         }
         else throw new InvalidOperationException(Tr("请选择工程目录。"));
+        // An automatic write does not lock the editor. Do not mark newer media edits as saved.
+        if (history.HasValue && (_session != session || media != (AudioPath, _background, _editor.Video, _pendingVideo)))
+        {
+            if (_session == session) { _mediaDirty = true; RefreshHeader(); }
+            return;
+        }
         _session = session;
         if (_track != null && session.ProjectFile.AudioFile is { } name)
             _track = _track with { Path = Path.Combine(session.RootDirectory, name) };

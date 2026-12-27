@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using MaiForge.Simai;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -20,8 +21,11 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
     bool AllowSlideDetour = false, double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
-    bool AutoMergeSlideHeads = true, Appearance Appearance = Appearance.Forge)
+    bool AutoMergeSlideHeads = true, Appearance Appearance = Appearance.Forge,
+    bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
+    int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit)
 {
+    internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
         AllowSlideDetour, SlideDetourSpeed);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
@@ -40,7 +44,9 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.MoveDelay is >= MinDelay and <= MaxDelay ? value.MoveDelay : DefaultMoveDelay,
             InterfaceLanguage.Normalize(value.Language), value.SetupComplete, value.FfmpegPath, reach.Warning, reach.Risk,
             reach.SwipeSpeed, reach.TailWarningSeconds, reach.TailSevereSeconds, reach.AllowSlideDetour, reach.SlideDetourSpeed,
-            value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge);
+            value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge,
+            value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
+            value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit);
     }
 
     internal void Save()
@@ -136,8 +142,54 @@ public sealed partial class MainWindow
                 Width = 17, Height = 17, CornerRadius = new(9), BorderThickness = new(1) };
             theme.Content = Pair(swatch, Label(names[i], 13, Palette.Text), "Auto,Auto");
         }
+        var saveTitle = SettingTitle(Tr("自动保存"));
+        saveTitle.FlowDirection = FlowDirection.LeftToRight;
+        var autoSave = new CheckBox
+        {
+            Tag = "auto-save", IsChecked = original.AutoSaveEnabled, Content = saveTitle,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            FlowDirection = FlowDirection.RightToLeft
+        };
+        AutomationProperties.SetName(autoSave, saveTitle.Text);
+        ToolTip.SetTip(autoSave, Tr("已选定工程目录后，自动保存前会将旧版谱面和工程信息存入 auto-saves，不复制音视频和图片。"));
+        static TextBox CountBox(string tag, string label, int value, string range)
+        {
+            var box = new TextBox
+            {
+                Tag = tag, Text = Num(value), MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center,
+                HorizontalContentAlignment = HorizontalAlignment.Center
+            };
+            AutomationProperties.SetName(box, label);
+            ToolTip.SetTip(box, range);
+            return box;
+        }
+        var minutes = CountBox("auto-save-minutes", Tr("保存间隔（分钟）"), original.AutoSaveMinutes, Tr("请输入 1–999 的整数。"));
+        var history = CountBox("auto-save-history", Tr("保留历史版本数"), original.AutoSaveHistory, Tr("请输入 1–100 的整数。"));
+        var saveOptions = Pair(Pair(Label(Tr("保存间隔（分钟）")), minutes, "*,74"),
+            Pair(Label(Tr("保留历史版本数")), history, "*,74"));
+        saveOptions.ColumnSpacing = 30;
+        var saveError = Label("", 12, Palette.Danger);
+        static int CountValue(TextBox box, int max) =>
+            int.TryParse(box.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out var value) && value >= 1 && value <= max ? value : 0;
+        bool ValidateSaving()
+        {
+            bool enabled = saveOptions.IsEnabled = autoSave.IsChecked == true;
+            bool badMinutes = enabled && CountValue(minutes, StudioSettings.MaxAutoSaveMinutes) == 0;
+            bool badHistory = enabled && CountValue(history, MaiForgeProjectSession.MaxHistoryLimit) == 0;
+            minutes.Classes.Set("invalidValue", badMinutes);
+            history.Classes.Set("invalidValue", badHistory);
+            saveError.IsVisible = badMinutes || badHistory;
+            saveError.Text = badMinutes ? Tr("保存间隔须为 1–999 的整数。") : Tr("历史版本数须为 1–100 的整数。");
+            return !saveError.IsVisible;
+        }
+        autoSave.IsCheckedChanged += (_, _) => ValidateSaving();
+        minutes.TextChanging += (_, _) => ValidateSaving();
+        history.TextChanging += (_, _) => ValidateSaving();
+        ValidateSaving();
         var general = SettingPage(Tr("常规"), "M10,1 A9,9 0 1 1 9.99,1 M1,10 H19 M10,1 C4,5 4,15 10,19 C16,15 16,5 10,1",
-            SettingTitle(Tr("界面语言")), languages, Rule(), SettingTitle(Tr("外观")), themes);
+            SettingTitle(Tr("界面语言")), languages, Rule(), SettingTitle(Tr("外观")), themes,
+            Rule(), autoSave, saveOptions, saveError);
 
         var delay = new TextBox
         {
@@ -228,6 +280,9 @@ public sealed partial class MainWindow
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
+            autoSave.IsChecked = initial.AutoSaveEnabled;
+            minutes.Text = Num(initial.AutoSaveMinutes);
+            history.Text = Num(initial.AutoSaveHistory);
             SelectLanguage(initial.Language);
             appearance = initial.Appearance;
             SelectOption(themes, (int)appearance);
@@ -242,11 +297,22 @@ public sealed partial class MainWindow
         await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 940, result =>
         {
             if (result != 1) return true;
+            if (!ValidateSaving())
+            {
+                tabs.SelectedIndex = 0;
+                (minutes.Classes.Contains("invalidValue") ? minutes : history).Focus();
+                return false;
+            }
             if (!Valid()) { tabs.SelectedIndex = 1; delay.Focus(); return false; }
             if (!validateReach()) { tabs.SelectedIndex = 4; return false; }
             var chosen = readReach();
+            int interval = CountValue(minutes, StudioSettings.MaxAutoSaveMinutes);
+            int keep = CountValue(history, MaiForgeProjectSession.MaxHistoryLimit);
             var next = _settings with
             {
+                AutoSaveEnabled = autoSave.IsChecked == true,
+                AutoSaveMinutes = interval > 0 ? interval : original.AutoSaveMinutes,
+                AutoSaveHistory = keep > 0 ? keep : original.AutoSaveHistory,
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
@@ -265,6 +331,8 @@ public sealed partial class MainWindow
             return true;
         }, footer: defaults);
         if (saved == null) return;
+        if (saved.AutoSaveEnabled != original.AutoSaveEnabled || saved.AutoSaveMinutes != original.AutoSaveMinutes)
+            ConfigureAutoSave();
         if (saved.Appearance != original.Appearance)
         {
             Palette.Apply(saved.Appearance);
