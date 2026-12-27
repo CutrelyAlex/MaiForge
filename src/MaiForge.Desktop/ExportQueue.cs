@@ -14,15 +14,18 @@ internal sealed class SharedAsset(Action release) : IDisposable
     public void Dispose() { if (--_owners == 0) release(); }
 }
 
-internal enum ExportKind { Folder, Zip, Adx, Text, Mp4, Wav, Mp4AndWav, Gif, Media, Png }
+internal enum ExportKind { Folder, Zip, Adx, Text, Mp4, Wav, Mp4AndWav, Gif, Media, Png, Jpeg }
 internal enum ExportEncoder { Automatic, Software }
 internal enum ExportState { Waiting, Running, Completed, Cancelled, Failed }
 internal enum ExportStep { Prepare, Package, Mix, Render, Publish }
 
 internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Height = 1080, int Fps = 60,
     SoundMix? Mix = null, ExportRange? Range = null, bool CopyGif = false, MediaEdit? Edit = null,
-    ExportEncoder Encoder = ExportEncoder.Software, int Quality = 18, int AudioKbps = 192, double? TargetMegabytes = null, double FrameSeconds = 0, int? VideoKbps = null)
+    ExportEncoder Encoder = ExportEncoder.Software, int Quality = 18, int AudioKbps = 192, double? TargetMegabytes = null, double FrameSeconds = 0, int? VideoKbps = null,
+    CoverCard? Card = null, bool Overlay = false, double Intro = 0, bool Trailer = false)
 {
+    public bool Still => Kind is ExportKind.Png or ExportKind.Jpeg;
+    public bool UsesVideo => Video || Still && (Card?.Layout.UsesFrame ?? true) && !(Kind == ExportKind.Png && Card?.Layout.Transparent == true);
     public bool Chart => Kind is ExportKind.Folder or ExportKind.Zip or ExportKind.Adx or ExportKind.Text;
     public bool Video => Kind is ExportKind.Mp4 or ExportKind.Mp4AndWav or ExportKind.Gif;
     public bool WritesWave => Kind is ExportKind.Wav or ExportKind.Mp4AndWav;
@@ -33,9 +36,9 @@ internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Heig
         if (Edit != null) return Edit.Video ? MediaFeature.Video | MediaFeature.H264 : MediaFeature.Audio;
         if (Chart) return Kind == ExportKind.Adx && audio != null &&
             Path.GetExtension(audio).ToLowerInvariant() is not (".mp3" or ".ogg") ? MediaFeature.Vorbis : MediaFeature.None;
-        var needs = Kind == ExportKind.Png && video ? MediaFeature.Video : Video && video ? MediaFeature.Video : MediaFeature.None;
+        var needs = UsesVideo && video ? MediaFeature.Video : MediaFeature.None;
         if (Kind == ExportKind.Gif) return needs | MediaFeature.Gif;
-        if (pending && Kind != ExportKind.Png) needs |= MediaFeature.Audio;
+        if (pending && !Still) needs |= MediaFeature.Audio;
         if (Video) needs |= MediaFeature.H264 | (audio != null || Mix != null || WritesWave ? MediaFeature.Aac : MediaFeature.None);
         return needs;
     }
@@ -150,7 +153,11 @@ internal sealed class ExportQueue
     public void Cancel(ExportJob job)
     {
         if (job.State == ExportState.Running) job.Stop?.Cancel();
-        else if (job.State == ExportState.Waiting) job.State = ExportState.Cancelled;
+        else if (job.State == ExportState.Waiting)
+        {
+            job.State = ExportState.Cancelled;
+            if (!_closing) Finished?.Invoke(job);
+        }
         Trim();
         Changed?.Invoke();
     }

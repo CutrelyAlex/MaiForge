@@ -80,16 +80,30 @@ public sealed class MaiForgeProjectSession
         settings ??= new MaiForgeUserSettings();
         settings.Validate();
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var (chart, project, sidecar) = await ReadSavedAsync(root, token).ConfigureAwait(false);
+        var draft = await VerifiedFile.ReadOptionalAsync(Path.Combine(root, ".maiforge", "recovery.json"), token).ConfigureAwait(false);
+        return new MaiForgeProjectSession(root, chart, settings, project, sidecar, draft);
+    }
+
+    /// <summary>Read saved files only. A malformed difficulty must not block other outputs.</summary>
+    public static async Task<(SimaiDocument Document, MaiForgeProjectFile Project)> ReadForExportAsync(
+        string directory, Action<string, SimaiParseException> onError, CancellationToken token = default)
+    {
+        var (chart, project, _) = await ReadSavedAsync(Path.GetFullPath(directory), token).ConfigureAwait(false);
+        return (SimaiDocument.FromBytes(chart, onError), project);
+    }
+
+    private static async Task<(byte[] Chart, MaiForgeProjectFile Project, byte[]? Sidecar)> ReadSavedAsync(string root, CancellationToken token)
+    {
         var chart = await File.ReadAllBytesAsync(Path.Combine(root, "maidata.txt"), token).ConfigureAwait(false);
         string state = Path.Combine(root, ".maiforge");
         var sidecar = await VerifiedFile.ReadOptionalAsync(Path.Combine(state, "project.json"), token).ConfigureAwait(false);
-        var draft = await VerifiedFile.ReadOptionalAsync(Path.Combine(state, "recovery.json"), token).ConfigureAwait(false);
         var project = sidecar is null ? new MaiForgeProjectFile()
             : JsonSerializer.Deserialize<MaiForgeProjectFile>(sidecar, VerifiedFile.Json)
                 ?? throw new FormatException(Tr("工程信息为空。"));
         if (project.SchemaVersion != 1)
             throw new NotSupportedException(Tr("工程版本不受支持，已停止写入。"));
-        return new MaiForgeProjectSession(root, chart, settings, project, sidecar, draft);
+        return (chart, project, sidecar);
     }
 
     public void SelectDifficulty(string? id)

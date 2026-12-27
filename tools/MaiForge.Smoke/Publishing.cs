@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using MaiForge.Desktop;
+using MaiForge.Simai;
+using NAudio.Wave;
+using SkiaSharp;
+
+internal partial class Program
+{
+    private static async Task CheckPublishing(MainWindow w, Action<string, double> snapshot, double scale)
+    {
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        T Get<T>(string name) => (T)typeof(MainWindow).GetField(name, flags)!.GetValue(w)!;
+        object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, flags)!.Invoke(w, args);
+        static void Check(bool ok, string why) { if (!ok) throw new Exception("Publishing: " + why); }
+        static void Click(Button b)
+        {
+            if (b is ToggleButton toggle) toggle.IsChecked = toggle.IsChecked != true;
+            b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        var pane = w.FindControl<Border>("ExportPane")!;
+        var queue = QueueOf(w);
+        var tools = Get<MediaComponents>("_components");
+        await tools.Scan();
+        var root = Directory.CreateTempSubdirectory("MaiForge-Publishing-").FullName;
+        string At(string name) => Path.Combine(root, name);
+        try
+        {
+            var doc = SimaiDocument.Parse("&title=狐雨\n&artist=蒼い羽\n&des_5=天気雨\n&lv_5=13+\n&inote_5=(168){4}1/3,5,7,C,E");
+            var editor = new SimaiDocumentEditor(doc);
+            var pcm = new byte[48000 * 4 * 2];
+            new Random(20).NextBytes(pcm);
+            var audio = new AudioTrack(At("track.wav"), pcm, []);
+            Call("ResetSong", editor, null, "Sample", audio, null);
+            if (Environment.GetEnvironmentVariable("MAIFORGE_TEST_JACKET") is { } jacket)
+                Get<Artwork>("_art").LoadBackground(jacket);
+            Call("Seek", .35, true);
+            var legacy = new CoverLayout([new(CoverElement.Frame), new(CoverElement.Card)]);
+            await new CoverPreset(legacy, 0, 1).Save(At("legacy.json"));
+            Check(CoverPreset.Read(At("legacy.json"), 10).Layout.Layers is [{ Kind: CoverElement.Card }], "upgrade factory stack");
+            legacy.Layers[1] = new(CoverElement.Card, X: 10);
+            await new CoverPreset(legacy, 0, 1).Save(At("adjusted.json"));
+            Check(CoverPreset.Read(At("adjusted.json"), 10).Layout.Layers.SequenceEqual(legacy.Layers), "keep user edits");
+            var design = CoverLayout.Default with { Font = "Missing-font-45678" };
+            Check(CoverRenderer.Missing(design.Font), "missing font");
+            await new CoverPreset(design, 2).Save(At("cover.json"));
+            var saved = CoverPreset.Read(At("cover.json"), 9);
+            Check(saved.Size == 2 && saved.Layout.Layers.SequenceEqual(design.Layers), "preset");
+            Call("SetCoverLayout", saved.Layout, false, false);
+            Click(w.FindControl<Button>("Export")!);
+            await Task.Delay(80);
+            Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "封面"));
+            await Task.Delay(100);
+            snapshot("publish-cover", scale);
+            var font = pane.GetVisualDescendants().OfType<ComboBox>().Single(b => b.PlaceholderText == design.Font);
+            var warning = pane.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "所选字体不可用，将使用系统字体。");
+            Check(warning.IsVisible, "missing font warning");
+            font.SelectedIndex = 0;
+            Check(!warning.IsVisible && Get<CoverLayout>("_coverLayout").Font == "", "choose system font");
+            var size = pane.GetVisualDescendants().OfType<ComboBox>().First();
+            size.SelectedIndex = 2;
+            await Task.Delay(60);
+            snapshot("publish-square", scale);
+            Call("ShowLayerWindow");
+            await Task.Delay(140);
+            var layers = Get<Window>("_layerWindow");
+            Button LayerButton(string label) => layers.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == label);
+            Click(LayerButton("添加图层"));
+            await Task.Delay(80);
+            var text = layers.GetVisualDescendants().OfType<TextBox>().Single(b => b.MaxLength == 1024);
+            text.Text = "Test";
+            await Task.Delay(70);
+            Check(text.IsAttachedToVisualTree() && Get<CoverLayout>("_coverLayout").Layers[^1].Text == "Test", "stable text editor");
+            foreach (bool on in new[] { true, false })
+            {
+                Click(layers.GetVisualDescendants().OfType<CheckBox>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "锁定"));
+                await Task.Delay(70);
+                Check(Get<CoverLayout>("_coverLayout").Layers[^1].Locked == on && LayerButton("删除").IsEnabled != on, "layer lock");
+            }
+            Click(LayerButton("复制"));
+            await Task.Delay(70);
+            Check(Get<CoverLayout>("_coverLayout").Layers.Length == 3, "duplicate");
+            layers.Close();
+            var card = MainWindow.MakeCard(design, doc, doc.Difficulties[0]);
+            Check(card is { Deluxe: true, Designer: "天気雨", Bpm: "168", Level: "13+" }, "card metadata");
+            var sd = SimaiDocument.Parse("&wholebpm=164.5\n&lv_5=15.0\n&inote_5=(174){4}1-5[4:1],E");
+            var standard = MainWindow.MakeCard(design, sd, sd.Difficulties[0]);
+            Check(standard is { Deluxe: false, Bpm: "164.5", Level: "15.0" }, "SD and whole BPM");
+            Check(MainWindow.MakeCard(design with { Mode = "DX" }, sd, sd.Difficulties[0]).Deluxe &&
+                !MainWindow.MakeCard(design with { Mode = "SD" }, doc, doc.Difficulties[0]).Deluxe, "mode override");
+            await ExportAndWait(w, At("portrait.png"), new(ExportKind.Png, 832, 1288, Card: card));
+            File.Copy(At("portrait.png"), "artifacts/ui-check/publish-card.png", true);
+            await ExportAndWait(w, At("standard.png"), new(ExportKind.Png, 832, 1288, Card: standard));
+            File.Copy(At("standard.png"), "artifacts/ui-check/publish-standard.png", true);
+            await ExportAndWait(w, At("transparent.png"), new(ExportKind.Png, 540, 540,
+                Card: card with { Layout = design with { Transparent = true } }));
+            using (var png = SKBitmap.Decode(At("transparent.png")))
+                Check(png.Width == 540 && png.Height == 540 && png.GetPixel(0, 0).Alpha == 0 && png.GetPixel(270, 355).Alpha == 255, "PNG alpha");
+            await ExportAndWait(w, At("card.jpg"), new(ExportKind.Jpeg, 480, 360, Card: card));
+            using (var jpg = SKBitmap.Decode(At("card.jpg")))
+                Check(jpg.Width == 480 && jpg.Height == 360 && jpg.GetPixel(0, 0).Alpha == 255, "JPEG");
+            foreach (bool trailer in new[] { false, true })
+            {
+                string name = trailer ? "trailer" : "count";
+                await ExportAndWait(w, At(name + ".mp4"), new(ExportKind.Mp4AndWav, 320, 180, 30,
+                    Range: new(.25, .75), FrameSeconds: 1, Card: card, Overlay: true, Intro: 1, Trailer: trailer));
+                using var wav = new WaveFileReader(At(name + ".wav"));
+                byte[] result = new byte[wav.Length];
+                wav.ReadExactly(result);
+                Check(result.Length == 288000 && result.AsSpan(192000).SequenceEqual(pcm.AsSpan(48000, 96000)) &&
+                    result.AsSpan(0, 192000).SequenceEqual(trailer ? pcm.AsSpan(192000) : new byte[192000]), name + " WAV timeline");
+                using var process = tools.Tool.Start(["-nostdin", "-i", At(name + ".mp4"), "-f", "null", "-"]);
+                var log = process.StandardError.ReadToEndAsync();
+                await process.WaitForExitAsync();
+                Check(process.ExitCode == 0 && (await log).Contains("Duration: 00:00:01.50") && (await log).Contains("Audio: aac"), name + " duration");
+            }
+            foreach (float master in new[] { 0f, .5f })
+            {
+                var mix = ExportRange.Original with { Master = master, Music = .5f };
+                Transport.WriteRange(At("gain.wav"), audio, doc.Difficulties[0], new(.25, .75), mix, default,
+                    intro: .5, trailer: .25);
+                using var wav = new WaveFileReader(At("gain.wav"));
+                byte[] result = new byte[wav.Length];
+                wav.ReadExactly(result);
+                Check(result.AsSpan(0, 96000).SequenceEqual(result.AsSpan(96000)) &&
+                    result.Any(b => b != 0) == (master > 0), "trailer follows main music and master gain");
+            }
+            Console.WriteLine("Cover preset, layer editing, PNG alpha, JPEG, MP4/WAV intros and trailer gain OK");
+            // Several saved folders and an unrelated unsaved live editor.
+            void Set(string field, object value) => typeof(MainWindow).GetField(field, flags)!.SetValue(w, value);
+            void Song(string dir)
+            {
+                Directory.CreateDirectory(At(dir + "/.maiforge"));
+                File.WriteAllText(At(dir + "/maidata.txt"), "&title=Rain / Blue\n&lv_4=12\n&inote_4=(140){4}1,E\n&lv_5=13\n&inote_5=(140){4}2,E");
+            }
+            void Wave(string dir)
+            {
+                using var output = new WaveFileWriter(At(dir + "/track.wav"), new WaveFormat(48000, 16, 2));
+                output.Write(pcm, 0, 48000);
+            }
+            foreach (string dir in new[] { "One", "Two", "Three" }) Song(dir);
+            Wave("One"); Wave("Three");
+            File.Move(At("One/track.wav"), At("One/custom.wav"));
+            File.WriteAllText(At("One/.maiforge/project.json"), "{\"audioFile\":\"custom.wav\",\"videoTrack\":{\"clips\":[]}}");
+            File.WriteAllText(At("One/pv.mp4"), "unbound");
+            File.WriteAllText(At("Three/.maiforge/project.json"), "{\"videoFile\":\"missing.mp4\"}");
+            Directory.CreateDirectory(At("out"));
+            var existing = At("out/One-EXPERT.png");
+            File.WriteAllText(existing, "original");
+            Get<List<string>>("_batchFolders").AddRange([At("One"), At("Two"), At("Three")]);
+            Set("_batchOutput", At("out"));
+            Set("_batchTemplate", "{folder}-{difficulty}");
+            Set("_batchWave", true);
+            Set("_batchCover", true);
+            Set("_videoEncoder", ExportEncoder.Software);
+            Set("_videoSize", 3);
+            Set("_coverSize", 3);
+            Set("_videoFps", 1);
+            Call("SetCoverLayout", design with { Font = "" }, true, false);
+            Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "批量"));
+            await Task.Delay(100);
+            snapshot("publish-batch", scale);
+            var template = pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Text == "{folder}-{difficulty}");
+            template.Text = "{title}";
+            await Task.Delay(70);
+            await (Task)Call("CheckBatch", false)!;
+            List<BatchItem> Rows() => Get<List<BatchItem>>("_batchRows");
+            Check(Rows().Count == 18 && Rows().All(r => r.Conflict && Path.GetDirectoryName(r.Path) == At("out")),
+                "colliding and sanitized template");
+            Call("ResetBatch");
+            Set("_batchTemplate", "{folder}-{difficulty}");
+            await (Task)Call("CheckBatch", false)!;
+            await Task.Delay(100);
+            var items = Rows();
+            Check(items.Count == 18 && items.Count(r => r.Conflict) == 1 && items.Count(r => r.Ready) == 11 &&
+                items.Count(r => r.Failed) == 6 && items.Where(r => r.Root == At("Three") && r.Kind == ExportKind.Wav).All(r => r.Ready),
+                "per-format missing dependencies: " + string.Join(" / ", items.Select(r => r.Problem)));
+            Check(pane.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 18, "complete manifest");
+            snapshot("publish-check", scale);
+            var bad = items.First(r => r.Ready && r.Kind == ExportKind.Wav);
+            var protectedPath = bad.Path;
+            File.WriteAllText(protectedPath, "raced");
+            var live = Get<SimaiDocumentEditor>("_editor");
+            var seconds = Get<double>("_seconds");
+            var dirty = live.IsDirty;
+            Call("QueueBatch");
+            await queue.Idle.WaitAsync(TimeSpan.FromSeconds(30));
+            Check(items.Count(r => r.Job?.State == ExportState.Completed) == 10 && File.ReadAllText(existing) == "original" &&
+                File.ReadAllText(protectedPath) == "raced" && items.Count(r => r.Conflict) == 2, "independent queue and collision");
+            var originalJobs = items.Where(r => r.Job != null).Select(r => r.Job!).ToArray();
+            Wave("Two");
+            File.WriteAllText(At("Three/.maiforge/project.json"), "{\"videoTrack\":{\"clips\":[]}}");
+            await (Task)Call("CheckBatch", true)!;
+            Check(Rows().Count(r => r.Ready) == 6, "rescan only repaired failures");
+            Call("QueueBatch");
+            await queue.Idle.WaitAsync(TimeSpan.FromSeconds(30));
+            await Task.Delay(100);
+            Check(Rows().Count(r => r.Job?.State == ExportState.Completed) == 16 &&
+                originalJobs.All(job => Rows().Any(r => r.Job == job)) && queue.Jobs.Count == 12, "summary beyond history limit");
+            Check(Get<SimaiDocumentEditor>("_editor") == live && live.Document == doc && live.IsDirty == dirty &&
+                Get<double>("_seconds") == seconds && !Directory.Exists(At("out/.maiforge")), "editor isolation");
+            snapshot("publish-results", scale);
+            Console.WriteLine("Batch: 3 folders, 2 difficulties, 18 items, 6 retried, 2 conflicts protected, editor unchanged");
+            Call("ResetBatch");
+            // Make the first two renders fail after preflight. Both will roll
+            // out of the 12-job flyout before the rest of the batch finishes.
+            var folders = Get<List<string>>("_batchFolders");
+            folders.Clear();
+            for (int i = 0; i < 8; i++)
+            {
+                string dir = "Cover" + i;
+                Song(dir);
+                folders.Add(At(dir));
+            }
+            File.Copy(At("card.jpg"), At("Cover0/bg.jpg"));
+            Set("_batchVideo", false);
+            Set("_batchWave", false);
+            await (Task)Call("CheckBatch", false)!;
+            Check(Rows().Count == 16 && Rows().All(r => r.Ready), "cover-only folders");
+            File.Copy(At("transparent.png"), At("Cover0/bg.jpg"), true);
+            Call("QueueBatch");
+            await queue.Idle.WaitAsync(TimeSpan.FromSeconds(15));
+            Check(Rows().Count(r => r.Failed) == 2 && Rows().Take(2).All(r => r.Job is { Snapshot: null } &&
+                !queue.Jobs.Contains(r.Job)) && queue.Jobs.All(j => j.State == ExportState.Completed), "old failures retained");
+            await (Task)Call("CheckBatch", true)!;
+            Check(Rows().Count(r => r.Ready) == 2, "only failed jobs eligible");
+            Call("QueueBatch");
+            await queue.Idle.WaitAsync(TimeSpan.FromSeconds(15));
+            Check(Rows().All(r => r.Job?.State == ExportState.Completed), "failed render retried after eviction");
+            Call("ResetBatch");
+            folders.Clear();
+            Song("Broken");
+            File.AppendAllText(At("Broken/maidata.txt"), "\n&inote_6=(120){4}1h[4:],E");
+            folders.Add(At("Broken"));
+            await (Task)Call("CheckBatch", false)!;
+            Check(Rows().Count(r => r.Ready) == 2 && Rows().Single(r => r.Failed).Id == "6", "syntax errors isolated per difficulty");
+            Call("ResetBatch");
+            Set("_batchAll", false);
+            Get<HashSet<string>>("_batchDifficulties").Add("5");
+            await (Task)Call("CheckBatch", false)!;
+            Check(Rows().Single().Id == "5", "difficulty filter");
+            Call("ResetBatch");
+            Console.WriteLine("Failed render recovery beyond the queue limit, syntax isolation and difficulty filters OK");
+            foreach (string code in new[] { "en-US", "ja-JP" })
+            {
+                Call("ChangeLanguage", code);
+                await Task.Delay(120);
+                snapshot("publish-" + code, scale);
+                Check(pane.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary")).Bounds.Height >= 26,
+                    "batch action available in " + code);
+            }
+            Call("ChangeLanguage", "zh-CN");
+            Call("CloseExport");
+        }
+        finally
+        {
+            await queue.Shutdown();
+            Directory.Delete(root, true);
+        }
+    }
+}

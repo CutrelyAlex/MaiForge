@@ -338,6 +338,13 @@ internal partial class Program
                     Environment.ExitCode = 0;
                     return;
                 }
+                if (args.Contains("--publishing"))
+                {
+                    await CheckPublishing(w, Snapshot, scale);
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--exports"))
                 {
                     await CheckExports(w, Snapshot, scale, path => nextPath = path, (a, b) => Gesture(timeline, a, b));

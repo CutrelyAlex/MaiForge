@@ -49,6 +49,7 @@ public sealed partial class MainWindow
     private bool _alsoWave, _mixAnswer, _mixNotes, _tryout;
     private static readonly (int Width, int Height)[] Resolutions = [(1920,1080), (1280,720), (1080,1080), (720,720),
         (2560,1440), (1440,1080), (1280,960), (960,720), (1440,1440)];
+    private static readonly (int Width, int Height)[] CoverResolutions = [.. Resolutions, (832, 1288)];
     private int VideoFps => _videoFps switch { 1 => 30, 2 => 120, _ => 60 };
     private double? _videoTargetMB;
     private int? _videoRate;
@@ -61,10 +62,10 @@ public sealed partial class MainWindow
     private ExportKind OutputKind => _exportTab switch
     {
         0 => (ExportKind)_chartFormat, 1 => _alsoWave ? ExportKind.Mp4AndWav : ExportKind.Mp4,
-        2 => ExportKind.Wav, 3 => ExportKind.Gif, _ => ExportKind.Png
+        2 => ExportKind.Wav, 3 => ExportKind.Gif, 4 => _coverJpeg ? ExportKind.Jpeg : ExportKind.Png, _ => ExportKind.Mp4
     };
 
-    private (int Width, int Height) OutputSize => _exportTab == 3 ? (480, 270) : Resolutions[_videoSize];
+    private (int Width, int Height) OutputSize => _exportTab == 3 ? (480, 270) : _exportTab == 4 ? CoverResolutions[_coverSize] : Resolutions[_videoSize];
 
     private SoundMix? OutputMix => !_mixAnswer && !_mixNotes ? null :
         _mix with { Answer = _mixAnswer ? _mix.Answer : 0, Notes = _mixNotes ? _mix.Notes : 0 };
@@ -87,12 +88,14 @@ public sealed partial class MainWindow
     {
         if (!ExportPane.IsVisible) return;
         StopAudition();
+        _layerWindow?.Close();
         if (_exportTab < 0) _exportTab = 1;
         _tryout = false;
         Overlay.IsVisible = !_full;
         ExportPane.IsVisible = false;
         ExportPane.Child = null;
         _refreshExport = null;
+        _refreshBatch = null;
         _band = null;
         Export.IsChecked = false;
         ViewMode.IsChecked = _preview;
@@ -129,6 +132,7 @@ public sealed partial class MainWindow
                 ExportKind.Folder => await ChooseDestinationFolder(Tr("导出谱面到文件夹"), folder),
                 ExportKind.Text => await ChooseOutput("maidata.txt", folder),
                 ExportKind.Png => await ChooseOutput(SafeName() + "-cover.png", folder),
+                ExportKind.Jpeg => await ChooseOutput(SafeName() + "-cover.jpg", folder),
                 _ => await ChooseOutput(SafeName() + (kind == ExportKind.Mp4AndWav ? ".mp4" : "." + kind.ToString().ToLowerInvariant()), folder)
             };
             if (selected == null) return;
@@ -151,10 +155,13 @@ public sealed partial class MainWindow
             if (!_destinations.TryGetValue(OutputKind, out var target)) return;
             var (width, height) = OutputSize;
             var options = new ExportOptions(OutputKind, width, height, _exportTab == 3 ? 24 : VideoFps,
-                _exportTab is 1 or 2 ? OutputMix : null, _exportTab == 0 || _rangeMode == 0 ? null : ResolveRange(),
+                _exportTab is 1 or 2 ? OutputMix : null, _exportTab is 0 or 4 || _rangeMode == 0 ? null : ResolveRange(),
                 CopyGif: _exportTab == 3, Encoder: _videoEncoder, Quality: _videoQuality, AudioKbps: _aacKbps,
                 TargetMegabytes: _exportTab == 1 && _rateMode == 2 ? _videoTargetMB : null, FrameSeconds: _seconds,
-                VideoKbps: _rateMode == 1 ? _videoRate : null);
+                VideoKbps: _rateMode == 1 ? _videoRate : null,
+                Card: _exportTab == 4 || _exportTab == 1 && (_videoOverlay || _introSeconds > 0) ? CoverData() : null,
+                Overlay: _exportTab == 1 && _videoOverlay, Intro: _exportTab == 1 ? _introSeconds : 0,
+                Trailer: _introTrailer);
             await SubmitExport(target, options);
             _destinations.Remove(options.Kind);
             Info(Tr("已加入导出队列") + "   ·   " + Path.GetFileName(target));
@@ -166,15 +173,18 @@ public sealed partial class MainWindow
 
     private void BuildExportPanel()
     {
+        _refreshBatch = null;
+        if (_exportTab != 4) _layerWindow?.Close();
         if (_exportTab == -1) { BuildMediaPanel(); return; }
+        Overlay.IsVisible = !_full && !_tryout && _exportTab != 4;
         var layout = new Grid { RowDefinitions = new RowDefinitions("34,*,Auto") };
-        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Margin = new Thickness(10, 0) };
-        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面")];
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*"), Margin = new Thickness(10, 0) };
+        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面"), Tr("批量")];
         for (int i = 0; i < names.Length; i++)
         {
             int index = i;
             var tab = new ToggleButton { Content = names[i], IsChecked = index == _exportTab,
-                HorizontalAlignment = HorizontalAlignment.Stretch, Height = 33, Margin = new Thickness(2, 0) };
+                HorizontalAlignment = HorizontalAlignment.Stretch, Height = 33, Padding = new Thickness(1, 0), FontSize = 12, Margin = new Thickness(1, 0) };
             tab.Classes.Add("category");
             tab.Click += (_, _) =>
             {
@@ -194,6 +204,14 @@ public sealed partial class MainWindow
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         layout.Children.Add(scroll);
+        if (_exportTab == 5)
+        {
+            BuildBatchPanel(layout, body, scroll);
+            ExportPane.Child = layout;
+            UpdatePreviewAspect();
+            Redraw();
+            return;
+        }
         var summary = Label("", 12, "#A9DCD1");
         var problem = Label("", 12, "#FFB78F");
         problem.MaxLines = 2;
@@ -219,11 +237,7 @@ public sealed partial class MainWindow
             return Pair(Label(name), check, "*,Auto");
         }
 
-        if (_exportTab == 4)
-        {
-            body.Children.Add(Heading(Tr("封面")));
-            body.Children.Add(Label(Tr("使用当前播放头、视频画面和圆盘生成 1920 × 1080 PNG。"), 12));
-        }
+        if (_exportTab == 4) BuildCoverPanel(body, Changed);
         var details = Label("", 12);
         var header = Label("", 13, "#DDE5EE");
         var levels = new StackPanel { Spacing = 4 };
@@ -238,7 +252,7 @@ public sealed partial class MainWindow
             body.Children.Add(Rule());
             body.Children.Add(details);
         }
-        else
+        else if (_exportTab != 4)
         {
             var audition = Btn(Tr("试听区间"), () => Run(Audition));
             var tryout = new ToggleButton { Content = Tr("试看"), IsChecked = _tryout, IsVisible = _exportTab is 1 or 3 };
@@ -264,6 +278,7 @@ public sealed partial class MainWindow
                 body.Children.Add(Pair(size, fps, "*,100"));
                 body.Children.Add(EncodingControls(Changed));
                 body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
+                ConfigureVideoCover(body, Changed);
             }
             if (_exportTab == 3)
             {
@@ -312,6 +327,12 @@ public sealed partial class MainWindow
                 if (_chartFormat != 3 && _editor.Video.Visible && !_editor.Video.CanCopy)
                     details.Text += "  " + Tr("视频轨将合成为静音 pv.mp4。");
             }
+            else if (_exportTab == 4)
+            {
+                var (w, h) = OutputSize;
+                summary.Text = $"{w} × {h}   ·   {(_coverJpeg ? "JPEG" : "PNG")}";
+                if (!HasVisibleCover) reason = Tr("请至少显示一个图层。");
+            }
             else
             {
                 header.Text = Difficulty(_id) + "   " + Chart.Level;
@@ -319,7 +340,7 @@ public sealed partial class MainWindow
                 try
                 {
                     var range = ResolveRange();
-                    var seconds = range.Duration;
+                    var seconds = range.Duration + (_exportTab == 1 ? _introSeconds : 0);
                     string size = _exportTab == 2 ? $"  ·  {seconds * 192000 / 1048576:0.0} MiB" : "";
                     if (_exportTab == 1)
                     {

@@ -11,10 +11,10 @@ internal sealed class Artwork : IDisposable
 {
     private SharedAsset? _images, _backdrop;
 
-    public Artwork Snapshot() => new()
+    public Artwork Snapshot(bool includeBackground = true) => new()
     {
-        Skin = Skin, BeatMasks = BeatMasks, SkinFolder = SkinFolder, Background = Background,
-        _images = _images?.Retain(), _backdrop = _backdrop?.Retain()
+        Skin = Skin, BeatMasks = BeatMasks, SkinFolder = SkinFolder, Background = includeBackground ? Background : null,
+        _images = _images?.Retain(), _backdrop = includeBackground ? _backdrop?.Retain() : null
     };
 
     public SKBitmap? Background { get; private set; }
@@ -181,9 +181,11 @@ internal static partial class Playfield
         c.Restore();
     }
 
+    private static readonly SKPaint BackdropPaint = new() { Color = new SKColor(0xff131519) };
+
     internal static void DrawBackdrop(SKCanvas c, float width, float height, SKBitmap? background)
     {
-        c.Clear(new SKColor(0xff131519));
+        c.DrawRect(0, 0, width, height, BackdropPaint);
         if (background != null)
         {
             float ratio = Math.Max(width / background.Width, height / background.Height);

@@ -22,9 +22,16 @@ internal static class ExportWriter
         {
             var files = job.Paths.Select(path => Path.Combine(staging, Path.GetFileName(path))).ToArray();
             using var videos = source.Composition?.Open();
-            if (options.Kind == ExportKind.Png)
+            // Folder batches bind the selected skin but decode their own jacket
+            // only while this item occupies the queue's single worker.
+            if (!options.Chart && source.Image != null && source.Art != null)
+            {
+                using var background = source.Image.Open();
+                source.Art.LoadBackground(background.Name);
+            }
+            if (options.Still)
                 await VideoExporter.Cover(files[0], source.Document, source.Difficulty, source.Display, source.Art!,
-                    source.Composition?.Track, options.FrameSeconds, options.Width, options.Height, token, source.Tool);
+                    source.Composition?.Track, options, token, source.Tool);
             else if (options.Edit is { } edit)
                 await edit.Write(files[0], source.Tool!, progress, token);
             else if (options.Chart)
@@ -53,7 +60,8 @@ internal static class ExportWriter
                 {
                     int weight = options.Video ? 10 : 99;
                     Transport.WriteRange(wave, track, chart, range, options.Mix ?? ExportRange.Original, token,
-                        value => progress.Report(new(ExportStep.Mix, value * weight / 100)));
+                        value => progress.Report(new(ExportStep.Mix, value * weight / 100)), options.Intro,
+                        options.Trailer ? options.FrameSeconds : null);
                 }
                 if (options.Video)
                 {
@@ -96,6 +104,7 @@ internal static class ExportWriter
         }
         finally
         {
+            if (!options.Chart && source.Image != null) source.Art?.LoadBackground(null);
             // A Windows hardware encoder can retain an output handle briefly after process exit.
             for (int retry = 0; Directory.Exists(staging); retry++)
             {

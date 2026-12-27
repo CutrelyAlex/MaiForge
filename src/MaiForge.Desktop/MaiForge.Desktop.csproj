@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MaiForge.Smoke" />
     <EmbeddedResource Include="Locales/*.json" WithCulture="false" LogicalName="MaiForge.Locales.%(Filename).json" />
+    <EmbeddedResource Include="Brand/App.png" LogicalName="MaiForge.CoverPlaceholder.png" />
     <AvaloniaResource Include="Brand/Mark.png" />
     <AvaloniaResource Include="Brand/MaiForge.ico" />
     <Content Include="../../assets/**/*" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

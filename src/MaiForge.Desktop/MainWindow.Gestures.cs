@@ -70,9 +70,9 @@ public sealed partial class MainWindow
                 d.C.Translate(frame.Left, frame.Top);
                 w = frame.Width; h = frame.Height;
                 d.C.ClipRect(SKRect.Create(w, h));
-                if (_tryout)
+                if (_tryout || _exportTab == 4)
                 {
-                    Playfield.Draw(d, w, h, _scene, _seconds, _display, _art);
+                    DrawOutputPreview(d, w, h);
                     d.C.Restore();
                     return;
                 }
@@ -308,6 +308,7 @@ public sealed partial class MainWindow
         bool left = buttons.IsLeftButtonPressed && !right;
         surface.Focus();
         e.Handled = true;
+        if (field && ExportPane.IsVisible && _exportTab == 4) return;
         if (field && _tryout) { if (left) Run(Audition); return; }
         if (_hold is { } draft)
         {

@@ -37,12 +37,13 @@ internal static class VideoExporter
     {
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         string threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString();
+        var timeline = options.Intro > 0 ? new ExportRange(range.Start - options.Intro, range.End) : range;
         int? rate = options.VideoKbps;
         bool gif = options.Kind == ExportKind.Gif;
         int passes = options.TargetMegabytes.HasValue ? 2 : 1;
         if (options.TargetMegabytes is { } mb)
         {
-            double available = mb * 7800 / range.Duration - (wave == null ? 0 : options.AudioKbps);
+            double available = mb * 7800 / timeline.Duration - (wave == null ? 0 : options.AudioKbps);
             if (available < 40) throw new ArgumentException(Tr("目标体积不足以容纳输出音频。"));
             rate = (int)Math.Min(80000, available);
         }
@@ -77,19 +78,19 @@ internal static class VideoExporter
                     });
                 }
                 if (passes == 2) args.AddRange(["-pass", pass.ToString(), "-passlogfile", file + ".stats"]);
-                bool partial = range.Samples * fps % AudioTrack.Rate != 0;
+                bool partial = timeline.Samples * fps % AudioTrack.Rate != 0;
                 if (partial) args.AddRange(["-bf", "0", "-fps_mode", "passthrough", "-enc_time_base:v", "1:48000"]);
                 if (first) args.AddRange(["-an", "-f", "null", "-"]);
                 else
                 {
                     if (partial) args.AddRange(["-video_track_timescale", "48000", "-bsf:v",
-                        $"setts=duration=min(DURATION\\,{range.Samples}-PTS)"]);
+                        $"setts=duration=min(DURATION\\,{timeline.Samples}-PTS)"]);
                     args.AddRange(["-movflags", "+faststart", "-movie_timescale", "48000", file]);
                 }
             }
             try
             {
-                await Encode(args, scene, display, art, video, options, range,
+                await Encode(args, scene, display, art, video, options, timeline,
                     value => progress(((pass - 1) * 100 + value) / passes), token, tool);
             }
             catch (IOException) when (codec != "libx264")
@@ -115,7 +116,7 @@ internal static class VideoExporter
         try
         {
             using (var pipe = process.StandardInput.BaseStream)
-                await RenderFrames(pipe, scene, display, art, video, options.Width, options.Height, options.Fps, range,
+                await RenderFrames(pipe, scene, display, art, video, options, range,
                     progress, token, tool);
             await process.WaitForExitAsync(token);
             if (process.ExitCode != 0) throw new IOException(await log);
@@ -131,31 +132,27 @@ internal static class VideoExporter
     }
 
     public static async Task Cover(string file, SimaiDocument document, string difficulty, Display display, Artwork art,
-        VideoTrack? video, double time, int width, int height, CancellationToken token, Ffmpeg? tool)
+        VideoTrack? video, ExportOptions options, CancellationToken token, Ffmpeg? tool)
     {
         token.ThrowIfCancellationRequested();
+        var (width, height, time) = (options.Width, options.Height, options.FrameSeconds);
+        var chart = document.Difficulties.Single(d => d.Id == difficulty);
+        var card = options.Card ?? MainWindow.MakeCard(CoverLayout.FrameOnly, document, chart);
+        using var renderer = new CoverRenderer(card.Layout);
         using var image = new Frame(width, height);
         using var decoder = video == null || tool == null ? null : new BackgroundReader(width, height, 30, tool);
-        var sample = video?.Sample(time) ?? default;
-        bool ready = decoder != null && decoder.Read(sample, image.Bitmap, token);
-        if (ready) Playfield.DrawBase(image.Ink, width, height, display, null, videoReady: true);
-        else if (sample.Black) image.Ink.C.Clear(SKColors.Black);
-        else Playfield.DrawBase(image.Ink, width, height, display, art.Background);
-        if (document.Difficulties.FirstOrDefault(d => d.Id == difficulty) is { } chart)
-            Playfield.DrawNotes(image.Ink, width, height, new Scene(chart), time, display, art);
-        using var shade = new SKPaint { Color = new SKColor(0xF00B0D13) };
-        image.Ink.C.DrawRect(0, height - 164, width, 164, shade);
-        string title = document.Metadata.Title ?? "MaiForge";
-        string level = document.Difficulties.FirstOrDefault(d => d.Id == difficulty)?.Level ?? difficulty;
-        string subtitle = difficulty switch
-        {
-            "1" => "EASY", "2" => "BASIC", "3" => "ADVANCED", "4" => "EXPERT", "5" => "MASTER",
-            "6" => "Re:MASTER", "7" => "UTAGE", _ => Tr("难度") + " " + level
-        } + "   ·   " + time.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " s";
-        image.Ink.Label(title, new(width * .055f, height - 112), Math.Clamp(width / 32f, 25, 58), 0xF5F7FF, SKTextAlign.Left);
-        image.Ink.Label(subtitle, new(width * .055f, height - 69), Math.Clamp(width / 105f, 15, 24), 0x77E1CB, SKTextAlign.Left);
+        using var pv = decoder == null ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var backdrop = decoder != null && decoder.Read(video!.Sample(time), pv!, token) ? pv : art.Background;
+        image.Ink.C.Clear(card.Layout.Transparent && options.Kind == ExportKind.Png ? SKColors.Transparent : new SKColor(0xff131519));
+        renderer.Draw(image.Ink, width, height, card, time, art.Background,
+            card.Layout.Transparent && options.Kind == ExportKind.Png ? null : () =>
+            {
+                Playfield.DrawBase(image.Ink, width, height, display, backdrop);
+                Playfield.DrawNotes(image.Ink, width, height, new Scene(chart), time, display, art);
+            });
         token.ThrowIfCancellationRequested();
-        using var encoded = SKImage.FromBitmap(image.Bitmap).Encode(SKEncodedImageFormat.Png, 100)
+        using var source = SKImage.FromBitmap(image.Bitmap);
+        using var encoded = source.Encode(options.Kind == ExportKind.Png ? SKEncodedImageFormat.Png : SKEncodedImageFormat.Jpeg, 95)
             ?? throw new IOException(Tr("封面图像编码失败。"));
         await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await encoded.AsStream().CopyToAsync(output, token);
@@ -180,10 +177,15 @@ internal static class VideoExporter
         }
     }
 
-    private static async Task RenderFrames(Stream pipe, Scene? scene, Display display, Artwork art, VideoTrack? video, int width,
-        int height, int fps, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
+    private static async Task RenderFrames(Stream pipe, Scene? scene, Display display, Artwork art, VideoTrack? video,
+        ExportOptions options, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
+        var (width, height, fps) = (options.Width, options.Height, options.Fps);
         int count = range.Frames(fps);
+        var card = options.Card;
+        using var renderer = card == null ? null : new CoverRenderer(card.Layout);
+        int intro = (int)Math.Round(options.Intro * fps);
+        using var introPv = video == null || intro == 0 ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
         using var backdrop = decoder == null ? new Frame(width, height) : null;
         if (backdrop != null)
@@ -202,15 +204,40 @@ internal static class VideoExporter
                 token.ThrowIfCancellationRequested();
                 var frame = (i & 1) == 0 ? first : second;
                 double time = range.FrameTime(i, fps);
-                if (decoder != null)
+                if (i < intro && card != null)
                 {
-                    bool ready = decoder.Read(video!.Sample(time), frame.Bitmap, token);
-                    // Packages contain only the clean PV. The receiving player applies its own board and dimming.
-                    if (scene != null) Playfield.DrawBase(frame.Ink, width, height, display, ready ? null : art.Background, videoReady: ready);
-                    else if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
+                    double at = options.FrameSeconds + (options.Trailer ? (double)i / fps : 0);
+                    frame.Ink.C.Clear(new SKColor(0xff07090F));
+                    if (options.Trailer)
+                    {
+                        var background = decoder != null && decoder.Read(video!.Sample(at), introPv!, token)
+                            ? introPv : art.Background;
+                        renderer!.Draw(frame.Ink, width, height, card, at, art.Background, () =>
+                        {
+                            Playfield.DrawBase(frame.Ink, width, height, display, background);
+                            Playfield.DrawNotes(frame.Ink, width, height, scene!, at, display, art);
+                        }, trailer: true);
+                    }
+                    else
+                    {
+                        renderer!.Draw(frame.Ink, width, height, card, at, art.Background);
+                        int countdown = Math.Max(1, (int)Math.Ceiling((intro - i) / (double)fps));
+                        frame.Ink.Label(countdown.ToString(), new(width / 2f, height * .44f), height * .22f, 0xF1F4FA);
+                    }
                 }
-                else backdrop!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
-                if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                else
+                {
+                    if (decoder != null)
+                    {
+                        bool ready = decoder.Read(video!.Sample(time), frame.Bitmap, token);
+                        // A packaged PV must contain no board, cover or titles.
+                        if (scene != null) Playfield.DrawBase(frame.Ink, width, height, display, ready ? null : art.Background, videoReady: ready);
+                        else if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
+                    }
+                    else backdrop!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
+                    if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                    if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);
+                }
                 frame.Ink.C.Flush();
 
                 // One writer at a time. While it sends this frame, render into the other buffer.

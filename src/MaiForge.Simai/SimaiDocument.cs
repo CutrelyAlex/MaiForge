@@ -20,12 +20,12 @@ public sealed class SimaiDocument
     public ChartMetadata Metadata { get; }
     public IReadOnlyList<SimaiDifficulty> Difficulties { get; }
 
-    private readonly decimal? _wholeBpm;
+    public decimal? WholeBpm { get; }
     private sealed record Header(string Name, int Start, int ValueStart, string Value);
 
     private SimaiDocument(string text, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties, decimal? wholeBpm)
     {
-        _wholeBpm = wholeBpm;
+        WholeBpm = wholeBpm;
         Text = text;
         HasUtf8Bom = hasBom;
         Metadata = metadata;
@@ -146,7 +146,7 @@ public sealed class SimaiDocument
         var source = new SourceText(body);
         var original = Difficulties.First(d => d.Id == id);
         var issues = new List<SimaiDiagnostic>();
-        var parser = new DifficultyParser(source, new(0, body.Length), id, Metadata.FirstBeatSeconds ?? 0, _wholeBpm, issues);
+        var parser = new DifficultyParser(source, new(0, body.Length), id, Metadata.FirstBeatSeconds ?? 0, WholeBpm, issues);
         var preview = parser.Parse(original.Level, original.Designer);
         return new(preview, issues.OrderBy(e => e.Span.Start).ToArray());
     }

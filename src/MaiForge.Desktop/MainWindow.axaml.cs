@@ -173,6 +173,7 @@ public sealed partial class MainWindow : Window
             ResetLayoutNow();
             Guard(LoadLayout);
             Guard(LoadPreviewSettings);
+            Guard(LoadCoverSettings);
             Guard(LoadSoundSettings);
             Guard(() => _art.LoadSkin(LocalMedia.StartupSkin()));
             BreakIcon.InvalidateVisual();
@@ -190,6 +191,10 @@ public sealed partial class MainWindow : Window
             StopPressDelay();
             _timer.Stop(); _debounce.Stop(); _autosave.Stop();
             _audioCursor.Dispose();
+            _batchStop?.Cancel();
+            _batchSkin?.Dispose();
+            SaveCoverSettings();
+            _coverPreview?.Dispose();
             _exports.Clear();
             _transport.Dispose(); ClearThumbnails(); _art.Dispose(); ReleaseArchive();
         };

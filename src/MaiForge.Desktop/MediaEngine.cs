@@ -113,7 +113,7 @@ internal sealed class Transport : IDisposable
         WriteRange(path, track, chart, new ExportRange(0, seconds), levels, token);
 
     public static void WriteRange(string path, AudioTrack? track, SimaiDifficulty chart, ExportRange range,
-        SoundMix levels, CancellationToken token, Action<int>? progress = null)
+        SoundMix levels, CancellationToken token, Action<int>? progress = null, double intro = 0, double? trailer = null)
     {
         // A clean music stem is already PCM. Copy it by block, padding the
         // portion outside the track with silence without synthesizing cues.
@@ -121,6 +121,31 @@ internal sealed class Transport : IDisposable
         var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
         using var writer = new WaveFileWriter(path, mixer?.WaveFormat ?? new WaveFormat(AudioTrack.Rate, 16, 2));
         var block = new byte[AudioTrack.Rate * 4];
+        if (intro > 0)
+        {
+            long length = (long)Math.Round(intro * AudioTrack.Rate);
+            if ((length + range.Samples) * 4 + 64 > uint.MaxValue) throw new IOException(Tr("区间无效或超出 WAV 文件大小限制。"));
+            for (long i = 0; i < length; i += AudioTrack.Rate)
+            {
+                token.ThrowIfCancellationRequested();
+                int count = (int)Math.Min(AudioTrack.Rate, length - i);
+                Array.Clear(block);
+                if (trailer is { } start && track != null)
+                {
+                    long from = (long)Math.Round(start * AudioTrack.Rate) + i;
+                    long first = Math.Max(0, from), lastFrame = Math.Min(track.Pcm.Length / 4, from + count);
+                    if (first < lastFrame)
+                    {
+                        var music = block.AsSpan((int)(first - from) * 4, (int)(lastFrame - first) * 4);
+                        track.Pcm.AsSpan((int)first * 4, music.Length).CopyTo(music);
+                        if (levels.Music != 1 || levels.Master != 1)
+                            foreach (ref short sample in MemoryMarshal.Cast<byte, short>(music))
+                                sample = (short)Math.Clamp((double)sample * levels.Music * levels.Master, short.MinValue, short.MaxValue);
+                    }
+                }
+                writer.Write(block, 0, count * 4);
+            }
+        }
         long frames = range.Samples;
         progress?.Invoke(0);
         int last = 0;

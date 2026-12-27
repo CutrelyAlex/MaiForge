@@ -14,6 +14,7 @@ internal static class LocalMedia
         ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources")) : AppContext.BaseDirectory;
     public static string PracticeChart => Path.Combine(ContentRoot, "Example", "maidata.txt");
     private static string Bundled => Path.Combine(ContentRoot, "Assets");
+    internal static string CoverAssets => Path.Combine(Bundled, "Cover");
     private static string SkinChoice => Path.Combine(Root, "skin.txt");
     public static string? Installed(string name)
     {

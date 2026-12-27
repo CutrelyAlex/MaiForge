@@ -17,9 +17,11 @@ public sealed partial class MainWindow
     {
         if (!ExportPane.IsVisible) ToggleExport();
         StopAudition();
+        _layerWindow?.Close();
         _tryout = false;
         _band = null;
         _refreshExport = null;
+        _refreshBatch = null;
         Overlay.IsVisible = !_full;
         _exportTab = -1;
         UpdatePreviewAspect();

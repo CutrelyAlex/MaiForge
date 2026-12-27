@@ -22,13 +22,15 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
     private Task<string>? _log;
     private bool _end;
 
-    public static async Task<long> DurationMs(string path, Ffmpeg tool)
+    public static async Task<long> DurationMs(string path, Ffmpeg tool, CancellationToken token = default)
     {
         using var p = tool.Start(["-hide_banner", "-nostdin", "-i", path, "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"]);
         var errors = p.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
         using var stop = timeout.Token.Register(() => Ffmpeg.Stop(p));
         await p.WaitForExitAsync();
+        token.ThrowIfCancellationRequested();
         return ParseDuration(p.ExitCode == 0 ? await errors : "", path);
     }
 

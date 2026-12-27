@@ -28,6 +28,12 @@ public sealed partial class MainWindow
         _exports.Changed += RefreshJobs;
         _exports.Finished += job =>
         {
+            if (_batchJobs.Contains(job))
+            {
+                if (!_batchAdding) _refreshBatch?.Invoke();
+                if (!_batchRows.Any(r => r.Active)) ReportBatch();
+                return;
+            }
             if (job.State == ExportState.Completed)
             {
                 if (job.Options.CopyGif) _ = CopyGifFile(job.Target);
@@ -39,6 +45,7 @@ public sealed partial class MainWindow
         {
             _jobRows.Clear();
             JobList.Children.Clear();
+            BuildLayerWindow();
             RefreshJobs();
             if (ExportPane.IsVisible) BuildExportPanel();
         };
@@ -61,7 +68,7 @@ public sealed partial class MainWindow
         if (options.Edit == null) CheckDrafts();
         if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
         bool hasVideo = VideoPath != null && !_editor.Video.Hidden;
-        bool drawsVideo = options.Video || options.Kind == ExportKind.Png;
+        bool drawsVideo = options.UsesVideo;
         bool compose = options.Package && hasVideo && (_editor.Video.Visible ? !_editor.Video.CanCopy :
             !Path.GetExtension(VideoPath!).Equals(".mp4", StringComparison.OrdinalIgnoreCase));
         var needs = options.Needs(AudioPath, _pendingAudio != null, hasVideo);
@@ -79,14 +86,14 @@ public sealed partial class MainWindow
         // a silent GIF. A pending audio stream is measured after decoding.
         if (!options.Chart && options.Range == null && (_pendingAudio == null || options.Kind == ExportKind.Gif))
             options = options with { Range = new(0, Duration) };
-        bool sound = options.Edit == null && !options.Chart && options.Kind is not (ExportKind.Gif or ExportKind.Png);
+        bool sound = options.Edit == null && !options.Chart && !options.Still && options.Kind != ExportKind.Gif;
         var audio = ExportFile.Capture(options.Package ? AudioPath : sound ? _pendingAudio : null);
         var image = ExportFile.Capture(options.Package ? _background : null);
         var video = ExportFile.Capture(options.Package && !compose && hasVideo ? VideoPath : null);
         var composition = (compose || drawsVideo && hasVideo) ? ExportVideo.Capture(_editor.Video) : null;
         double end = compose ? Math.Max(_editor.Video.Clips[^1].EndMs / 1000d,
             Math.Max(_track?.Duration ?? 0, (double)Doc.Difficulties.SelectMany(d => d.Notes).Select(n => n.EndSeconds).DefaultIfEmpty().Max() + 1)) : 0;
-        var snapshot = new ExportSnapshot(Doc, _id, _display, drawsVideo || compose ? _art.Snapshot() : null,
+        var snapshot = new ExportSnapshot(Doc, _id, options.Still && options.Card?.Layout.Brightness is int brightness ? _display with { Brightness = brightness } : _display, drawsVideo || options.Still || compose ? _art.Snapshot() : null,
             sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
             options.Edit != null || audio != null || image != null || video != null || composition != null ? _archive?.Retain() : null, composition, end);
         try
@@ -118,6 +125,7 @@ public sealed partial class MainWindow
 
     private void RefreshJobs()
     {
+        if (_batchAdding) return;
         var jobs = _exports.Jobs;
         if (jobs.Count == 0)
         {
@@ -183,7 +191,7 @@ public sealed partial class MainWindow
         if (job.Active) ActionButton(Tr("取消"), () => _exports.Cancel(job));
         else
         {
-            if (job.CanRetry) ActionButton(Tr("重试"), () => _exports.Add(job));
+            if (job.CanRetry) ActionButton(Tr("重试"), () => { _exports.Add(job); _refreshBatch?.Invoke(); });
             if (job.State == ExportState.Completed && job.Options.Kind == ExportKind.Gif)
                 ActionButton(Tr("复制 GIF"), () => { _ = CopyGifFile(job.Target); });
             ActionButton(Tr("打开目录"), () =>

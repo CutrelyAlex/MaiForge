@@ -161,7 +161,7 @@ public sealed partial class MainWindow
         UpdateCursor();
     }
 
-    private bool HasExportFrame => ExportPane.IsVisible && _exportTab is 1 or 3;
+    private bool HasExportFrame => ExportPane.IsVisible && _exportTab is 1 or 3 or 4;
 
     // Draw, hit testing and clean preview all use the same centered crop.
     private SKRect FieldFrame(float w, float h)
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         return SKRect.Create((w - width * scale) / 2, (h - height * scale) / 2, width * scale, height * scale);
     }
 
-    private bool ShowBand => ExportPane.IsVisible && _exportTab > 0 && _rangeMode > 0 && _band.HasValue;
+    private bool ShowBand => ExportPane.IsVisible && _exportTab is >= 1 and <= 3 && _rangeMode > 0 && _band.HasValue;
     private Drag? RangeHandle(Point p)
     {
         if (!ShowBand || p.X < Gutter || p.Y < Ruler || p.Y >= AudioBottom) return null;
