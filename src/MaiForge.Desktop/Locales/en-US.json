@@ -1161,5 +1161,7 @@
   "停靠到底部": "Dock at bottom",
   "停靠到左侧": "Dock left",
   "停靠到中间": "Dock center",
-  "停靠到右侧": "Dock right"
+  "停靠到右侧": "Dock right",
+  "未选择音符时使用全曲，可拖动波形两端调整。": "With no notes selected, drag the waveform edges to trim the full song.",
+  "在制谱时间轴设置 A 和 B 后可用。": "Set A and B on the editor timeline to enable this range."
 }

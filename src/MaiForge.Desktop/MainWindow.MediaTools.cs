@@ -190,7 +190,7 @@ public sealed partial class MainWindow
                 if (_loopB <= _loopA) throw new InvalidOperationException(Tr("请先设置 A/B 区间。"));
                 begin.Text = RangeTime(SourceTime(_loopA)); end.Text = RangeTime(SourceTime(_loopB));
             });
-            loop.IsEnabled = _loopB > _loopA;
+            loop.IsEnabled = HasLoopRange;
             panel.Children.Add(loop);
             panel.Children.Add(Heading(Tr("片头与渐变")));
             panel.Children.Add(RowOf(video ? Tr("补黑屏") : Tr("补静音"), Pair(prepend, unit)));

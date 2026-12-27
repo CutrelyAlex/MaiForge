@@ -24,10 +24,13 @@ public sealed partial class MainWindow
         throw new ArgumentException(Tr("请输入秒数或 分:秒.毫秒。"));
     }
 
+    private bool HasLoopRange => _loopA >= StartTime && _loopB <= Duration &&
+        Math.Round(_loopB * AudioTrack.Rate) > Math.Round(_loopA * AudioTrack.Rate);
+
     private ExportRange ResolveRange() => _rangeMode switch
     {
-        1 => ExportRange.Selection(Selection, Duration),
-        2 => _loopB > _loopA ? new(_loopA, _loopB) : throw new InvalidOperationException(Tr("请先设置 A/B 区间。")),
+        1 when Selection.Length > 0 => ExportRange.Selection(Selection, Duration),
+        2 => HasLoopRange ? new(_loopA, _loopB) : throw new InvalidOperationException(Tr("请先设置 A/B 区间。")),
         3 => CustomRange(),
         _ => ExportRange.Whole(_scene, _track)
     };
@@ -58,6 +61,8 @@ public sealed partial class MainWindow
     {
         var choice = Options([Tr("整曲"), Tr("当前选区"), Tr("A/B 区间"), Tr("自定义")], _rangeMode, SwitchRange);
         ToolTip.SetTip(choice, Tr("当前选区包含完整尾部，并保留 0.25 秒尾音。可拖动波形上的两端调整范围。"));
+        ToolTip.SetTip(choice.Children[1], Tr("未选择音符时使用全曲，可拖动波形两端调整。"));
+        ToolTip.SetTip(choice.Children[2], Tr("在制谱时间轴设置 A 和 B 后可用。"));
         body.Children.Add(choice);
         var from = new TextBox();
         var to = new TextBox();
@@ -115,6 +120,8 @@ public sealed partial class MainWindow
         return () =>
         {
             syncing = true;
+            choice.Children[2].IsEnabled = HasLoopRange;
+            if (!HasLoopRange && _rangeMode == 2) _rangeMode = 0;
             SelectOption(choice, _rangeMode);
             times.IsVisible = _rangeMode != 0;
             from.IsReadOnly = to.IsReadOnly = _rangeMode != 3;

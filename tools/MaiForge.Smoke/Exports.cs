@@ -105,8 +105,7 @@ internal partial class Program
             Check(new FileInfo(FileAt("target.mp4")).Length < 324000, "two pass target");
 
             var editor = Get<SimaiDocumentEditor>("_editor");
-            Call("SelectNotes", editor.Document.Difficulties[0].Notes.Take(3).ToArray(), true);
-            Call("Seek", .2, true); Call("SetLoop", true); Call("Seek", .6, true); Call("SetLoop", false);
+            Call("SelectNotes", Array.Empty<MaiForge.Core.SimaiNote>(), false);
             var repeat = Find<ToggleButton>("Repeat");
             repeat.IsChecked = true;
             var workspace = Find<Grid>("Workspace");
@@ -118,7 +117,11 @@ internal partial class Program
             Click(PanelButton("视频"));
             await Task.Delay(90);
             Click(PanelButton("当前选区"));
-            Check(((ExportRange)Call("ResolveRange")!).End == 2.25, "UI selection");
+            Check(!PanelButton("A/B 区间").IsEnabled && ((ExportRange)Call("ResolveRange")!).Start == 0, "empty selection defaults to full song");
+            Call("SelectNotes", editor.Document.Difficulties[0].Notes.Take(3).ToArray(), true);
+            Call("Seek", .2, true); Call("SetLoop", true); Call("Seek", .6, true); Call("SetLoop", false);
+            Get<Action>("_refreshExport")();
+            Check(PanelButton("A/B 区间").IsEnabled && ((ExportRange)Call("ResolveRange")!).End == 2.25, "UI selection");
             Click(PanelButton("A/B 区间"));
             Check(((ExportRange)Call("ResolveRange")!).Start == .2, "A/B import");
             Click(PanelButton("自定义"));
