@@ -9,6 +9,18 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
+    private sealed class MediaInputs(string? original, VideoClip? clip, bool batch)
+    {
+        public string? Original { get; } = original;
+        public VideoClip? Clip { get; } = clip;
+        public string? Source = original;
+        public string Begin = clip == null ? "0" : RangeTime(clip.InMs / 1000d);
+        public string End = clip == null || clip.InMs == 0 && clip.SourceMs == clip.DurationMs
+            ? "" : RangeTime((clip.InMs + clip.DurationMs) / 1000d);
+        public string Prepend = "0", FadeIn = "0", FadeOut = "0", Gain = "0", Loudness = "", Target = batch ? "19.5" : "";
+        public int Units, Rate = 48000;
+    }
+    private readonly Dictionary<int, MediaInputs> _mediaInputs = [];
     private int _mediaMode;
     private CancellationTokenSource? _analysisStop;
     private AudioTrack? _previousAudio;
@@ -136,14 +148,24 @@ public sealed partial class MainWindow
         var clip = _videoSelection ?? _editor.Video.Clips.FirstOrDefault(c =>
             c.StartMs <= _outputPosition * 1000 && c.EndMs > _outputPosition * 1000) ?? _editor.Video.Clips.FirstOrDefault();
         string? path = batch ? null : video ? clip?.Source ?? VideoPath : AudioPath;
+        var linkedClip = video && !batch ? clip : null;
+        if (!_mediaInputs.TryGetValue(_mediaMode, out var inputs) || inputs.Original != path || inputs.Clip != linkedClip)
+            _mediaInputs[_mediaMode] = inputs = new MediaInputs(path, linkedClip, batch);
+        path = inputs.Source;
+        TextBox FieldBox(string value, Action<string> save, string? hint = null)
+        {
+            var box = new TextBox { Text = value, PlaceholderText = hint };
+            box.TextChanging += (_, _) => save(box.Text ?? "");
+            return box;
+        }
         var source = new TextBox { Text = path, IsReadOnly = true, PlaceholderText = Tr("选择素材") };
         var result = Label("", 12, Palette.Accent);
         result.MaxLines = 3;
         result.IsVisible = false;
         void Report(string message) { result.IsVisible = true; result.Text = message; }
-        var begin = new TextBox { Text = "0" };
-        var end = new TextBox { PlaceholderText = Tr("至末尾") };
-        var prepend = new TextBox { Text = "0" };
+        var begin = FieldBox(inputs.Begin, v => inputs.Begin = v);
+        var end = FieldBox(inputs.End, v => inputs.End = v, Tr("至末尾"));
+        var prepend = FieldBox(inputs.Prepend, v => inputs.Prepend = v);
         Action reload = () => { };
         Action sync = () => { };
         panel.Children.Add(Heading(Tr("选择素材")));
@@ -156,7 +178,7 @@ public sealed partial class MainWindow
                 if (file == null) return;
                 begin.Text = "0";
                 end.Text = "";
-                source.Text = path = file;
+                source.Text = path = inputs.Source = file;
                 ToolTip.SetTip(source, path);
                 source.CaretIndex = file.Length;
                 result.IsVisible = false;
@@ -170,22 +192,16 @@ public sealed partial class MainWindow
         }
         source.CaretIndex = path?.Length ?? 0;
         ToolTip.SetTip(source, path);
-        int units = 0, sampleRate = 48000;
-        var unit = Options([Tr("秒"), Tr("拍")], 0, v => { units = v; sync(); });
-        var fadeIn = new TextBox { Text = "0" };
-        var fadeOut = new TextBox { Text = "0" };
-        var gain = new TextBox { Text = "0" };
-        var rate = Options(["48 kHz", "44.1 kHz"], 0, v => sampleRate = v == 0 ? 48000 : 44100);
-        var loudness = new TextBox { PlaceholderText = Tr("不调整") };
-        var target = new TextBox { Text = batch ? "19.5" : "", PlaceholderText = "CRF 18" };
+        var unit = Options([Tr("秒"), Tr("拍")], inputs.Units, v => { inputs.Units = v; sync(); });
+        var fadeIn = FieldBox(inputs.FadeIn, v => inputs.FadeIn = v);
+        var fadeOut = FieldBox(inputs.FadeOut, v => inputs.FadeOut = v);
+        var gain = FieldBox(inputs.Gain, v => inputs.Gain = v);
+        var rate = Options(["48 kHz", "44.1 kHz"], inputs.Rate == 48000 ? 0 : 1, v => inputs.Rate = v == 0 ? 48000 : 44100);
+        var loudness = FieldBox(inputs.Loudness, v => inputs.Loudness = v, Tr("不调整"));
+        var target = FieldBox(inputs.Target, v => inputs.Target = v, "CRF 18");
         if (!batch && !align)
         {
             panel.Children.Add(Heading(Tr("裁切") + "   ·   s"));
-            if (video && clip != null && (clip.InMs != 0 || clip.SourceMs != clip.DurationMs))
-            {
-                begin.Text = RangeTime(clip.InMs / 1000d);
-                end.Text = RangeTime((clip.InMs + clip.DurationMs) / 1000d);
-            }
             panel.Children.Add(Pair(Pair(Label(Tr("开始")), begin, "Auto,*"), Pair(Label(Tr("结束")), end, "Auto,*")));
             double SourceTime(double at) => video && clip != null && path == clip.Source
                 ? Math.Clamp(at + (clip.InMs - clip.StartMs) / 1000d, 0, clip.SourceMs / 1000d) : Math.Max(0, at);
@@ -219,8 +235,45 @@ public sealed partial class MainWindow
             panel.Children.Add(RowOf(Tr("上限") + " MB", target));
             ToolTip.SetTip(target, Tr("输入目标体积以启用两遍编码。"));
         }
-        double Read(TextBox box) => TryNumber(box.Text ?? "", out var n) ? (double)n :
-            throw new ArgumentException(Tr("请检查裁切范围、淡入淡出和输出参数。"));
+        var problem = Label("", 12, Palette.Danger);
+        problem.IsVisible = false;
+        TextBox? invalid = null;
+        (double Start, double? End, double Pad, double Gain, double In, double Out, double? Lufs, double? Limit) Parameters()
+        {
+            invalid?.Classes.Remove("invalidValue");
+            invalid = null;
+            problem.IsVisible = false;
+            ArgumentException Invalid(TextBox box, string name, string reason)
+            {
+                invalid = box;
+                box.Classes.Set("invalidValue", true);
+                problem.Text = name + "  ·  " + reason;
+                problem.IsVisible = true;
+                return new ArgumentException(problem.Text);
+            }
+            double Read(TextBox box, string name, double min, double max, string suffix = "")
+            {
+                if (!TryNumber(box.Text, out var n))
+                    throw Invalid(box, name, Tr("请填写有效数字，小数使用 . 分隔。"));
+                if ((double)n < min || (double)n > max)
+                    throw Invalid(box, name, MediaEdit.N(min) + " – " + MediaEdit.N(max) + suffix);
+                return (double)n;
+            }
+            double duration = _trimDuration > 0 ? _trimDuration : 86400;
+            double a = Read(begin, Tr("开始"), 0, duration, " s");
+            double? b = string.IsNullOrWhiteSpace(end.Text) ? null : Read(end, Tr("结束"), 0, duration, " s");
+            if (a >= duration) throw Invalid(begin, Tr("开始"), Tr("开始时间需早于素材末尾。"));
+            double length = (b ?? duration) - a;
+            if (Math.Round((b ?? duration) * AudioTrack.Rate) <= Math.Round(a * AudioTrack.Rate))
+                throw Invalid(end, Tr("结束"), Tr("结束时间需晚于开始时间。"));
+            if (length > 86400) throw Invalid(end, Tr("裁切"), "≤ 86400 s");
+            double scale = inputs.Units == 1 ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)a).Bpm : 1;
+            double pad = Read(prepend, video ? Tr("补黑屏") : Tr("补静音"), 0, 3600 / scale, inputs.Units == 1 ? Tr("拍") : " s") * scale;
+            return (a, b, pad, Read(gain, Tr("增益"), -96, 24, " dB"), Read(fadeIn, Tr("淡入"), 0, length, " s"),
+                Read(fadeOut, Tr("淡出"), 0, length, " s"),
+                string.IsNullOrWhiteSpace(loudness.Text) ? null : Read(loudness, "LUFS", -70, -5),
+                string.IsNullOrWhiteSpace(target.Text) ? null : Read(target, Tr("上限"), .1, 4096, " MB"));
+        }
         var apply = new Button { Content = Tr("应用到工程"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
         _activeApply = batch || align ? null : apply;
         apply.Classes.Add("primary");
@@ -228,9 +281,16 @@ public sealed partial class MainWindow
         var action = Btn(align ? Tr("分析对齐") : Tr("导出副本"), () => Run(() => ProcessMedia(false)), batch || align);
         apply.IsEnabled = !_applyingMedia && (!video || !_videoLocked);
         ToolTip.SetTip(apply, Tr("使用处理后的新文件，保留原素材。"));
-        // Beat padding is anchored to the cut, never to the moving preview cursor.
-        double Padding() => Read(prepend) * (units == 1
-            ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)Read(begin)).Bpm : 1);
+        void Validate()
+        {
+            try { Parameters(); }
+            catch (ArgumentException) { }
+        }
+        if (batch)
+        {
+            target.TextChanging += (_, _) => Validate();
+            Validate();
+        }
         if (!batch && !align)
         {
             bool moving = false;
@@ -244,17 +304,15 @@ public sealed partial class MainWindow
             }
             sync = () =>
             {
-                if (moving || !Trimming || _trimDuration <= 0) return;
+                if (moving || !Trimming) return;
+                if (_trimDuration <= 0) { Validate(); return; }
                 StopAudition();
                 _moveCut = Move;
                 try
                 {
-                    double a = Read(begin), b = string.IsNullOrWhiteSpace(end.Text) ? _trimDuration : Read(end);
-                    double pad = Padding(), fi = Read(fadeIn), fo = Read(fadeOut), db = Read(gain);
-                    if (a < 0 || b > _trimDuration + .00001 || pad is < 0 or > 3600 || fi < 0 || fo < 0 ||
-                        Math.Max(fi, fo) > b - a || db is < -96 or > 24) throw new ArgumentException();
-                    var range = new ExportRange(a, b);
-                    _trim = new(range, pad, fi, fo, Math.Pow(10, db / 20));
+                    var values = Parameters();
+                    var range = new ExportRange(values.Start, values.End ?? _trimDuration);
+                    _trim = new(range, values.Pad, values.In, values.Out, Math.Pow(10, values.Gain / 20));
                     _band = range;
                     _outputPosition = OutputStart;
                 }
@@ -265,9 +323,9 @@ public sealed partial class MainWindow
                 }
                 UpdateOutput();
             };
-            foreach (var input in new[] { begin, end, prepend, fadeIn, fadeOut, gain })
+            foreach (var input in new[] { begin, end, prepend, fadeIn, fadeOut, gain, loudness, target })
                 input.TextChanging += (_, _) => sync();
-            reload = () => { _ = LoadTrim(path, clip, sync, Report); };
+            reload = () => { _ = LoadTrim(path, clip, sync, Report); Validate(); };
             reload();
         }
         async Task ProcessMedia(bool bind)
@@ -303,9 +361,7 @@ public sealed partial class MainWindow
                     panel.Children.Add(confirm);
                     return;
                 }
-                if (!batch && _trimDuration > 0 && _trim == null)
-                    throw new ArgumentException(Tr("请检查裁切范围、淡入淡出和输出参数。"));
-                double pad = Padding();
+                var values = Parameters();
                 string? folder = batch ? await ChooseFolder(Tr("选择输出目录")) : null;
                 if (batch && folder == null) return;
                 string[] sources = batch ? await Task.Run(() => Directory.EnumerateFiles(path, "*",
@@ -314,9 +370,8 @@ public sealed partial class MainWindow
                 int queued = 0, skipped = 0;
                 foreach (var file in sources)
                 {
-                    var edit = new MediaEdit(ExportFile.Capture(file)!, video, Read(begin), string.IsNullOrWhiteSpace(end.Text) ? null : Read(end),
-                        pad, Read(gain), Read(fadeIn), Read(fadeOut), sampleRate,
-                        string.IsNullOrWhiteSpace(loudness.Text) ? null : Read(loudness), string.IsNullOrWhiteSpace(target.Text) ? null : Read(target));
+                    var edit = new MediaEdit(ExportFile.Capture(file)!, video, values.Start, values.End, values.Pad, values.Gain,
+                        values.In, values.Out, inputs.Rate, values.Lufs, values.Limit);
                     string name = Path.GetFileNameWithoutExtension(file) + (video ? "-pv.mp4" : "-edit.wav");
                     if (bind)
                     {
@@ -336,10 +391,17 @@ public sealed partial class MainWindow
                 Report(Tr("已加入导出队列") + $"   {queued}   ·   " + Tr("跳过") + $"   {skipped}");
             }
             catch (OperationCanceledException) { Report(Tr("已取消")); }
+            catch (ArgumentException) when (invalid != null)
+            {
+                invalid.Focus();
+                invalid.BringIntoView();
+                result.IsVisible = false;
+            }
             catch (Exception ex) { Report(ex.Message); }
             finally { _analysisStop = null; }
         }
         var actions = new StackPanel { Margin = new Thickness(15, 9, 15, 12), Spacing = 7 };
+        actions.Children.Add(problem);
         actions.Children.Add(result);
         if (!video && _previousAudio is { } previous)
             actions.Children.Add(Btn(Tr("恢复上一版原曲"), () => { UseAudio(previous); BuildMediaPanel(); }));

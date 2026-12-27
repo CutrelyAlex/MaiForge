@@ -69,6 +69,7 @@ public sealed partial class MainWindow
         _seconds = 0; _origin = -.15;
         LaneScroll.Value = 0;
         SetGridMeter(session?.ProjectFile.Meter ?? TimeSignature.CommonTime);
+        _mediaInputs.Clear();
         ResetExportSong();
         BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
         Reload();

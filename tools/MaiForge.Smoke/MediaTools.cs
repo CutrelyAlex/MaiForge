@@ -85,6 +85,16 @@ internal partial class Program
             Check(Math.Abs(Get<double>("_outputPosition") - cut.Range.Start + 1) < .001 &&
                 cut.Level(cut.Range.Start - .1) == 0 && Math.Abs(cut.Level(cut.Range.Start + .5) - .5) < .001 &&
                 Math.Abs(cut.Level(cut.Range.End - .25) - .5) < .001, "silence and fade preview");
+            edits[5].Text = "-250";
+            Click("处理视频");
+            Click("处理原曲");
+            await Task.Delay(80);
+            edits = pane.GetVisualDescendants().OfType<TextBox>().Where(t => !t.IsReadOnly).ToArray();
+            Check(edits[2].Text == "1" && edits[4].Text == ".5" && edits[5].Text == "-250" &&
+                edits[5].Classes.Contains("invalidValue") && pane.GetVisualDescendants().OfType<TextBlock>().Any(t =>
+                    t.IsEffectivelyVisible && t.Text?.Contains("-96 – 24 dB") == true), "per-tool fields and inline gain validation");
+            edits[5].Text = "0";
+            Check(!edits[5].Classes.Contains("invalidValue") && Get<TrimPreview>("_trim").Range == cut.Range, "restore valid range");
             snapshot("media-tools", scale);
             edits[2].Text = edits[3].Text = edits[4].Text = "0";
             Click("重置裁切");

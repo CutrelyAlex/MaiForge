@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         OutputPause.IsVisible = _transport.Running;
         OutputMain.IsVisible = OutputIntro.Duration + OutputLead.Duration > 0;
         OutputClock.Text = _band is { } r ? Clock(_outputPosition - OutputStart) + "   /   " + Clock(r.End - OutputStart)
-            : Trimming ? (_trimDuration > 0 ? Tr("请检查裁切范围、淡入淡出和输出参数。") : Tr("选择素材")) : Tr("请检查导出区间");
+            : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : Tr("请检查导出区间");
         var (w, h) = OutputFrameSize;
         OutputFormat.Text = MovieView || IsGif ? $"{w} × {h}    ·    {OutputRate} fps"
             : _exportTab == 4 ? $"{w} × {h}" : _exportTab == 2 ? "WAV   ·   48 kHz" : "";

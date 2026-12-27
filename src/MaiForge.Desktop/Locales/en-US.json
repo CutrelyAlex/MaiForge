@@ -1193,5 +1193,7 @@
   "移除已安装的转场？原始 ZIP 和已排队的任务不受影响。": "Remove the installed transition? The source ZIP and queued jobs will be kept.",
   "音频已载入   ·   设置 BPM 和首拍后点击“应用节奏变化”": "Audio loaded   ·   Set the BPM and first beat, then click Apply timing changes",
   "应用节奏变化": "Apply timing changes",
-  "复制当前难度为": "Duplicate current difficulty as"
+  "复制当前难度为": "Duplicate current difficulty as",
+  "开始时间需早于素材末尾。": "Start must be before the end of the source.",
+  "请检查标出的参数": "Check the highlighted field"
 }
