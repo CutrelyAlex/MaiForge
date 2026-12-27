@@ -2124,6 +2124,8 @@ internal partial class Program
                 Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "谱面"));
                 await Task.Delay(80);
                 Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "ADX"));
+                Assert(exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==
+                    Path.Combine(Environment.CurrentDirectory, "outputs", "折光练习", "折光练习.adx")), "project-specific destination");
                 var pick = exports.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
                 Click(pick);
                 await Task.Delay(100);

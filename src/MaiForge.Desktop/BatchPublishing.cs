@@ -44,12 +44,18 @@ public sealed partial class MainWindow
             _ => doc.Metadata.Title ?? Path.GetFileName(root)
         });
         // Treat values as file-name fragments on every platform, including Re:MASTER.
-        string stem = string.Concat(raw.Select(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c) ? '_' : c))
-            .Trim().TrimEnd('.', ' ').Normalize();
+        string stem = FileStem(raw);
         if (stem.Length == 0 || Encoding.UTF8.GetByteCount(stem) > 250)
             throw new FormatException(Tr("文件名为空或过长。"));
-        if (Regex.IsMatch(stem, @"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", RegexOptions.IgnoreCase)) stem = "_" + stem;
         return stem + (kind switch { ExportKind.Mp4 => ".mp4", ExportKind.Wav => ".wav", ExportKind.Jpeg => ".jpg", _ => ".png" });
+    }
+
+    private static string FileStem(string raw)
+    {
+        string stem = string.Concat(raw.Select(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c) ? '_' : c))
+            .Trim().TrimEnd('.', ' ').Normalize();
+        if (Regex.IsMatch(stem, @"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", RegexOptions.IgnoreCase)) stem = "_" + stem;
+        return stem;
     }
 
     private static ExportFile SongAudio(string root, MaiForgeProjectFile project)

@@ -207,7 +207,9 @@ internal partial class Program
             Click(PanelButton("音频"));
             await Task.Delay(80);
             Check(pane.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==
-                Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot.wav")), "default export destination");
+                Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot", "Snapshot.wav")), "default export destination");
+            Check((string)Call("Destination", ExportKind.Folder)! == Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot"),
+                "folder export does not repeat project name");
             choose(FileAt("alone.wav"));
             Click(PanelButton("选择位置"));
             await Task.Delay(60);

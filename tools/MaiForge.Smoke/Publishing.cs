@@ -261,9 +261,9 @@ internal partial class Program
             File.WriteAllText(At("One/pv.mp4"), "unbound");
             File.WriteAllText(At("Three/.maiforge/project.json"), "{\"videoFile\":\"missing.mp4\"}");
             Directory.CreateDirectory(At("out"));
-            var existing = At("out/One-EXPERT.png");
-            File.WriteAllText(existing, "original");
             Get<List<string>>("_batchFolders").AddRange([At("One"), At("Two"), At("Three")]);
+            Check(Path.GetDirectoryName(((BatchRequest)Call("BatchSettings")!).Output) == Path.Combine(Environment.CurrentDirectory, "outputs"),
+                "default batch root");
             Set("_batchOutput", At("out"));
             Set("_batchTemplate", "{folder}-{difficulty}");
             Set("_alsoWave", true);
@@ -294,10 +294,17 @@ internal partial class Program
             await Task.Delay(70);
             await (Task)Call("CheckBatch", false)!;
             List<BatchItem> Rows() => Get<List<BatchItem>>("_batchRows");
-            Check(Rows().Count == 18 && Rows().All(r => r.Conflict && Path.GetDirectoryName(r.Path) == At("out")),
+            string firstBatch = Get<BatchRequest>("_batchRequest").Output;
+            Check(Path.GetDirectoryName(firstBatch) == At("out") && Path.GetFileName(firstBatch).StartsWith("批量导出-") &&
+                Rows().Count == 18 && Rows().All(r => r.Conflict && Path.GetDirectoryName(r.Path) == firstBatch),
                 "colliding and sanitized template");
             Call("ResetBatch");
             Set("_batchTemplate", "{folder}-{difficulty}");
+            var secondBatch = ((BatchRequest)Call("BatchSettings")!).Output;
+            Check(secondBatch != firstBatch, "each new batch has a dedicated directory");
+            Directory.CreateDirectory(secondBatch);
+            var existing = Path.Combine(secondBatch, "One-EXPERT.png");
+            File.WriteAllText(existing, "original");
             await (Task)Call("CheckBatch", false)!;
             await Task.Delay(100);
             var items = Rows();
@@ -330,7 +337,8 @@ internal partial class Program
             Check(Rows().Count(r => r.Job?.State == ExportState.Completed) == 17 &&
                 originalJobs.All(job => Rows().Any(r => r.Job == job)) && queue.Jobs.Count == 12, "summary beyond history limit");
             Check(Get<SimaiDocumentEditor>("_editor") == live && live.Document == doc && live.IsDirty == dirty &&
-                Get<double>("_seconds") == seconds && !Directory.Exists(At("out/.maiforge")), "editor isolation");
+                Get<double>("_seconds") == seconds && !Directory.Exists(Path.Combine(secondBatch, ".maiforge")) &&
+                Rows().All(r => Path.GetDirectoryName(r.Path) == secondBatch), "editor isolation");
             snapshot("publish-results", scale);
             Console.WriteLine("Batch: 3 folders, 2 difficulties, 18 items, 6 retried, one confirmed overwrite and one race protected, editor unchanged");
             Call("ResetBatch");

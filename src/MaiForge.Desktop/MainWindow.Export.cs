@@ -50,17 +50,21 @@ public sealed partial class MainWindow
     {
         kind = PathKind(kind);
         if (_destinations.TryGetValue(kind, out var selected)) return selected;
-        var stem = SafeName().Trim().TrimEnd('.');
+        var title = Doc.Metadata.Title;
+        if (string.IsNullOrWhiteSpace(title))
+            title = _session != null ? Path.GetFileName(_session.RootDirectory) : Path.GetFileNameWithoutExtension(_openedSource);
+        var stem = FileStem(title ?? "");
         if (stem.Length == 0) stem = "MaiForge";
+        string directory = _chosenOutputDirectory ?? OutputDirectory;
+        if (kind == ExportKind.Folder) return Path.Combine(directory, stem);
         string name = kind switch
         {
-            ExportKind.Folder => stem,
             ExportKind.Text => "maidata.txt",
             ExportKind.Png => stem + "-cover.png",
             ExportKind.Jpeg => stem + "-cover.jpg",
             _ => stem + "." + kind.ToString().ToLowerInvariant()
         };
-        return Path.Combine(_chosenOutputDirectory ?? OutputDirectory, name);
+        return Path.Combine(_chosenOutputDirectory ?? Path.Combine(OutputDirectory, stem), name);
     }
     private int _exportTab, _chartFormat, _videoSize, _videoFps;
     private bool _alsoWave, _mixAnswer = true, _mixNotes;
@@ -139,6 +143,7 @@ public sealed partial class MainWindow
         _previousAudio = null;
         _peakKey = default;
         _destinations.Clear();
+        _chosenOutputDirectory = null;
         _exportError = null;
         _rangeMode = 0;
         _customStart = _customEnd = "";

@@ -14,7 +14,10 @@ public sealed partial class MainWindow
 {
     private readonly List<string> _batchFolders = [];
     private readonly HashSet<string> _batchDifficulties = [];
-    private string _batchOutput = OutputDirectory;
+    private string? _batchOutput;
+    private string? _batchFolderName;
+    private string BatchDirectory => Path.Combine(_batchOutput ?? OutputDirectory,
+        _batchFolderName ??= FormattableString.Invariant($"批量导出-{DateTime.Now:yyyyMMdd-HHmmss-fff}"));
     private string _batchTemplate = "{folder} - {difficulty}";
     private string _batchFrame = "0";
     private bool _batchMode, _batchAll = true, _batchVideo = true, _batchCover;
@@ -71,7 +74,7 @@ public sealed partial class MainWindow
             Lead: _batchVideo ? WholeLead : default, CountBeats: _batchVideo && _leadIn && _countBeats, Opening: _batchVideo ? Opening : default));
         var (cw, ch) = CoverResolutions[_coverSize];
         if (_batchCover) formats.Add(new(_coverJpeg ? ExportKind.Jpeg : ExportKind.Png, cw, ch, FrameSeconds: at));
-        return new([.. _batchFolders], _batchOutput, _batchTemplate, _batchAll ? null : [.. _batchDifficulties],
+        return new([.. _batchFolders], BatchDirectory, _batchTemplate, _batchAll ? null : [.. _batchDifficulties],
             [.. formats], _coverLayout, _display);
     }
 
@@ -84,6 +87,7 @@ public sealed partial class MainWindow
         _batchSkin = null;
         _batchRows = [];
         _batchRequest = null;
+        _batchFolderName = null;
         _batchJobs.Clear();
         _batchStarted = false;
         RebuildBatch();
@@ -319,12 +323,12 @@ public sealed partial class MainWindow
             name.Focus();
         });
         body.Children.Add(Pair(tokens, insert, "*,Auto"));
-        var destinationBox = new TextBox { Text = _batchOutput, IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12 };
-        destinationBox.CaretIndex = _batchOutput.Length;
-        ToolTip.SetTip(destinationBox, _batchOutput);
+        var destinationBox = new TextBox { Text = BatchDirectory, IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12 };
+        destinationBox.CaretIndex = BatchDirectory.Length;
+        ToolTip.SetTip(destinationBox, BatchDirectory);
         var output = Btn(Tr("输出目录"), () => Run(async () =>
         {
-            var path = await ChooseFolder(Tr("选择输出目录"), _batchOutput);
+            var path = await ChooseFolder(Tr("选择输出目录"), _batchOutput ?? OutputDirectory);
             if (path == null) return;
             _batchOutput = Path.GetFullPath(path);
             RebuildBatch();
