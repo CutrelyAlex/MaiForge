@@ -216,19 +216,18 @@ public sealed partial class MainWindow
             Info(description);
         }
     }
-    private void Change(IEnumerable<SimaiNote> remove, IEnumerable<Placement> insert, string message)
+    private bool Change(IEnumerable<SimaiNote> remove, IEnumerable<Placement> insert, string message)
     {
         BeforeEdit();
         var old = remove.ToArray();
         if (old.Any(n => Locked(n))) throw new InvalidOperationException(Tr("选区中有锁定轨道，请先解锁。"));
         var additions = insert.ToArray();
         if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
-        if (_editor.Change(_id, old, additions, message))
-        {
-            _draftRedo = null;
-            Reload();
-            Info(message + Tr("   ·   Ctrl+Z 撤销"));
-        }
+        if (!_editor.Change(_id, old, additions, message)) return false;
+        _draftRedo = null;
+        Reload();
+        Info(message + Tr("   ·   Ctrl+Z 撤销"));
+        return true;
     }
     private SimaiNote[] RequireNotes()
     {
@@ -286,7 +285,14 @@ public sealed partial class MainWindow
         if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
         var origin = CursorBeat;
-        Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区"));
+        if (!Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区"))) return;
+
+        // A hold or slide can outlast later taps, including across tempo changes.
+        var end = Selection.Max(n => n.EndSeconds);
+        var grid = Chart.Tempo.NearestGridBeat(end, Step);
+        // Treat sub-nanosecond rounding of fractional beats as an exact grid hit.
+        if (Chart.Tempo.SecondsAt(grid) <= end + 0.000000001m) grid += Step;
+        Seek(At(grid));
     }
     private void Jacks()
     {

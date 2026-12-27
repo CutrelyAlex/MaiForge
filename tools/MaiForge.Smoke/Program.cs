@@ -540,6 +540,47 @@ internal partial class Program
                         throw new Exception("macOS caption or shortcut conflict");
                     Console.WriteLine("Platform keys, BREAK + EX, Shift and temporary highlights OK");
                     CheckModeBar();
+                    var pasted = new SimaiDocumentEditor(SimaiDocument.Parse("&first=1\n&inote_5=(120){16}1,2/3,(240),,E"));
+                    Call("ResetSong", pasted, null, "连续粘贴", null, null);
+                    var gridSize = Find<ComboBox>("GridSize");
+                    gridSize.SelectedIndex = Array.IndexOf(Get<int[]>("_divs"), 16);
+                    field.Focus();
+                    Send(Key.A, primary);
+                    Send(Key.C, primary);
+                    Call("Seek", 1.25d, true);
+                    Send(Key.V, primary);
+                    Assert(pasted.Selected.Count == 3 && pasted.CursorSeconds == 1.375d, "advance after the final chord's onset");
+                    Send(Key.V, primary);
+                    Assert(pasted.Document.Difficulties[0].Notes.Count == 9 &&
+                        pasted.Document.Difficulties[0].Notes[6].Beat == new Beat(1, 1) &&
+                        pasted.CursorSeconds == 1.5d, "repeat paste after tempo change");
+                    Send(Key.Z, primary);
+                    Assert(pasted.CursorSeconds == 1.375d && pasted.Document.Difficulties[0].Notes.Count == 6, "undo paste and cursor");
+                    Send(Key.Z, primary | KeyModifiers.Shift);
+                    Assert(pasted.CursorSeconds == 1.5d, "redo paste and cursor");
+                    gridSize.SelectedIndex = Array.IndexOf(Get<int[]>("_divs"), 8);
+                    Send(Key.V, primary);
+                    Assert(pasted.CursorSeconds == 1.625d, "stop at first grid line after an off-grid note");
+                    foreach (var token in new[] { "1h[4:2]", "Ch[4:2]", "1-5[8:1]*-4[4:1]" })
+                    {
+                        // First paste begins at beat 1. Its two-beat tail crosses the BPM change at beat 2.
+                        var tails = new SimaiDocumentEditor(SimaiDocument.Parse($"&inote_5=(120){{16}}{token},3,,,,,,,(240),E"));
+                        Call("ResetSong", tails, null, "跨变速长音符", null, null);
+                        gridSize.SelectedIndex = Array.IndexOf(Get<int[]>("_divs"), 16);
+                        field.Focus();
+                        Send(Key.A, primary);
+                        Send(Key.C, primary);
+                        Call("Seek", .5d, true);
+                        Send(Key.V, primary);
+                        Assert(tails.CursorSeconds == 1.5625d, $"next grid after {token} tail across BPM change");
+                        Send(Key.V, primary);
+                        var notes = tails.Document.Difficulties[0].Notes;
+                        Assert(notes.Count == 6 && notes[4].TimeSeconds == 1.5625m && notes[4].TimeSeconds > notes[2].EndSeconds,
+                            $"no overlap on repeated paste of {token}");
+                        Send(Key.Z, primary);
+                        Send(Key.Z, primary);
+                    }
+                    Console.WriteLine("Repeated paste, grid change and playhead history OK");
                     w.Close();
                     Environment.ExitCode = 0;
                     return;
