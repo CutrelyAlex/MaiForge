@@ -240,10 +240,12 @@ internal sealed class Scene(SimaiDifficulty chart)
             : index.Buckets.GetValueOrDefault((int)Math.Floor(time));
     }
     public TempoMarker[] TempoMarkers { get; } = TempoMarker.Build(chart.Tempo);
+    public AlphaScore? Score { get; } = chart.MajdataAlpha && chart.Events.Any(e =>
+        e.Name is "COMBODISPLAY" or "SHOWJUDGEINFO" or "SHOWJUDGETEXT" or "SHOWCOMBOINFO") ? new(chart) : null;
     public Impact[] Impacts { get; } = Impact.Build(chart);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
     private readonly double _end = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
-    public double End => Alpha == null ? _end : Math.Max(_end, Math.Max(Alpha.NoiseEnd,
+    public double End => Alpha == null ? _end : Math.Max(_end, Math.Max(Math.Max(Alpha.NoiseEnd, Alpha.VisualEnd),
         Chart.Events.Count == 0 ? 0 : (double)Chart.Events[^1].Seconds));
     // Preserve source order even for staggered notes. Discard only prefixes
     // that have completely ended and suffixes that have yet to start.

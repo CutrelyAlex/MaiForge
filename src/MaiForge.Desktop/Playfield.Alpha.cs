@@ -11,9 +11,38 @@ internal static partial class Playfield
         if (frame is not { } effect) return;
         float scale = display.FieldScale(width, height, true);
         if (scale <= 0) return;
-        canvas.Translate(effect.X * width / scale, -effect.Y * height / scale);
-        canvas.Scale(effect.Scale);
-        if (rotate) canvas.RotateDegrees(-effect.Rotation);
+        var matrix = Camera(effect, width / scale, height / scale, rotate);
+        canvas.Concat(in matrix);
+    }
+
+    internal static SKMatrix Camera(AlphaFrame effect, float width, float height, bool rotate)
+    {
+        SKMatrix matrix = SKMatrix.CreateTranslation(effect.X * width, -effect.Y * height)
+            .PreConcat(SKMatrix.CreateScale(effect.Scale, effect.Scale));
+        if (rotate) matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(-effect.Rotation));
+        if (rotate && effect.Flip is { } angle) matrix = Reflection(angle).PreConcat(matrix);
+        if (effect.FullFlip is { } full) matrix = Reflection(full).PreConcat(matrix);
+        return matrix;
+    }
+
+    private static SKMatrix Reflection(float angle) => SKMatrix.CreateRotationDegrees(-2 * angle)
+        .PreConcat(SKMatrix.CreateScale(1, -1));
+
+    private static void DrawTransformedPv(SKCanvas canvas, float width, float height, SKBitmap? background, AlphaFrame effect)
+    {
+        canvas.DrawRect(0, 0, width, height, BackdropPaint);
+        canvas.Save();
+        canvas.Translate(width * .5f, height * .5f);
+        if (effect.FullFlip is { } angle)
+        {
+            var matrix = Reflection(angle);
+            canvas.Concat(in matrix);
+        }
+        canvas.Translate(effect.PvX * width, -effect.PvY * height);
+        canvas.RotateDegrees(-effect.PvRotation);
+        canvas.Translate(-width * .5f, -height * .5f);
+        DrawBackdrop(canvas, width, height, background);
+        canvas.Restore();
     }
 
     // Keep the dark centre and neutral highlights of the user's existing skin.

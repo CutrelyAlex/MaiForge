@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Ported from Jian04/MajdataViewAlpha v0.6.2 AlphaScreenEffects.shader and
+// AlphaExtraFilters.cginc. SkSL coordinates are top-left and expressed in pixels.
+uniform float2 dimensions;
+uniform float4 _TintColor;
+uniform float _EffectTime;
+float clamp01(float a) { return clamp(a, 0.0, 1.0); }
+float2 clamp01(float2 a) { return clamp(a, 0.0, 1.0); }
+float3 clamp01(float3 a) { return clamp(a, 0.0, 1.0); }
+float2 pixel(float2 uv) { return float2(uv.x, 1.0 - uv.y) * dimensions; }
+uniform shader _MainTex;
+float4 _MainTexAt(float2 uv) { return _MainTex.eval(pixel(uv)); }
+uniform shader _HistoryTex;
+float4 _HistoryTexAt(float2 uv) { return _HistoryTex.eval(pixel(uv)); }
+uniform shader _HistoryTex2;
+float4 _HistoryTex2At(float2 uv) { return _HistoryTex2.eval(pixel(uv)); }
+uniform shader _HistoryTex3;
+float4 _HistoryTex3At(float2 uv) { return _HistoryTex3.eval(pixel(uv)); }
+uniform shader _AlphaGlassMap;
+float4 _AlphaGlassMapAt(float2 uv) { return _AlphaGlassMap.eval(pixel(uv)); }
+float2 ExtraFilterUV(float2 uv, out float shardVisible, out float shardLight, out float4 shardOptics)
+{
+    float aspect = abs(dimensions.x / dimensions.y);
+    shardVisible = 1; shardLight = 0;
+    shardOptics = float4(0);
+    float2 p = uv - .5;
+    p.x *= aspect;
+    if (abs(_LensDistort) > .0001)
+        p /= max(.35, 1.0 + _LensDistort * .9 * dot(p, p));
+    if (_Ripple > .0001)
+    {
+        float radius = length(p);
+        float extent = length(float2(aspect, 1.0)) * .5;
+        float cycle = fract(_RipplePhase * .72);
+        float front = mix(-.10, extent + .10, cycle);
+        float band = (radius - front) / .105;
+        float envelope = clamp01(1 - abs(band));
+        float displacement = sin(band * 6.2831853) * envelope * envelope;
+        // Gentle in-plane displacement only. The wave has completely left
+        // the screen before it wraps, so a held effect has no visible jump.
+        p += p / max(.0001, radius) * displacement * _Ripple *
+            smoothstep(0,.13,radius) * .017;
+    }
+    if (_Kaleidoscope > .0001)
+    {
+        float angle = atan(p.y, p.x) - _KaleidoscopeAngle;
+        const float sector = 1.047197551;
+        float folded = abs(fract((angle + sector * .5) / sector) - .5) * sector;
+        float2 kaleido = float2(cos(folded + _KaleidoscopeAngle), sin(folded + _KaleidoscopeAngle)) * length(p);
+        p = mix(p, kaleido, _Kaleidoscope);
+    }
+    if (_Shatter > .0001)
+    {
+        float4 glass = _AlphaGlassMapAt(float2(p.x/aspect,p.y) + .5);
+        if (glass.a > 0)
+        {
+            float2 surface = float2(p.x/aspect,p.y) + .5;
+            float2 bend = glass.xy-surface;
+            shardOptics = float4(clamp01(1-glass.xy+bend*6),glass.b,length(bend));
+            p = (glass.xy - .5) * float2(aspect,1);
+            shardVisible = glass.a;
+            shardLight = pow(glass.b,3)*.6;
+        }
+        else
+        {
+            shardVisible = 0;
+        }
+        shardLight += exp((-length(p)*31 - max(0,_ShatterPhase)*57)*0.69314718) * _Shatter*.16;
+    }
+    p.x /= aspect;
+    uv = p + .5;
+    if (_Split > .0001)
+    {
+        float band = floor(uv.y * 8.0);
+        uv.x += (mod(band, 2.0) * 2.0 - 1.0) * _Split * .065;
+    }
+    if (_Pixelate > .0001)
+    {
+        float2 block = abs((1.0 / dimensions)) * (1.0 + _Pixelate * _Pixelate * 19.0);
+        uv = (floor(uv / block) + .5) * block;
+    }
+    return uv;
+}
+float3 ExtraGlassSample(float2 uv, float3 color, float4 optics)
+{
+    if (optics.z > .0001)
+    {
+        float3 reflection = _MainTexAt(optics.xy).rgb;
+        // Front/back reflections are separated by the pane's optical thickness.
+        float2 separation = (optics.xy-.5)*min(.012,optics.w*.18);
+        reflection = reflection*.72 + _MainTexAt(clamp01(optics.xy+separation)).rgb*.28;
+        color = mix(color,reflection,optics.z);
+    }
+    return color;
+}
+float3 ExtraFilterSample(float2 uv, float3 color)
+{
+    if (_RadialBlur > .0001)
+    {
+        float3 radial = float3(0);
+        for (int i = 0; i < 12; i++)
+            radial += _MainTexAt(clamp01(.5 + (uv - .5) * (1.0 - _RadialBlur * .2 * float(i) / 11.0))).rgb;
+        color = mix(color, radial / 12.0, _RadialBlur);
+    }
+    if (_Bloom > .0001)
+    {
+        float3 glow = float3(0);
+        for (int i = 0; i < 16; i++)
+        {
+            float angle = (mod(float(i), 8.0)) * .785398163;
+            float radius = i < 8 ? 4.0 : 10.0;
+            float2 offset = float2(cos(angle), sin(angle)) * abs((1.0 / dimensions)) * radius;
+            float3 sampleColor = _MainTexAt(clamp01(uv + offset)).rgb;
+            glow += max(float3(0), sampleColor - .55);
+        }
+        color += glow / 16.0 * _Bloom * 1.4;
+    }
+    return color;
+}
+float3 ExtraFilterColor(float3 color, float shardVisible, float shardLight)
+{
+    if (_Posterize > .0001)
+    {
+        float levels = max(2.0, floor(mix(64.0, 3.0, _Posterize)));
+        color = floor(clamp01(color) * levels + .5) / levels;
+    }
+    if (_Invert > .0001) color = mix(color, 1.0 - color, _Invert);
+    return color * shardVisible + shardLight * float3(.80, .91, 1);
+}
+half4 main(float2 xy)
+{
+    float2 rawUv = float2(xy.x, dimensions.y - xy.y) / dimensions;
+    float2 uv = rawUv;
+    // Camera shift/shake: dx > 0 moves screen content right
+    uv -= float2(_OffsetX, _OffsetY);
+
+    // TV-style horizontal interference: each moving row gets its
+    // own horizontal displacement instead of full-screen grain.
+    float rowNoise = 0.5;
+    float rowGate = 0.0;
+
+    if (_TVNoise > 0.0001)
+    {
+        float movingRow = floor(fract(uv.y + _EffectTime * 0.32) * 120.0);
+        rowNoise = fract(sin(dot(float2(movingRow, floor(_EffectTime * 24.0)),
+            float2(12.9898, 78.233))) * 43758.5453);
+        rowGate = step(0.72, rowNoise);
+        uv.x += (rowNoise - 0.5) * rowGate * _TVNoise * 0.045;
+    }
+
+    if (_Glitch > 0.0001)
+    {
+        float glitchBand = step(0.72,
+            fract(floor(uv.y * 42.0) * 0.173 + _EffectTime * 5.0));
+        uv.x += (sin(uv.y * 91.0 + _EffectTime * 37.0) * 0.012 +
+            sin(_EffectTime * 71.0) * 0.006) * glitchBand * _Glitch;
+    }
+
+    float shardVisible, shardLight;
+    float4 shardOptics;
+    uv = ExtraFilterUV(uv, shardVisible, shardLight, shardOptics);
+    float insideFrame =
+        step(0.0, uv.x) * step(uv.x, 1.0) *
+        step(0.0, uv.y) * step(uv.y, 1.0);
+    uv = clamp01(uv);
+    float4 center = _MainTexAt(uv);
+    float4 color = center;
+
+    if (_Blur > 0.0001)
+    {
+        float2 stepUv = (1.0 / dimensions) * min(_Blur, 8.0);
+        float4 blurred = center * 0.227027;
+        blurred += _MainTexAt(uv + float2(stepUv.x, 0)) * 0.1945946;
+        blurred += _MainTexAt(uv - float2(stepUv.x, 0)) * 0.1945946;
+        blurred += _MainTexAt(uv + float2(0, stepUv.y)) * 0.1945946;
+        blurred += _MainTexAt(uv - float2(0, stepUv.y)) * 0.1945946;
+        color = mix(center, blurred, clamp01(_Blur));
+    }
+
+    if (_Trail > 0.0001)
+    {
+        float3 trailColor = _HistoryTexAt(uv).rgb;
+        float3 trailColor2 = _HistoryTex2At(uv).rgb;
+        float3 trailColor3 = _HistoryTex3At(uv).rgb;
+        float currentLight = dot(center.rgb, float3(0.2126, 0.7152, 0.0722));
+        float historyLight = dot(trailColor, float3(0.2126, 0.7152, 0.0722));
+        float motionDifference = length(center.rgb - trailColor);
+        float historyChroma = max(trailColor.r, max(trailColor.g, trailColor.b)) -
+            min(trailColor.r, min(trailColor.g, trailColor.b));
+        float trailMask = clamp01(motionDifference * 2.2 - 0.1) *
+            clamp01((historyLight - 0.18) * 2.4 + historyChroma * 1.5);
+        color.rgb = mix(color.rgb, trailColor,
+            trailMask * clamp01(_Trail) * 0.98);
+
+        float trailDiff2 = length(center.rgb - trailColor2);
+        float trailDiff3 = length(center.rgb - trailColor3);
+        float trailLum2 = dot(trailColor2, float3(0.2126, 0.7152, 0.0722));
+        float trailLum3 = dot(trailColor3, float3(0.2126, 0.7152, 0.0722));
+        float trailMask2 = clamp01((trailLum2 - currentLight) * 7.0 +
+            trailDiff2 * 1.5 - 0.14);
+        float trailMask3 = clamp01((trailLum3 - currentLight) * 6.0 +
+            trailDiff3 * 1.3 - 0.16);
+        color.rgb = mix(color.rgb, trailColor2,
+            trailMask2 * clamp01(_Trail) * 0.78);
+        color.rgb = mix(color.rgb, trailColor3,
+            trailMask3 * clamp01(_Trail) * 0.55);
+    }
+
+    // RGB split: separate bright moving edges into colored ghosts.
+    // Sampling filters run before color grading so they cannot restore
+    // raw RGB over Saturation, Brightness or Contrast.
+    color.rgb = ExtraFilterSample(uv, color.rgb);
+    color.rgb = ExtraGlassSample(uv,color.rgb,shardOptics);
+
+    if (_Neon > 0.0001)
+    {
+        float2 rgbOffset = (1.0 / dimensions) *
+            (6.0 + min(_Neon, 3.0) * 10.0);
+        float3 leftSample = _MainTexAt(uv - rgbOffset).rgb;
+        float3 rightSample = _MainTexAt(uv + rgbOffset).rgb;
+        float3 downSample = _MainTexAt(uv + float2(rgbOffset.x * 0.25, -rgbOffset.y * 0.75)).rgb;
+
+        float leftLum = dot(leftSample, float3(0.2126, 0.7152, 0.0722));
+        float rightLum = dot(rightSample, float3(0.2126, 0.7152, 0.0722));
+        float downLum = dot(downSample, float3(0.2126, 0.7152, 0.0722));
+        float centerLum = dot(center.rgb, float3(0.2126, 0.7152, 0.0722));
+        float leftChroma = max(leftSample.r, max(leftSample.g, leftSample.b)) -
+            min(leftSample.r, min(leftSample.g, leftSample.b));
+        float rightChroma = max(rightSample.r, max(rightSample.g, rightSample.b)) -
+            min(rightSample.r, min(rightSample.g, rightSample.b));
+        float downChroma = max(downSample.r, max(downSample.g, downSample.b)) -
+            min(downSample.r, min(downSample.g, downSample.b));
+
+        float leftEdge = clamp01(length(leftSample - center.rgb) * 3.5);
+        float rightEdge = clamp01(length(rightSample - center.rgb) * 3.5);
+        float downEdge = clamp01(length(downSample - center.rgb) * 3.5);
+        float leftMask = leftEdge * clamp01((leftLum - centerLum) * 5.0) *
+            clamp01((leftLum - 0.2) * 3.0 + leftChroma);
+        float rightMask = rightEdge * clamp01((rightLum - centerLum) * 5.0) *
+            clamp01((rightLum - 0.2) * 3.0 + rightChroma);
+        float downMask = downEdge * clamp01((downLum - centerLum) * 5.0) *
+            clamp01((downLum - 0.2) * 3.0 + downChroma);
+        float3 rgbGhost =
+            float3(leftLum, 0.0, 0.0) * leftMask +
+            float3(0.0, downLum, 0.0) * downMask +
+            float3(0.0, 0.0, rightLum) * rightMask;
+
+        float splitAmount = clamp01(_Neon);
+        color.rgb = max(color.rgb *
+            (1.0 - max(leftMask, max(rightMask, downMask)) *
+            splitAmount * 0.25), rgbGhost * splitAmount * 1.25);
+    }
+
+    if (_Rainbow > 0.0001)
+    {
+        float angle = atan(uv.y - 0.5, uv.x - 0.5) / 6.2831853 + 0.5;
+        float hue = fract(angle + _EffectTime * 0.18);
+        float3 rainbow = clamp01(abs(fract(hue +
+            float3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0);
+        rainbow = rainbow * rainbow * (3.0 - 2.0 * rainbow);
+        color.rgb = mix(color.rgb,
+            color.rgb * (rainbow * 1.35 + 0.25), clamp01(_Rainbow));
+    }
+
+    float gray = dot(color.rgb, float3(0.2125, 0.7154, 0.0721));
+    color.rgb = mix(color.rgb, gray.xxx, clamp01(_Saturation));
+    color.rgb *= 1.0 + max(0.0, _Brightness);
+    color.rgb = mix(color.rgb, (color.rgb - 0.5) * (1.0 + max(0.0, _Contrast)) + 0.5,
+        clamp01(_Contrast));
+
+    if (_TVNoise > 0.0001)
+    {
+        float movingY = fract(rawUv.y + _EffectTime * 0.32);
+        float horizontalLine = pow(clamp01(0.5 + 0.5 *
+            sin(movingY * 760.0)), 12.0);
+        float bandFlicker = (rowNoise - 0.5) * rowGate;
+        color.rgb += bandFlicker * _TVNoise * 0.22;
+        color.rgb *= 1.0 - horizontalLine * _TVNoise * 0.38;
+    }
+
+    color.rgb = ExtraFilterColor(color.rgb, shardVisible, shardLight);
+    // Circular iris. Vignette only changes the visible radius;
+    // Zoom remains the separate rectangular scaling effect.
+
+    if (_Vignette > 0.0001)
+    {
+        float aspect = abs(dimensions.x / dimensions.y);
+        float2 circleUv = rawUv - 0.5;
+        circleUv.x *= aspect;
+        float irisRadius = mix(0.72, 0.0, clamp01(_Vignette));
+        float irisMask = 1.0 - smoothstep(irisRadius - 0.025, irisRadius,
+            length(circleUv));
+        if (_VignetteGradient > 0.5)
+        {
+            // Preserve the circular opening; fade outward instead of cutting it off.
+            irisMask = 1.0 - smoothstep(irisRadius, irisRadius + 0.18, length(circleUv));
+            irisMask *= 1.0 - smoothstep(0.95, 1.0, clamp01(_Vignette));
+        }
+        color.rgb *= irisMask;
+    }
+    // Rotate the overall hue
+
+    if (abs(_Hue) > 0.0001)
+    {
+        const float3 hueAxis = float3(0.57735, 0.57735, 0.57735);
+        float cosH = cos(_Hue);
+        float sinH = sin(_Hue);
+        color.rgb = color.rgb * cosH + cross(hueAxis, color.rgb) * sinH +
+            hueAxis * dot(hueAxis, color.rgb) * (1.0 - cosH);
+    }
+    color.rgb = _Flash >= 0.0
+        ? mix(color.rgb, float3(1.0, 1.0, 1.0), clamp01(_Flash))
+        : mix(color.rgb, float3(0.0, 0.0, 0.0), clamp01(-_Flash));
+    // Color tint (TINT): generalized FLASH effect supporting any color
+    color.rgb = mix(color.rgb, _TintColor.rgb, clamp01(_TintColor.a));
+
+    color.rgb *= insideFrame;
+    return half4(clamp(color.rgb, 0.0, 1.0), 1);
+}

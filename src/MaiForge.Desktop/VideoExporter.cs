@@ -50,8 +50,8 @@ internal static partial class VideoExporter
         }
         string codec = gif || passes == 2 || options.Encoder == ExportEncoder.Software
             ? "libx264" : await Probe(tool, options, token);
-        var gpu = codec == "h264_nvenc" && scene != null ? CudaComposition.Plan(video, options, timeline) : null;
-        if (scene != null && VideoCache.Eligible(options))
+        var gpu = codec == "h264_nvenc" && scene != null && scene.Alpha?.TransformsBackground != true ? CudaComposition.Plan(video, options, timeline) : null;
+        if (scene != null && scene.Alpha == null && VideoCache.Eligible(options))
         {
             try
             {
@@ -213,8 +213,7 @@ internal static partial class VideoExporter
         renderer.Draw(image.Ink, width, height, card, time, art.Background,
             card.Layout.Transparent && options.Kind == ExportKind.Png ? null : () =>
             {
-                Playfield.DrawBase(image.Ink, width, height, display, backdrop, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time));
-                Playfield.DrawNotes(image.Ink, width, height, scene, time, display, art);
+                Playfield.Compose(image.Ink, width, height, scene, time, display, art, backdrop);
             });
         token.ThrowIfCancellationRequested();
         using var source = SKImage.FromBitmap(image.Bitmap);
@@ -349,8 +348,7 @@ internal static partial class VideoExporter
                 renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
                     showPv ? introPv : null, () =>
                     {
-                        Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame, effect: scene?.Alpha?.Frame(range.Start + options.Intro));
-                        Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
+                        Playfield.Compose(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art, null);
                     });
             }
             else if (lead.Duration > 0 && time < main - .000001 && scene != null)
@@ -372,8 +370,12 @@ internal static partial class VideoExporter
                     if (animatedBoard)
                     {
                         if (transparent) frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
-                        Playfield.DrawBase(frame.Ink, width, height, display, ready || transparent ? null : art.Background,
-                            videoReady: ready || transparent, frame: art.BoardFrame, effect: scene!.Alpha!.Frame(time));
+                        var pose = scene!.Alpha!.Frame(time);
+                        bool transform = pose.PvRotation != 0 || pose.PvX != 0 || pose.PvY != 0 || pose.FullFlip != null;
+                        bool copy = ready && (transform || ScreenFilters.At(scene.Alpha, time) != null);
+                        using var source = copy ? frame.Bitmap.Copy() : null;
+                        Playfield.Compose(frame.Ink, width, height, scene, time, display, art,
+                            ready || transparent ? source : art.Background, videoReady: (ready || transparent) && !copy);
                     }
                     else if (transparent)
                     {
@@ -393,7 +395,7 @@ internal static partial class VideoExporter
                     else if (ready) frame.Ink.C.DrawBitmap(board!.Bitmap, 0, 0);
                     else Playfield.DrawBase(frame.Ink, width, height, display, art.Background, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time));
 
-                    if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                    if (!animatedBoard && scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
                     // The cover renderer owns mutable font and paint objects.
                     if (options.Overlay && card != null)
                         lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);

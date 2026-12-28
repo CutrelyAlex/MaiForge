@@ -59,9 +59,10 @@ public sealed partial class AlphaTimeline
                 if (!AddCaption(e)) missing.Add("TEXT (font)");
                 continue;
             }
-            if (e.Name is "ROTATE" or "MOVE" or "ZOOM")
+            if (AlphaCommandGrammar.TryFind(e.Name, out var info) && info!.kind is AlphaCommandKind.Effect or AlphaCommandKind.Display)
             {
-                if (!AddEffect(e)) missing.Add(e.Name);
+                if (info.kind == AlphaCommandKind.Display) AddDisplay(e);
+                else AddEffect(e, info.Canonical.ToUpperInvariant());
                 continue;
             }
             if (e.Name is not ("BOUNCE" or "SV" or "HS" or "SPAWN" or "DESTROY" or "SPAWNMODE" or

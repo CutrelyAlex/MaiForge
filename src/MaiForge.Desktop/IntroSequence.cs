@@ -15,8 +15,7 @@ internal readonly record struct LeadIn(double Duration, bool Frozen)
     public void Draw(Ink ink, float w, float h, Scene scene, Display display, Artwork art,
         SKBitmap? background, double at, double remaining)
     {
-        Playfield.DrawBase(ink, w, h, display, background, fade: Frozen ? 0 : (float)Math.Min(1, remaining), frame: art.BoardFrame, effect: scene.Alpha?.Frame(at));
-        Playfield.DrawNotes(ink, w, h, scene, at, display, art);
+        Playfield.Compose(ink, w, h, scene, at, display, art, background, fade: Frozen ? 0 : (float)Math.Min(1, remaining));
     }
 
     public void DrawFreezeIndicator(Ink ink, float w, float h)

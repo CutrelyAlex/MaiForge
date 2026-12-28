@@ -59,9 +59,8 @@ public sealed partial class MainWindow
         if (_scene.Alpha is { } alpha)
         {
             var pose = alpha.Frame(_seconds);
-            point -= new SKPoint(pose.X * w, -pose.Y * h);
-            point = SKMatrix.CreateRotationDegrees(pose.Rotation).MapPoint(point);
-            scale *= pose.Scale;
+            if (Playfield.Camera(pose, frame.Width, frame.Height, true).TryInvert(out var inverse))
+                point = inverse.MapPoint(point);
         }
         return new(point.X / scale, point.Y / scale);
     }

@@ -198,8 +198,22 @@ internal static partial class Playfield
             active = Notation.Key(focus);
             if (focus.Branches.Count > 0) target = focus.Branches[0].Segments[^1].Path[^1] - '0';
         }
-        DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target, frame: art.BoardFrame, effect: scene.Alpha?.Frame(seconds));
-        DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden, judgement);
+        Compose(d, width, height, scene, seconds, options, art, art.Video?.Current ?? art.Background,
+            active: active, target: target, selected: selected, hidden: hidden, judgement: judgement);
+    }
+
+    internal static void Compose(Ink d, float width, float height, Scene scene, double seconds, Display options,
+        Artwork art, SKBitmap? background, float fade = 0, int active = 0, int target = 0, ISet<string>? selected = null,
+        Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false)
+    {
+        void Render(Ink ink, double at)
+        {
+            DrawBase(ink, width, height, options, background, active, target, videoReady, fade, art.BoardFrame,
+                scene.Alpha?.Frame(at, options.Brightness / 100f));
+            DrawNotes(ink, width, height, scene, at, options, art, selected, hidden, judgement);
+        }
+        if (ScreenFilters.At(scene.Alpha, seconds) is { } filters) filters.Draw(d, width, height, Render);
+        else Render(d, seconds);
     }
 
     private static void Center(SKCanvas c, float width, float height, Display options, bool alpha)
@@ -213,9 +227,31 @@ internal static partial class Playfield
         int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null, AlphaFrame? effect = null)
     {
         var c = d.C;
-        if (!videoReady) DrawBackdrop(c, width, height, background);
+        if (!videoReady)
+        {
+            if (effect is { } pose && (pose.PvRotation != 0 || pose.PvX != 0 || pose.PvY != 0 || pose.FullFlip != null))
+                DrawTransformedPv(c, width, height, background, pose);
+            else DrawBackdrop(c, width, height, background);
+        }
         if (videoReady || background != null)
-            c.DrawRect(0, 0, width, height, d.Color(((uint)(255 * (100 - options.Brightness) / 100) << 24) | 0x101218));
+        {
+            float inner = effect?.Display.Inner ?? options.Brightness / 100f;
+            float outer = effect?.Display.Outer ?? options.Brightness / 100f;
+            if (inner == outer) Shade(outer);
+            else
+            {
+                using var circle = new SKPath();
+                circle.AddCircle(width / 2, height / 2, options.FieldScale(width, height, true) * 480);
+                c.Save(); c.ClipPath(circle, SKClipOperation.Intersect); Shade(inner); c.Restore();
+                c.Save(); c.ClipPath(circle, SKClipOperation.Difference); Shade(outer); c.Restore();
+            }
+            void Shade(float light)
+            {
+                if (light >= 1) return;
+                uint alpha = (uint)Math.Clamp((1 - light) * 255, 1, 255);
+                c.DrawRect(0, 0, width, height, d.Color((alpha << 24) | 0x101218));
+            }
+        }
         if (fade > 0)
         {
             var paint = d.Color(0x000000);
@@ -224,7 +260,19 @@ internal static partial class Playfield
         }
         Center(c, width, height, options, effect.HasValue);
         TransformFrame(c, width, height, options, effect, false);
-        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF);
+        var state = effect?.Display;
+        if (state?.Line is { } style)
+        {
+            var skin = style switch { 0 => BoardSkin.None, 3 => options.Layers.Skin, _ => BoardSkin.DotsAndRing };
+            options = options with { Zones = options.Zones || style == 2, Layers = options.Layers with { Skin = skin } };
+            if (style != 3) frame = null;
+        }
+        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF, state?.LineOpacity ?? 1);
+        if (state?.Expansion is { } amount && amount != 0)
+        {
+            c.RotateDegrees(22.5f * amount);
+            for (int k = 1; k <= 8; ++k) d.Ring(Key(k), 14, 0xFFFFFF);
+        }
         c.Restore();
     }
 
@@ -245,7 +293,9 @@ internal static partial class Playfield
         Artwork art, ISet<string>? selected = null, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null)
     {
         Center(d.C, width, height, options, scene.Alpha != null);
-        TransformFrame(d.C, width, height, options, scene.Alpha?.Frame(seconds), true);
+        var pose = scene.Alpha?.Frame(seconds);
+        if (scene.Score != null && pose is { } effect) scene.Score.Draw(d, effect.Display, seconds, scene.Impacts);
+        TransformFrame(d.C, width, height, options, pose, true);
         if (scene.Alpha is { HasNoise: true } noise) DrawNoise(d, noise, seconds, (float)options.TouchSpeed);
         Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
@@ -264,7 +314,7 @@ internal static partial class Playfield
         ink.C.DrawPath(path, ink.Color(color, radius * .17f));
     }
 
-    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line)
+    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line, float opacity)
     {
         var c = d.C;
         var layers = options.Layers;
@@ -296,7 +346,12 @@ internal static partial class Playfield
             for (int j = 0; j < 16; ++j)
                 for (int r = 25; r < 475; r += 21) d.Line(Polar(j * 22.5, r), Polar(j * 22.5, r + 8), 0x77949BB0, 2);
 
-        if (frame != null && layers.Skin != BoardSkin.None)
+        if (opacity > 0 && opacity < 1)
+        {
+            using var alphaPaint = new SKPaint { Color = SKColors.White.WithAlpha((byte)(opacity * 255)) };
+            c.SaveLayer(alphaPaint);
+        }
+        if (opacity > 0 && frame != null && layers.Skin != BoardSkin.None)
         {
             // Both MiaCode canvas sizes put the judgement line 480 px from the centre.
             float half = frame.Width == 1300 ? 650 : 540;
@@ -309,12 +364,12 @@ internal static partial class Playfield
                 c.DrawImage(frame, bounds, Linear, paint);
             }
         }
-        else if (layers.Skin == BoardSkin.DotsAndRing) d.Ring(default, 480, line, 6);
+        else if (opacity > 0 && layers.Skin == BoardSkin.DotsAndRing) d.Ring(default, 480, line, 6);
         for (int k = 1; k <= 8; k++)
         {
             bool on = k == active || k == target;
             var point = Key(k);
-            if (frame == null && layers.Skin is BoardSkin.DotsAndRing or BoardSkin.Dots)
+            if (opacity > 0 && frame == null && layers.Skin is BoardSkin.DotsAndRing or BoardSkin.Dots)
                 d.Ring(point, 14, line);
             if (on) d.Ring(point, 23, Ice, 4);
             if (layers.KeyNumbers)
@@ -324,5 +379,6 @@ internal static partial class Playfield
                 d.Label(k.ToString(), p, 35, on ? Ice : 0xF3F7FF);
             }
         }
+        if (opacity > 0 && opacity < 1) c.Restore();
     }
 }

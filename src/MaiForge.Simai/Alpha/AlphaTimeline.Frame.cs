@@ -7,7 +7,9 @@ using MaiForge.Core;
 namespace MaiForge.Simai.Alpha;
 
 public readonly record struct AlphaCaption(string Text, float X, float Y, int Size, uint Color, bool Center, string Font);
-public readonly record struct AlphaFrame(float Rotation, float X, float Y, float Scale, uint LineColor = 0xFFFFFF);
+public readonly record struct AlphaFrame(float Rotation, float X, float Y, float Scale, uint LineColor = 0xFFFFFF,
+    float? Flip = null, float? FullFlip = null, float PvRotation = 0, float PvX = 0, float PvY = 0,
+    AlphaDisplay Display = default);
 
 public sealed partial class AlphaTimeline
 {
@@ -45,10 +47,6 @@ public sealed partial class AlphaTimeline
 
     private sealed record Caption(double Time, double Duration, float Fade, int[]? Elements, AlphaCaption Value);
     private readonly SortedDictionary<int, List<Caption>> _captions = [];
-    private readonly Dictionary<string, List<Effect>> _effects = [];
-    private sealed record Effect(float Time, float Duration, float X, float Y, float FromX, float FromY,
-        bool State, float Attack, float Hold, float Release);
-
     private bool AddCaption(AlphaEvent e)
     {
         var args = AlphaArguments.Split(e.Value);
@@ -76,6 +74,7 @@ public sealed partial class AlphaTimeline
         if (!_captions.TryGetValue(index, out var list)) _captions.Add(index, list = []);
         list.Add(new((double)e.Seconds, duration, fade, typing ? StringInfo.ParseCombiningCharacters(text) : null,
             new(text, Number(Value("x")), Number(Value("y")), size, color, centered, font)));
+        VisualEnd = Math.Max(VisualEnd, (double)e.Seconds + Math.Max(duration, 0));
         return font is "" or "Default";
     }
 
@@ -108,66 +107,4 @@ public sealed partial class AlphaTimeline
         }
     }
 
-    private bool AddEffect(AlphaEvent e)
-    {
-        string[] args = AlphaArguments.Split(e.Value);
-        bool move = e.Name == "MOVE";
-        bool pv = false;
-        if (e.Name != "ZOOM" && args.Length > 1 && bool.TryParse(args[^1], out pv)) args = args[..^1];
-        if (!_effects.TryGetValue(e.Name, out var items)) _effects[e.Name] = items = [];
-        float at = (float)e.Seconds;
-        float Read(int i) => i < args.Length ? Number(args[i]) : 0;
-        float Seconds(int i) => i < args.Length ? (float)AlphaArguments.Seconds(args[i], e.Bpm) : 0;
-        if (bool.TryParse(args[0], out bool on))
-        {
-            var start = items.LastOrDefault(x => x.State);
-            var from = start == null ? default : Current(start, at);
-            items.Add(new(at, Seconds(on ? move ? 3 : 2 : 1), on ? Read(1) : 0, on && move ? Read(2) : 0,
-                from.X, from.Y, true, 0, 0, 0));
-        }
-        else if (args[0].Equals("Instant", StringComparison.OrdinalIgnoreCase))
-        {
-            var hold = Seconds(move ? 3 : 2);
-            items.Add(new(at, hold, Read(1), move ? Read(2) : 0, 0, 0, false, 0, hold, 0));
-        }
-        else if (args.Length == 2)
-            items.Add(new(at, Seconds(0), Read(1), 0, 0, 0, false, -1, 0, 0));
-        else
-            items.Add(new(at, Seconds(0) + Seconds(1) + Seconds(2), Read(3), move ? Read(4) : 0, 0, 0, false,
-                Seconds(0), Seconds(1), Seconds(2)));
-        return !pv;
-    }
-
-    private static (float X, float Y) Current(Effect e, float time)
-    {
-        float progress = e.Duration <= 0 ? 1 : Math.Clamp((time - e.Time) / e.Duration, 0, 1);
-        return (e.FromX + (e.X - e.FromX) * progress, e.FromY + (e.Y - e.FromY) * progress);
-    }
-
-    public AlphaFrame Frame(double seconds)
-    {
-        float now = (float)seconds;
-        (float X, float Y) Sample(string key)
-        {
-            if (!_effects.TryGetValue(key, out var items)) return default;
-            (float X, float Y) value = default;
-            Effect? state = null;
-            float max = 0;
-            foreach (var e in items)
-            {
-                if (e.Time > now) break;
-                if (e.State) { state = e; continue; }
-                float f = EffectEnvelope.Evaluate(now - e.Time, e.Duration, e.Attack, e.Hold, e.Release, true);
-                float amount = key == "MOVE" ? f : Math.Abs(e.X * f);
-                if (amount <= max) continue;
-                max = amount;
-                value = (e.X * f, e.Y * f);
-            }
-            if (state == null) return value;
-            var current = Current(state, now);
-            return key == "MOVE" || Math.Abs(current.X) > max ? current : value;
-        }
-        var move = Sample("MOVE");
-        return new(Sample("ROTATE").X, move.X, move.Y, Math.Clamp(1 + Sample("ZOOM").X, .1f, 8), LineAt(now));
-    }
 }

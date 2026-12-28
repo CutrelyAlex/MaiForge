@@ -217,6 +217,46 @@ public sealed class AlphaTests
     }
 
     [Fact]
+    public void ModernZoomUsesAnAbsoluteRatioAndCameraFlagsAreIndependent()
+    {
+        var timeline = new AlphaTimeline(Open("<ZOOM*(True,1.5,1)><MOVE*(True,0.2,0.3,1,True)>" +
+            "<FLIP*(True,0,True)>,<ZOOM*(Instant,0.2,0.1)><FLIP*(True,30,False)>,<ZOOM*(False,1)>1").Difficulties[0]);
+        Assert.Empty(timeline.Unrendered);
+        Assert.Equal(1.25f, timeline.Frame(.5 - .0001).Scale, 3);
+        Assert.Equal(.2f, timeline.Frame(.55).Scale, 4);
+        Assert.Equal(.1f, timeline.Frame(.5).PvX, 4);
+        Assert.Equal(.15f, timeline.Frame(.5).PvY, 4);
+        Assert.Equal(30f, timeline.Frame(.8).FullFlip);
+        Assert.Null(timeline.Frame(.8).Flip);
+        Assert.Equal(0f, timeline.Frame(.2).Flip);
+        Assert.Equal(1.25f, timeline.Frame(1.5).Scale, 4);
+    }
+
+    [Fact]
+    public void LongDisplayTransitionsDoNotExtendTheSong()
+    {
+        var t = new AlphaTimeline(Open("<COMBODISPLAY*(None,200000)><SHOWCOMBOINFO*(False,200000)>" +
+            "<JUDGELINE*(0,1)><TEXT*(\"test\",2)>1").Difficulties[0]);
+        Assert.Equal(2, t.VisualEnd);
+        Assert.Equal(.5f, t.Frame(.5).Display.LineOpacity, 4);
+        Assert.Equal(0, t.Frame(1.5).Display.LineOpacity);
+    }
+
+    [Fact]
+    public void DominantFlashAndBrightnessRecoverOnBackwardSeek()
+    {
+        var t = new AlphaTimeline(Open("<FLASH*(True,0.3)><INNERBRIGHTNESS*(0.9,1)>," +
+            "<FADE*(Instant,0.8,0.2)><OUTERBRIGHTNESS*(0.2)>,<INNERBRIGHTNESS*(Default,1)>1").Difficulties[0]);
+        Assert.Empty(t.Unrendered);
+        Assert.Equal(.3f, t.Filter("FLASH", .95).Value);
+        Assert.Equal(-.8f, t.Filter("FLASH", .6).Value);
+        Assert.Equal(.6f, t.Frame(.5, .3f).Display.Inner!.Value, 4);
+        Assert.Equal(.6f, t.Frame(1.5, .3f).Display.Inner!.Value, 4);
+        Assert.Null(t.Frame(.2).Display.Outer);
+        Assert.Equal(.2f, t.Frame(2).Display.Outer);
+    }
+
+    [Fact]
     public void InsertionMenuUsesValidPlayerGrammar()
     {
         var chart = Open("""

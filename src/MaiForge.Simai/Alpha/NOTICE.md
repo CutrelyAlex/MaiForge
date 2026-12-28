@@ -12,3 +12,5 @@ MaiForge 使用内置的 Simai 解析和 SkiaSharp 绘制。以上文件不需�
 `NoteExpression`、`NoteModifiers`、`SlidePathParser`、`SlideShapeResolver`、`SlideSyntaxValidator`、`SlideCodeParser`、`SlideCodeJudgment`、`TouchSlideDirection`、`TouchSlideSensorRoute`、`ParserMessageLocale`、`NoiseZoneTimeline`、`NoiseZoneGeometry`、`MineJudgment`、`AlphaCommandExamples`、`ChartTokens`。
 
 桌面端的 Alpha/SlideCodePathGeometry.cs 来自上述 MajdataViewAlpha 的 Assets/Scripts/Notes。AlphaPathGeometry、AlphaPathCurves、AlphaRouteSource 来自 [Jian04/MajdataPlayAlpha](https://github.com/Jian04/MajdataPlayAlpha/tree/0abc49c/Assets/Scripts/Alpha)，沿用 GPL-3.0，改用 System.Numerics 计算路径和坐标。
+
+桌面端的 Alpha/Screen.sksl、Alpha/ScreenFilters.cs、Alpha/AlphaGlass.cs、Playfield.Noise.cs 和本目录的 AlphaTimeline.* 参考或移植自上述 MajdataViewAlpha 的 AlphaScreenEffects.shader、AlphaExtraFilters.cginc、AlphaGlassMesh.cs、AlphaGlassMesh.shader、SimaiProcess、ScreenEffectController、DisplayTimelineController 及噪域相关实现。MaiForge 使用 Skia、分段索引和独立的谱面时钟，玻璃边缘和抖动采样采用近似实现。沿用 GPL-3.0。

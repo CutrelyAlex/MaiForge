@@ -10,7 +10,7 @@ internal static partial class VideoExporter
     internal static async Task PreRender(Scene scene, Display display, Artwork art, VideoTrack? video,
         ExportOptions options, ExportRange range, CancellationToken token, Ffmpeg tool)
     {
-        if (!VideoCache.Eligible(options) || !tool.Unchanged()) return;
+        if (scene.Alpha != null || !VideoCache.Eligible(options) || !tool.Unchanged()) return;
         var timeline = new ExportRange(range.Start - options.Intro - options.Lead.Duration, range.End);
         string codec = options.Encoder == ExportEncoder.Software ? "libx264" : await Probe(tool, options, token);
         var gpu = codec == "h264_nvenc" ? CudaComposition.Plan(video, options, timeline) : null;

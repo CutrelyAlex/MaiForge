@@ -40,8 +40,32 @@ internal partial class Program
         Directory.CreateDirectory("artifacts/ui-check");
         using var png = sheet.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes("artifacts/ui-check/alpha.png", png.ToArray());
+        CheckScreenFilters(art);
         CheckAlphaPackage().GetAwaiter().GetResult();
         Console.WriteLine("Alpha preview and export agree at 12 sample times. Nested ZIP and folder overwrite OK.");
+    }
+
+    private static void CheckScreenFilters(Artwork art)
+    {
+        using var target = new SKBitmap(512, 288);
+        using var canvas = new SKCanvas(target);
+        using var ink = new Ink(canvas);
+        foreach (var code in new[] { "<INVERT*(True,1)>", "<SHAKE*(True,1,20,45)><GLITCH*(True,0.8)><TVNOISE*(True,1)>",
+            "<VIGNETTE*(True,0.2)><HUE*(True,5)><TINT*(True,FF00AA,0.4)>",
+            "<NEON*(True,1)><GAUSSIAN*(True,2)><TRAIL*(True,0.4)><SHATTER*(True,0.5)>",
+            "<BLOOM*(True,0.4)><KALEIDOSCOPE*(True,45)><RADIALBLUR*(True,0.6)><RIPPLE*(True,0.3)>",
+            "<FLASH*(True,0.3)><SATURATION*(True,0.5)><BRIGHTNESS*(True,0.2)><CONTRAST*(True,0.5)><RAINBOW*(True,0.8)>",
+            "<PIXELATE*(True,0.3)><LENSDISTORT*(True,-0.1)><SPLIT*(True,0.8)><POSTERIZE*(True,0.5)>" })
+        {
+            var scene = new Scene(SimaiDocument.Parse("&inote_5=(120){4}" + code + "1,2,3,4,E", majdataAlpha: true).Difficulties.Single());
+            if (scene.Alpha!.Unrendered.Length != 0 || ScreenFilters.At(scene.Alpha, .4) == null) throw new Exception(code);
+            Playfield.Draw(ink, 512, 288, scene, .4, new Display(), art);
+            var pixels = target.Bytes;
+            if (code.StartsWith("<INVERT") && target.GetPixel(0, 0).Red < 225) throw new Exception("Expected inversion");
+            Playfield.Draw(ink, 512, 288, scene, 1.8, new Display(), art);
+            Playfield.Compose(ink, 512, 288, scene, .4, new Display(), art, null);
+            if (!pixels.SequenceEqual(target.Bytes)) throw new Exception("Seek mismatch: " + code);
+        }
     }
 
     private static async Task CheckAlphaPackage()

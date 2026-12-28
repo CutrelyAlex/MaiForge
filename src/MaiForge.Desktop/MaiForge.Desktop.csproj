@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MaiForge.Smoke" />
     <EmbeddedResource Include="Locales/*.json" WithCulture="false" LogicalName="MaiForge.Locales.%(Filename).json" />
+    <EmbeddedResource Include="Alpha/Screen.sksl" LogicalName="MaiForge.Alpha.Screen" />
     <EmbeddedResource Include="Brand/App.png" LogicalName="MaiForge.CoverPlaceholder.png" />
     <EmbeddedResource Include="Brand/MaiForge.svg" LogicalName="MaiForge.Anvil.svg" />
     <AvaloniaResource Include="Brand/Mark.png" />
