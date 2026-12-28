@@ -50,10 +50,33 @@ internal partial class Program
                     if (Path.HasExtension(caption.Font) && !art.AlphaFonts.ContainsKey(caption.Font))
                         failures.Add("Missing font " + caption.Font);
                 var busiest = chart.Events.GroupBy(e => (int)e.Seconds).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? 0;
+                byte[]? firstFrame = null;
                 foreach (double time in new[]{busiest+.25, 0, scene.End*.5, busiest+.25})
+                {
                     Playfield.Compose(ink, bitmap.Width, bitmap.Height, scene, time, new Display(), art, null);
+                    if (time != busiest + .25) continue;
+                    firstFrame ??= bitmap.Bytes;
+                    if (!firstFrame.SequenceEqual(bitmap.Bytes)) failures.Add($"Nondeterministic seek {file} {time}");
+                }
+                var editor = new SimaiDocumentEditor(doc);
+                var target = chart.Notes.Where(n => !n.Carrier && n.Kind is SimaiNoteKind.Tap or SimaiNoteKind.Touch)
+                    .OrderByDescending(n => n.Stream != 0).ThenBy(n => n.Token.Length).FirstOrDefault();
+                if (target != null)
+                {
+                    string token = AlphaNotation.ToggleHead(target.Token, 'm');
+                    editor.Retoken(target, token, "Mine");
+                    var saved = SimaiDocument.FromBytes(editor.Document.GetEncodedBytes(), majdataAlpha: true);
+                    var changed = saved.FindNote(target.Id);
+                    if (changed.Mine == target.Mine || changed.Stream != target.Stream || changed.TimeSeconds != target.TimeSeconds ||
+                        !editor.Undo() || !editor.Document.GetEncodedBytes().SequenceEqual(bytes) ||
+                        !editor.Redo() || editor.Document.Text != saved.Text)
+                        failures.Add($"Undo/reopen mismatch {file}");
+                }
+                var cue = ChartEdit.InsertAlpha(doc, chart, default, "<ROTATE*(True,15,4:1)>");
+                if (cue.Document.Difficulties.Single(d => d.Id == chart.Id).Events.Count != chart.Events.Count + 1)
+                    failures.Add($"Event insertion {file}");
                 Console.WriteLine($"{Path.GetFileName(root)} {chart.Id} notes={chart.Notes.Count} cues={chart.Events.Count} steps={count} " +
-                    $"images={art.AlphaImages.Count} fonts={art.AlphaFonts.Count} clips={plan.Clips.Length} missing={issues.Length} editErrors={failures.Count - before}");
+                    $"editStream={target?.Stream} images={art.AlphaImages.Count} fonts={art.AlphaFonts.Count} clips={plan.Clips.Length} missing={issues.Length} editErrors={failures.Count - before}");
             }
         }
         if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures.Distinct().Take(8)));
@@ -289,6 +312,12 @@ internal partial class Program
             var output = Path.Combine(root, "folder");
             Directory.CreateDirectory(Path.Combine(output, "art"));
             File.WriteAllText(Path.Combine(output, "art", "a.png"), "old");
+            try
+            {
+                ChartPackage.AdxMetadata(doc);
+                throw new Exception("ADX must not silently discard AlphaSimai data");
+            }
+            catch (SimaiParseException) { }
             foreach (var kind in new[] { ExportKind.Folder, ExportKind.Zip })
             {
                 var target = kind == ExportKind.Folder ? output : Path.Combine(root, "song.zip");

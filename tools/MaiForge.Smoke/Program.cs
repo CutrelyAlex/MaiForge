@@ -236,6 +236,7 @@ internal partial class Program
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
+        if (args is ["--alpha-audit", var snapshot]) { CheckAlphaAudit(snapshot); return; }
         if (args is ["--alpha-community", .. var inputs]) { CheckCommunity(inputs); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
         bool alphaUi = args is ["--alpha-ui"];
