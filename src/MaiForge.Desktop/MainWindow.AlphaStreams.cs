@@ -76,7 +76,8 @@ public sealed partial class MainWindow
     private void CheckStream(int stream, Beat at)
     {
         if (CanWrite(stream, at)) return;
-        if (stream < 0 || stream >= _streamStarts.Length) throw new ArgumentException(Tr("请检查谱面。"));
+        if (stream < 0 || stream >= _streamStarts.Length)
+            throw new ArgumentException(LocalizedAlpha("目标流已移除，请重新选择音符流。", "Target stream removed. Choose another stream.", "対象のストリームが削除されました。選び直してください。"));
         if (stream == _alphaStream && _streamPicker?.IsOpen != true) OpenWriteStreams(at);
         throw new ArgumentException($"{Clock(At(at))}  ·  {Tr("目标位置早于叠加流起点。")}  {StreamCaption(stream)}");
     }

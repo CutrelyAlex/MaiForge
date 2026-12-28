@@ -172,7 +172,7 @@ public sealed partial class MainWindow
             string route = p.Data.Start + " → " + (p.Data.Via == "" ? "" : p.Data.Via + " → ") + p.Data.End;
             string time = p.Data.Duration == "" ? LocalizedAlpha("共用","Shared","共通") :
                 Num(Math.Round(model.Timing(j).Duration.Seconds * bpm / 60, 3)) + BeatUnit;
-            string shape = p.Data.Shape == "SC" ? "Code" : p.Data.Shape is ">" or "<" && p.Data.Start == p.Data.End
+            string shape = p.Data.Shape is ">" or "<" && p.Data.Start == p.Data.End
                 ? LocalizedAlpha("整圈","Loop","一周") : ShapeTitle(p.Data.Shape).Split(' ')[0];
             var row = SmallButton("", () => SelectPart(id));
             row.Content = PartRow(p.Data, (j+1).ToString("00"), BranchLetter(p.Branch), shape, route, time);
