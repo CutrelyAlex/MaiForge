@@ -202,9 +202,11 @@ public sealed partial class MainWindow
         bool detached = _floating.TryGetValue(Pane.Tools, out var host);
         double width = detached ? host!.Bounds.Width : WindowTools ? Bounds.Width : PlayfieldPane.Bounds.Width;
         double height = detached ? host!.Bounds.Height : Workspace.Bounds.Height;
-        double size = horizontal ? Math.Clamp(Math.Floor((width - 60) / 11), 26, 36) : 34;
-        double buttonHeight = horizontal ? 29 : Math.Clamp(Math.Floor((height - 49) / 11), 23, 32);
+        int count = 11 + (_alphaRail.IsVisible ? _alphaRail.Children.Count : 0);
+        double size = horizontal ? Math.Clamp(Math.Floor((width - 60) / count), 26, 36) : 34;
+        double buttonHeight = horizontal ? 29 : Math.Clamp(Math.Floor((height - 49) / count), 23, 32);
         foreach (var button in _buttons) { button.Width = size; button.Height = buttonHeight; }
+        foreach (var button in _alphaRail.Children) { button.Width = size; button.Height = buttonHeight; }
         BreakLock.Width = ExLock.Width = size;
         BreakLock.Height = ExLock.Height = buttonHeight;
         double pad = BoardTools && !detached ? (width < 350 ? 60 : 46) : 0;

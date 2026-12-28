@@ -69,7 +69,11 @@ public sealed partial class MainWindow
     };
     private void RefreshAlphaTools()
     {
-        _alphaRail.IsVisible = Doc.MajdataAlpha;
+        if (_alphaRail.IsVisible != Doc.MajdataAlpha)
+        {
+            _alphaRail.IsVisible = Doc.MajdataAlpha;
+            FitTools();
+        }
         if (!_alphaRail.IsVisible)
         {
             _alphaSelection = null;

@@ -237,11 +237,16 @@ internal partial class Program
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
-        CheckAnalysis();
-        CheckFrameRanges();
-        var demo = SimaiDocument.FromBytes(File.ReadAllBytes(
-            Path.Combine(Path.GetDirectoryName(LocalMedia.PracticeChart)!, "无理谱", "maidata.txt")));
-        CheckDemo(MuriAnalysis.Run(new Scene(demo.Difficulties.Single()), true, true, limits: new StudioSettings().Reach).Issues);
+        bool alphaUi = args is ["--alpha-ui"];
+        SimaiDocument demo = null!;
+        if (!alphaUi)
+        {
+            CheckAnalysis();
+            CheckFrameRanges();
+            demo = SimaiDocument.FromBytes(File.ReadAllBytes(
+                Path.Combine(Path.GetDirectoryName(LocalMedia.PracticeChart)!, "无理谱", "maidata.txt")));
+            CheckDemo(MuriAnalysis.Run(new Scene(demo.Difficulties.Single()), true, true, limits: new StudioSettings().Reach).Issues);
+        }
         if (args is ["--bench-frames", var chartPath])
         {
             BenchmarkFrames(chartPath);
@@ -264,7 +269,7 @@ internal partial class Program
             }
             return;
         }
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(alphaUi ? 30 : 150));
         Environment.ExitCode = 1;
         Dispatcher.UIThread.Post(async () =>
         {
@@ -321,6 +326,56 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (alphaUi)
+                {
+                    const string basic = "&title=Simai\n&inote_5=(120){4}1,2,3,E";
+                    const string sample = "&title=MajdataAlpha\n&inote_5=(120){4}1,2h[4:1],<COLOR*AA22FF>1d,2m,1Q8K5[8:1],1~[5-7[8:1]]," +
+                        "<TEXT*(\"Test\",2)><ROTATE*(True,45,4:1)>XC[4:1]/1,<INVERT*(True,1)>2,E";
+                    var alphaDoc = SimaiDocument.Parse(sample, majdataAlpha:true);
+                    var alphaChart = alphaDoc.Difficulties.Single();
+                    var rail = Get<StackPanel>("_alphaRail");
+                    var rows = Get<List<int>>("_rows");
+                    void CheckLanes(bool alpha)
+                    {
+                        if (Find<Button>("AlphaTools").IsVisible != alpha || rail.IsVisible != alpha ||
+                            Enumerable.Range(16, 9).Any(i => rows.Contains(i) != alpha))
+                            throw new Exception("Wrong mode, lanes = " + string.Join(",", rows));
+                        if (!alpha) return;
+                        foreach (var button in rail.Children)
+                        {
+                            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), w);
+                            if (point == null || button.Bounds.Width == 0 || w.InputHitTest(point.Value) is not Visual target ||
+                                (target != button && !target.GetVisualAncestors().Contains(button)))
+                                throw new Exception($"Hidden Alpha tool {button.Tag} at {point} / rail {rail.Bounds}");
+                        }
+                    }
+                    CheckLanes(false);
+                    Call("ResetSong",new SimaiDocumentEditor(alphaDoc),null,"Alpha",null,null);
+                    await Task.Delay(200);
+                    foreach (var note in alphaChart.Notes)
+                    {
+                        if (note.Decoration == null) throw new Exception("No property data for " + note.Token);
+                        Call("SelectNotes", new[]{note}, true);
+                        if (!Find<Control>("Properties").IsVisible) throw new Exception("No inspector for " + note.Token);
+                    }
+                    Call("SelectNotes",new[]{alphaChart.Notes.Single(n => n.Token.Contains("Q8K"))}, true);
+                    await Task.Delay(130);
+                    Snapshot("alpha-note",scale);
+                    CheckLanes(true);
+                    foreach (var item in alphaChart.Events.Where(e => !e.Name.StartsWith('@')).OrderBy(e => e.Name == "ROTATE"))
+                        Call("SelectEvent",item);
+                    Find<RangeBase>("LaneScroll").Value = Find<RangeBase>("LaneScroll").Maximum;
+                    await Task.Delay(130);
+                    Snapshot("alpha-event",scale);
+                    Call("ResetSong",new SimaiDocumentEditor(SimaiDocument.Parse(basic)),null,"Simai",null,null);
+                    await Task.Delay(100);
+                    CheckLanes(false);
+                    if (Get<object?>("_alphaSelection") != null || Get<object?>("_alphaTool") != null ||
+                        Find<StackPanel>("Inspector").GetVisualDescendants().OfType<Button>().Any(b => b.Content?.ToString()?.Contains("AlphaSimai") == true))
+                        throw new Exception("Alpha state leaked into standard Simai");
+                    Console.WriteLine("Alpha rail and timeline, note and event inspectors, return to standard Simai OK");
+                    w.Close(); Environment.ExitCode = 0; return;
+                }
                 void CheckModeBar()
                 {
                     var buttons = new[] { Find<Button>("PrepareMode"), Find<Button>("EditMode"), Find<Button>("ViewMode"), Find<Button>("Export") };

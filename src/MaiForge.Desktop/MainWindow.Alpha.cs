@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     {
         bool alpha = false;
         var hint = Label(Tr("使用标准 Simai 语法。"));
-        var modes = Options([Tr("默认模式"), Tr("MajdataAlpha 模式")], 0, i =>
+        var modes = Options([LocalizedAlpha("标准 Simai", "Standard Simai", "標準 Simai"), Tr("MajdataAlpha 模式")], 0, i =>
         {
             alpha = i == 1;
             hint.Text = alpha ? Tr("支持扩展指令和叠加流。仅当全部难度符合标准 Simai 时可转回。")
@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         Pause();
         bool target = !Doc.MajdataAlpha;
         string title = Tr("工程转换");
-        string from = Tr("默认模式"), to = Tr("MajdataAlpha 模式");
+        string from = LocalizedAlpha("标准 Simai", "Standard Simai", "標準 Simai"), to = Tr("MajdataAlpha 模式");
         if (!target) (from, to) = (to, from);
         try
         {
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             int local = Math.Clamp(ex.Offset - chart.BodySpan.Start, 0, chart.BodySpan.Length);
             var pos = SimaiDocument.LocateInBody(Doc.Text[chart.BodySpan.Start..chart.BodySpan.End], local);
             string problem = Fmt($"{Difficulty(chart.Id)} 正文第 {pos.Line} 行第 {pos.Column} 列　{ex.Reason}");
-            if (await Dialog(title, [Label(Tr("无法无损转回默认模式。请先修改不兼容的 Simai 写法。")),
+            if (await Dialog(title, [Label(LocalizedAlpha("无法无损转回标准 Simai。请先修改不兼容的写法。", "Resolve incompatible expressions before converting to standard Simai.", "標準 Simai へ変換するには、非対応の記法を修正してください。")),
                 Label(problem, 13, Palette.Warning)], Tr("定位到正文"), Tr("取消")) == 1)
             {
                 SelectDifficulty(chart.Id);
