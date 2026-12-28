@@ -146,7 +146,7 @@ internal sealed partial class MuriAnalysis
     private AreaHit[]? ReplayDetour(Stroke stroke, int next, double leave, double back, double hit)
     {
         var r = stroke.Route;
-        var trial = new MuriAnalysis(cancel, limits);
+        var trial = new MuriAnalysis(cancel, limits) { _noise = _noise };
         double from = Frame((double)stroke.Note.TimeSeconds - 15 * Tick);
         double until = Frame(r.End + 3 * Tick);
         double join = stroke.Areas[next].Closest;

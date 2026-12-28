@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from Jian04/MajdataViewAlpha v0.6.2, Assets/MajdataCore/NoiseZoneTimeline.cs
-// MaiForge changes: namespace and nullable context.
+// MaiForge changes: namespace, nullable context and indexed interval queries.
 #nullable disable warnings
 using System;
 using System.Collections.Generic;
@@ -43,14 +43,24 @@ namespace MaiForge.Simai.Alpha
                 }
             }
         }
-        public bool IsBlocked(int sensor, double time)
+        public bool IsBlocked(int sensor, double time) => TryGetActiveSpan(sensor, time, out _, out _);
+
+        // Half-open intervals. Return the full first merged span, so a caller can resume at end.
+        public bool TryGetOverlap(int sensor, double from, double to, out double start, out double end)
         {
-            foreach (var zone in events)
+            start = end = 0;
+            if ((uint)sensor >= spans.Length || spans[sensor] is not { } ranges || to <= from) return false;
+            int low = 0, high = ranges.Count;
+            while (low < high)
             {
-                if (zone.WarningStart > time) break;
-                if (zone.Sensor == sensor && time >= zone.Start && time < zone.End) return true;
+                int mid = (low + high) / 2;
+                if (ranges[mid].End <= from) low = mid + 1;
+                else high = mid;
             }
-            return false;
+            if (low == ranges.Count || ranges[low].Start >= to) return false;
+            start = ranges[low].Start;
+            end = ranges[low].End;
+            return true;
         }
         public void Evaluate(double time, float[] warnings, bool[] active)
         {
@@ -68,15 +78,8 @@ namespace MaiForge.Simai.Alpha
                 }
             }
         }
-        public bool TryGetActiveSpan(int sensor,double time,out double start,out double end)
-        {
-            start=end=0;
-            if(sensor<0 || sensor>=spans.Length || spans[sensor]==null) return false;
-            var ranges=spans[sensor]; int low=0,high=ranges.Count-1,index=-1;
-            while(low<=high) { int middle=(low+high)/2; if(ranges[middle].Start<=time) { index=middle; low=middle+1; } else high=middle-1; }
-            if(index>=0 && time<ranges[index].End) { start=ranges[index].Start; end=ranges[index].End; return true; }
-            return false;
-        }
+        public bool TryGetActiveSpan(int sensor, double time, out double start, out double end)
+            => TryGetOverlap(sensor, time, Math.BitIncrement(time), out start, out end);
         // Visual and input lifetimes are identical. Zero duration is warning-only.
         public bool TryGetVisualSpan(int sensor,double time,out double start,out double end)
             => TryGetActiveSpan(sensor,time,out start,out end);

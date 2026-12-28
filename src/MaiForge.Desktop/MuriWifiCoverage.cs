@@ -27,7 +27,7 @@ internal sealed partial class MuriAnalysis
             cancel.ThrowIfCancellationRequested();
             // Scene builds each fan in left / middle / right order. The hands
             // aim between the middle and outer destinations (D5/D6 for 1w5).
-            var trial = new MuriAnalysis(cancel, limits);
+            var trial = new MuriAnalysis(cancel, limits) { _noise = _noise };
             Visit[] Sweep(int side)
             {
                 var key = (r.StartKey, side);

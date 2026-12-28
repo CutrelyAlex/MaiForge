@@ -630,6 +630,12 @@ public sealed class AlphaTests
         Assert.True(timeline.Noise.TryGetActiveSpan(25,.5,out var start,out var end));
         Assert.Equal(0,start);
         Assert.Equal(1,end);
+        Assert.False(timeline.Noise.TryGetOverlap(25, -1, 0, out _, out _));
+        Assert.True(timeline.Noise.TryGetOverlap(25, -.5, .1, out var from, out var to));
+        Assert.Equal(0, from);
+        Assert.Equal(1, to);
+        Assert.False(timeline.Noise.IsBlocked(25, 1));
+        Assert.False(timeline.Noise.IsBlocked(-1, 0));
         Assert.True(timeline.Blocks(.95,8)[0].Warning > 0);
         Assert.False(timeline.Blocks(1,8)[0].Active);
         Assert.True(timeline.Blocks(0,8)[16].Active);

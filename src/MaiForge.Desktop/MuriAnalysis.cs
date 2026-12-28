@@ -102,26 +102,35 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
     {
         var job = new MuriAnalysis(cancel, limits is { Valid: true } ? limits : new());
         job.Index(scene);
-        if (scene.Alpha != null) job.AlphaContacts(scene, scan, simulate);
+        if (scene.Alpha is { HasNoise: true } alpha) job._noise = alpha.Noise;
         job.CheckPresses(scan, simulate);
         if (simulate)
         {
             job.Simulate();
             job.ResolveSlideDetours(scene);
         }
+        if (scene.Alpha != null && (scan || simulate)) job.AlphaContacts(scene, scan, simulate);
         return new(job._issues.OrderBy(x => x.Time).ThenBy(x => x.Kind).ToArray(), job._progress);
     }
 
+    private NoiseZoneTimeline? _noise;
+
     private void AlphaContacts(Scene scene, bool scan, bool simulate)
     {
-        string Text(string zh,string en,string ja) => Language switch { "en-US" => en, "ja-JP" => ja, _ => zh };
-        var noise = scene.Alpha!.Noise;
+        string Text(string zh, string en, string ja) => Language switch { "en-US" => en, "ja-JP" => ja, _ => zh };
+        if (_noise != null)
         foreach (var (pad, presses) in _keys)
         foreach (var press in presses)
         {
-            if (!press.Touch || !noise.TryGetActiveSpan(AlphaTimeline.Sensor(pad), press.Start, out _, out var until)) continue;
-            _issues.Add(new(MuriKind.噪域, press.Note, press.Note, pad, press.Start,
-                scan ? until : null, simulate ? press.Start : null, Text("触区处于噪域内","Touch inside a noise zone","ノイズ領域のタッチ")));
+            cancel.ThrowIfCancellationRequested();
+            if (!_noise.TryGetOverlap(AlphaTimeline.Sensor(pad), press.Start,
+                    Math.Max(press.End, Math.BitIncrement(press.Start)), out var from, out var until)) continue;
+            bool body = from > press.Start;
+            double at = Math.Max(press.Start, from);
+            _issues.Add(new(MuriKind.噪域, press.Note, press.Note, pad, at, scan || body ? until : null,
+                simulate && !body ? at : null, body
+                    ? Text("噪域中断长按", "Noise interrupts the hold", "ノイズ領域でホールドが中断")
+                    : Text("噪域封锁按键或触区", "Noise blocks this button or sensor", "ノイズ領域でボタンまたはセンサーが無効")));
         }
         foreach (var v in scene.Notes)
         {
@@ -130,26 +139,53 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
             if (!n.Mine || n.IsFakeHead || v.Flags.HasFlag(NoteFlags.Headless)) continue;
             int key = Notation.Key(n);
             string pad = key == 0 ? n.Token[0] == 'C' ? "C" : Notation.Zone(n) : (n.IsDKey ? "D" : "A") + key;
+            int sensor = AlphaTimeline.Sensor(pad);
             double start = (double)n.TimeSeconds;
-            void Contact(SimaiNote source, double at)
+            double first = start - (key == 0 ? .15 : .05), last = start + (key == 0 ? 0 : .05);
+            double end = n.HoldLength == null ? start : (double)n.EndSeconds;
+            // The head has a closed timing window. A safely passed hold remains dangerous until release.
+            var hits = new Dictionary<string, (SimaiNote Source, double? Static, double? Dynamic)>();
+            void Check(SimaiNote source, double down, double up, bool simulated)
             {
-                float delta = (float)(at-start);
-                if (MineJudgment.HeadCleared(delta, key == 0) || !MineJudgment.HeadCanHit(delta, key == 0)) return;
-                _issues.Add(new(MuriKind.Mine, n, source, pad, start, scan ? at : null, simulate ? at : null,
-                    Text("操作可能触发 Mine", "Possible Mine contact", "Mine に接触する可能性")));
+                double at = Math.Max(down, simulated ? Frame(first) : first);
+                if (down > Math.Max(simulated ? Frame(last) : last, end) + Epsilon || at >= up) return;
+                if (_noise != null && _noise.TryGetActiveSpan(sensor, at, out _, out double resume))
+                    at = simulated ? Frame(resume) : resume;
+                if (at >= up) return;
+                float delta = (float)(simulated ? at - Frame(start) : at - start);
+                bool head = !MineJudgment.HeadCleared(delta, key == 0) && MineJudgment.HeadCanHit(delta, key == 0);
+                if (!head && (at < start || at >= end)) return;
+                hits.TryGetValue(source.Id, out var prior);
+                hits[source.Id] = (source, simulated ? prior.Static : prior.Static ?? at, simulated ? prior.Dynamic ?? at : prior.Dynamic);
             }
-            if (_keys.TryGetValue(pad,out var presses))
-                foreach (var press in presses) Contact(press.Note,Math.Clamp(start,press.Start,press.End));
-            foreach (var stroke in _strokes)
-                if (stroke.Route.Start < start + .05 && stroke.Route.End > start - .15)
-                    foreach (var visit in stroke.Areas)
-                        if (visit.Pad == pad) Contact(stroke.Note,stroke.At(visit.Closest));
+            if (scan)
+            {
+                if (_keys.TryGetValue(pad, out var keys))
+                    foreach (var k in keys) Check(k.Note, k.Start, Math.BitIncrement(k.End), false);
+                foreach (var stroke in _strokes)
+                    if (stroke.Route.Fan != 0 && stroke.Route.Start <= Math.Max(last, end) && stroke.Route.End >= first)
+                        foreach (var visit in stroke.Visits)
+                            if (visit.Pad == pad) Check(stroke.Note, stroke.At(visit.Enter), Math.BitIncrement(stroke.At(visit.Leave)), false);
+            }
+            if (simulate && _contacts.TryGetValue(pad, out var contacts))
+                foreach (var contact in contacts)
+                {
+                    if (contact.Down > Math.Max(Frame(last), end)) break;
+                    if (contact.Physical) Check(contact.Source, contact.Down, contact.Up, true);
+                }
+            foreach (var (source, candidate, actual) in hits.Values)
+            {
+                bool body = (actual ?? candidate) > last + Epsilon;
+                _issues.Add(new(MuriKind.Mine, n, source, pad, body ? (actual ?? candidate)!.Value : start, candidate, actual,
+                    body ? Text("长按期间触发 Mine", "Mine contact during a hold", "ホールド中に Mine に接触")
+                         : Text("操作可能触发 Mine", "Possible Mine contact", "Mine に接触する可能性")));
+            }
         }
     }
 
     private void Index(Scene scene)
     {
-        var cache = new Dictionary<(int, string, int), (Visit[] Visits, Visit[] Areas)>();
+        var cache = new Dictionary<(int, string, int, SKPoint[]?), (Visit[] Visits, Visit[] Areas)>();
         foreach (var v in scene.Notes.OrderBy(v => v.Note.TimeSeconds))
         {
             cancel.ThrowIfCancellationRequested();
@@ -167,7 +203,8 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
             {
                 var route = v.Routes[i];
                 if (route.Mine) continue;
-                var key = (route.StartKey, string.Concat(route.Parts.Select(p => p.Path)), route.Fan);
+                var key = (route.StartKey, scene.Alpha == null ? string.Concat(route.Parts.Select(p => p.Path)) : "",
+                    route.Fan, scene.Alpha == null ? null : route.Points);
                 if (!cache.TryGetValue(key, out var data)) cache[key] = data = Sample(route);
                 bool last = i == v.Routes.Count - 1 || v.Routes[i + 1].First || route.Fan != 2;
                 _strokes.Add(new(n, route, data.Visits, data.Areas, last));

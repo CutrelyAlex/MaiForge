@@ -94,10 +94,37 @@ internal partial class Program
         Directory.CreateDirectory("artifacts/ui-check");
         using var png = sheet.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes("artifacts/ui-check/alpha.png", png.ToArray());
+        CheckAlphaInputs();
         CheckScreenFilters(art);
         CheckAlphaPackage().GetAwaiter().GetResult();
         Task.Run(CheckAlphaMedia).GetAwaiter().GetResult();
         Console.WriteLine("Alpha preview and export agree at 12 sample times. Nested ZIP and folder overwrite OK.");
+    }
+
+    private static Scene AlphaScene(string body) => new(SimaiDocument.Parse(
+        "&inote_5=(120){4}" + body + ",E", majdataAlpha: true).Difficulties.Single());
+
+    private static void CheckAlphaInputs()
+    {
+        static void Check(string body, MuriKind kind, int expected)
+        {
+            var scene = AlphaScene(body);
+            foreach (var (scan, simulate) in new[] { (true, false), (false, true), (true, true) })
+            {
+                var hits = MuriAnalysis.Run(scene, scan, simulate).Issues.Where(i => i.Kind == kind).ToArray();
+                if (hits.Length != expected || hits.Any(i => i.Candidate == null && i.Actual == null))
+                    throw new Exception($"{body} scan={scan} simulate={simulate} {kind} got {hits.Length}, expected {expected}");
+            }
+        }
+        Check("XA1[4:1]/1", MuriKind.噪域, 1);
+        Check("XA1[4:1],1", MuriKind.噪域, 0);
+        Check("1h[4:2],XA1[4:1]", MuriKind.噪域, 1);
+        Check("XA1[4:1]/1m/1", MuriKind.Mine, 0);
+        Check("1m/1", MuriKind.Mine, 1);
+        Check("1mh[4:2],1", MuriKind.Mine, 1);
+        Check("Cmh[4:2],C", MuriKind.Mine, 1);
+        Check("1mh[4:1],1", MuriKind.Mine, 0);
+        Check("1m-5[4:2],1", MuriKind.Mine, 0);
     }
 
     private static void CheckScreenFilters(Artwork art)

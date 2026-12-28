@@ -2,6 +2,7 @@
 using System.Numerics;
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using SkiaSharp;
 
 namespace MaiForge.Desktop;
@@ -79,7 +80,18 @@ internal sealed partial class MuriAnalysis
     {
         if (!_contacts.TryGetValue(pad, out var list)) _contacts[pad] = list = [];
         var down = Frame(start);
-        list.Add(new(source, down, Math.Max(Frame(end), down + Tick), sweep, physical));
+        double up = Math.Max(Frame(end), down + Tick);
+        if (_noise != null)
+        {
+            int sensor = AlphaTimeline.Sensor(pad);
+            while (_noise.TryGetOverlap(sensor, down, up, out var blocked, out var resume))
+            {
+                double stop = Math.Min(Frame(blocked), up);
+                if (stop > down + Epsilon) list.Add(new(source, down, stop, sweep, physical));
+                down = Math.Max(Frame(resume), resume);
+            }
+        }
+        if (up > down + Epsilon) list.Add(new(source, down, up, sweep, physical));
     }
 
     // A release and a new press may share a frame. Evaluate transitions, not the
