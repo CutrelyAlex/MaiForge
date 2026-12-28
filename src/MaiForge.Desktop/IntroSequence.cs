@@ -19,19 +19,13 @@ internal readonly record struct LeadIn(double Duration, bool Frozen)
         Playfield.DrawNotes(ink, w, h, scene, at, display, art);
     }
 
-    public void DrawIndicator(Ink ink, float w, float h, double remaining)
+    public void DrawFreezeIndicator(Ink ink, float w, float h)
     {
-        if (Frozen)
-        {
-            var c = new SKPoint(w / 2, h / 2);
-            ink.Ring(c, h * .084f, 0xAD10151F);
-            for (int i = -1; i <= 1; i += 2)
-                ink.Box(c.X + i * h * .019f - h * .009f, c.Y - h * .036f, h * .018f, h * .072f, 0xECFFFFFF, .003f * h);
-            return;
-        }
-        float x = w - h * .115f, y = h * .068f;
-        ink.Box(x - .089f * h, y - .035f * h, h * .178f, h * .07f, 0xBD111722, h * .014f);
-        ink.Label(FormattableString.Invariant($"−{remaining:0.00}"), new(x, y), h * .035f, 0xF5F7FF);
+        if (!Frozen) return;
+        var c = new SKPoint(w / 2, h / 2);
+        ink.Ring(c, h * .084f, 0xAD10151F);
+        for (int i = -1; i <= 1; i += 2)
+            ink.Box(c.X + i * h * .019f - h * .009f, c.Y - h * .036f, h * .018f, h * .072f, 0xECFFFFFF, .003f * h);
     }
 }
 

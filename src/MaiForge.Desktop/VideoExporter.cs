@@ -357,7 +357,7 @@ internal static partial class VideoExporter
                 bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
                 lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
                 if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true);
-                lead.DrawIndicator(frame.Ink, width, height, main - time);
+                lead.DrawFreezeIndicator(frame.Ink, width, height);
             }
             else
             {

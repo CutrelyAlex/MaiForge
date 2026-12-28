@@ -143,7 +143,7 @@ public sealed partial class MainWindow
                 _coverPreview ??= new CoverRenderer(_coverLayout);
                 _coverPreview.Draw(ink, width, height, CoverData(), at, art.Background, overlay: true);
             }
-            OutputLead.DrawIndicator(ink, width, height, remaining);
+            OutputLead.DrawFreezeIndicator(ink, width, height);
             return;
         }
         var display = cover && _coverLayout.Brightness is int b
