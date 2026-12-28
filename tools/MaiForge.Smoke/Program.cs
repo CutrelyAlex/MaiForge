@@ -240,7 +240,8 @@ internal partial class Program
         if (args is ["--alpha-audit", var snapshot]) { CheckAlphaAudit(snapshot); return; }
         if (args is ["--alpha-community", .. var inputs]) { CheckCommunity(inputs); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
-        bool alphaUi = args is ["--alpha-ui"];
+        bool editorPerf = args is ["--alpha-editor-perf" or "--alpha-playback-perf", _];
+        bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
         if (!alphaUi)
         {
@@ -272,7 +273,7 @@ internal partial class Program
             }
             return;
         }
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(alphaUi ? 30 : 150));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(editorPerf ? 120 : alphaUi ? 30 : 150));
         Environment.ExitCode = 1;
         Dispatcher.UIThread.Post(async () =>
         {
@@ -329,6 +330,11 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (editorPerf)
+                {
+                    await MeasureAlphaEditor(w, args[1], args[0] == "--alpha-playback-perf");
+                    w.Close(); Environment.ExitCode = 0; return;
+                }
                 if (alphaUi)
                 {
                     const string basic = "&title=Simai\n&inote_5=(120){4}1,2,3,E";

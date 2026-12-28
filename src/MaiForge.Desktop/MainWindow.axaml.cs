@@ -244,6 +244,7 @@ public sealed partial class MainWindow : Window
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
         var draft = Drafts.GetValueOrDefault(_id);
+        _presenter?.Mark();
         if (prepared == null && _deferredCode != null) FlushDeferredCode(false);
         if (!keepCode && prepared == null) Code.Text = draft ?? Body;
         AnalyzeDraft(draft, !keepCode);

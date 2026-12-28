@@ -29,6 +29,7 @@ public sealed partial class MainWindow
         ErrorJump.Click += (_, _) => JumpError(0);
         Code.GotFocus += (_, _) =>
         {
+            _presenter?.Mark();
             if (_chain != null || _hold != null || _noise != null || _alphaStart != null) CancelGesture();
             if (_transport.Running && _take.Count > 0) Pause();
         };
@@ -75,7 +76,7 @@ public sealed partial class MainWindow
         if (!Code.IsEffectivelyVisible) return;
         _presenter ??= Code.GetVisualDescendants().OfType<SimaiPresenter>().FirstOrDefault();
         if (_presenter == null) return;
-        if (!_transport.Running || !_display.Layers.Follow || _pendingText || Drafts.ContainsKey(_id))
+        if (!_transport.Running || !_display.Layers.Follow || _deferredCode != null || _pendingText || Drafts.ContainsKey(_id))
         {
             _presenter.Track();
             return;
@@ -134,22 +135,47 @@ public sealed partial class MainWindow
             Seek((double)entry.Seconds);
         else if (Chart.Slots.FirstOrDefault(s => s.End >= start) is { Division: not null } slot) Seek(At(slot.Beat));
     }
+    // Selecting text in a large unfocused editor forces Avalonia to reflow the
+    // whole chart. Paint our own marker until the user explicitly edits text.
+    private bool MarkLargeSpan(int offset, int length)
+    {
+        if (Code.Text is not { Length: > SimaiPresenter.LargeText } || Code.IsFocused || _presenter is not { } presenter)
+            return false;
+        presenter.Mark(offset, length);
+        if (offset >= 0 && presenter.IsEffectivelyVisible)
+        {
+            // Accessing the layout before Measure would cause a second full reflow.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (presenter.MarkStart == offset && presenter.IsEffectivelyVisible && !_transport.Running)
+                    presenter.Reveal(offset);
+            }, DispatcherPriority.Loaded);
+        }
+        return true;
+    }
+
     private void Highlight()
     {
         if (Drafts.ContainsKey(_id) || _pendingText) return;
-        _sync = true;
         var notes = Selection;
-        if (notes.Length == 0) Code.SelectionStart = Code.SelectionEnd = Code.CaretIndex;
-        else
+        int start = notes.Length == 0 ? -1 : notes[0].Span.Start - Chart.BodySpan.Start;
+        int length = notes.Length == 0 ? 0 :
+            notes.Length == 1 || notes.Length != Chart.Notes.Count(n => n.Span.Start >= notes[0].Span.Start && n.Span.End <= notes[^1].Span.End)
+                ? notes[0].Span.Length : notes[^1].Span.End - notes[0].Span.Start;
+        if (MarkLargeSpan(start, length)) return;
+        _presenter?.Mark();
+        bool syncing = _sync;
+        _sync = true;
+        try
         {
-            int start = notes[0].Span.Start - Chart.BodySpan.Start;
-            Code.CaretIndex = start;
-            Code.SelectionStart = start;
-            int end = notes[^1].Span.End - Chart.BodySpan.Start;
-            Code.SelectionEnd = notes.Length == Chart.Notes.Count(n => n.Span.Start >= notes[0].Span.Start && n.Span.End <= notes[^1].Span.End)
-                ? end : start + notes[0].Span.Length;
+            if (start < 0) Code.SelectionStart = Code.SelectionEnd = Code.CaretIndex;
+            else
+            {
+                Code.CaretIndex = Code.SelectionStart = start;
+                Code.SelectionEnd = start + length;
+            }
         }
-        _sync = false;
+        finally { _sync = syncing; }
     }
     private void FlushText()
     {

@@ -368,7 +368,7 @@ public sealed partial class MainWindow
     private async Task AutoSaveProject()
     {
         if (!_settings.AutoSaveEnabled || _session is not { HasPendingRecovery: false } session) return;
-        if (_busy || _pendingText || _applyingMedia || _gesture != null || _take.Count != 0 || _dismiss != null)
+        if (_busy || _preparingCue != null || _pendingText || _applyingMedia || _gesture != null || _take.Count != 0 || _dismiss != null)
         {
             // Retry soon instead of missing an entire interval while the user finishes an edit.
             _autosave.Interval = TimeSpan.FromSeconds(5);
@@ -416,6 +416,7 @@ public sealed partial class MainWindow
     private string SafeName() => string.Concat((Doc.Metadata.Title ?? "MaiForge").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
     private void CheckDrafts()
     {
+        if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         FlushText();
         if (Drafts.Count > 0) throw new InvalidOperationException(Tr("请先修正以下难度的草稿 ") + string.Join("、", Drafts.Keys.Select(Difficulty)));
     }

@@ -80,6 +80,8 @@ public sealed partial class MainWindow
     {
         int size = Code.Text?.Length ?? 0;
         int at = Math.Clamp(span.Start - SourceChart.BodySpan.Start, 0, size);
+        if (!focus && MarkLargeSpan(at, Math.Min(size - at, span.Length))) return;
+        _presenter?.Mark();
         bool syncing = _sync;
         _sync = true;
         try

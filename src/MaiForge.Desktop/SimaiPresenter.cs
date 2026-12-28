@@ -16,6 +16,7 @@ internal readonly record struct WarningSpan(int Start, int Length, bool Caution,
 /// <summary>Keep Avalonia's own composition, cursor, selection and wrapping, adding Simai colour spans.</summary>
 internal sealed partial class SimaiPresenter : TextPresenter
 {
+    internal const int LargeText = 90000;
     private static readonly IBrush Muted = Palette.Muted, Timing = Palette.Warning,
         Duration = Palette.Violet, Slide = Palette.Aqua, Accent = Palette.Orange;
     [GeneratedRegex("""\|\|[^\r\n]*|\|\*[\s\S]*?\*\||<[A-Za-z][A-Za-z0-9_]*\*(?:[^"\r\n>]|"(?:\\[\s\S]|[^"\\])*")*>|\([^\r\n)]*\)|\{[^\r\n}]*\}|\[[^\r\n\]]*\]|[bxf]+|(?:pp|qq|[-<>^vVpqszw])[1-8]{1,2}""")]
@@ -86,6 +87,15 @@ internal sealed partial class SimaiPresenter : TextPresenter
         scroll.Offset = new Vector(0, Math.Max(0, y - scroll.Viewport.Height * .35));
     }
 
+    public int MarkStart { get; private set; } = -1;
+    public int MarkLength { get; private set; }
+    public void Mark(int start = -1, int length = 0)
+    {
+        if (MarkStart == start && MarkLength == length) return;
+        MarkStart = start;
+        MarkLength = length;
+        if (this.GetVisualParent() is Grid panel) panel.Children[1].InvalidateVisual();
+    }
     public int PlayingStart { get; private set; } = -1;
     public int PlayingLength { get; private set; }
 
@@ -107,15 +117,74 @@ internal sealed partial class SimaiPresenter : TextPresenter
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == TextProperty)
+        {
+            Mark();
+            _indexed = null;
+            _rows = [];
+            if (_prepared is { } cached && cached.Text != Text)
+            {
+                _prepared = null;
+                cached.Layout.Dispose();
+            }
+        }
         if (change.Property == TextProperty || change.Property == CaretIndexProperty || change.Property == BoundsProperty)
             if (this.GetVisualParent() is Grid panel && panel.Children.Count == 2)
                 panel.Children[1].InvalidateVisual();
     }
 
+    // Background workers only receive a snapshot of the layout parameters.
+    // A resize, font/theme change or IME composition invalidates the snapshot.
+    internal sealed record LayoutStyle(Typeface Face, double Size, Color Ink, TextAlignment Alignment,
+        TextWrapping Wrapping, FlowDirection Direction, double Width, double Height, double Leading, double Spacing)
+    {
+        internal TextLayout? Shape(string text)
+        {
+            try
+            {
+                return new TextLayout(text, Face, Size, new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Ink),
+                    Alignment, Wrapping, TextTrimming.None, null, Direction, Width, Height, Leading, Spacing, 0, null, null);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+            {
+                // A platform without worker-thread font services uses the normal presenter.
+                return null;
+            }
+        }
+    }
+
+    private (LayoutStyle Style, string Text, TextLayout Layout)? _prepared;
+    internal LayoutStyle? CaptureStyle()
+    {
+        if (!IsEffectivelyVisible || !string.IsNullOrEmpty(PreeditText) || Text is not { Length: > LargeText } ||
+            Foreground is not ISolidColorBrush ink || FontFeatures is { Count: > 0 } || Bounds.Width <= 0) return null;
+        return new(new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), FontSize, ink.Color, TextAlignment,
+            TextWrapping, FlowDirection, TextLayout.MaxWidth, TextLayout.MaxHeight, LineHeight, LetterSpacing);
+    }
+
+    internal void OfferLayout(LayoutStyle style, string text, TextLayout layout)
+    {
+        _prepared?.Layout.Dispose();
+        _prepared = (style, text, layout);
+    }
+
     protected override TextLayout CreateTextLayout()
     {
+        if (_prepared is { } cached)
+        {
+            _prepared = null;
+            var style = cached.Style;
+            if (cached.Text == Text && string.IsNullOrEmpty(PreeditText) && style.Size == FontSize &&
+                Math.Abs(style.Width - Bounds.Width) < 1 && style.Leading.Equals(LineHeight) &&
+                style.Spacing == LetterSpacing && style.Alignment == TextAlignment && style.Wrapping == TextWrapping &&
+                style.Direction == FlowDirection && FontFeatures is not { Count: > 0 } &&
+                Foreground is ISolidColorBrush ink && ink.Color == style.Ink &&
+                style.Face == new Typeface(FontFamily, FontStyle, FontWeight, FontStretch))
+                return cached.Layout;
+            cached.Layout.Dispose();
+        }
         var original = base.CreateTextLayout();
-        if (!string.IsNullOrEmpty(PreeditText) || string.IsNullOrEmpty(Text) || Text.Length > 90000) return original;
+        if (!string.IsNullOrEmpty(PreeditText) || string.IsNullOrEmpty(Text) || Text.Length > LargeText) return original;
         var face = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
         List<ValueSpan<TextRunProperties>> spans = [];
         foreach (Match match in Tokens().Matches(Text))
@@ -172,7 +241,8 @@ internal sealed class LineNumbers : Control
         var origin = new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top);
         var top = (_scroll?.Offset.Y ?? 0) - editor.Bounds.Top;
         var bottom = top + (_scroll?.Viewport.Height ?? Bounds.Height);
-        int first = Math.Max(0, SimaiPresenter.FindRow(rows, 0, top) - 1);
+        int visible = SimaiPresenter.FindRow(rows, 0, top);
+        int first = Math.Max(0, visible - 1);
         int last = Math.Min(rows.Length - 1, SimaiPresenter.FindRow(rows, 0, bottom) + 1);
         var start = rows[first].Line.FirstTextSourceIndex;
         var end = rows[last].Line.FirstTextSourceIndex + rows[last].Line.Length;
@@ -198,8 +268,9 @@ internal sealed class LineNumbers : Control
                     yield return part.Rectangle.Translate(new Vector(origin.X, origin.Y + row.Top));
             }
         }
-        if (editor.PlayingStart >= 0)
-            foreach (var r in Parts(editor.PlayingStart, editor.PlayingLength))
+        if (editor.PlayingStart >= 0 || editor.MarkStart >= 0)
+            foreach (var r in editor.PlayingStart >= 0 ? Parts(editor.PlayingStart, editor.PlayingLength) :
+                Parts(editor.MarkStart, editor.MarkLength))
             {
                 context.FillRectangle(Playing, r.Inflate(1));
                 context.FillRectangle(Slide, new Rect(r.Left, r.Bottom - 1, r.Width, 1));
@@ -227,12 +298,12 @@ internal sealed class LineNumbers : Control
                 context.FillRectangle(Error, new Rect(2, r.Top + 3, 3, Math.Max(1, r.Height - 6)));
             }
         }
-        int active = rows[SimaiPresenter.FindRow(rows, editor.PlayingStart >= 0 ? editor.PlayingStart : editor.CaretIndex)].Number;
+        int active = rows[SimaiPresenter.FindRow(rows, editor.PlayingStart >= 0 ? editor.PlayingStart : editor.MarkStart >= 0 ? editor.MarkStart : editor.CaretIndex)].Number;
         if (_labels.Count > 256) _labels.Clear();
         for (int i = first; i <= last; ++i)
         {
             var row = rows[i];
-            if (!row.First) continue;
+            if (!row.First && i != visible) continue;
             bool current = row.Number == active;
             if (!_labels.TryGetValue((row.Number, current), out var text))
                 _labels[(row.Number, current)] = text = new FormattedText(row.Number.ToString(), System.Globalization.CultureInfo.InvariantCulture,
