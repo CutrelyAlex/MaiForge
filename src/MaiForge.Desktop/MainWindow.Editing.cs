@@ -18,6 +18,14 @@ public sealed partial class MainWindow
     {
         WireDiagnosticFolds();
         AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
+        WriteStream.SelectionChanged += (_, _) =>
+        {
+            if (!_sync && !_updatingStreams) Guard(() => SetWriteStream(WriteStream.SelectedIndex));
+        };
+        AddStream.Click += (_, _) => Guard(() =>
+        {
+            if (Doc.MajdataAlpha && !_locked.Contains(EventLane)) InsertAlphaCommand("@*{8},*@", CursorBeat, 0);
+        });
         PrevError.Click += (_, _) => JumpError(-1);
         NextError.Click += (_, _) => JumpError(1);
         ErrorJump.Click += (_, _) => JumpError(0);
@@ -357,7 +365,7 @@ public sealed partial class MainWindow
     {
         if (beats < 0 || beats > 10000 || slide && beats == 0) throw new ArgumentException(Tr("请检查音符时长。"));
         var code = Notation.Length(Notation.Beats(beats));
-        return slide && _wait != 1 ? $"[{Num(_wait * 60 / Chart.Tempo.BpmAt(start))}##" + code[1..] : code;
+        return slide && _wait != 1 ? $"[{Num(_wait * 60 / WriteBpm(start))}##" + code[1..] : code;
     }
 
     private void PlaceSlide(Placement slide, string description)
@@ -382,7 +390,7 @@ public sealed partial class MainWindow
         };
         _key = key; _zone = zone; _endKey = end;
         token = Notation.SetFlags(token, flags);
-        var placement = new Placement(start, token, stagger);
+        var placement = new Placement(start, token, stagger, WriteLayer);
         if (tool is Tool.Slide or Tool.Wifi) PlaceSlide(placement, Tr("放置 ") + token);
         else Change([], [placement], Tr("放置 ") + token);
         Seek(At(next || _advance ? start + Step : start));

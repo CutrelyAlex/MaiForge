@@ -18,6 +18,52 @@ public sealed partial class MainWindow
     private AlphaEvent? _alphaSelection;
     private string? _alphaCopy;
     private int _alphaStream;
+    private int WriteLayer => Doc.MajdataAlpha ? _alphaStream : 0;
+    private string? _streamDifficulty;
+    private string[] _streamNames = [];
+    private bool _updatingStreams;
+    private string MainStreamLabel => LocalizedAlpha("主流", "Main", "メイン");
+
+    private decimal WriteBpm(Beat start)
+    {
+        if (WriteLayer == 0) return Chart.Tempo.BpmAt(start);
+        var map = Chart.Layer(WriteLayer).Tempo;
+        return map.BpmAt(Notation.Beats(Math.Max(0, map.BeatAtSeconds(Chart.Tempo.SecondsAt(start)))));
+    }
+
+    private void RefreshWriteStream()
+    {
+        AlphaStreams.IsVisible = Doc.MajdataAlpha;
+        if (!Doc.MajdataAlpha) return;
+        _updatingStreams = true;
+        try
+        {
+            if (_streamNames.Length != Chart.Layers.Count + 1 || _streamNames[0] != MainStreamLabel)
+            {
+                _streamNames = [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => "@ " + i)];
+                WriteStream.ItemsSource = _streamNames;
+            }
+            WriteStream.SelectedIndex = _alphaStream;
+            ToolTip.SetTip(WriteStream, LocalizedAlpha("写入音符流", "Write to stream", "入力先ストリーム") +
+                "  ·  " + _streamNames[_alphaStream] + "  ·  " + Clock((double)Chart.Layer(_alphaStream).Tempo.SecondsAt(default)));
+            AddStream.IsEnabled = !_locked.Contains(EventLane);
+            ToolTip.SetTip(AddStream, LocalizedAlpha("在播放头新建叠加流", "New overlay stream at playhead", "再生位置に重ねストリームを追加"));
+        }
+        finally { _updatingStreams = false; }
+    }
+
+    private void SetWriteStream(int stream)
+    {
+        if (!Doc.MajdataAlpha || stream < 0 || stream > Chart.Layers.Count || _alphaStream == stream) return;
+        CancelGesture();
+        _alphaStream = stream;
+        RefreshWriteStream();
+        RefreshInspector();
+    }
+
+    private int OverlayIndex(AlphaEvent item) => Chart.Layers.ToList()
+        .FindIndex(l => l.BodySpan.Start > item.Span.Start && l.BodySpan.End <= item.Span.End) + 1;
+
     private static string LocalizedAlpha(string zh, string en, string ja) => Language switch
         { "en-US" or "en" => en, "ja-JP" or "ja" => ja, _ => zh };
     private static string AlphaLaneName(int lane) => lane switch
@@ -53,6 +99,7 @@ public sealed partial class MainWindow
     {
         _alphaEvents.Clear();
         _alphaStart = null;
+        if (_streamDifficulty != _id) { _streamDifficulty = _id; _alphaStream = 0; }
         if (!Chart.MajdataAlpha)
         {
             _clipSelection = _clipCopy = null;
@@ -170,7 +217,7 @@ public sealed partial class MainWindow
                     if (item.Name.StartsWith('@'))
                     {
                         if (item.Name == "@OVERLAY")
-                            _alphaStream = Chart.Layers.ToList().FindIndex(l => l.BodySpan.Start > item.Span.Start && l.BodySpan.End <= item.Span.End) + 1;
+                            SetWriteStream(OverlayIndex(item));
                         RevealAlpha(item.Span);
                         return true;
                     }
@@ -194,7 +241,6 @@ public sealed partial class MainWindow
         _editor.SelectMany([]);
         SyncSelection();
         _alphaSelection = item;
-        _alphaStream = item.Stream;
         _alphaTool = _alphaStart = null;
         SelectTab(0);
         RefreshHeader();
@@ -208,8 +254,11 @@ public sealed partial class MainWindow
         if (!_editor.Apply(result.Document, [], description)) return;
         _draftRedo = null;
         Reload(followCursor:false);
-        if (Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index) is { } item && !item.Name.StartsWith('@'))
-            SelectEvent(item);
+        if (Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index) is { } item)
+        {
+            if (item.Name == "@OVERLAY") SetWriteStream(OverlayIndex(item));
+            else if (!item.Name.StartsWith('@')) SelectEvent(item);
+        }
         Info(description);
     }
     private void UpdateAlphaEvent(AlphaEvent item, string? value, Beat? at = null, int? stream = null)
@@ -225,7 +274,7 @@ public sealed partial class MainWindow
         ApplyEvent(ChartEdit.InsertAlpha(Doc, SourceChart, at ?? CursorBeat, command, stream ?? _alphaStream), Tr("插入演出指令"));
     }
     private void OpenAlphaTools() => OpenAlphaTools(null, CursorBeat, AlphaTools);
-    private void OpenAlphaTools(int? only, Beat at, Control anchor)
+    private void OpenAlphaTools(int? only, Beat at, Control anchor, int? preferredStream = null)
     {
         BeforeEdit();
         if (!Doc.MajdataAlpha) return;
@@ -237,6 +286,7 @@ public sealed partial class MainWindow
             var list = only == null ? group.Items : menu.Items;
             void AddCommand(string label, string command, int? stream = null)
             {
+                stream ??= preferredStream;
                 var button = new MenuItem { Header = label, IsEnabled = !_locked.Contains(AlphaLaneNameOf(command)) };
                 ToolTip.SetTip(button, command);
                 if (label is "AUDIO" or "PVOVERLAY")

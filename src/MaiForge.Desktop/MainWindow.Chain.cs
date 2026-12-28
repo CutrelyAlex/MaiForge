@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         decimal wait = Number(chain.Wait.Text);
         if (wait is < 0 or > 1000) throw new ArgumentException(Tr("等待时间应在 0 到 1000 拍之间。"));
         return SlideEditing.Compose(chain.Head, chain.Flags, chain.Steps,
-            wait == 1 ? null : wait * 60 / Chart.Tempo.BpmAt(chain.Beat),
+            wait == 1 ? null : wait * 60 / WriteBpm(chain.Beat),
             chain.Shared ? Notation.Beats(Number(chain.Length.Text)) : null);
     }
 
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
     {
         if (_chain is not { } chain) return;
         string token = ChainToken(chain);
-        PlaceSlide(new(chain.Beat, token), Fmt($"绘制连续星星，共 {chain.Steps.Count} 段"));
+        PlaceSlide(new(chain.Beat, token, Stream: WriteLayer), Fmt($"绘制连续星星，共 {chain.Steps.Count} 段"));
         SetTool(Tool.Select);
         Seek(At(_advance ? chain.Beat + Step : chain.Beat));
     }

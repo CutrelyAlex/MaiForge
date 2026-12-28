@@ -100,7 +100,7 @@ public sealed partial class MainWindow
     private void AlphaToolPanel()
     {
         TitleRow(AlphaToolLabel(_alphaTool!));
-        StreamChoice(_alphaStream, i => _alphaStream = i);
+        StreamChoice(_alphaStream, SetWriteStream);
         if (_alphaTool is "Touch Slide" or "SlideCode" or "Carrier" or "Noise")
             AlphaInput(Tr("时长"), Num(_length), text => _length = Math.Clamp(Number(text), .001m, 10000m), true);
         if (_alphaTool == "SlideCode")

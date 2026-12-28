@@ -56,8 +56,8 @@ public sealed partial class MainWindow
     private void StreamChoice(int index, Action<int> apply)
     {
         if (Chart.Layers.Count == 0) return;
-        string[] streams = [LocalizedAlpha("主流", "Main", "メイン"),
-            ..Enumerable.Range(1, Chart.Layers.Count).Select(i => "@ " + i)];
+        var streams = _streamNames.Length == Chart.Layers.Count + 1 ? _streamNames
+            : [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => "@ " + i)];
         Add(RowOf(LocalizedAlpha("音符流", "Stream", "ストリーム"), AlphaChoice(streams, streams[index], v => apply(Array.IndexOf(streams, v)))));
     }
     private void ColorButtons(Action<string> change)
@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         Add(Pair(Btn("ALPHA", () => Style("ALPHA", "0.5")), Btn("SIZE", () => Style("SIZE", "1.2"))),
             Pair(Btn("FAKE", () => Style("FAKE", n.IsFakeHead ? "False" : "True"), n.IsFakeHead),
                 Btn("COLOR ↺", () => Style("COLOR", "NULL"))));
-        Add(Btn(Tr("插入演出指令"), () => { _alphaStream = n.Stream; OpenAlphaTools(null, n.SlotBeat, Inspector); }));
+        Add(Btn(Tr("插入演出指令"), () => OpenAlphaTools(null, n.SlotBeat, Inspector, n.Stream)));
         AlphaInput("AlphaSimai", token, Edit);
     }
 

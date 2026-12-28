@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     }
 
     private decimal HoldBeats(HoldDraft draft) => Math.Round(
-        (Chart.Tempo.SecondsAt(draft.End) - Chart.Tempo.SecondsAt(draft.Start)) * Chart.Tempo.BpmAt(draft.Start) / 60, 6);
+        (Chart.Tempo.SecondsAt(draft.End) - Chart.Tempo.SecondsAt(draft.Start)) * WriteBpm(draft.Start) / 60, 6);
 
     private void PreviewHold(HoldDraft draft)
     {

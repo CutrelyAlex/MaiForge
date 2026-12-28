@@ -649,7 +649,7 @@ public sealed partial class MainWindow
                     else
                     {
                         var run = placements.Select(t => new Placement(t.Beat,
-                            Notation.SetFlags(tool == Tool.Touch ? _zone : t.Key.ToString(), g.Flags)));
+                            Notation.SetFlags(tool == Tool.Touch ? _zone : t.Key.ToString(), g.Flags), Stream: WriteLayer));
                         Change([], run, Fmt($"连续放置 {placements.Length} 个音符"));
                         Seek(At(finish));
                     }

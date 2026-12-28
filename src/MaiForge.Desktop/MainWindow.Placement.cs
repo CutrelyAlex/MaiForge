@@ -84,7 +84,7 @@ public sealed partial class MainWindow
         var occupied = Chart.Notes.Where(n => n.Kind == SimaiNoteKind.Touch && n.SlotBeat == start && n.Stagger == 0)
             .Select(Notation.Zone).ToHashSet();
         var run = targets.Where(z => !occupied.Contains(z))
-            .Select(z => new Placement(start, Notation.SetFlags(z, g.Flags))).ToArray();
+            .Select(z => new Placement(start, Notation.SetFlags(z, g.Flags), Stream: WriteLayer)).ToArray();
         if (run.Length == 0) return;
         _zone = targets[^1];
         Change([], run, Fmt($"连续放置 {run.Length} 个音符"));

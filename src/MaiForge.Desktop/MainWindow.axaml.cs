@@ -264,9 +264,11 @@ public sealed partial class MainWindow : Window
     private void RefreshHeader()
     {
         RefreshAlphaTools();
+        RefreshWriteStream();
+        SimaiHeading.Text = Doc.MajdataAlpha ? "AlphaSimai" : "Simai";
         AlphaTools.IsVisible = Doc.MajdataAlpha;
         string[] missing = _scene.Alpha == null ? [] : [.._scene.Alpha.Unrendered, .._art.MissingAlpha.Take(4), ..(_alphaMediaError == null ? Array.Empty<string>() : new[] { _alphaMediaError })];
-        AlphaTools.Content = missing is { Length: > 0 } ? "AlphaSimai ⚠" : "AlphaSimai";
+        AlphaTools.Content = missing is { Length: > 0 } ? "＋ ⚠" : "＋";
         ToolTip.SetTip(AlphaTools, missing is { Length: > 0 }
             ? Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
             : Tr("在播放头插入演出指令"));
@@ -488,7 +490,7 @@ public sealed partial class MainWindow : Window
         var beat = SnapAt(_transport.Position);
         var token = Notation.SetFlags(value, Modifiers(modifiers));
         if (IsLockedToken(token)) { Error(Tr("目标轨道已锁定")); return; }
-        var item = new Placement(beat, token);
+        var item = new Placement(beat, token, Stream: WriteLayer);
         if (!_take.Contains(item)) _take.Add(item);
         Info(Fmt($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   空格结束，Esc 放弃"));
         Timeline.InvalidateVisual();

@@ -72,6 +72,11 @@
         <TextBlock x:Name="BatchTitle" Grid.Column="2" IsVisible="False" Margin="12,0,8,0"
                    VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
         <StackPanel x:Name="EditSettings" Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
+          <StackPanel x:Name="AlphaStreams" Classes="bar" IsVisible="False" Spacing="1">
+            <ComboBox x:Name="WriteStream" Width="94" MaxDropDownHeight="300"/>
+            <Button x:Name="AddStream" Content="＋" Classes="flat" Padding="4,2" MinWidth="24"/>
+            <Border Width="1" Height="15" Margin="4,0,0,0" Background="{DynamicResource Studio.Edge}"/>
+          </StackPanel>
           <Grid Width="108">
             <Border x:Name="BpmHandle" Background="Transparent" Cursor="SizeWestEast" Padding="6,3"
                     ToolTip.Tip="{DynamicResource 'ui.拖动调整当前 BPM，每格 1。双击键入。'}">
@@ -92,7 +97,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0,5,0">
             <StackPanel Classes="bar" Spacing="2">
               <Border x:Name="CodeGrip" Classes="grip"/>
-              <TextBlock Text="Simai" FontWeight="SemiBold"/>
+              <TextBlock x:Name="SimaiHeading" Text="Simai" FontWeight="SemiBold"/>
               <Button x:Name="AlphaTools" Classes="flat" Content="Alpha ＋" IsVisible="False" Padding="5,2"
                       ToolTip.Tip="{DynamicResource 'ui.在播放头插入演出指令'}"/>
             </StackPanel>
