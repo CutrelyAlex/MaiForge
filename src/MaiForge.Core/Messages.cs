@@ -8,8 +8,13 @@ public static class Messages
 {
     private static volatile IReadOnlyDictionary<string, string>? _translations;
 
-    public static void UseTranslations(IReadOnlyDictionary<string, string>? translations) =>
+    public static string Language { get; private set; } = "zh-CN";
+
+    public static void UseTranslations(IReadOnlyDictionary<string, string>? translations, string language = "zh-CN")
+    {
+        Language = language;
         _translations = translations;
+    }
 
     public static string Tr(string source) => _translations?.GetValueOrDefault(source) ?? source;
 

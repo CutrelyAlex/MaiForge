@@ -5,8 +5,8 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
-internal sealed class DifficultyParser(SourceText source, SourceSpan span, string id, decimal offset, decimal? initialBpm,
-    List<SimaiDiagnostic>? issues = null)
+internal sealed partial class DifficultyParser(SourceText source, SourceSpan span, string id, decimal offset, decimal? initialBpm,
+    List<SimaiDiagnostic>? issues = null, bool alpha = false, int stream = 0)
 {
     private readonly List<TempoChange> _changes = [];
     private readonly List<(Beat Beat, SourceSpan Span, int Stagger)> _tokens = [];
@@ -46,6 +46,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
                     _position++;
                 continue;
             }
+            if (alpha && ReadAlpha(hasNote, ended)) continue;
             if (ended)
             {
                 Report(_position, Tr("结束符 E 后仍有谱面内容。"));
@@ -54,7 +55,14 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
 
             if (ch is '/' or '`')
             {
-                if (!hasNote || needsNote)
+                if (alpha && (!hasNote || needsNote) && (ch != '/' ||
+                    _position + 1 < span.End && _text[_position + 1] == 'X' ||
+                    !hasNote && _events.Count > 0 && _events[^1].Span.End == _position))
+                {
+                    // Alpha also accepts a separator after a command or before a noise zone.
+                    if (ch == '`') stagger++;
+                }
+                else if (!hasNote || needsNote)
                     Report(_position, Tr("同押分隔符前缺少音符。"));
                 else
                 {
@@ -63,7 +71,7 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
                 }
                 _position++;
             }
-            else if (ch == ',')
+            else if (ch == ',' || alpha && ch == '，')
             {
                 if (needsNote) Report(_position, Tr("同押分隔符后缺少音符。"), 0);
                 Advance(_position++);
@@ -85,9 +93,23 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
             {
                 var start = _position;
                 while (_position < span.End && _text[_position] is not (',' or '/' or '`') &&
-                       !char.IsWhiteSpace(_text[_position]) && !IsComment())
+                       !char.IsWhiteSpace(_text[_position]) && !IsComment() &&
+                       (!alpha || _position == start || _text[_position] != '，' && !AtAlphaBoundary()))
+                {
+                    if (alpha && _text[_position] == '~' && _position + 1 < span.End && _text[_position + 1] == '[')
+                    {
+                        int close = _text.AsSpan(_position, span.End - _position).IndexOfAny(']', '\r', '\n');
+                        if (close >= 0 && _text[_position + close] == ']') { _position += close + 1; continue; }
+                    }
                     _position++;
+                }
                 var token = _text.AsSpan(start, _position - start);
+                if (alpha && token.SequenceEqual("E") && !needsNote && _text.AsSpan(_position, span.End - _position).Trim().IsEmpty)
+                {
+                    _slots.Add(new BeatSlot(_beat, _step, start, _division));
+                    ended = true;
+                    continue;
+                }
                 if (hasNote && !needsNote)
                 {
                     Report(issues == null ? start : lastEnd, Tr("两个音符之间缺少逗号或同押分隔符 /。"), 0);
@@ -125,14 +147,22 @@ internal sealed class DifficultyParser(SourceText source, SourceSpan span, strin
         foreach (var (slot, tokenSpan, delay) in _tokens)
         {
             var beat = slot + new Beat(delay, 32);
-            var parser = new SimaiTokenParser(source, tokenSpan, tempo.BpmAt(beat), tempo.SecondsAt(beat));
-            try { notes.Add(parser.Parse(id, notes.Count, beat) with { Stagger = delay }); }
+            var parser = new SimaiTokenParser(source, tokenSpan, tempo.BpmAt(beat), tempo.SecondsAt(beat), alpha);
+            try { notes.Add(parser.Parse(id, notes.Count, beat) with { Stagger = delay, Stream = stream }); }
+            catch (SimaiParseException) when (alpha && AlphaSyntax.ExtraKind(_text[tokenSpan.Start..tokenSpan.End]) is { } kind)
+            {
+                _events.Add((beat, tokenSpan, kind, _text[tokenSpan.Start..tokenSpan.End]));
+            }
             catch (SimaiParseException e) when (issues != null)
             {
                 Report(e.Offset, e.Reason, e.Offset == tokenSpan.End ? 0 : 1);
             }
         }
-        return new SimaiDifficulty(id, level, designer, span, tempo, notes.AsReadOnly()) { Slots = _slots.AsReadOnly() };
+        var events = alpha ? ResolveAlpha(tempo, notes) : [];
+        return new SimaiDifficulty(id, level, designer, span, tempo, notes.AsReadOnly())
+        {
+            Slots = _slots.AsReadOnly(), Events = events, MajdataAlpha = alpha
+        };
     }
 
     private bool IsComment() => _position + 1 < span.End && _text[_position] == '|' && _text[_position + 1] == '|';

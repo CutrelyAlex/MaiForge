@@ -24,29 +24,36 @@ public static class ChartPackage
         long total = 0;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Directory.CreateDirectory(destination);
-        foreach (var (file, path) in entries)
+        bool alpha = false;
+        foreach (var (file, path) in entries.OrderByDescending(e => e.File == charts[0].File))
         {
             if (!path.StartsWith(prefix, StringComparison.Ordinal)) continue;
             var name = path[prefix.Length..];
-            if (name.Contains('/') || name.Length == 0) continue;
+            if (name.Length == 0 || name.EndsWith('/') || !alpha && name.Contains('/')) continue;
             bool chart = name.Equals("maidata.txt", StringComparison.OrdinalIgnoreCase);
-            if (!chart && !Media.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)) continue;
-            if (name.Contains(':') || name.Contains('\\') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !names.Add(name))
-                throw new FormatException(Tr("素材名称无效或重复。"));
+            if (!chart && !(alpha ? AlphaAssets.Supported(name) : Media.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase))) continue;
+            if (!names.Add(name)) throw new FormatException(Tr("素材名称无效或重复。"));
             total += file.Length;
             if (file.Length < 0 || chart && file.Length > 32L * 1024 * 1024 || total > 4L * 1024 * 1024 * 1024 || names.Count > 256)
                 throw new IOException(Tr("压缩包内容超出工程读取上限。"));
-            string output = Path.Combine(destination, chart ? "maidata.txt" : name);
+            string output;
+            try { output = AlphaAssets.LocalPath(destination, chart ? "maidata.txt" : name); }
+            catch (InvalidDataException e) { throw new FormatException(e.Message, e); }
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             await using var source = file.Open();
-            await using var target = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await source.CopyToAsync(target, token);
-            if (target.Length != file.Length) throw new InvalidDataException(Tr("素材长度校验失败。"));
+            await using (var target = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await source.CopyToAsync(target, token);
+                if (target.Length != file.Length) throw new InvalidDataException(Tr("素材长度校验失败。"));
+            }
+            if (chart) alpha = AlphaSyntax.Detect(await File.ReadAllTextAsync(output, token));
         }
         return Path.Combine(destination, "maidata.txt");
     }
 
     public static byte[] AdxMetadata(SimaiDocument doc)
     {
+        if (doc.MajdataAlpha) doc.ConvertMode(false);
         static object Time(Beat beat) => new { split = checked((long)(beat.Denominator * 4)), beat = checked((long)beat.Numerator) };
         object Difficulty(SimaiDifficulty chart)
         {

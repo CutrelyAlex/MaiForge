@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.IO.Compression;
+using System.Text;
+using MaiForge.Simai.Alpha;
+using MaiForge.Core;
+using MaiForge.Simai;
+using Xunit;
+
+namespace MaiForge.Tests;
+
+public sealed class AlphaTests
+{
+    private static SimaiDocument Open(string body) =>
+        SimaiDocument.FromBytes(Encoding.UTF8.GetBytes("&inote_5=(120){4}" + body + ",E"));
+
+    [Fact]
+    public void ModeChangesAreUndoableAndStrictAcrossDifficulties()
+    {
+        const string text = "&title=Test\r\n&inote_1=(120)1<5[4:1],E\r\n&inote_5=(120)1,E";
+        var editor = new SimaiDocumentEditor(SimaiDocument.Parse(text, true)) { ActiveDifficulty = "1" };
+        var original = editor.Document.GetEncodedBytes();
+        Assert.True(editor.ConvertMode(true));
+        Assert.True(editor.IsDirty);
+        Assert.Equal(original, editor.Document.GetEncodedBytes());
+        Assert.True(editor.Undo());
+        Assert.False(editor.Document.MajdataAlpha);
+        Assert.False(editor.IsDirty);
+        Assert.True(editor.Redo());
+        var extended = editor.Document.Reparse(text.Replace("(120)1,E", "(120)<COLOR*00BBFF>1,E"));
+        editor.Apply(extended, [], "color");
+        Assert.Throws<SimaiParseException>(() => editor.ConvertMode(false));
+        Assert.Throws<SimaiParseException>(() => ChartPackage.AdxMetadata(extended));
+        Assert.Same(extended, editor.Document);
+        Assert.True(editor.Undo());
+        editor.TextDrafts["5"] = "bad";
+        Assert.Throws<InvalidOperationException>(() => editor.ConvertMode(false));
+        editor.TextDrafts.Clear();
+        Assert.True(editor.ConvertMode(false));
+        Assert.Equal(original, editor.Document.GetEncodedBytes());
+    }
+
+    [Fact]
+    public void QuotesHeadersAndSlideArcsSurviveSourceEdits()
+    {
+        const string caption = "<TEXT*(\"1, / > \\\" ||\r\n&title=fake\n&inote_2=E\n&lv_6=0\",2,origin=Center)>";
+        string text = "&title=real\r\n&inote_5=(120){4}" + caption +
+            "1<5[4:1],|* comment,\n&inote_3=bad *|2,E\r\n&lv_6=14\n&inote_6=E";
+        var doc = SimaiDocument.FromBytes(Encoding.UTF8.GetBytes(text));
+        Assert.True(doc.MajdataAlpha);
+        Assert.Equal("real", doc.Metadata.Title);
+        Assert.Equal(2, doc.Difficulties.Count);
+        var chart = doc.Difficulties[0];
+        var entry = Assert.Single(chart.Events);
+        Assert.Equal(caption, text[entry.Span.Start..entry.Span.End]);
+        Assert.Equal("1<5[4:1]", chart.Notes[0].Token);
+        Assert.Equal(.5m, chart.Notes[1].TimeSeconds);
+        Assert.Contains(caption, ChartEdit.Field(text, "title", "updated"));
+        Assert.Contains(caption, NoteActions.RemoveDifficulty(doc, doc.Difficulties[1]));
+        Assert.Equal(text, ChartEdit.ReplaceBody(doc, chart, text[chart.BodySpan.Start..chart.BodySpan.End]));
+        var editor = new SimaiDocumentEditor(doc);
+        editor.Change("5", [chart.Notes[0]], [new(default, "3")], "tap");
+        Assert.Equal(text.Replace("1<5[4:1]", "3"), editor.Document.Text);
+        Assert.False(Open("1<5[4:1], || <TEXT*(\"hi\")>\n2").MajdataAlpha);
+    }
+
+    [Fact]
+    public void IndependentStreamsKeepLocalTimeStateAndSource()
+    {
+        const string layer = "@{8}4,(60)5,6,\n@*{4}<TEXT*(\"*@\",2)>7,8,*@";
+        var doc = Open("<FAKE*True>1,\n" + layer + "\n2,(240)<FAKE*False>3");
+        var chart = Assert.Single(doc.Difficulties);
+        Assert.Equal(new[] { "1", "4", "5", "6", "7", "8", "2", "3" }, chart.Notes.Select(n => n.Token));
+        Assert.Equal(new decimal[] { 0, .5m, .75m, 1.25m, .5m, 1, .5m, 1 }, chart.Notes.Select(n => n.TimeSeconds));
+        Assert.Equal(new[] { "1", "2" }, chart.Notes.Where(n => n.IsFake).Select(n => n.Token));
+        Assert.DoesNotContain(SoundPlan.Build(chart, 48000), e => e.Frame == 0);
+        Assert.Equal(new Beat(3, 1), chart.Notes[3].Beat);
+        Assert.Equal(2, chart.Tempo.Changes.Count);
+        var editor = new SimaiDocumentEditor(doc);
+        Assert.Throws<InvalidOperationException>(() => editor.Change("5", [chart.Notes[1]], [], "remove"));
+        editor.Change("5", [chart.Notes[6]], [new(new(1, 1), "8")], "replace");
+        Assert.Contains(layer, editor.Document.Text);
+        Assert.Equal("8", editor.Document.FindNote(editor.Selection!).Token);
+        Assert.Equal(0, editor.Document.FindNote(editor.Selection!).Stream);
+    }
+
+    [Theory]
+    [InlineData("1d")]
+    [InlineData("3dh[8:1]")]
+    [InlineData("E7?VCE4m[10##32:1]")]
+    [InlineData("8m~[8<7[2:1]]")]
+    [InlineData("8x-B5-2-8[2:3]")]
+    [InlineData("8bQ9K3m[0.173913##11.077]")]
+    [InlineData("5?-7dK8b[8:1]")]
+    [InlineData("1A234K5[4:1]*A234K5[4:1]")]
+    [InlineData("<FAKE*True>D5h[4:1]m")]
+    [InlineData("<COLORV*break=000000>/2")]
+    [InlineData("XD1[8:1]")]
+    [InlineData("XD1")]
+    [InlineData("1~[skins/head.png]")]
+    [InlineData("A1A3KB4[4:1]")]
+    [InlineData("1<B3[4:1]")]
+    [InlineData("1A3B5K7[8:1]")]
+    [InlineData("1h[8:1]~[hold.png]")]
+    [InlineData("B1-B4[4:1]")]
+    [InlineData("<COLORV*(FF0000,00BBFF,4:1,linear)>1")]
+    [InlineData("<MOVE*(True,0.1,0,4:1)>3")]
+    public void ExtendedFormsRoundTripWithoutLooseningDefault(string token)
+    {
+        var doc = Open(token);
+        Assert.True(doc.MajdataAlpha);
+        Assert.Throws<SimaiParseException>(() => SimaiDocument.Parse(doc.Text));
+        Assert.Equal("&inote_5=(120){4}" + token + ",E", doc.Text);
+        Assert.True(doc.Difficulties[0].Notes.Count + doc.Difficulties[0].Events.Count > 0);
+    }
+
+    [Theory]
+    [InlineData("E", 0)]
+    [InlineData("(120){4}1,2,E", 0)]
+    [InlineData("(120){4}1,2,E", 1)]
+    [InlineData("(120){4}<COLOR*123456>1,E", 0)]
+    [InlineData("(120){4}@*{8}2,3,*@1,E", 0)]
+    [InlineData("(120){4}1,E", 6)]
+    public void InsertAlphaPreservesMusicAndAnchors(string body, int halfBeats)
+    {
+        var doc = SimaiDocument.Parse("&inote_1=" + body, majdataAlpha: true);
+        var chart = doc.Difficulties[0];
+        const string command = "<TEXT*(\"a,b\",2,origin=Center)>";
+        var (result, index) = ChartEdit.InsertAlpha(doc, chart, new Beat(halfBeats, 2), command);
+        var updated = result.Difficulties[0];
+        Assert.Equal(command, result.Text.Substring(index, command.Length));
+        Assert.Equal(halfBeats / 4m, updated.Events.Single(e => e.Name == "TEXT").Seconds);
+        Assert.Equal(chart.Notes.Select(n => (n.Token, n.TimeSeconds, n.Stream)),
+            updated.Notes.Select(n => (n.Token, n.TimeSeconds, n.Stream)));
+        Assert.Equal(chart.Events.Select(e => (e.Name, e.Value, e.Seconds)),
+            updated.Events.Where(e => e.Name != "TEXT").Select(e => (e.Name, e.Value, e.Seconds)));
+    }
+
+    [Fact]
+    public void SeparateFakeHeadAndPath()
+    {
+        var chart = Open("<FAKE*star=True>1-5[4:1],<FAKE*star=False,slide=True>2-6[4:1]").Difficulties[0];
+        Assert.True(chart.Notes[0].IsFakeHead);
+        Assert.True(chart.Notes[1].IsFakeSlide);
+        var cues = SoundPlan.Build(chart, 48000);
+        Assert.Single(cues, e => e.Cue == Cue.Slide && e.Frame == 24000);
+        Assert.Single(cues, e => e.Cue == Cue.Answer && e.Frame == 24000);
+        Assert.All(cues, e => Assert.Equal(24000, e.Frame));
+    }
+
+    [Fact]
+    public void BrokenCommandsKeepRepairDraftAndReportOriginalColumn()
+    {
+        const string body = "(120){4}1,\r\n<TEXT*(\"broken\",2)2,E\r\n";
+        var editor = SimaiDocumentEditor.OpenForEditing(Encoding.UTF8.GetBytes("&inote_1=" + body + "&inote_2=E"));
+        Assert.Equal(body, editor.TextDrafts["1"]);
+        Assert.Equal(new SourceLocation(2, 1), editor.Document.AnalyzeBody("1", body).Errors[0].Location);
+        Assert.Throws<SimaiParseException>(() => Open("<TEXT*(\"broken\")>1,9"));
+        Assert.Throws<SimaiParseException>(() => Open("@*{4}1,"));
+        Assert.Throws<SimaiParseException>(() => Open("1K9[4:1]"));
+        Assert.Throws<SimaiParseException>(() => Open("1A3B5K7[bad]"));
+        Assert.Throws<SimaiParseException>(() => Open("1<COLOR*123456>2"));
+        Assert.Throws<SimaiParseException>(() => Open("<UNKNOWN*1>3"));
+        Assert.Throws<SimaiParseException>(() => Open("<COLOR*ZZZZZZ>3"));
+        Assert.Throws<SimaiParseException>(() => Open("<SIZE*slider=1>3"));
+    }
+
+    [Fact]
+    public async Task EmptyModePersistsThroughRecoverySaveAndReopen()
+    {
+        var root = Directory.CreateTempSubdirectory("MaiForge-alpha-");
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            string path = Path.Combine(root.FullName, "maidata.txt");
+            const string text = "&inote_5=(120){4}E\n";
+            await File.WriteAllTextAsync(path, text, token);
+            Task<MaiForgeProjectSession> Load() => MaiForgeProjectSession.OpenAsync(root.FullName, token: token);
+            var session = await Load();
+            session.Editor.ConvertMode(true);
+            await session.SaveDraftAsync(token);
+            Assert.True(session.Editor.Undo());
+            Assert.False(session.IsDirty);
+            var restored = await Load();
+            restored.RestoreDraft();
+            Assert.True(restored.Editor.Document.MajdataAlpha);
+            await restored.AutoSaveAsync(token: token);
+            var reopened = await Load();
+            Assert.True(reopened.Editor.Document.MajdataAlpha);
+            Assert.False(reopened.IsDirty);
+            Assert.Equal(text, await File.ReadAllTextAsync(path, token));
+            reopened.Editor.ConvertMode(false);
+            await reopened.SaveAsync(token);
+            Assert.False((await Load()).Editor.Document.MajdataAlpha);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void InsertionMenuUsesValidPlayerGrammar()
+    {
+        var chart = Open("""
+            <TEXT*("字幕",2,origin=Center)><COLOR*00BBFF><COLORV*(FF7737,00BBFF,4:1,linear)>
+            <SIZE*1.25><ALPHA*0.5><ANGLE*45><SV*1.5><HS*1.5><FAKE*True>
+            <ROTATE*(True,45,4:1)><MOVE*(True,0.1,0,4:1)><ZOOM*(True,0.2,4:1)>1,
+            <COLOR*NULL><COLORV*NULL><SIZE*NULL><ALPHA*NULL><ANGLE*NULL><FAKE*False>
+            <ROTATE*(False,4:1)><MOVE*(False,4:1)><ZOOM*(False,4:1)>@*{8}1,2,*@3
+            """).Difficulties.Single();
+        Assert.Empty(new AlphaTimeline(chart).Unrendered);
+        Assert.True(chart.Notes[0].IsFake);
+        Assert.False(chart.Notes[^1].IsFake);
+    }
+
+    [Fact]
+    public void BirthStateLiveOverridesAndResetsAreSeekable()
+    {
+        var chart = Open("<COLOR*00BBFF><SIZE*(2,1.5)><ALPHA*tap=0.4>1," +
+            "<COLORV*FF0000><ALPHAV*tapline=0.2>2,<COLORV*NULL><COLOR*NULL><SIZE*NULL>3").Difficulties[0];
+        var timeline = new AlphaTimeline(chart);
+        var note = chart.Notes[1];
+        AlphaStyle At(double now) => timeline.Style(note, "tap", false, now, 0);
+        Assert.Equal(0x00BBFFu, At(.4).Rgb);
+        Assert.Equal(0xFF0000u, At(.5).Rgb);
+        Assert.Equal(0x00BBFFu, At(1).Rgb);
+        Assert.Equal(2, At(.3).X);
+        Assert.Equal(1.5f, At(.3).Y);
+        Assert.Equal(.4f, At(.5).Opacity);
+        Assert.Equal(.4f, timeline.TapLineOpacity(note, false, .4, 0));
+        Assert.Equal(.2f, timeline.TapLineOpacity(note, false, .5, 0));
+        var reset = timeline.Style(chart.Notes[^1], "tap", false, .4, 0);
+        Assert.Null(reset.Rgb);
+        Assert.Equal(1, reset.X);
+    }
+
+    [Fact]
+    public void BounceUsesSignedScrollAndRingTintContinuesFromItsCurrentColor()
+    {
+        var chart = Open("<JLINE*(0000FF,1)><BOUNCE*4:1>,<JLINE*(NULL,0.5)>,1").Difficulties[0];
+        var t = new AlphaTimeline(chart);
+        var n = chart.Notes[0];
+        Assert.Empty(t.Unrendered);
+        Assert.Equal(0, t.Motion(n, .4, 7.5f, 7.5f).Scale);
+        Assert.Equal(480, t.Motion(n, .5, 7.5f, 7.5f).Radius, 3);
+        Assert.Equal(122.5f, t.Motion(n, .75, 7.5f, 7.5f).Radius, 3);
+        Assert.Equal(480, t.Motion(n, 1, 7.5f, 7.5f).Radius, 3);
+        Assert.Equal(0xFFFFFFu, t.Frame(1).LineColor);
+        Assert.Equal(0x8080FFu, t.Frame(.5).LineColor);
+        Assert.Equal(0xC0C0FFu, t.Frame(.75).LineColor);
+        var rewind = Open("<SV*-1><BOUNCE*4:1>,,1").Difficulties[0];
+        Assert.Equal(837.5f, new AlphaTimeline(rewind).Motion(rewind.Notes[0], .75, 7.5f, 7.5f).Radius, 3);
+    }
+
+    [Fact]
+    public void SlideClockIgnoresGlobalSpeedIncludingAfterTypedReset()
+    {
+        var chart = Open("<SV*4><SV*slide=0>1-5[4:3],<SV*slide=NULL>,<SV*0>,<SV*2>").Difficulties[0];
+        var timeline = new AlphaTimeline(chart);
+        Assert.Equal(0, timeline.SlideProgress(chart.Notes[0], 0, 2, .5));
+        Assert.Equal(1f / 3, timeline.SlideProgress(chart.Notes[0], 0, 2, 1), 5);
+        Assert.Equal(1, timeline.SlideProgress(chart.Notes[0], 0, 2, 2));
+        var slide = Open("<HS*2><HS*slide=0.5>,,1-5[4:2]").Difficulties[0];
+        var fade = new AlphaTimeline(slide).SlideFade(slide.Notes[0], .75, .25);
+        Assert.Equal(.5, fade.Appearance);
+        Assert.Equal(.5f, fade.Opacity);
+    }
+
+    [Fact]
+    public void ScrollStopsRewindsAndAnimatedBirthSpeedAreIndependentOfSeekOrder()
+    {
+        var chart = Open("<SV*0>,<SV*-0.1>,<SV*0.1>,<HS*2>1").Difficulties[0];
+        var timeline = new AlphaTimeline(chart);
+        float Radius(double time) => timeline.Motion(chart.Notes[0], time, 7.5f, 7.5f).Radius;
+        Assert.Equal(Radius(.25), Radius(.5), 3);
+        Assert.True(Radius(.75) < Radius(.5));
+        Assert.Equal(480, Radius(1.5), 3);
+        Assert.Equal(480 - 10 * AlphaVisualTiming.ToViewNoteSpeed(7.5f), Radius(1), 3);
+        var animated = Open("<HS*(0.5,1.5,4:1,linear)><DESTROY*4>,,1").Difficulties[0];
+        timeline = new AlphaTimeline(animated);
+        var head = animated.Notes[0];
+        var first = timeline.Motion(head, .9, 7.5f, 7.5f);
+        Assert.InRange(first.Appearance, 0, .65);
+        Assert.Throws<SimaiParseException>(() => Open("<DESTROY*(4.8,4,4:1,linear)>1"));
+        Assert.InRange(first.Radius, 122, 479);
+        Assert.Equal(400, timeline.Motion(head, 1, 7.5f, 7.5f).Radius);
+        Assert.True(timeline.Motion(head, .9, 10, 7.5f).Appearance > first.Appearance);
+        Assert.Equal(first, timeline.Motion(head, .9, 7.5f, 7.5f));
+        Assert.Empty(timeline.Unrendered);
+    }
+
+    [Fact]
+    public void CameraAndCaptionReplacementUseAbsolutePlaybackTime()
+    {
+        var chart = Open("""
+            <ROTATE*(True,45,4:1)><TEXT*("Á舞",2,index=1,style=Typewriter,transition=0.5)>,
+            <ROTATE*(False,4:1)><TEXT*("new",0.1,index=1)><TEXT*("layer",index=0)>,1
+            """).Difficulties[0];
+        var timeline = new AlphaTimeline(chart);
+        Assert.Equal(45, timeline.Frame(.5).Rotation);
+        Assert.Equal(22.5f, timeline.Frame(.75).Rotation);
+        Assert.Equal(0, timeline.Frame(1).Rotation);
+        Assert.Equal(22.5f, timeline.Frame(.25).Rotation);
+        Assert.Equal(new[] { "layer", "new" }, timeline.Captions(.55).Select(x => x.Text));
+        Assert.Equal("layer", Assert.Single(timeline.Captions(.8)).Text);
+        Assert.Equal("A\u0301", Assert.Single(timeline.Captions(.2)).Text);
+        Assert.Empty(timeline.Captions(-.01));
+    }
+
+    [Fact]
+    public async Task PackageKeepsNestedReferencesAndRejectsTraversal()
+    {
+        var temp = Directory.CreateTempSubdirectory("MaiForge-AlphaZip-");
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            string Make(string path, string name)
+            {
+                string file = Path.Combine(temp.FullName, path);
+                using var zip = ZipFile.Open(file, ZipArchiveMode.Create);
+                using (var chart = new StreamWriter(zip.CreateEntry("song/maidata.txt").Open()))
+                    chart.Write("&inote_1=(120){4}1~[skins/art.png],E");
+                using (var asset = zip.CreateEntry("song/" + name).Open()) asset.WriteByte(1);
+                return file;
+            }
+            var folder = Path.Combine(temp.FullName, "extracted");
+            var source = await ChartPackage.ExtractAsync(Make("ok.zip", "skins/art.png"), folder, ct);
+            var doc = SimaiDocument.FromBytes(await File.ReadAllBytesAsync(source, ct));
+            var files = AlphaAssets.Collect(doc, folder);
+            Assert.Equal(Path.Combine(folder, "skins", "art.png"), files["skins/art.png"]);
+            File.Delete(files["skins/art.png"]);
+            Assert.Throws<FileNotFoundException>(() => AlphaAssets.Collect(doc, folder));
+            await Assert.ThrowsAsync<FormatException>(() => ChartPackage.ExtractAsync(
+                Make("bad.zip", "../outside.png"), Path.Combine(temp.FullName, "bad"), ct));
+            Assert.False(File.Exists(Path.Combine(temp.FullName, "outside.png")));
+        }
+        finally { temp.Delete(true); }
+    }
+}

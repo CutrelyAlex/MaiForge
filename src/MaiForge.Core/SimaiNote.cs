@@ -27,6 +27,11 @@ public sealed record SimaiNote(
     NoteLength? HoldLength,
     IReadOnlyList<SlideBranch> Branches)
 {
+    public int Stream { get; init; }
+    public bool IsFakeHead { get; init; }
+    public bool IsFakeSlide { get; init; }
+    public bool IsFake => IsFakeHead && (Branches.Count == 0 || IsFakeSlide);
+    public bool IsDKey => Token.Length > 1 && Token[1] == 'd';
     public int Stagger { get; init; }
     public Beat SlotBeat => Beat - new Beat(Stagger, 32);
     public decimal EndSeconds => Branches.Count == 0

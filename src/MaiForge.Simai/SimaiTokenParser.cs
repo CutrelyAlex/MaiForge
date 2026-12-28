@@ -6,7 +6,7 @@ using static MaiForge.Core.Messages;
 namespace MaiForge.Simai;
 
 /// <summary>Parse one head, preserving the original path symbols and all duration boundaries.</summary>
-internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decimal bpm, decimal start)
+internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decimal bpm, decimal start, bool alpha = false)
 {
     private readonly string _token = source.Text.Substring(span.Start, span.Length);
     private int _cursor;
@@ -31,6 +31,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
             ReadKey();
         }
 
+        bool dKey = alpha && !touch && Take('d');
         int flags = _cursor;
         while ((touch ? "hfbxm" : "hbxm$!?@").Contains(Current))
             _cursor++;
@@ -48,7 +49,7 @@ internal sealed class SimaiTokenParser(SourceText source, SourceSpan span, decim
             kind = touch ? SimaiNoteKind.TouchHold : SimaiNoteKind.Hold;
             length = Current == '[' ? ReadDuration(false).Length : new NoteLength(default(Beat), 0);
         }
-        else if (IsPath && !touch)
+        else if (IsPath && !touch && !dKey)
         {
             kind = Current == 'w' ? SimaiNoteKind.Wifi : SimaiNoteKind.Slide;
             do

@@ -17,6 +17,7 @@ public static class SoundPlan
         void Answer(decimal time) => Hit(Cue.Answer, time + (decimal)answerDelay);
         foreach (var note in chart.Notes)
         {
+            if (note.IsFake) continue;
             var flags = Notation.Flags(note.Token);
             var start = note.TimeSeconds;
             bool hold = note.HoldLength is { Seconds: > 0 };
@@ -33,7 +34,7 @@ public static class SoundPlan
                 if (flags.HasFlag(NoteFlags.Firework)) Hit(Cue.Firework, note.EndSeconds);
                 continue;
             }
-            if (!flags.HasFlag(NoteFlags.Headless))
+            if (!note.IsFakeHead && !flags.HasFlag(NoteFlags.Headless))
             {
                 Answer(start);
                 Hit(Cue.Tap, start);
@@ -49,7 +50,7 @@ public static class SoundPlan
                     Hit(flags.HasFlag(NoteFlags.Break) ? Cue.Break : Cue.Tap, note.EndSeconds);
                 }
             }
-            if (note.Branches.Count == 0) continue;
+            if (note.IsFakeSlide || note.Branches.Count == 0) continue;
             var parts = note.Token.Split('*');
             parts[0] = parts[0][Notation.PathParts().Match(parts[0]).Index..];
             for (int i = 0; i < parts.Length; i++)

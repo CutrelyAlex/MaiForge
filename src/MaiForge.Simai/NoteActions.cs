@@ -115,6 +115,9 @@ public static class NoteActions
         if (doc.Difficulties.Count == 1) throw new InvalidOperationException(Tr("请保留至少一个难度。"));
         string key = chart.Id;
         string rest = doc.Text.Remove(chart.BodySpan.Start, chart.BodySpan.Length).Insert(chart.BodySpan.Start, "\n");
-        return Regex.Replace(rest, @"(?im)^[ \t]*&(?:inote|lv|des)_" + key + @"[ \t]*=[^\r\n]*\r?\n?", "");
+        var fields = Regex.Matches(doc.MajdataAlpha ? AlphaSyntax.HeaderView(rest) : rest,
+            @"(?im)^[ \t]*&(?:inote|lv|des)_" + key + @"[ \t]*=[^\r\n]*\r?\n?");
+        foreach (var field in fields.Reverse()) rest = rest.Remove(field.Index, field.Length);
+        return rest;
     }
 }

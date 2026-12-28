@@ -71,8 +71,8 @@ public sealed class MaiForgeProjectSession
         _draft = draft;
         _settings = settings;
         ProjectFile = _savedProject = project;
-        Editor = allowRepair ? SimaiDocumentEditor.OpenForEditing(bytes, settings.UndoLimit)
-            : new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes), settings.UndoLimit);
+        Editor = allowRepair ? SimaiDocumentEditor.OpenForEditing(bytes, settings.UndoLimit, project.MajdataAlpha)
+            : new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes, majdataAlpha: project.MajdataAlpha), settings.UndoLimit);
         HasPendingRecovery = draft is not null;
     }
 
@@ -92,7 +92,7 @@ public sealed class MaiForgeProjectSession
         string directory, Action<string, SimaiParseException> onError, CancellationToken token = default)
     {
         var (chart, project, _) = await ReadSavedAsync(Path.GetFullPath(directory), token).ConfigureAwait(false);
-        return (SimaiDocument.FromBytes(chart, onError), project);
+        return (SimaiDocument.FromBytes(chart, onError, project.MajdataAlpha), project);
     }
 
     private static async Task<(byte[] Chart, MaiForgeProjectFile Project, byte[]? Sidecar)> ReadSavedAsync(string root, CancellationToken token)
@@ -136,7 +136,7 @@ public sealed class MaiForgeProjectSession
         if (!_sidecar.AsSpan().SequenceEqual(draft.PreviousSidecar) &&
             !_sidecar.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(draft.Project, VerifiedFile.Json)))
             throw new IOException(Tr("工程信息已变化，无法直接恢复。草稿已保留。"));
-        var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart), _settings.UndoLimit);
+        var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart, majdataAlpha: draft.Project.MajdataAlpha), _settings.UndoLimit);
         recovered.RestoreText(Editor, draft.TextDrafts, draft.RepairIds);
         Editor = recovered;
         ProjectFile = draft.Project;
@@ -188,7 +188,7 @@ public sealed class MaiForgeProjectSession
                 return;
             }
             var document = Editor.Document;
-            var project = ProjectFile;
+            var project = ProjectFile with { MajdataAlpha = document.MajdataAlpha };
             var bytes = document.GetEncodedBytes();
             bool changed = !_original.AsSpan().SequenceEqual(bytes);
             if (!draftOnly && TextDrafts.Count > 0)
@@ -220,6 +220,7 @@ public sealed class MaiForgeProjectSession
                 await VerifiedFile.WriteAsync(ProjectPath, metadata, _sidecar, token, backup: true);
                 _sidecar = metadata;
                 _savedProject = project;
+                ProjectFile = ProjectFile with { MajdataAlpha = project.MajdataAlpha };
             }
             if (changed)
             {

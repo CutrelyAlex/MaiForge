@@ -20,7 +20,8 @@ public static partial class Notation
     public static int Key(SimaiNote n) => n.Token[0] is >= '1' and <= '8' ? n.Token[0] - '0' : 0;
     public static string Zone(SimaiNote n) => n.Token[..HeadSize(n.Token)];
     public static bool IsSlide(SimaiNote n) => n.Branches.Count > 0;
-    public static int HeadSize(string token) => char.IsAsciiLetter(token[0]) && token.Length > 1 && char.IsAsciiDigit(token[1]) ? 2 : 1;
+    public static int HeadSize(string token) => token.Length > 1 &&
+        (char.IsAsciiLetter(token[0]) && char.IsAsciiDigit(token[1]) || token[1] == 'd') ? 2 : 1;
     public static string Decimal(decimal value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
     public static string Length(Beat length) => $"[{length.Denominator * 4}:{length.Numerator}]";
     public static Beat Beats(decimal value)
@@ -139,7 +140,7 @@ public static partial class Notation
                 return shape + string.Concat(digits.Select(d => MapKey(d - '0')));
             });
         }));
-        return MapKey(origin) + tail;
+        return MapKey(origin, note.IsDKey) + tail;
     }
 
     public static bool Top(int key) => key is 1 or 2 or 7 or 8;

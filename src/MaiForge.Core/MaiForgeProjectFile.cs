@@ -8,6 +8,7 @@ namespace MaiForge.Core;
 public sealed record MaiForgeProjectFile
 {
     public int SchemaVersion { get; init; } = 1;
+    public bool MajdataAlpha { get; init; }
     public string? SelectedDifficulty { get; init; }
     public string? AudioFile { get; init; }
     public string? BackgroundFile { get; init; }

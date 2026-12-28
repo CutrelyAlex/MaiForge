@@ -20,6 +20,7 @@ public sealed class SimaiDocument
     public ChartMetadata Metadata { get; }
     public IReadOnlyList<SimaiDifficulty> Difficulties { get; }
 
+    public bool MajdataAlpha { get; private init; }
     public decimal? WholeBpm { get; }
     public int ClockCount { get; private init; }
     private sealed record Header(string Name, int Start, int ValueStart, string Value);
@@ -33,10 +34,11 @@ public sealed class SimaiDocument
         Difficulties = difficulties.AsReadOnly();
     }
 
-    public static SimaiDocument FromBytes(ReadOnlySpan<byte> bytes, Action<string, SimaiParseException>? onError = null)
+    public static SimaiDocument FromBytes(ReadOnlySpan<byte> bytes, Action<string, SimaiParseException>? onError = null, bool majdataAlpha = false)
     {
         bool bom = bytes.StartsWith(Encoding.UTF8.Preamble);
-        return Read(Utf8.GetString(bom ? bytes[Encoding.UTF8.Preamble.Length..] : bytes), bom, onError);
+        var text = Utf8.GetString(bom ? bytes[Encoding.UTF8.Preamble.Length..] : bytes);
+        return Read(text, bom, onError, majdataAlpha || AlphaSyntax.Detect(text));
     }
 
     public byte[] GetEncodedBytes()
@@ -45,16 +47,27 @@ public sealed class SimaiDocument
         return HasUtf8Bom ? [.. Encoding.UTF8.Preamble, .. payload] : payload;
     }
 
-    public static SimaiDocument Parse(string text, bool hasUtf8Bom = false) => Read(text, hasUtf8Bom, null);
+    public static SimaiDocument Parse(string text, bool hasUtf8Bom = false, bool majdataAlpha = false) =>
+        Read(text, hasUtf8Bom, null, majdataAlpha);
+
+    public SimaiDocument Reparse(string text) => Parse(text, HasUtf8Bom, MajdataAlpha);
+
+    public SimaiDocument ConvertMode(bool majdataAlpha)
+    {
+        if (MajdataAlpha == majdataAlpha) return this;
+        // Never remove or flatten an extension to make a conversion succeed.
+        // The original parser must accept every difficulty in the original text.
+        return Parse(Text, HasUtf8Bom, majdataAlpha);
+    }
 
     /// <summary>Keep broken bodies as verbatim drafts until explicitly repaired or removed.</summary>
-    public static (SimaiDocument Snapshot, Dictionary<string, string> Drafts) OpenForRepair(byte[] bytes)
+    public static (SimaiDocument Snapshot, Dictionary<string, string> Drafts) OpenForRepair(byte[] bytes, bool majdataAlpha = false)
     {
         var invalid = new HashSet<string>();
-        var partial = FromBytes(bytes, (id, _) => invalid.Add(id));
+        var partial = FromBytes(bytes, (id, _) => invalid.Add(id), majdataAlpha);
         var drafts = new Dictionary<string, string>();
         if (invalid.Count == 0) return (partial, drafts);
-        var fields = System.Text.RegularExpressions.Regex.Matches(partial.Text, @"(?im)^[ \t]*&([^=\r\n]+)=[ \t]*");
+        var fields = System.Text.RegularExpressions.Regex.Matches(partial.MajdataAlpha ? AlphaSyntax.HeaderView(partial.Text) : partial.Text, @"(?im)^[ \t]*&([^=\r\n]+)=[ \t]*");
         var builder = new StringBuilder(partial.Text);
         for (int i = fields.Count - 1; i >= 0; --i)
         {
@@ -66,18 +79,19 @@ public sealed class SimaiDocument
             builder.Remove(start, end - start).Insert(start, "E\n");
         }
         if (drafts.Count != invalid.Count) throw new FormatException(Tr("不能安全拆分难度，请保留原件并修正字段。"));
-        return (Parse(builder.ToString(), partial.HasUtf8Bom), drafts);
+        return (partial.Reparse(builder.ToString()), drafts);
     }
 
-    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError)
+    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError, bool majdataAlpha)
     {
         ArgumentNullException.ThrowIfNull(text);
         var source = new SourceText(text);
         var headers = new List<Header>();
         var fields = new Dictionary<string, Header>(StringComparer.OrdinalIgnoreCase);
+        string headersOnly = majdataAlpha ? AlphaSyntax.HeaderView(text) : text;
         foreach (var (start, line) in source.Lines())
         {
-            if (!line.TrimStart().StartsWith('&'))
+            if (!line.TrimStart().StartsWith('&') || headersOnly[start + line.Length - line.TrimStart().Length] != '&')
                 continue;
             int equals = line.IndexOf('=');
             if (equals < 0)
@@ -122,7 +136,7 @@ public sealed class SimaiDocument
 
             int end = i + 1 == headers.Count ? text.Length : headers[i + 1].Start;
             var span = new SourceSpan(header.ValueStart, end - header.ValueStart);
-            var parser = new DifficultyParser(source, span, id, metadata.FirstBeatSeconds ?? 0m, bpm);
+            var parser = new DifficultyParser(source, span, id, metadata.FirstBeatSeconds ?? 0m, bpm, alpha: majdataAlpha);
             try
             {
                 difficulties.Add(parser.Parse(Read($"lv_{id}"), Read($"des_{id}") ?? Read("des")));
@@ -137,6 +151,7 @@ public sealed class SimaiDocument
 
         return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties, bpm)
         {
+            MajdataAlpha = majdataAlpha,
             ClockCount = int.TryParse(Read("clock_count"), out int ticks) && ticks is > 0 and <= 256 ? ticks : 0
         };
     }
@@ -150,7 +165,7 @@ public sealed class SimaiDocument
         var source = new SourceText(body);
         var original = Difficulties.First(d => d.Id == id);
         var issues = new List<SimaiDiagnostic>();
-        var parser = new DifficultyParser(source, new(0, body.Length), id, Metadata.FirstBeatSeconds ?? 0, WholeBpm, issues);
+        var parser = new DifficultyParser(source, new(0, body.Length), id, Metadata.FirstBeatSeconds ?? 0, WholeBpm, issues, MajdataAlpha);
         var preview = parser.Parse(original.Level, original.Designer);
         return new(preview, issues.OrderBy(e => e.Span.Start).ToArray());
     }
@@ -170,6 +185,6 @@ public sealed class SimaiDocument
 
         int index = note.Span.Start;
         var updated = string.Concat(Text.AsSpan(0, index), key.ToString(CultureInfo.InvariantCulture), Text.AsSpan(index + 1));
-        return Parse(updated, HasUtf8Bom);
+        return Reparse(updated);
     }
 }
