@@ -113,6 +113,17 @@ internal static class FieldGeometry
         if (parts != null)
             for (int i = 0; i < parts.Count; i++)
                 parts[i] = parts[i] with { Fraction = length > 0 ? parts[i].Fraction / length : (i + 1d) / parts.Count };
+        return Resample(points);
+
+        void Arc(SKPoint center, float radius, double start, double sweep)
+        {
+            int count = (int)Math.Ceiling(Math.Abs(sweep) / 2);
+            for (int i = 0; i <= count; i++) points.Add(center + Polar(start + sweep * i / count, radius));
+        }
+    }
+
+    private static SKPoint[] Resample(List<SKPoint> points)
+    {
         var result = new List<SKPoint> { points[0] };
         float remaining = 5;
         for (int i = 1; i < points.Count; ++i)
@@ -129,18 +140,37 @@ internal static class FieldGeometry
         }
         result.Add(points[^1]);
         return result.ToArray();
+    }
 
-        void Arc(SKPoint center, float radius, double start, double sweep)
+    public static SKPoint[] AlphaRoute(SlideSegment segment, int fan, List<RoutePart> parts)
+    {
+        var points = new List<SKPoint>();
+        double length = 0;
+        foreach (var step in segment.Steps)
         {
-            int count = (int)Math.Ceiling(Math.Abs(sweep) / 2);
-            for (int i = 0; i <= count; i++) points.Add(center + Polar(start + sweep * i / count, radius));
+            string tail = step.Shape == "SC" ? step.Code[step.Start.Length..] : step.Shape + step.Via + step.End;
+            var expression = step.Shape == "SC" ? step.Code : step.Start + tail;
+            if (!SlidePathParser.TryParsePath(expression + "[4:1]", out var parsed))
+                throw new FormatException(expression);
+            var path = parsed.segments[0];
+            if (fan != 0) path.end.position = Notation.Wrap(path.end.position + fan);
+            foreach (var point in AlphaPathGeometry.Build(parsed))
+            {
+                SKPoint xy = new(point.X * 100, -point.Y * 100);
+                if (points.Count > 0) length += (xy - points[^1]).Length;
+                points.Add(xy);
+            }
+            parts.Add(new(tail, path.end.IsTouch ? 9 : path.end.position, length));
         }
+        for (int i = 0; i < parts.Count; i++)
+            parts[i] = parts[i] with { Fraction = length > 0 ? parts[i].Fraction / length : (i + 1d) / parts.Count };
+        return Resample(points);
     }
 }
 
 internal readonly record struct RoutePart(string Path, int Key, double Fraction);
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
-    IReadOnlyList<RoutePart> Parts);
+    IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "");
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes);
 internal readonly record struct TempoMarker(double Seconds, decimal Before, decimal After, Beat Beat)
 {
@@ -210,15 +240,16 @@ internal sealed class Scene(SimaiDifficulty chart)
     private static VisualNote[] Build(SimaiDifficulty chart)
     {
         var groups = chart.Notes.ToLookup(n => n.Beat);
+        Dictionary<(string Start, string Path, int Fan), (SKPoint[] Points, List<RoutePart> Parts)> geometries = [];
         return chart.Notes.Select(n =>
         {
             List<SlideRoute> routes = [];
             var flags = Notation.Flags(n.Token);
-            var branches = n.Branches.Count == 0 ? [] : n.Token.Split('*');
+            var branches = n.Branches.Count == 0 || chart.MajdataAlpha ? [] : n.Token.Split('*');
             int index = 0;
-            foreach (var branch in n.Branches)
+            foreach (var branch in n.Decoration?.Carrier is { } carrier ? [carrier] : n.Branches)
             {
-                bool broken = branches[index][(index == 0 ? Notation.PathParts().Match(n.Token).Index : 0)..].Contains('b');
+                bool broken = chart.MajdataAlpha ? branch.Broken : branches[index][(index == 0 ? Notation.PathParts().Match(n.Token).Index : 0)..].Contains('b');
                 index++;
                 int first = Notation.Key(n);
                 foreach (var segment in branch.Segments)
@@ -227,15 +258,26 @@ internal sealed class Scene(SimaiDifficulty chart)
                     for (int f = -spread; f <= spread; f++)
                     {
                         List<RoutePart> parts = [];
-                        var points = FieldGeometry.Route(first, segment.Path, f, parts);
+                        SKPoint[] points;
+                        if (segment.Steps.Count == 0) points = FieldGeometry.Route(first, segment.Path, f, parts);
+                        else
+                        {
+                            var step = segment.Steps[0];
+                            first = char.IsAsciiDigit(step.Start[0]) ? step.Start[0] - '0' : 0;
+                            var key = (step.Start, segment.Path, f);
+                            if (!geometries.TryGetValue(key, out var path))
+                                geometries[key] = path = (FieldGeometry.AlphaRoute(segment, f, parts), parts);
+                            (points, parts) = path;
+                        }
                         routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, points, first,
-                            spread == 0 ? 2 : f, segment == branch.Segments[0], broken, parts));
+                            spread == 0 ? 2 : f, segment == branch.Segments[0], broken, parts, branch.Mine,
+                            segment.Steps.LastOrDefault()?.Skin ?? ""));
                     }
                     first = segment.Path[^1] - '0';
                 }
             }
-            var simultaneous = groups[n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id && x.IsFake == n.IsFake);
-            bool each = n.Stagger == 0 && !flags.HasFlag(NoteFlags.Headless) &&
+            var simultaneous = groups[n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id && x.IsFake == n.IsFake && !x.Mine && !x.Carrier);
+            bool each = !n.Mine && !n.Carrier && n.Stagger == 0 && !flags.HasFlag(NoteFlags.Headless) &&
                 simultaneous.Any(x => Notation.Zone(x) != Notation.Zone(n) && !Notation.Flags(x.Token).HasFlag(NoteFlags.Headless));
             // A shared head is one press with multiple trails. A chain's segments
             // and a single Wi-Fi's three lanes still form just one trail.

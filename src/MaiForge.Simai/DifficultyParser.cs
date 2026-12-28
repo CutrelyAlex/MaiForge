@@ -147,11 +147,13 @@ internal sealed partial class DifficultyParser(SourceText source, SourceSpan spa
         foreach (var (slot, tokenSpan, delay) in _tokens)
         {
             var beat = slot + new Beat(delay, 32);
-            var parser = new SimaiTokenParser(source, tokenSpan, tempo.BpmAt(beat), tempo.SecondsAt(beat), alpha);
-            try { notes.Add(parser.Parse(id, notes.Count, beat) with { Stagger = delay, Stream = stream }); }
-            catch (SimaiParseException) when (alpha && AlphaSyntax.ExtraKind(_text[tokenSpan.Start..tokenSpan.End]) is { } kind)
+            try
             {
-                _events.Add((beat, tokenSpan, kind, _text[tokenSpan.Start..tokenSpan.End]));
+                decimal bpmAt = tempo.BpmAt(beat), seconds = tempo.SecondsAt(beat);
+                var n = alpha ? AlphaNotes.Read(source, tokenSpan, id, notes.Count, beat, bpmAt, seconds) :
+                    new SimaiTokenParser(source, tokenSpan, bpmAt, seconds).Parse(id, notes.Count, beat);
+                if (n == null) _events.Add((beat, tokenSpan, "NOISE", _text[tokenSpan.Start..tokenSpan.End]));
+                else notes.Add(n with { Stagger = delay, Stream = stream });
             }
             catch (SimaiParseException e) when (issues != null)
             {

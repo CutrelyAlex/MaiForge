@@ -6,3 +6,9 @@
 - `AlphaTimeline` 系列以 `SimaiProcess`、`JsonDataLoader`、`SvController`、`NoteDrop`、`NotePropertyAnimation`、`ScreenEffectController` 和 `DisplayTimelineController` 的规则为依据，改为对每份谱面独立采样，支持跳转、预览和并行导出。
 
 MaiForge 使用内置的 Simai 解析和 SkiaSharp 绘制。以上文件不需要加载上游程序或 Unity。
+
+以下源文件同样移植自上述提交的 `Assets/MajdataCore`，调整命名空间、可空类型及宿主接口。保留文件中的上游署名。
+
+`NoteExpression`、`NoteModifiers`、`SlidePathParser`、`SlideShapeResolver`、`SlideSyntaxValidator`、`SlideCodeParser`、`SlideCodeJudgment`、`TouchSlideDirection`、`TouchSlideSensorRoute`、`ParserMessageLocale`、`NoiseZoneTimeline`、`NoiseZoneGeometry`、`MineJudgment`、`AlphaCommandExamples`、`ChartTokens`。
+
+桌面端的 Alpha/SlideCodePathGeometry.cs 来自上述 MajdataViewAlpha 的 Assets/Scripts/Notes。AlphaPathGeometry、AlphaPathCurves、AlphaRouteSource 来自 [Jian04/MajdataPlayAlpha](https://github.com/Jian04/MajdataPlayAlpha/tree/0abc49c/Assets/Scripts/Alpha)，沿用 GPL-3.0，改用 System.Numerics 计算路径和坐标。

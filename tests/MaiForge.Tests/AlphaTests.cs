@@ -354,4 +354,33 @@ public sealed class AlphaTests
         }
         finally { temp.Delete(true); }
     }
+
+    [Fact]
+    public void AlphaObjectsHavePathsAndIndependentModifiers()
+    {
+        var doc = SimaiDocument.Parse("&inote_5=(120){4}1d,1m-5[8:1],1-5m[8:1],1Q8K5[8:1],1Q85[8:1],E1~[4.8],1~[5-7[8:1]],E", majdataAlpha:true);
+        var notes = doc.Difficulties.Single().Notes;
+        Assert.True(notes[0].IsDKey);
+        Assert.True(notes[1].Mine);
+        Assert.False(notes[1].Branches[0].Mine);
+        Assert.False(notes[2].Mine);
+        Assert.True(notes[2].Branches[0].Mine);
+        Assert.Equal("SC", notes[3].Branches[0].Segments[0].Steps[0].Shape);
+        Assert.Equal("Q", notes[4].Branches[0].Segments[0].Steps[0].Shape);
+        Assert.Equal(4.8f, notes[5].Decoration!.Radius);
+        Assert.True(notes[6].Carrier && notes[6].IsFake);
+        Assert.Equal(notes[6].TimeSeconds, notes[6].Decoration!.Carrier!.Segments[0].StartSeconds);
+        Assert.Throws<SimaiParseException>(() => doc.ConvertMode(false));
+    }
+
+    [Fact]
+    public void SkinNamesAreNotModifiers()
+    {
+        const string token = "1~[img/bm-x5.png]-5~[body.png][4:1]";
+        var n = SimaiDocument.Parse("&inote_5=(120)" + token + ",E", majdataAlpha:true).Difficulties[0].Notes.Single();
+        Assert.Equal(NoteFlags.None, Notation.Flags(token));
+        Assert.False(n.Mine);
+        Assert.Equal("body.png", n.Branches[0].Segments[0].Steps[0].Skin);
+        Assert.Equal(token, Notation.SetFlags(Notation.SetFlags(token, NoteFlags.SlideBreak), 0, NoteFlags.SlideBreak));
+    }
 }

@@ -21,7 +21,7 @@ public static class SoundPlan
             var flags = Notation.Flags(note.Token);
             var start = note.TimeSeconds;
             bool hold = note.HoldLength is { Seconds: > 0 };
-            if (Notation.Key(note) == 0)
+            if (Notation.Key(note) == 0 && !note.Mine && !note.IsFakeHead && !flags.HasFlag(NoteFlags.Headless))
             {
                 Answer(start);
                 Hit(Cue.Touch, start);
@@ -32,9 +32,8 @@ public static class SoundPlan
                     Hit(Cue.Touch, note.EndSeconds);
                 }
                 if (flags.HasFlag(NoteFlags.Firework)) Hit(Cue.Firework, note.EndSeconds);
-                continue;
             }
-            if (!note.IsFakeHead && !flags.HasFlag(NoteFlags.Headless))
+            else if (!note.Mine && !note.IsFakeHead && !flags.HasFlag(NoteFlags.Headless))
             {
                 Answer(start);
                 Hit(Cue.Tap, start);
@@ -56,7 +55,8 @@ public static class SoundPlan
             for (int i = 0; i < parts.Length; i++)
             {
                 var segments = note.Branches[i].Segments;
-                bool broken = parts[i].Contains('b');
+                if (note.Branches[i].Mine) continue;
+                bool broken = note.Decoration != null ? note.Branches[i].Broken : parts[i].Contains('b');
                 Hit(broken ? Cue.BreakSlideStart : Cue.Slide, segments[0].StartSeconds);
                 if (broken) Hit(Cue.BreakSlideEnd, segments[^1].EndSeconds);
             }

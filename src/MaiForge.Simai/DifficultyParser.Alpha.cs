@@ -138,7 +138,7 @@ internal sealed partial class DifficultyParser
                 bool each = chords[note.Beat].Skip(1).Any();
                 bool head = Fake(AlphaArguments.Target(note), flags.HasFlag(NoteFlags.Break), each);
                 bool slide = note.Branches.Count > 0 && Fake("slide", flags.HasFlag(NoteFlags.SlideBreak), each);
-                if (head || slide) notes[i] = note with { IsFakeHead = head, IsFakeSlide = slide };
+                if (!note.Carrier && (head || slide)) notes[i] = note with { IsFakeHead = head, IsFakeSlide = slide };
             }
         }
         // The main stream keeps its editable comma slots. Overlays have independent

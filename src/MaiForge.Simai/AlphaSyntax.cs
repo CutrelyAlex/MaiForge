@@ -118,32 +118,6 @@ internal static partial class AlphaSyntax
         return false;
     }
 
-    private const string Pad = @"(?:[1-8]d?|[ABDE][1-8]|C[12]?)";
-    private const string Length = @"\[(?:[0-9.]*#{1,2})?(?:\d+:\d+|#?\d+(?:\.\d+)?)\]";
-    // Preserve an extended branch as one source unit. Authoritative path
-    // evaluation (including a mixed SlideCode chain) belongs to the player.
-    private const string Segment = @"(?:(?:rp|rq|<<|>>|pp|qq|[-<>pqvszw^]|V[1-8C])" + Pad +
-        @"|(?:[AB][1-8]+|C|[PQ][0-9]+)*K" + Pad + @")";
-    private const string Branch = @"(?:" + Segment + @"+[mb]*" + Length + @"[mb]*)+";
-    [GeneratedRegex("^" + Pad + @"[bhfxm!?@$]*" + Branch + @"(?:\*" + Branch + @")*$", RegexOptions.NonBacktracking)]
-    private static partial Regex ExtendedNote();
-    [GeneratedRegex(@"^X(?:[ABDE][1-8]|C)(?:" + Length + ")?$")]
-    private static partial Regex Noise();
-    [GeneratedRegex("^" + Pad + @"[bhfxm!?@$]*(?:" + Length + @")?~\[(?:[^\[\]\r\n]+|" + Length + @")+\][bxfm]*$", RegexOptions.NonBacktracking)]
-    private static partial Regex Inherited();
-    [GeneratedRegex("^" + Pad + @"[bxfm]*h[bxfm]*" + Length + @"[bxfm]+$")]
-    private static partial Regex PostfixHold();
-
-    internal static string? ExtraKind(string token)
-    {
-        if (Noise().IsMatch(token)) return "NOISE";
-        if (Inherited().IsMatch(token) || PostfixHold().IsMatch(token)) return "EXTENDED";
-        if (char.IsAsciiLetter(token[0]) || token.Any(c => c is 'd' or 'm' or 'r' or >= 'A' and <= 'E' or 'K' or 'P' or 'Q')
-            || token.Contains("<<") || token.Contains(">>"))
-            return ExtendedNote().IsMatch(token) ? "EXTENDED" : null;
-        return null;
-    }
-
     [GeneratedRegex(@"^(?:[1-9]\d*\s*/\s*[1-9]\d*|[a-f0-9]{6}|NULL|start|end)$", RegexOptions.IgnoreCase)]
     internal static partial Regex Directive();
 }

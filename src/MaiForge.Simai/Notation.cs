@@ -61,8 +61,49 @@ public static partial class Notation
         return shape + end;
     }
 
+    public static string WithoutAttachments(string token)
+    {
+        int depth = 0;
+        var result = new StringBuilder(token.Length);
+        for (int i = 0; i < token.Length; i++)
+        {
+            if (depth == 0 && token[i] == '~' && i + 1 < token.Length && token[i+1] == '[') { depth++; i++; }
+            else if (depth == 0) result.Append(token[i]);
+            else if (token[i] == ']') depth--;
+            else if (token[i] == '[') depth++;
+        }
+        return result.ToString();
+    }
+
+    // Temporarily hide nested image names, radii and borrowed trajectories from modifier/path edits.
+    public static string PreserveAttachments(string token, Func<string, string> transform)
+    {
+        if (!token.Contains("~[")) return transform(token);
+        var pieces = new List<string>();
+        var masked = new StringBuilder();
+        for (int i = 0; i < token.Length; i++)
+        {
+            if (token[i] != '~' || i + 1 >= token.Length || token[i + 1] != '[') { masked.Append(token[i]); continue; }
+            int start = i, depth = 1;
+            i++;
+            while (++i < token.Length)
+            {
+                if (token[i] == '[') depth++;
+                if (token[i] == ']' && --depth == 0) break;
+            }
+            if (depth != 0) throw new FormatException(token);
+            pieces.Add(token[start..(i + 1)]);
+            masked.Append('\uE000');
+        }
+        int index = 0;
+        var result = Regex.Replace(transform(masked.ToString()), "\uE000", _ => pieces[index++]);
+        if (index != pieces.Count) throw new FormatException(token);
+        return result;
+    }
+
     public static NoteFlags Flags(string token)
     {
+        if (token.Contains("~[")) token = WithoutAttachments(token);
         int index = HeadSize(token);
         while (index < token.Length && "hbfmx$!?@".Contains(token[index])) index++;
         var head = token[..index];
@@ -76,9 +117,10 @@ public static partial class Notation
 
     public static string SetFlags(string token, NoteFlags add, NoteFlags remove = NoteFlags.None)
     {
+        if (token.Contains("~[")) return PreserveAttachments(token, t => SetFlags(t, add, remove));
         var size = HeadSize(token);
         int index = size;
-        while (index < token.Length && "hbfmx$!?@".Contains(token[index])) index++;
+        while (index < token.Length && "hbfmx$!?@\uE000".Contains(token[index])) index++;
         bool slide = index < token.Length && token[index] != '[';
         string head = token[size..index], rest = token[index..];
         bool touch = char.IsAsciiLetter(token[0]);
@@ -111,6 +153,8 @@ public static partial class Notation
 
     public static string Map(SimaiNote note, Transform op, decimal bpm = 120)
     {
+        if (note.Token.Contains("~["))
+            return PreserveAttachments(note.Token, t => Map(note with { Token = t }, op, bpm));
         if (op == Transform.Reverse) return Reverse(note, bpm);
         bool mirror = op is Transform.MirrorHorizontal or Transform.MirrorVertical;
         int MapKey(int k, bool diagonal = false) => Wrap(op switch

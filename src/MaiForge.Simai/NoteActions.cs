@@ -19,6 +19,7 @@ public static class NoteActions
     };
 
     public static bool FullyMarked(SimaiNote n, NoteFlags flag) =>
+        flag == NoteFlags.SlideBreak && n.Decoration != null ? n.Branches.All(b => b.Broken) :
         flag == NoteFlags.SlideBreak && n.Branches.Count > 1
             ? n.Token[Notation.PathParts().Match(n.Token).Index..].Split('*').All(b => b.Contains('b'))
             : Notation.Flags(n.Token).HasFlag(flag);
@@ -36,6 +37,8 @@ public static class NoteActions
     public static Placement Invert(SimaiNote n, NoteFlags flag)
     {
         if (!Supports(n, flag)) return n.Position();
+        if (flag == NoteFlags.SlideBreak && n.Token.Contains("~["))
+            return n.At(Notation.PreserveAttachments(n.Token, t => Invert(n with { Token = t }, flag).Token));
         if (flag == NoteFlags.SlideBreak && n.Branches.Count > 1)
         {
             int start = Notation.PathParts().Match(n.Token).Index;
@@ -64,7 +67,7 @@ public static class NoteActions
 
     public static IEnumerable<Placement> PseudoEach(IEnumerable<SimaiNote> notes)
     {
-        foreach (var group in notes.GroupBy(n => n.SlotBeat))
+        foreach (var group in notes.GroupBy(n => (n.Stream, n.SlotBeat)))
         {
             bool restore = group.Any(n => n.Stagger > 0);
             int i = 0;
@@ -74,7 +77,7 @@ public static class NoteActions
 
     public static IEnumerable<Placement> Merge(IEnumerable<SimaiNote> notes)
     {
-        foreach (var group in notes.GroupBy(n => (n.Beat, Key: Notation.Key(n))))
+        foreach (var group in notes.GroupBy(n => (n.Stream, n.Beat, Key: Notation.Zone(n))))
         {
             if (!group.All(Notation.IsSlide)) throw new ArgumentException(Tr("请仅选择同拍、同起点的星星。"));
             var first = group.First();

@@ -134,7 +134,7 @@ public sealed partial class AlphaTimeline
 
     private Change? Typed(SimaiNote n, string property, string type, bool broken, double at)
     {
-        if (n.Token.Contains('m') && Lookup(n.Stream, property, "mine", at) is { } mine) return mine;
+        if ((type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine) && Lookup(n.Stream, property, "mine", at) is { } mine) return mine;
         if (broken && Lookup(n.Stream, property, "break", at) is { } b) return b;
         if (_each.Contains((n.Stream, n.TimeSeconds)) && Lookup(n.Stream, property, "each", at) is { } each) return each;
         return Lookup(n.Stream, property, type, at) ?? (type == "star" && property is "COLOR" or "COLORV"
@@ -213,7 +213,7 @@ public sealed partial class AlphaTimeline
 
     private ScrollPoint[] Scroll(SimaiNote n, string type, bool broken)
     {
-        if (n.Token.Contains('m') && _scroll.TryGetValue((n.Stream, "mine"), out var mine)) return mine;
+        if ((type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine) && _scroll.TryGetValue((n.Stream, "mine"), out var mine)) return mine;
         if (broken && _scroll.TryGetValue((n.Stream, "break"), out var b)) return b;
         if (_each.Contains((n.Stream, n.TimeSeconds)) && _scroll.TryGetValue((n.Stream, "each"), out var each)) return each;
         return _scroll.GetValueOrDefault((n.Stream, type)) ?? _scroll.GetValueOrDefault((n.Stream, "")) ?? NormalScroll;

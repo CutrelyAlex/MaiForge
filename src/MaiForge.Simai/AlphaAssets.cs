@@ -65,12 +65,22 @@ public static class AlphaAssets
                 if (font != null && Path.GetExtension(font).ToLowerInvariant() is ".ttf" or ".otf" or ".ttc")
                     Add(font, optional: !font.Contains('/') && !font.Contains('\\')); // Shared player fonts may omit directories.
             }
-            else if (e.Name == "EXTENDED" && e.Value.IndexOf("~[", StringComparison.Ordinal) is >= 0 and var start)
-            {
-                var value = e.Value[(start + 2)..e.Value.LastIndexOf(']')].Trim().Trim('"');
-                // ~[2.7] and ~[8<7[2:1]] inherit size and motion, not files.
-                if (Supported(value)) Add(value);
-            }
+        }
+        foreach (var name in doc.Difficulties.SelectMany(chart => chart.Notes)
+            .SelectMany(Skins).Distinct(StringComparer.Ordinal)) Add(name);
+        static IEnumerable<string> Skins(MaiForge.Core.SimaiNote note)
+        {
+            if (note.Decoration is { Skin.Length: > 0 } info) yield return info.Skin;
+            foreach (var branch in infoBranches(note))
+                foreach (var segment in branch.Segments)
+                    foreach (var step in segment.Steps)
+                    {
+                        if (!string.IsNullOrEmpty(step.Skin)) yield return step.Skin;
+                        if (!string.IsNullOrEmpty(step.MiddleSkin)) yield return step.MiddleSkin;
+                    }
+
+            static IEnumerable<MaiForge.Core.SlideBranch> infoBranches(MaiForge.Core.SimaiNote n) =>
+                n.Decoration?.Carrier == null ? n.Branches : n.Branches.Append(n.Decoration.Carrier);
         }
         if (root == null) return result;
         foreach (var name in new[] { "cover.png", "cover.jpg", "cover.jpeg", "cover.bmp", "cover.apng", "cover.gif",
