@@ -115,7 +115,7 @@ public sealed partial class MainWindow
         if (n != null)
         {
             Add(Pair(ToolIcons.Create(NoteTool(n.Kind)), Pair(Label(n.Kind.ToString(),15,Palette.Text),
-                SmallButton(Clock((double)n.TimeSeconds) + "  ↗", () => RevealAlpha(n.Span))), "24,*"), MarkerButtons(n));
+                LocateSource(n.Span)), "24,*"), MarkerButtons(n));
             void Edit(string token) => Change([n], [n.At(token)], Tr("修改属性"));
             var zone = Notation.Zone(n);
             if (Notation.Key(n) == 0)

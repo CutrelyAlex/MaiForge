@@ -124,8 +124,33 @@ public sealed partial class MainWindow
                 var angle = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI) + 180;
                 Playfield.Sprite(d, _art, "slide", route[i], .78f, angle);
             }
-            d.Ring(route[^1], 47, Playfield.Mint, 8);
+            DrawShapeEndpoints(d, route, 23, Playfield.Mint);
         }
-        Playfield.Star(d, Key(first), 47, Playfield.Mint);
+    }
+
+    private static void DrawShapeEndpoints(Ink d, ReadOnlySpan<SKPoint> route, float radius, uint color)
+    {
+        if (route.IsEmpty) return;
+        var start = route[0];
+        d.Ring(start, radius * 1.24f, 0x573B10);
+        d.Ring(start, radius, 0xFFDA43);
+
+        // A short chord is more stable than the last pair of samples at a join.
+        int last = route.Length - 1;
+        while (last > 0 && (route[last] - start).Length < radius * 1.8f) last--;
+        var tip = route[last];
+        for (int i = last - 1; i >= 0; i--)
+        {
+            var delta = tip - route[i];
+            float length = delta.Length;
+            if (length < radius && (i > 0 || length < .001f)) continue;
+            float scale = radius / length;
+            var dir = new SKPoint(delta.X * scale, delta.Y * scale);
+            var back = tip - new SKPoint(dir.X * 1.65f, dir.Y * 1.65f);
+            var side = new SKPoint(-dir.Y * 1.35f, dir.X * 1.35f);
+            d.Line(back + side, tip, color, radius * .85f);
+            d.Line(back - side, tip, color, radius * .85f);
+            break;
+        }
     }
 }

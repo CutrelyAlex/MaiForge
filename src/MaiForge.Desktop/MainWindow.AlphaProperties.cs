@@ -101,13 +101,16 @@ public sealed partial class MainWindow
         string pos = Notation.Zone(n);
         var flags = Notation.Flags(token);
         Add(Pair(Label(n.Carrier ? AlphaToolLabel("Carrier") : n.Kind.ToString(), 15, Palette.Text),
-            Btn("AlphaSimai ↗", () => RevealAlpha(n.Span))));
+            LocateSource(n.Span)));
         Add(MarkerButtons(n));
         Button Flag(string name, char flag, bool on) => Btn(name, () => Edit(AlphaNotation.ToggleHead(token, flag)), on);
-        Add(Pair(Flag(OptionName("mine"), 'm', n.Mine), n.Kind == SimaiNoteKind.Tap
-            ? Flag("★ " + Tr("星星"), '$', flags.HasFlag(NoteFlags.Star))
-            : Notation.IsSlide(n) ? Btn(LocalizedAlpha("无头", "Headless", "始点なし"), () => Flags(NoteFlags.Headless), flags.HasFlag(NoteFlags.Headless))
-            : Btn(Tr("定位到正文"), () => RevealAlpha(n.Span))));
+        var mine = Flag(OptionName("mine"), 'm', n.Mine);
+        if (n.Kind == SimaiNoteKind.Tap)
+            Add(Pair(mine, Flag("★ " + Tr("星星"), '$', flags.HasFlag(NoteFlags.Star))));
+        else if (Notation.IsSlide(n))
+            Add(Pair(mine, Btn(LocalizedAlpha("无头", "Headless", "始点なし"),
+                () => Flags(NoteFlags.Headless), flags.HasFlag(NoteFlags.Headless))));
+        else Add(mine);
         if (n.Kind == SimaiNoteKind.Tap) Add(Flag(Tr("烟花"), 'f', flags.HasFlag(NoteFlags.Firework)));
         StreamChoice(n.Stream, stream => Change([n], [n.Position() with { Stream = stream }], Tr("移动选区")), n.Beat);
         Add(PositionGrid(pos, true, v => Edit(v + token[pos.Length..])));

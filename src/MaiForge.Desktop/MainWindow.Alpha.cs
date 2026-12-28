@@ -41,7 +41,7 @@ public sealed partial class MainWindow
             var pos = SimaiDocument.LocateInBody(Doc.Text[chart.BodySpan.Start..chart.BodySpan.End], local);
             string problem = Fmt($"{Difficulty(chart.Id)} 正文第 {pos.Line} 行第 {pos.Column} 列　{ex.Reason}");
             if (await Dialog(title, [Label(LocalizedAlpha("无法无损转回标准 Simai。请先修改不兼容的写法。", "Resolve incompatible expressions before converting to standard Simai.", "標準 Simai へ変換するには、非対応の記法を修正してください。")),
-                Label(problem, 13, Palette.Warning)], Tr("定位到正文"), Tr("取消")) == 1)
+                Label(problem, 13, Palette.Warning)], Tr("定位"), Tr("取消")) == 1)
             {
                 SelectDifficulty(chart.Id);
                 var span = chart.Events.FirstOrDefault(e => e.Span.Start <= ex.Offset && e.Span.End > ex.Offset)?.Span
@@ -65,6 +65,13 @@ public sealed partial class MainWindow
         _draftRedo = null;
         Reload();
         Info(to + Tr("   ·   Ctrl+Z 撤销"));
+    }
+
+    private Button LocateSource(SourceSpan span)
+    {
+        var button = SmallButton(Tr("定位"), () => RevealAlpha(span));
+        ToolTip.SetTip(button, Tr("定位到正文"));
+        return button;
     }
 
     private void RevealAlpha(SourceSpan span)

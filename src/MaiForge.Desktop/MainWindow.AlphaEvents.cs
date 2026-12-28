@@ -17,7 +17,7 @@ public sealed partial class MainWindow
             if (ReferenceEquals(item, _alphaSelection) && (value != item.Value || beat != null || stream != null))
                 UpdateAlphaEvent(item, value, beat, stream);
         }
-        Add(Pair(Label(CueName(name), 15, Palette.Text), Btn("AlphaSimai ↗", () => RevealAlpha(item.Span))));
+        Add(Pair(Label(CueName(name), 15, Palette.Text), LocateSource(item.Span)));
         StreamChoice(item.Stream, i => Edit(item.Value, stream:i), Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
         AlphaInput(Tr("拍位"), Num(Chart.Tempo.BeatAtSeconds(item.Seconds)),
             s => Edit(item.Value, Notation.Beats(Number(s))), true);

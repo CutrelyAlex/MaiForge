@@ -233,6 +233,6 @@ public sealed partial class MainWindow
             Add(cells);
         }
         Add(Pair(Btn(Tr("复制"), () => Copy(false)),Btn(Tr("删除选区"),DeleteNotes)));
-        Add(SmallButton("AlphaSimai ↗", () => RevealAlpha(first.Span)));
+        Add(LocateSource(first.Span));
     }
 }

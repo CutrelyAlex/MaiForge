@@ -60,7 +60,7 @@ public sealed partial class MainWindow
         try { model = new(n); }
         catch (FormatException)
         {
-            Add(Btn(Tr("定位到正文"), () => RevealAlpha(n.Span)));
+            Add(LocateSource(n.Span));
             return;
         }
         var owner = (n.Id, n.DifficultyId, n.Stream, n.SlotBeat);
@@ -94,8 +94,7 @@ public sealed partial class MainWindow
             catch { _segment = previous; throw; }
         }
         string title = n.Carrier ? AlphaToolLabel("Carrier") : n.Kind.ToString();
-        var source = SmallButton($"{Num(bpm)} BPM  ↗", () => RevealAlpha(n.Span));
-        ToolTip.SetTip(source,Tr("定位到正文"));
+        var source = LocateSource(n.Span);
         Add(Pair(Pair(ToolIcons.Create(NoteTool(n.Kind)), Label(title + "    " + Clock((double)n.TimeSeconds), 14, Palette.Text), "22,*"), source, "*,98"),
             MarkerButtons(n));
         var beat = CommitBox(Num(n.SlotBeat.ToDecimal()), raw =>
@@ -244,14 +243,18 @@ public sealed partial class MainWindow
         else
         {
             var points = AlphaPreview(p.Shape == "SC" ? p.Code : p.Start + p.Shape + p.Via + p.End);
-            var icon = new StudioCanvas { Width = 22, Height = 22, Draw = (d,w,h) =>
+            const float size = 22;
+            var center = new SKPoint(size / 2, size / 2);
+            for (int k = 0; k < points.Length; k++)
+                points[k] = center + new SKPoint(points[k].X * .019f, points[k].Y * .019f);
+            var icon = new StudioCanvas { Width = size, Height = size, Draw = (d,_,_) =>
             {
-                var center = new SKPoint(w/2,h/2);
+                d.C.Clear(SKColors.Transparent);
+                var color = Palette.Rgb(Palette.Text);
                 d.Ring(center,9,Palette.Rgb(Palette.Muted),.5f);
-                SKPoint Scale(SKPoint pt) => new(center.X + pt.X * .019f, center.Y + pt.Y * .019f);
                 for (int k = 1; k < points.Length; k++)
-                    d.Line(Scale(points[k - 1]),Scale(points[k]),Palette.Rgb(Palette.Text),1.3f);
-                if (points.Length > 0) d.Ring(Scale(points[^1]), 2.1f, Palette.Rgb(Palette.Accent));
+                    d.Line(points[k - 1],points[k],color,1.3f);
+                DrawShapeEndpoints(d, points, 2, color);
             }};
             Cell(NarrowInspector ? icon : Pair(icon, Text(shape), "22,*"));
         }
