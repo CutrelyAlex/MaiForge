@@ -95,6 +95,11 @@ public sealed partial class MainWindow
             finally { Layout.IsEnabled = enabled; }
         }
         if (options.Edit == null) CheckDrafts();
+        if (Doc.MajdataAlpha && options.Video)
+        {
+            await _alphaReady;
+            if (_art.MissingAlpha.Length > 0) throw new IOException(Tr("缺少素材") + "  " + _art.MissingAlpha[0]);
+        }
         if (hasVideo && (drawsVideo || compose) && !_editor.Video.Visible)
             await SetVideo(VideoPath);
         // Freeze the same whole-song duration the sidebar displays, even for

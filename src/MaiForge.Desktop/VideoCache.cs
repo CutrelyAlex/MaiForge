@@ -79,6 +79,8 @@ internal static class VideoCache
             Alpha = scene.Alpha == null ? null : new
             {
                 scene.Chart.Events,
+                Images = art.AlphaImages.Select(kv => new { kv.Key, Pixels = ImageKey(kv.Value) }),
+                Fonts = art.AlphaFonts.Select(kv => new { kv.Key, kv.Value.FamilyName }),
                 Notes = scene.Chart.Notes.Select(n => new { n.Token, n.Stream, n.TimeSeconds, n.EndSeconds })
             }
         });

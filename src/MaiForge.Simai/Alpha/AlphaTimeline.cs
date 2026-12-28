@@ -132,20 +132,20 @@ public sealed partial class AlphaTimeline
         return lo == 0 || list[lo - 1].Reset ? null : list[lo - 1];
     }
 
-    private Change? Typed(SimaiNote n, string property, string type, bool broken, double at)
+    private Change? Typed(SimaiNote n, string property, string type, bool broken, double at, bool? mineBranch = null)
     {
-        if ((type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine) && Lookup(n.Stream, property, "mine", at) is { } mine) return mine;
+        if ((mineBranch ?? (type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine)) && Lookup(n.Stream, property, "mine", at) is { } mine) return mine;
         if (broken && Lookup(n.Stream, property, "break", at) is { } b) return b;
         if (_each.Contains((n.Stream, n.TimeSeconds)) && Lookup(n.Stream, property, "each", at) is { } each) return each;
         return Lookup(n.Stream, property, type, at) ?? (type == "star" && property is "COLOR" or "COLORV"
             ? Lookup(n.Stream, property, "tap", at) : null);
     }
 
-    public AlphaStyle Style(SimaiNote n, string type, bool broken, double now, double appearance)
+    public AlphaStyle Style(SimaiNote n, string type, bool broken, double now, double appearance, bool? mine = null)
     {
         double hit = (double)n.TimeSeconds;
         Change? Find(string property, string live, bool global = true) =>
-            Typed(n, live, type, broken, now) ?? Typed(n, property, type, broken, hit) ??
+            Typed(n, live, type, broken, now, mine) ?? Typed(n, property, type, broken, hit, mine) ??
             (global ? Lookup(n.Stream, live, "", now) ?? Lookup(n.Stream, property, "", hit) : null);
         double Elapsed(Change c) => now - (c.Live ? c.Time : appearance);
         var size = Find("SIZE", "SIZEV", type != "slide");
@@ -153,6 +153,7 @@ public sealed partial class AlphaTimeline
         var alpha = Find("ALPHA", "ALPHAV");
         var color = Find("COLOR", "COLORV");
         uint? rgb = color?.Color;
+        if (rgb == null && (mine ?? n.Mine)) rgb = 0x898989;
         float strength = 1;
         if (color?.Curve is { } curve)
         {
@@ -168,7 +169,7 @@ public sealed partial class AlphaTimeline
             alpha == null ? 1 : Math.Clamp(alpha.Value(Elapsed(alpha)), 0, 1), rgb, rgb == null ? 0 : strength);
     }
 
-    public float TapLineOpacity(SimaiNote note, bool broken, double now, double appearance)
+    public float TapLineOpacity(SimaiNote note, bool broken, double now, double appearance, bool? mine = null)
     {
         double hit = (double)note.TimeSeconds;
         var type = AlphaArguments.Target(note);

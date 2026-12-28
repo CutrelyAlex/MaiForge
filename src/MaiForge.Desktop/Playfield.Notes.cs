@@ -37,10 +37,17 @@ internal static partial class Playfield
         route.IsBreak ? "_break" : v.SlideEach ? "_each" : "";
 
     internal static bool Sprite(Ink d, Artwork art, string name, SKPoint p, float scale = 1, float rotation = 0,
-        float opacity = 1, bool mirror = false, SKColorFilter? tint = null)
+        float opacity = 1, bool mirror = false, SKColorFilter? tint = null, string? skin = null)
     {
         if (!art.Skin.TryGetValue(name, out var bmp)) return false;
         if (opacity <= 0 || scale <= 0) return true;
+        bool custom = false;
+        if (!string.IsNullOrEmpty(skin) && art.AlphaImages.TryGetValue(skin, out var picture))
+        {
+            scale *= (float)bmp.Width / picture.Width;
+            bmp = picture;
+            custom = true;
+        }
         var c = d.C;
         c.Save();
         c.Translate(p);
@@ -48,9 +55,9 @@ internal static partial class Playfield
         c.Scale(mirror ? -scale : scale, scale);
         if (name[0] == 'b' && art.BeatMasks.TryGetValue(name, out var mask)) c.ClipPath(mask);
         var paint = d.Color(0xffffff);
-        paint.Color = paint.Color.WithAlpha((byte)Math.Clamp(255 * opacity, 0, 255));
-        paint.ColorFilter = tint;
-        var pivot = name.StartsWith("star_double") ? new SKPoint(.5f, .487374f) :
+        paint.Color = paint.Color.WithAlpha((byte)Math.Clamp(255 * d.NoteOpacity * opacity, 0, 255));
+        paint.ColorFilter = tint ?? d.NoteTint;
+        var pivot = custom ? new SKPoint(.5f,.5f) : name.StartsWith("star_double") ? new SKPoint(.5f, .487374f) :
             name.StartsWith("star") ? new SKPoint(.486226f, .501148f) : new SKPoint(.5f, .5f);
         c.DrawImage(bmp, -bmp.Width * pivot.X, -bmp.Height * pivot.Y, Linear, paint);
         paint.ColorFilter = null;
@@ -62,7 +69,7 @@ internal static partial class Playfield
         DrawHold(d, art, v.Flags, v.Each, Angle(Notation.Key(v.Note)), a, b, width, grow, tail, 1);
 
     internal static void DrawHold(Ink d, Artwork art, NoteFlags flags, bool each, float angle, SKPoint a, SKPoint b,
-        float width, float grow, bool tail, float opacity)
+        float width, float grow, bool tail, float opacity, string? skin = null)
     {
         string variant = flags.HasFlag(NoteFlags.Break) ? "_break" : each ? "_each" : "";
         if (grow <= 0) return;
@@ -75,7 +82,7 @@ internal static partial class Playfield
         float w = width * grow, cap = w * .57f;
         if (art.Skin.TryGetValue("hold" + variant, out var main))
         {
-            Stamp(main);
+            Stamp(!string.IsNullOrEmpty(skin) ? art.AlphaImages.GetValueOrDefault(skin) ?? main : main);
             if (flags.HasFlag(NoteFlags.Ex) && art.Skin.TryGetValue("hold_ex", out var edge)) Stamp(edge, ExTint(flags, each));
             if (tail) Sprite(d, art, "hold" + variant + "_end", new(0, length), w / 122);
         }
@@ -92,8 +99,8 @@ internal static partial class Playfield
         void Stamp(SKImage bitmap, SKColorFilter? tint = null)
         {
             var paint = d.Color(0xFFFFFF);
-            paint.Color = paint.Color.WithAlpha((byte)(255 * opacity));
-            paint.ColorFilter = tint;
+            paint.Color = paint.Color.WithAlpha((byte)(255 * d.NoteOpacity * opacity));
+            paint.ColorFilter = tint ?? d.NoteTint;
             // Unity's sliced Hold has a 61 px head and 56 px tail, centred 73 px above its origin.
             float unit = w / 122;
             c.Save();
@@ -114,7 +121,7 @@ internal static partial class Playfield
         float alpha = (float)Math.Clamp((1 - lead / duration) * 5, 0, 1);
         float gap = (float)Math.Clamp(42 - 100 * Math.Exp(-4 * lead / duration - .85), 0, 40);
         bool hold = v.Note.Kind == SimaiNoteKind.TouchHold;
-        TouchIcon(d, art, at, hold, v.Each, 1, alpha, gap);
+        TouchIcon(d, art, at, hold, v.Each, 1, alpha, gap, v.Note.Decoration?.Skin);
         if (hold && lead <= 0 && v.Note.HoldLength is { Seconds: > 0 } time)
         {
             float sweep = (float)Math.Clamp(360 * remaining / (double)time.Seconds, 0, 360);
@@ -128,14 +135,14 @@ internal static partial class Playfield
         }
     }
 
-    internal static void TouchIcon(Ink d, Artwork art, SKPoint at, bool hold, bool each, float scale, float alpha = 1, float gap = 0)
+    internal static void TouchIcon(Ink d, Artwork art, SKPoint at, bool hold, bool each, float scale, float alpha = 1, float gap = 0, string? skin = null)
     {
         string suffix = each ? "_each" : "";
         for (int i = 0; i < 4; i++)
         {
             float angle = 90 * i + (hold ? 45 : 0);
             var p = at + Polar(angle - 90, gap + 22.434f * scale);
-            if (!Sprite(d, art, hold ? "touchhold_" + i : "touch" + suffix, p, scale, angle + 180, alpha))
+            if (!Sprite(d, art, hold ? "touchhold_" + i : "touch" + suffix, p, scale, angle + 180, alpha, skin:skin))
             {
                 var tip = at + Polar(angle - 90, gap + 18 * scale);
                 d.Line(at + Polar(angle - 120, gap + 54 * scale), tip, Ice, 9 * scale);
@@ -170,15 +177,15 @@ internal static partial class Playfield
             float fade = (float)Math.Clamp((seconds - hit + options.StarSeconds) / Math.Min(.2, options.StarSeconds), 0, 1);
             opacity = (wifi ? 1 : .55f) * fade * fade * (3 - 2 * fade);
         }
-        var pathStyle = alpha?.Style(v.Note, "slide", route.IsBreak, seconds, appearance) ?? AlphaStyle.Normal;
-        if (wifi && route.Fan == 0)
+        var pathStyle = alpha?.Style(v.Note, "slide", route.IsBreak, seconds, appearance, route.Mine) ?? AlphaStyle.Normal;
+        if (pathStyle.Opacity > 0 && wifi && route.Fan == 0)
         {
             // One expanding fan. The two side heads only provide motion, never additional arrow tracks.
             for (int i = (int)(arrows * 11); i < FanCenters.Length; i++)
             {
                 var p = FanCenters[i];
                 var at = Polar(45 * (route.StartKey - 1), p.X) + Polar(45 * (route.StartKey - 1) + 90, p.Y);
-                using var layer = new AlphaLayer(d, at, pathStyle, 520);
+                using var layer = new AlphaLayer(d, at, pathStyle, 520, true);
                 if (!Sprite(d, art, $"wifi{suffix}_{i}", at, 1, 45 * (route.StartKey - 1), opacity, true))
                 {
                     var tip = at + Polar(Angle(route.StartKey) + 180, 10 + i * 12);
@@ -187,14 +194,14 @@ internal static partial class Playfield
                 }
             }
         }
-        if (!wifi)
+        if (!wifi && pathStyle.Opacity > 0)
         {
             for (int j = 5; j < pts.Length - 3; j += 9)
             {
                 if (j < (int)(arrows * (pts.Length - 1))) continue;
                 var delta = pts[j + 1] - pts[j - 1];
                 float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
-                using var layer = new AlphaLayer(d, pts[j], pathStyle);
+                using var layer = new AlphaLayer(d, pts[j], pathStyle, single:true);
                 if (!Sprite(d, art, "slide" + suffix, pts[j], 1, degrees + 180, opacity))
                     foreach (int side in new[] { -1, 1 })
                         d.Line(pts[j] + Polar(degrees + side * 112, 34), pts[j] + Polar(degrees, 12), color, 16);
@@ -209,8 +216,8 @@ internal static partial class Playfield
         float t = progress * (pts.Length - 1) - head;
         var pos = wifi ? Lerp(pts[0], pts[^1], progress) : Lerp(pts[head], next, t);
         using var guide = new AlphaLayer(d, pos, alpha?.Style(v.Note, "slidestar", route.IsBreak,
-            seconds, appearance) ?? AlphaStyle.Normal);
-        if (!Sprite(d, art, "star" + suffix, pos, 1.5f * (1 + 2 * appear) / 3, rotation, appear))
+            seconds, appearance, route.Mine) ?? AlphaStyle.Normal, single:true);
+        if (!Sprite(d, art, "star" + suffix, pos, 1.5f * (1 + 2 * appear) / 3, rotation, appear, skin:route.Skin))
             Star(d, pos, 49 * appear, color);
         static SKPoint Lerp(SKPoint a, SKPoint b, float f) => new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y));
     }
@@ -221,12 +228,12 @@ internal static partial class Playfield
         // Include firework decay and allow for the float clock used by note heads.
         double slack = (1 + Math.Abs(seconds) + options.LookAhead) * 2e-7;
         var alpha = scene.Alpha;
-        var list = scene.Candidates(seconds - .12 - slack, seconds + scene.LookAhead(options) + slack);
+        var list = alpha != null ? scene.Visible(seconds, options) : scene.Candidates(seconds - .12 - slack, seconds + scene.LookAhead(options) + slack);
         for (int i = list.Length - 1; i >= 0; i--)
         {
             var v = list[i];
             var n = v.Note;
-            if (v.Routes.Count == 0 || alpha == null && !options.ShowSlide((double)n.TimeSeconds, seconds) ||
+            if (n.Carrier || v.Routes.Count == 0 || alpha == null && !options.ShowSlide((double)n.TimeSeconds, seconds) ||
                 seconds > (double)n.EndSeconds || hidden?.Invoke(n) == true) continue;
             foreach (var route in v.Routes)
                 if (seconds <= route.End) Slide(d, art, v, route, seconds, options, judgement?.Cleared(v, route, seconds) ?? 0, alpha);
@@ -234,7 +241,7 @@ internal static partial class Playfield
         foreach (var v in list)
         {
             var n = v.Note;
-            if (Notation.Key(n) == 0 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
+            if (n.Carrier || Notation.Key(n) == 0 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
             double until = (float)n.TimeSeconds - (float)seconds;
             if ((float)seconds > (float)(n.HoldLength != null ? n.EndSeconds : n.TimeSeconds)) continue;
             var motion = alpha?.Motion(n, seconds, (float)options.Speed, (float)options.TouchSpeed);
@@ -242,13 +249,18 @@ internal static partial class Playfield
             var suffix = Variant(v);
             if (suffix == "" && (v.Flags.HasFlag(NoteFlags.Star) || v.Routes.Count > 0 && !n.Token.Contains('@'))) suffix = "_star";
             float opacity = alpha?.TapLineOpacity(n, v.Flags.HasFlag(NoteFlags.Break), seconds, motion!.Value.Appearance) ?? 1;
-            Sprite(d, art, "beat_line" + suffix, default, (motion?.Radius ?? options.Radius(until)) / 480,
+            if (opacity > 0) Sprite(d, art, "beat_line" + suffix, default, (motion?.Radius ?? options.Radius(until)) / 480,
                 (n.IsDKey ? 0 : 22.5f) + 45 * (Notation.Key(n) - 1), opacity);
         }
         for (int i = list.Length - 1; i >= 0; i--)
         {
             var v = list[i];
             var n = v.Note;
+            if (n.Carrier)
+            {
+                if (hidden?.Invoke(n) != true) Carrier(d, art, v, alpha!, seconds, options, selected?.Contains(n.Id) == true);
+                continue;
+            }
             int key = Notation.Key(n);
             double lead = (float)n.TimeSeconds - (float)seconds;
             double remaining = n.HoldLength == null ? lead : (double)n.EndSeconds - seconds;
@@ -256,7 +268,7 @@ internal static partial class Playfield
             var motion = alpha?.Motion(n, seconds, (float)options.Speed, (float)options.TouchSpeed);
             if (motion is { Scale: <= 0 } || motion == null && lead > (key == 0 ? options.TouchApproach : options.Approach)) continue;
             var angle = Angle(key) - (n.IsDKey ? 22.5f : 0);
-            var p = key == 0 ? Zone(Notation.Zone(n)) : Polar(angle, motion?.Radius ?? options.Radius(lead));
+            var p = key == 0 ? TouchPosition(n) : Polar(angle, motion?.Radius ?? options.Radius(lead));
             uint color = Tint(v);
             if (remaining < 0)
             {
@@ -273,10 +285,13 @@ internal static partial class Playfield
                     d.Line(q, q - new SKPoint(0, 22 * y), Ice, 5);
                     d.Line(q, q - new SKPoint(22 * x, 0), Ice, 5);
                 }
-            using var layer = new AlphaLayer(d, p, alpha?.Style(n, AlphaArguments.Target(n),
-                v.Flags.HasFlag(NoteFlags.Break), seconds, motion!.Value.Appearance) ?? AlphaStyle.Normal,
-                n.Kind == SimaiNoteKind.Hold ? 180 + Math.Abs((motion?.Radius ?? 0) - (motion?.Tail ?? 0)) : 180);
-            if (key == 0)
+            var style = alpha?.Style(n, AlphaArguments.Target(n), v.Flags.HasFlag(NoteFlags.Break),
+                seconds, motion!.Value.Appearance) ?? AlphaStyle.Normal;
+            if (style.Opacity <= 0 || style.X == 0 || style.Y == 0) continue;
+            using var layer = new AlphaLayer(d, p, style,
+                n.Kind == SimaiNoteKind.Hold ? 180 + Math.Abs((motion?.Radius ?? 0) - (motion?.Tail ?? 0)) : 180,
+                key > 0 && n.HoldLength == null && !v.Flags.HasFlag(NoteFlags.Ex));
+            if (key == 0 && !Notation.IsSlide(n))
             {
                 Touch(d, art, v, p, motion?.TouchLead ?? lead, motion?.TouchDuration ?? options.TouchApproach, remaining);
                 continue;
@@ -285,7 +300,7 @@ internal static partial class Playfield
             if (n.Kind == SimaiNoteKind.Hold)
             {
                 DrawHold(d, art, v.Flags, v.Each, angle, p, Polar(angle, motion?.Tail ?? options.Radius(remaining)),
-                    122, scale, remaining * options.Velocity <= 3.5750003f, 1);
+                    122, scale, remaining * options.Velocity <= 3.5750003f, 1, n.Decoration?.Skin);
                 continue;
             }
             bool star = (v.Routes.Count > 0 && !n.Token.Contains('@')) || v.Flags.HasFlag(NoteFlags.Star);
@@ -293,7 +308,7 @@ internal static partial class Playfield
             float rotate = star && n.Branches.Count > 0 ?
                 (float)(180 * seconds / Math.Max(.001, (double)n.Branches.Min(b => b.Segments[^1].EndSeconds - b.Segments[0].StartSeconds))) : 0;
             if (star) rotate += angle + 90;
-            if (!Sprite(d, art, kind + Variant(v), p, scale, rotate))
+            if (!Sprite(d, art, kind + Variant(v), p, scale, rotate, skin:n.Decoration?.Skin))
             {
                 if (star) Star(d, p, 50 * scale, color);
                 else d.Ring(p, 42 * scale, color, 13 * scale);

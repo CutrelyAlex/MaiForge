@@ -192,7 +192,7 @@ public sealed partial class MainWindow : Window
             SaveCoverSettings();
             _coverPreview?.Dispose();
             _exports.Clear();
-            _transport.Dispose(); ClearTrim(); ClearThumbnails(); _art.Dispose(); ReleaseArchive();
+            _transport.Dispose(); ClearTrim(); ClearThumbnails(); _alphaDecode?.Cancel(); _art.Dispose(); ReleaseArchive();
         };
     }
 
@@ -243,6 +243,7 @@ public sealed partial class MainWindow : Window
         if (!keepCode) Code.Text = draft ?? Body;
         AnalyzeDraft(draft, !keepCode);
         _scene = new Scene(Chart);
+        PrepareAlphaImages();
         AnalyzeOn(CheckTiming.Edit);
         ArrangeLanes();
         _editor.ActiveDifficulty = _id;
@@ -262,7 +263,7 @@ public sealed partial class MainWindow : Window
     {
         RefreshAlphaTools();
         AlphaTools.IsVisible = Doc.MajdataAlpha;
-        var missing = _scene.Alpha?.Unrendered;
+        string[] missing = _scene.Alpha == null ? [] : [.._scene.Alpha.Unrendered, .._art.MissingAlpha.Take(4)];
         AlphaTools.Content = missing is { Length: > 0 } ? "AlphaSimai ⚠" : "AlphaSimai";
         ToolTip.SetTip(AlphaTools, missing is { Length: > 0 }
             ? Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)

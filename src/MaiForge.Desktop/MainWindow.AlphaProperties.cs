@@ -177,14 +177,14 @@ public sealed partial class MainWindow
             }
             if (step.Duration != "")
             {
-                var path = note.Decoration?.Carrier ?? note.Branches[part.Branch];
-                var timing = path.Segments.First(t => t.Steps.Any(s => ReferenceEquals(s, step)));
-                bool first = !note.Carrier && timing == path.Segments[0];
+                var branch = note.Decoration?.Carrier ?? note.Branches[part.Branch];
+                var timing = branch.Segments.First(t => t.Steps.Any(s => ReferenceEquals(s, step)));
+                bool first = !note.Carrier && timing == branch.Segments[0];
                 if (first)
-                    AlphaInput(Tr("等待") + " (s)", Num(path.WaitSeconds), v =>
+                    AlphaInput(Tr("等待") + " (s)", Num(branch.WaitSeconds), v =>
                         edit(part.Rewrite(token, time:"[" + Num(Number(v)) + "##" + Num(timing.Duration.Seconds) + "]")), true);
                 AlphaInput(Tr("时长") + " (s)", Num(timing.Duration.Seconds), v =>
-                    edit(part.Rewrite(token, time:"[" + (first ? Num(path.WaitSeconds) + "##" : "#") + Num(Number(v)) + "]")), true);
+                    edit(part.Rewrite(token, time:"[" + (first ? Num(branch.WaitSeconds) + "##" : "#") + Num(Number(v)) + "]")), true);
                 AlphaInput("Simai", step.Duration[1..^1], v => edit(part.Rewrite(token, time:"[" + v + "]")));
                 var m = step.Modifiers;
                 Button Toggle(char f, string title) => Btn(title, () => edit(part.Rewrite(token,

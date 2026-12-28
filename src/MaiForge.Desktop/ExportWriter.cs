@@ -53,6 +53,11 @@ internal static class ExportWriter
                 var track = source.Track;
                 if (audio != null) track = await AudioTrack.Load(audio.Name, source.Tool!, token);
                 var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
+                if (options.Video && source.AlphaDirectory != null)
+                {
+                    source.Art!.LoadAlpha(source.AlphaDirectory, Artwork.AlphaPaths(chart), token);
+                    if (source.Art.MissingAlpha.Length > 0) throw new IOException(Tr("缺少素材") + " " + source.Art.MissingAlpha[0]);
+                }
                 var range = options.Range ?? ExportRange.Whole((double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track);
                 string? wave = options.WritesWave ? files[^1] :
                     options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null || options.Intro > 0 || options.CountBeats) ? Path.Combine(staging, "mix.wav") : null;

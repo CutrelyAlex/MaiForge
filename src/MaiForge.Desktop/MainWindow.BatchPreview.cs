@@ -185,6 +185,7 @@ public sealed partial class MainWindow
                 var (doc, project) = await MaiForgeProjectSession.ReadForExportAsync(root, (_, _) => { }, token);
                 var chart = doc.Difficulties.FirstOrDefault(c => c.Id == id) ?? throw new FormatException(Tr("没有匹配的难度。"));
                 var scene = new Scene(chart);
+                if (chart.MajdataAlpha) art.LoadAlpha(root, Artwork.AlphaPaths(chart), token);
                 var problems = new List<string>();
                 AudioTrack? audio = null;
                 VideoTrack video = VideoTrack.Empty;

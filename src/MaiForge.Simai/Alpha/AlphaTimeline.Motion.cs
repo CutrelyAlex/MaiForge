@@ -39,6 +39,40 @@ public sealed partial class AlphaTimeline
             (float)Math.Clamp((GetCumulativeScroll(fade.Curve, now) - start) / distance, 0, 1));
     }
 
+    // Earliest possible crossing, not the last approach. Reversing SV can reveal a note repeatedly.
+    // A per-note interval keeps one stopped stream from widening every other stream's window.
+    public double Earliest(SimaiNote note, float ringSpeed, float touchSpeed, double starLead, double start)
+    {
+        double hit = (double)note.TimeSeconds;
+        if (note.Carrier) return hit;
+        bool touch = note.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold;
+        float setting = touch ? touchSpeed : ringSpeed;
+        if (!_births.TryGetValue(note, out var b) || b.Setting != setting)
+            _births[note] = b = BirthAt(note, touch, setting);
+        double first;
+        if (b.Arc != null) first = b.Arc.Start;
+        else if (Math.Abs(b.Speed) < Epsilon) first = start;
+        else
+        {
+            double threshold = touch ? b.Target - b.TouchDuration :
+                b.Target - (Math.Abs(b.Destroy - b.Spawn) + SpawnScaleDistance) / b.Speed;
+            first = FindFirstTimeAtCumulativeScroll(b.Curve, start, hit, threshold, touch || b.Speed > 0);
+            if (double.IsNaN(first)) first = start;
+            first = Math.Min(first, b.OnceAt);
+        }
+        if (note.Branches.Count != 0)
+            first = Math.Min(first, SlideFade(note, hit, starLead).Appearance);
+        return Math.Min(hit, first);
+    }
+
+    public float CarrierLength(SimaiNote n, float speed)
+    {
+        if (n.HoldLength == null) return 0;
+        var birth = BirthAt(n, false, speed);
+        return Math.Abs((float)(GetCumulativeScroll(birth.Curve, (double)(n.TimeSeconds + n.HoldLength.Value.Seconds)) -
+            birth.Target) * birth.Speed * 100);
+    }
+
     public AlphaMotion Motion(SimaiNote note, double now, float ringSpeed, float touchSpeed)
     {
         bool touch = note.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold;

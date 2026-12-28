@@ -8,12 +8,16 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
-internal sealed class Artwork : IDisposable
+internal sealed partial class Artwork : IDisposable
 {
     private SharedAsset? _images, _backdrop, _frame;
 
     public Artwork Snapshot(bool includeBackground = true) => new()
     {
+        _alphaLease = includeBackground ? _alphaLease?.Retain() : null,
+        AlphaImages = includeBackground ? AlphaImages : new Dictionary<string, SKImage>(),
+        AlphaFonts = includeBackground ? AlphaFonts : new Dictionary<string, SKTypeface>(),
+        MissingAlpha = includeBackground ? MissingAlpha : [],
         Skin = Skin, BeatMasks = BeatMasks, SkinFolder = SkinFolder, Background = includeBackground ? Background : null,
         _images = _images?.Retain(), _backdrop = includeBackground ? _backdrop?.Retain() : null,
         BoardFrame = BoardFrame, BoardFramePath = BoardFramePath, _frame = _frame?.Retain()
@@ -138,7 +142,7 @@ internal sealed class Artwork : IDisposable
         BeatMasks = masks;
         SkinFolder = folder;
     }
-    public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); ShareBoardFrame(null); }
+    public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); ShareBoardFrame(null); ShareAlpha(null); }
 }
 
 internal enum BoardSkin { DotsAndRing, Dots, None, Custom }
@@ -175,7 +179,7 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
 internal static partial class Playfield
 {
     public const uint Mint = 0x67DFC3, Ice = 0x5DE8FF, Coral = 0xFF7737;
-    public static uint Tint(VisualNote v) => v.Flags.HasFlag(NoteFlags.Break) ? Coral :
+    public static uint Tint(VisualNote v) => v.Note.Mine ? 0x9299A5 : v.Flags.HasFlag(NoteFlags.Break) ? Coral :
         v.Each ? 0xFFCE42u : v.Note.Kind switch
         {
             SimaiNoteKind.Slide or SimaiNoteKind.Wifi => 0x35BCFF,
@@ -245,7 +249,7 @@ internal static partial class Playfield
         Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
         d.C.Restore();
-        if (scene.Alpha is { HasCaptions: true } alpha) DrawCaptions(d, width, height, alpha, seconds);
+        if (scene.Alpha is { HasCaptions: true } alpha) DrawCaptions(d, width, height, alpha, seconds, art);
     }
 
     public static void Star(Ink ink, SKPoint p, float radius, uint color)

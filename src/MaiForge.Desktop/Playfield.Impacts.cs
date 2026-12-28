@@ -15,15 +15,16 @@ internal readonly record struct Impact(double Time, SKPoint At, SimaiNote Source
         {
             if (n.IsFake) continue;
             int key = Notation.Key(n);
-            var point = key == 0 ? Zone(Notation.Zone(n)) : n.IsDKey ? Polar(Angle(key) - 22.5, 480) : Key(key);
-            if (!n.IsFakeHead && !Notation.Flags(n.Token).HasFlag(NoteFlags.Headless))
+            var point = key == 0 ? TouchPosition(n) : n.IsDKey ? Polar(Angle(key) - 22.5, 480) : Key(key);
+            if (!n.Mine && !n.IsFakeHead && !Notation.Flags(n.Token).HasFlag(NoteFlags.Headless))
                 hits.Add(new((double)n.TimeSeconds, point, n));
-            if (n.HoldLength is { Seconds: > 0 }) hits.Add(new((double)n.EndSeconds, point, n));
+            if (!n.Mine && !n.IsFakeHead && n.HoldLength is { Seconds: > 0 }) hits.Add(new((double)n.EndSeconds, point, n));
             if (n.IsFakeSlide) continue;
             foreach (var branch in n.Branches)
             {
+                if (branch.Mine) continue;
                 var end = branch.Segments[^1];
-                hits.Add(new((double)end.EndSeconds, Key(end.Path[^1] - '0'), n));
+                hits.Add(new((double)end.EndSeconds, end.Steps.Count > 0 ? AlphaPosition(end.Steps[^1].End) : Key(end.Path[^1] - '0'), n));
             }
         }
         return hits.OrderBy(h => h.Time).ToArray();

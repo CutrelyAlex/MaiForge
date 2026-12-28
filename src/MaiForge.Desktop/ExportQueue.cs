@@ -87,7 +87,7 @@ internal sealed record ExportVideo(VideoTrack Track, ExportFile[] Files)
 
 internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
     AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive,
-    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null) : IDisposable
+    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null, string? AlphaDirectory = null) : IDisposable
 {
     public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
 }

@@ -278,7 +278,7 @@ public sealed partial class MainWindow
         var p = Local(point);
         Hit? nearest = null;
         double best = double.PositiveInfinity;
-        foreach (var v in _scene.Candidates(_seconds - .051, _seconds + _scene.LookAhead(_display) + .001))
+        foreach (var v in _scene.Visible(_seconds, _display))
         {
             var n = v.Note;
             if (Hidden(n)) continue;
@@ -286,9 +286,19 @@ public sealed partial class MainWindow
             double lead = (double)n.TimeSeconds - _seconds;
             double approach = key == 0 ? _display.TouchApproach : _display.Approach;
             if (Math.Abs(lead) >= best || _seconds > (double)n.EndSeconds + .05) continue;
+            if (n.Carrier)
+            {
+                if (Playfield.CarrierPose(v, _scene.Alpha!, _seconds, out var at, out _, out _) &&
+                    (at - p).Length < 64)
+                {
+                    nearest = new Hit(n, at.X, at.Y, false);
+                    best = Math.Abs(lead);
+                }
+                continue;
+            }
             var motion = _scene.Alpha?.Motion(n, _seconds, (float)_display.Speed, (float)_display.TouchSpeed);
             if (motion == null && lead > approach) continue;
-            var center = key == 0 ? Zone(Notation.Zone(n)) : Polar(Angle(key) - (n.IsDKey ? 22.5 : 0), motion?.Radius ?? _display.Radius(lead));
+            var center = key == 0 ? TouchPosition(n) : Polar(Angle(key) - (n.IsDKey ? 22.5 : 0), motion?.Radius ?? _display.Radius(lead));
             var style = _scene.Alpha?.Style(n, AlphaArguments.Target(n), v.Flags.HasFlag(NoteFlags.Break),
                 _seconds, motion!.Value.Appearance);
             var radius = style.HasValue ? 64 * Math.Max(Math.Abs(style.Value.X), Math.Abs(style.Value.Y)) : 64;
@@ -302,7 +312,7 @@ public sealed partial class MainWindow
             int index = 0;
             foreach (var segment in n.Branches.SelectMany(b => b.Segments))
             {
-                if (_seconds <= (double)segment.EndSeconds && (Key(segment.Path[^1] - '0') - p).Length < 55)
+                if (_seconds <= (double)segment.EndSeconds && ((segment.Steps.Count > 0 ? FieldGeometry.AlphaPosition(segment.Steps[^1].End) : Key(segment.Path[^1] - '0')) - p).Length < 55)
                 {
                     nearest = new Hit(n, 0, 0, true, index);
                     best = Math.Abs(lead);

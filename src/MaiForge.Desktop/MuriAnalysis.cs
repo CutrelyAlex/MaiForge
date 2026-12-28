@@ -117,7 +117,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
             cancel.ThrowIfCancellationRequested();
             var n = v.Note;
             if (n.IsFake) continue;
-            if (!n.IsFakeHead && !v.Flags.HasFlag(NoteFlags.Headless))
+            if (!n.Mine && !n.IsFakeHead && !v.Flags.HasFlag(NoteFlags.Headless))
             {
                 int key = Notation.Key(n);
                 string pad = key != 0 ? (n.IsDKey ? "D" : "A") + key : n.Token[0] == 'C' ? "C" : Notation.Zone(n);
@@ -128,6 +128,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
             for (int i = 0; i < v.Routes.Count; ++i)
             {
                 var route = v.Routes[i];
+                if (route.Mine) continue;
                 var key = (route.StartKey, string.Concat(route.Parts.Select(p => p.Path)), route.Fan);
                 if (!cache.TryGetValue(key, out var data)) cache[key] = data = Sample(route);
                 bool last = i == v.Routes.Count - 1 || v.Routes[i + 1].First || route.Fan != 2;

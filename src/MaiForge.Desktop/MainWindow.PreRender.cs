@@ -93,6 +93,7 @@ public sealed partial class MainWindow
                 track, options, HashCode.Combine(range, InterfaceLanguage.Current, tool));
             if (_idleCompleted == request) return;
             using var archive = _archive?.Retain();
+            if (!_alphaReady.IsCompleted) return;
             using var art = _art.Snapshot();
             var token = stop.Token;
             await Task.Run(async () =>

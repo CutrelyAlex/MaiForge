@@ -15,7 +15,7 @@ internal partial class Program
         using var canvas = new SKCanvas(bitmap);
         using var ink = new Ink(canvas);
         var display = new Display(Speed: 7.5, TouchSpeed: 7.5);
-        void Run(byte[] bytes, string label)
+        void Run(byte[] bytes, string label, string? root = null)
         {
             var watch = Stopwatch.StartNew();
             var doc = SimaiDocument.FromBytes(bytes, majdataAlpha: true);
@@ -24,6 +24,8 @@ internal partial class Program
             watch.Restart();
             var scene = new Scene(chart);
             double index = watch.Elapsed.TotalMilliseconds;
+            art.LoadAlpha(root, Artwork.AlphaPaths(chart));
+            if (art.MissingAlpha.Length != 0) Console.WriteLine("Missing: " + string.Join(",", art.MissingAlpha.Take(4)));
             var busiest = chart.Events.Where(e => !e.Name.StartsWith('@')).GroupBy(e => (int)e.Seconds)
                 .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault()?.Key ?? 0;
             void Frame(double at)
@@ -56,6 +58,6 @@ internal partial class Program
                 $">16.7={frames.Count(x => x > 16.7)} alloc={allocations}B/frame seek95={jumps[18]:F2}ms");
         }
         Run("&inote_1=(120){4}<COLOR*FF9900>1,2,3,4,5,6,7,8,E"u8.ToArray(), "warmup");
-        foreach (var file in paths) Run(File.ReadAllBytes(file), Path.GetFileName(Path.GetDirectoryName(file)) ?? "chart");
+        foreach (var file in paths) Run(File.ReadAllBytes(file), Path.GetFileName(Path.GetDirectoryName(file)) ?? "chart", Path.GetDirectoryName(file));
     }
 }

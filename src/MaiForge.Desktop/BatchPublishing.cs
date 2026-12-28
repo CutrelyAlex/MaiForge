@@ -182,7 +182,7 @@ public sealed partial class MainWindow
                             var display = options.Still && options.Card?.Layout.Brightness is int b ? request.Display with { Brightness = b } : request.Display;
                             row.Options = options;
                             row.Source = new(doc, chart.Id, display, null, null, sound, image, null,
-                                needs == MediaFeature.None ? null : tool, null, pv, 0);
+                                needs == MediaFeature.None ? null : tool, null, pv, 0, AlphaDirectory: doc.MajdataAlpha ? root : null);
                         }
                     }
                     catch (OperationCanceledException) { throw; }

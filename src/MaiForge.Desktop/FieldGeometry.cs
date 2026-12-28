@@ -25,6 +25,10 @@ internal static class FieldGeometry
         return Polar(angle, radius ?? (key ? 480 : zone[0] switch { 'B' => 230, 'E' => 300, _ => 410 }));
     }
 
+    public static SKPoint TouchPosition(SimaiNote note) => note.Decoration is { } alpha
+        ? AlphaPosition(Notation.Zone(note), alpha.Radius > 0 ? alpha.Radius * 100 : null)
+        : Zone(Notation.Zone(note));
+
     public static SKPoint Zone(string zone)
     {
         if (zone[0] == 'C') return default;
@@ -204,6 +208,37 @@ internal sealed class Scene(SimaiDifficulty chart)
     public double LookAhead(Display display) => Alpha is { ChangesMotion: true }
         ? Alpha.Approach((float)display.Speed, (float)display.TouchSpeed, display.StarSeconds) : display.LookAhead;
     public VisualNote[] Notes { get; } = Build(chart);
+    private sealed record Visibility(double Ring, double Touch, double Star, Dictionary<int, VisualNote[]>? Buckets);
+    private Visibility? _visibility;
+    public ReadOnlySpan<VisualNote> Visible(double time, Display options)
+    {
+        if (Alpha == null || time < -10 || time > 86400 || Notes.Length < 100)
+            return Candidates(time - .121, time + LookAhead(options) + .001);
+        double lead = Math.Max(options.StarSeconds, options.StarLead == 0 ? 3 / options.Velocity : options.StarSeconds);
+        var index = _visibility;
+        if (index == null || index.Ring != options.Speed || index.Touch != options.TouchSpeed || index.Star != lead)
+        {
+            var buckets = new Dictionary<int, List<VisualNote>>();
+            long count = 0;
+            foreach (var v in Notes)
+            {
+                double first = Alpha.Earliest(v.Note, (float)options.Speed, (float)options.TouchSpeed, lead, -10);
+                int a = (int)Math.Clamp(Math.Floor(first - .001), -10, 86401);
+                int b = (int)Math.Clamp(Math.Floor((double)v.Note.EndSeconds + .121), -11, 86400);
+                count += Math.Max(0, b - a + 1);
+                if (count > 500000) break;
+                for (int i = a; i <= b; i++)
+                {
+                    if (!buckets.TryGetValue(i, out var list)) buckets.Add(i, list = []);
+                    list.Add(v);
+                }
+            }
+            _visibility = index = new(options.Speed, options.TouchSpeed, lead,
+                count > 500000 ? null : buckets.ToDictionary(p => p.Key, p => p.Value.ToArray()));
+        }
+        return index.Buckets == null ? Candidates(time - .121, time + LookAhead(options) + .001)
+            : index.Buckets.GetValueOrDefault((int)Math.Floor(time));
+    }
     public TempoMarker[] TempoMarkers { get; } = TempoMarker.Build(chart.Tempo);
     public Impact[] Impacts { get; } = Impact.Build(chart);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();

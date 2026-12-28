@@ -28,9 +28,11 @@ internal static partial class Playfield
     private readonly struct AlphaLayer : IDisposable
     {
         private readonly SKCanvas? _canvas;
+        private readonly Ink? _ink;
+        private readonly SKColorFilter? _tint;
         private readonly int _saveCount;
 
-        public AlphaLayer(Ink ink, SKPoint anchor, AlphaStyle style, float bounds = 180)
+        public AlphaLayer(Ink ink, SKPoint anchor, AlphaStyle style, float bounds = 180, bool single = false)
         {
             if (style == AlphaStyle.Normal) return;
             var canvas = _canvas = ink.C;
@@ -41,25 +43,32 @@ internal static partial class Playfield
             canvas.Scale(style.X, style.Y);
             canvas.Translate(-anchor.X, -anchor.Y);
             if (style.Opacity >= 1 && style.Strength == 0) return;
-            // Limit the temporary compositing surface to the transformed note.
-            canvas.ClipRect(SKRect.Create(anchor.X - bounds, anchor.Y - bounds, bounds * 2, bounds * 2));
-            using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(255 * style.Opacity)) };
-            using var tint = style.Rgb is uint color && style.Strength > 0 ?
+            _ink = ink;
+            _tint = ink.NoteTint = style.Rgb is uint color && style.Strength > 0 ?
                 Colorize.Value.ToColorFilter(new SKRuntimeEffectUniforms(Colorize.Value)
                 {
                     ["tint"] = new float[] { ((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f,
                         (color & 255) / 255f, style.Strength }
                 }) : null;
-            paint.ColorFilter = tint;
+            // Apply tint while sampling a sprite. Allocating a surface for every
+            // arrow, invisible carrier or single translucent tap stalls CPU rendering.
+            if (style.Opacity >= 1 || single) { ink.NoteOpacity = style.Opacity; return; }
+            canvas.ClipRect(SKRect.Create(anchor.X - bounds, anchor.Y - bounds, bounds * 2, bounds * 2));
+            using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(255 * style.Opacity)) };
             canvas.SaveLayer(paint);
         }
-        public void Dispose() => _canvas?.RestoreToCount(_saveCount);
+        public void Dispose()
+        {
+            if (_ink != null) { _ink.NoteTint = null; _ink.NoteOpacity = 1; }
+            _tint?.Dispose();
+            _canvas?.RestoreToCount(_saveCount);
+        }
     }
 
     private static readonly Lazy<SKTypeface> CaptionFace = new(() => SKTypeface.FromFamilyName(
         OperatingSystem.IsMacOS() ? "PingFang SC" : "Microsoft YaHei UI", SKFontStyle.Bold) ?? SKTypeface.Default);
 
-    private static void DrawCaptions(Ink ink, float width, float height, AlphaTimeline alpha, double seconds)
+    private static void DrawCaptions(Ink ink, float width, float height, AlphaTimeline alpha, double seconds, Artwork art)
     {
         foreach (var caption in alpha.Captions(seconds))
         {
@@ -69,7 +78,7 @@ internal static partial class Playfield
             var align = caption.Center ? SKTextAlign.Center : SKTextAlign.Left;
             if (caption.Center) { x += width / 2; y += (height - step * lines.Length) / 2; }
             var shadow = (uint)((caption.Color >> 24) * .85f) << 24;
-            using var font = new SKFont(CaptionFace.Value, caption.Size) { Edging = SKFontEdging.Antialias };
+            using var font = new SKFont(art.AlphaFonts.GetValueOrDefault(caption.Font) ?? CaptionFace.Value, caption.Size) { Edging = SKFontEdging.Antialias };
             foreach (var line in lines)
             {
                 float baseline = y + step / 2 - (font.Metrics.Ascent + font.Metrics.Descent) / 2;
