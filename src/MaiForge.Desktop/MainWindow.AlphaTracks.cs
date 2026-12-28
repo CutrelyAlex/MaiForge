@@ -136,6 +136,12 @@ public sealed partial class MainWindow
     private void DrawAlphaLanes(Ink d, float width, float height)
     {
         DrawClips(d, width, height);
+        if (_preparingCue is { } cue && !_hidden.Contains(cue.Lane))
+        {
+            float cx = X(cue.Time), cy = Y(_rows.IndexOf(cue.Lane) + 1);
+            d.Box(cx - 2, cy - 9, 34, 18, 0xA0000000 | LaneTint(cue.Lane), 4);
+            d.Label("…", new(cx + 12, cy), 12, 0xFFFFFF);
+        }
         foreach (var (lane, items) in _alphaEvents)
         {
             if (_hidden.Contains(lane)) continue;
@@ -265,15 +271,87 @@ public sealed partial class MainWindow
             HighlightAlpha(item.Span);
         Redraw();
     }
-    private void ApplyEvent((SimaiDocument Document, int Index) result, string description)
+    private (int Lane, double Time)? _preparingCue;
+    private Action? _deferredCode;
+
+    private void FlushDeferredCode(bool apply = true)
+    {
+        if (_deferredCode is not { } sync) return;
+        _deferredCode = null;
+        Code.IsReadOnly = false;
+        if (apply) sync();
+    }
+
+    private void EditCue(Func<SimaiDocument, SimaiDifficulty, (SimaiDocument Document, int Index)> edit,
+        string description, int lane, double time)
+    {
+        var doc = Doc;
+        var chart = SourceChart;
+        if (doc.Text.Length < 80000 && chart.Notes.Count < 2000 && chart.Events.Count < 500)
+        {
+            ApplyEvent(edit(doc, chart), description);
+            return;
+        }
+        if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
+        _preparingCue = (lane, time);
+        Timeline.InvalidateVisual();
+        Info(Tr("正在解析…"));
+        var editor = _editor;
+        var revision = editor.Revision;
+        var display = _display;
+        _ = Prepare();
+
+        async Task Prepare()
+        {
+            try
+            {
+                var (result, scene, text) = await Task.Run(() =>
+                {
+                    var result = edit(doc, chart);
+                    var target = result.Document.Difficulties.Single(c => c.Id == chart.Id);
+                    var scene = new Scene(target);
+                    scene.Visible(time, display);
+                    return (result, scene, result.Document.Text[target.BodySpan.Start..target.BodySpan.End]);
+                });
+                if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
+                    _pendingText || Drafts.ContainsKey(_id) || _locked.Contains(lane) || _closeAllowed || _busy || _gesture != null)
+                {
+                    if (editor == _editor) Error(LocalizedAlpha("工程已变化，请重新放置。", "Project changed. Place again.", "譜面が変更されました。再配置してください。"));
+                    return;
+                }
+                ApplyEvent(result, description, scene, text);
+            }
+            catch (Exception ex) { Error(ex.Message); }
+            finally { _preparingCue = null; Timeline.InvalidateVisual(); }
+        }
+    }
+
+    private void ApplyEvent((SimaiDocument Document, int Index) result, string description, Scene? prepared = null, string? text = null)
     {
         if (!_editor.Apply(result.Document, [], description)) return;
         _draftRedo = null;
-        Reload(followCursor:false);
-        if (Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index) is { } item)
+        Reload(followCursor:false, prepared:prepared);
+        var item = Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index);
+        if (item != null)
         {
             if (item.Name == "@OVERLAY") SetWriteStream(OverlayIndex(item));
-            else if (!item.Name.StartsWith('@')) SelectEvent(item);
+            else if (!item.Name.StartsWith('@')) FocusEvent(item, prepared == null);
+        }
+        if (prepared != null)
+        {
+            // Let the new scene and cue paint before Avalonia reflows the text editor.
+            Code.IsReadOnly = true;
+            _deferredCode = () =>
+            {
+                if (!ReferenceEquals(Doc, result.Document) || SourceChart != prepared.Chart) return;
+                _sync = true;
+                try { Code.Text = text; }
+                finally { _sync = false; }
+                if (item != null && _alphaSelection == item && _showCode) HighlightAlpha(item.Span);
+                else Highlight();
+                UpdateCaret();
+            };
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => FlushDeferredCode(), Avalonia.Threading.DispatcherPriority.Background);
         }
         Info(description);
     }
@@ -281,13 +359,16 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         if (_locked.Contains(AlphaLane(item.Name))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
-        ApplyEvent(ChartEdit.EditEvent(Doc, SourceChart, item, value, at, stream),
-            value == null ? Tr("删除选区") : Tr("修改属性"));
+        EditCue((doc, chart) => ChartEdit.EditEvent(doc, chart, item, value, at, stream),
+            value == null ? Tr("删除选区") : Tr("修改属性"), AlphaLane(item.Name), at is { } target ? At(target) : (double)item.Seconds);
     }
     private void InsertAlphaCommand(string command, Beat? at = null, int? stream = null)
     {
         BeforeEdit();
-        ApplyEvent(ChartEdit.InsertAlpha(Doc, SourceChart, at ?? CursorBeat, command, stream ?? _alphaStream), Tr("插入演出指令"));
+        Beat beat = at ?? CursorBeat;
+        int layer = stream ?? _alphaStream;
+        EditCue((doc, chart) => ChartEdit.InsertAlpha(doc, chart, beat, command, layer),
+            Tr("插入演出指令"), AlphaLaneNameOf(command), At(beat));
     }
     private void OpenAlphaTools() => OpenAlphaTools(null, CursorBeat, AlphaTools);
     private void OpenAlphaTools(int? only, Beat at, Control anchor, int? preferredStream = null)

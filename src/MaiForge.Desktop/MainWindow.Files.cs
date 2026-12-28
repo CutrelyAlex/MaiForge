@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
         FlushText();
+        if (_preparingCue != null) { e.Cancel = true; Info(Tr("正在解析…")); return; }
         if (!_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
         e.Cancel = true;
         if (_busy) return;

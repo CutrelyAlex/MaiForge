@@ -232,7 +232,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(Status, text);
     }
     private void Error(string message) => Info(message, true);
-    private void Reload(bool keepCode = false, bool followCursor = true)
+    private void Reload(bool keepCode = false, bool followCursor = true, Scene? prepared = null)
     {
         _idleCleared = false;
         DeferPreRender();
@@ -241,9 +241,10 @@ public sealed partial class MainWindow : Window
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
         var draft = Drafts.GetValueOrDefault(_id);
-        if (!keepCode) Code.Text = draft ?? Body;
+        if (prepared == null && _deferredCode != null) FlushDeferredCode(false);
+        if (!keepCode && prepared == null) Code.Text = draft ?? Body;
         AnalyzeDraft(draft, !keepCode);
-        _scene = new Scene(Chart);
+        _scene = prepared ?? new Scene(Chart);
         PrepareAlphaImages();
         PrepareAlphaMedia();
         AnalyzeOn(CheckTiming.Edit);
@@ -252,7 +253,7 @@ public sealed partial class MainWindow : Window
         RefreshDifficulties();
         _sync = false;
         SyncSelection(draft != null);
-        if (!keepCode && draft == null) Highlight();
+        if (!keepCode && draft == null && prepared == null) Highlight();
         RefreshHeader();
         RefreshInspector();
         UpdateCursor(followCursor);

@@ -155,6 +155,7 @@ public sealed partial class MainWindow
     }
     private void FlushText()
     {
+        FlushDeferredCode();
         _debounce.Stop();
         if (!_pendingText) return;
         _pendingText = false;
