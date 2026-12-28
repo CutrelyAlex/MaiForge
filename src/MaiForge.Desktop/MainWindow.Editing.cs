@@ -74,6 +74,7 @@ public sealed partial class MainWindow
     private SimaiPresenter? _presenter;
     private void TrackPlayback()
     {
+        if (!Code.IsEffectivelyVisible) return;
         _presenter ??= Code.GetVisualDescendants().OfType<SimaiPresenter>().FirstOrDefault();
         if (_presenter == null) return;
         if (!_transport.Running || !_display.Layers.Follow || _pendingText || Drafts.ContainsKey(_id))

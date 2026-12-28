@@ -38,10 +38,51 @@ internal sealed partial class SimaiPresenter : TextPresenter
         if (this.GetVisualParent() is Grid panel) panel.Children[1].InvalidateVisual();
     }
 
+    // TextLayout.TextLines materializes the entire collection. Index it only once
+    // per layout, keeping logical line numbers distinct from visual wraps.
+    private TextLayout? _indexed;
+    private Row[] _rows = [];
+    internal readonly record struct Row(TextLine Line, double Top, int Number, bool First);
+    internal Row[] Rows
+    {
+        get
+        {
+            var layout = TextLayout;
+            if (_indexed == layout) return _rows;
+            var lines = layout.TextLines;
+            var rows = new Row[lines.Count];
+            double top = 0;
+            int number = 0;
+            for (int i = 0; i < rows.Length; ++i)
+            {
+                bool first = i == 0 || lines[i - 1].NewLineLength > 0;
+                if (first) ++number;
+                rows[i] = new(lines[i], top, number, first);
+                top += lines[i].Height;
+            }
+            _indexed = layout;
+            return _rows = rows;
+        }
+    }
+
+    internal static int FindRow(Row[] rows, int offset, double? y = null)
+    {
+        int lo = 0, hi = rows.Length;
+        while (lo + 1 < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (y.HasValue ? rows[mid].Top <= y.Value : rows[mid].Line.FirstTextSourceIndex <= offset) lo = mid;
+            else hi = mid;
+        }
+        return lo;
+    }
+
     public void Reveal(int at)
     {
         if (this.FindAncestorOfType<ScrollViewer>() is not { } scroll) return;
-        double y = TextLayout.HitTestTextPosition(at).Top + Bounds.Top;
+        var rows = Rows;
+        if (rows.Length == 0) return;
+        double y = rows[FindRow(rows, at)].Top + Bounds.Top;
         scroll.Offset = new Vector(0, Math.Max(0, y - scroll.Viewport.Height * .35));
     }
 
@@ -55,9 +96,11 @@ internal sealed partial class SimaiPresenter : TextPresenter
         PlayingLength = length;
         if (this.GetVisualParent() is Grid panel) panel.Children[1].InvalidateVisual();
         if (start < 0 || this.FindAncestorOfType<ScrollViewer>() is not { } scroll) return;
-        var bounds = TextLayout.HitTestTextRange(start, length).FirstOrDefault();
+        var rows = Rows;
+        if (rows.Length == 0) return;
+        var bounds = rows[FindRow(rows, start)];
         var y = bounds.Top + Bounds.Top;
-        if (y < scroll.Offset.Y + 18 || y + bounds.Height > scroll.Offset.Y + scroll.Viewport.Height - 18)
+        if (y < scroll.Offset.Y + 18 || y + bounds.Line.Height > scroll.Offset.Y + scroll.Viewport.Height - 18)
             scroll.Offset = new Vector(0, Math.Max(0, y - scroll.Viewport.Height * .35));
     }
 
@@ -103,62 +146,98 @@ internal sealed class LineNumbers : Control
     private static readonly Pen Underline = new(Error, 2);
     private static readonly IBrush Playing = Brush.Parse("#5766EAC9");
     private static readonly IBrush Muted = Palette.Muted, Slide = Palette.Aqua;
+    private ScrollViewer? _scroll;
+    private readonly Dictionary<(int Number, bool Active), FormattedText> _labels = new();
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _scroll = this.FindAncestorOfType<ScrollViewer>();
+        if (_scroll != null) _scroll.ScrollChanged += Scrolled;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_scroll != null) _scroll.ScrollChanged -= Scrolled;
+        _scroll = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void Scrolled(object? sender, ScrollChangedEventArgs e) => InvalidateVisual();
+
     public override void Render(DrawingContext context)
     {
-        if (this.GetVisualParent() is not Grid panel || panel.Children[0] is not SimaiPresenter editor) return;
-        var Text = editor.Text;
-        if (string.IsNullOrEmpty(Text)) return;
-        var CaretIndex = editor.PlayingStart >= 0 ? editor.PlayingStart : editor.CaretIndex;
-        if (editor.PlayingStart >= 0 && editor.PlayingStart + editor.PlayingLength <= Text.Length)
-            foreach (var part in editor.TextLayout.HitTestTextRange(editor.PlayingStart, editor.PlayingLength))
+        if (this.GetVisualParent() is not Grid panel || panel.Children[0] is not SimaiPresenter editor ||
+            string.IsNullOrEmpty(editor.Text) || editor.Rows is not { Length: > 0 } rows) return;
+        var origin = new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top);
+        var top = (_scroll?.Offset.Y ?? 0) - editor.Bounds.Top;
+        var bottom = top + (_scroll?.Viewport.Height ?? Bounds.Height);
+        int first = Math.Max(0, SimaiPresenter.FindRow(rows, 0, top) - 1);
+        int last = Math.Min(rows.Length - 1, SimaiPresenter.FindRow(rows, 0, bottom) + 1);
+        var start = rows[first].Line.FirstTextSourceIndex;
+        var end = rows[last].Line.FirstTextSourceIndex + rows[last].Line.Length;
+
+        IEnumerable<Rect> Parts(int at, int length)
+        {
+            if (at < 0 || at + length > editor.Text.Length || at > end || at + length < start) yield break;
+            for (int i = Math.Max(first, SimaiPresenter.FindRow(rows, at)); i <= last; ++i)
             {
-                var r = part.Translate(new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top));
+                var row = rows[i];
+                var line = row.Line;
+                int from = Math.Max(at, line.FirstTextSourceIndex);
+                int to = Math.Min(at + length, line.FirstTextSourceIndex + line.Length - line.NewLineLength);
+                if (length == 0)
+                {
+                    var x = line.GetDistanceFromCharacterHit(new CharacterHit(at, 0));
+                    yield return new Rect(origin.X + x, origin.Y + row.Top, 0, line.Height);
+                    yield break;
+                }
+                if (from >= at + length) yield break;
+                if (to <= from) continue;
+                foreach (var part in line.GetTextBounds(from, to - from))
+                    yield return part.Rectangle.Translate(new Vector(origin.X, origin.Y + row.Top));
+            }
+        }
+        if (editor.PlayingStart >= 0)
+            foreach (var r in Parts(editor.PlayingStart, editor.PlayingLength))
+            {
                 context.FillRectangle(Playing, r.Inflate(1));
                 context.FillRectangle(Slide, new Rect(r.Left, r.Bottom - 1, r.Width, 1));
             }
-        var TextLayout = editor.TextLayout;
-        var origin = new Vector(editor.Bounds.Left - Bounds.Left, editor.Bounds.Top - Bounds.Top);
         foreach (var span in editor.Warnings)
         {
-            if (span.Start < 0 || span.Start + span.Length > Text.Length) continue;
+            if (span.Start > end || span.Start + span.Length < start) continue;
             var color = span.Informational ? Information : span.Caution ? Caution : Risk;
-            foreach (var part in TextLayout.HitTestTextRange(span.Start, span.Length))
+            foreach (var rect in Parts(span.Start, span.Length))
             {
-                var rect = part.Translate(origin);
                 if (span.Current) context.FillRectangle(span.Informational ? InformationBand : span.Caution ? CautionBand : RiskBand, rect);
                 context.FillRectangle(color, new Rect(rect.Left, rect.Bottom - 2, Math.Max(rect.Width, 4), 2));
                 context.FillRectangle(color, new Rect(2, rect.Top + 3, 3, Math.Max(1, rect.Height - 6)));
             }
         }
-        for (int i = 0; i < editor.Errors.Count; i++)
+        for (int i = 0; i < editor.Errors.Count; ++i)
         {
             var span = editor.Errors[i].Span;
-            if (span.End > Text.Length) continue;
-            var r = TextLayout.HitTestTextPosition(span.Start).Translate(origin);
-            if (i == editor.CurrentError)
-                context.FillRectangle(ErrorBand, new Rect(0, r.Top, Bounds.Width, r.Height));
-            double width = span.Length == 0 ? 6 : Math.Max(6, r.Width);
-            context.DrawLine(Underline, new Point(r.Left, r.Bottom - 1), new Point(r.Left + width, r.Bottom - 1));
-            context.FillRectangle(Error, new Rect(2, r.Top + 3, 3, Math.Max(1, r.Height - 6)));
-        }
-        int row = 1;
-        double y = 0;
-        bool startOfLine = true;
-        int logicalStart = 0;
-        foreach (var line in TextLayout.TextLines)
-        {
-            if (startOfLine)
+            if (span.Start > end || span.End < start) continue;
+            foreach (var r in Parts(span.Start, span.Length))
             {
-                int end = Text.AsSpan(logicalStart).IndexOfAny('\r', '\n');
-                bool current = CaretIndex >= logicalStart && (end < 0 || CaretIndex <= logicalStart + end);
-                var text = new FormattedText(row.ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface(OperatingSystem.IsMacOS() ? "Menlo" : "Consolas"), 11, current ? Slide : Muted);
-                context.DrawText(text, new Point(28 - text.Width, y + (line.Height - text.Height) / 2));
-                row++;
+                if (i == editor.CurrentError)
+                    context.FillRectangle(ErrorBand, new Rect(0, r.Top, Bounds.Width, r.Height));
+                context.DrawLine(Underline, new Point(r.Left, r.Bottom - 1), new Point(r.Left + Math.Max(6, r.Width), r.Bottom - 1));
+                context.FillRectangle(Error, new Rect(2, r.Top + 3, 3, Math.Max(1, r.Height - 6)));
             }
-            startOfLine = line.NewLineLength > 0;
-            if (startOfLine) logicalStart = Math.Min(Text.Length, line.FirstTextSourceIndex + line.Length);
-            y += line.Height;
+        }
+        int active = rows[SimaiPresenter.FindRow(rows, editor.PlayingStart >= 0 ? editor.PlayingStart : editor.CaretIndex)].Number;
+        if (_labels.Count > 256) _labels.Clear();
+        for (int i = first; i <= last; ++i)
+        {
+            var row = rows[i];
+            if (!row.First) continue;
+            bool current = row.Number == active;
+            if (!_labels.TryGetValue((row.Number, current), out var text))
+                _labels[(row.Number, current)] = text = new FormattedText(row.Number.ToString(), System.Globalization.CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight, new Typeface(OperatingSystem.IsMacOS() ? "Menlo" : "Consolas"), 11, current ? Slide : Muted);
+            context.DrawText(text, new Point(28 - text.Width, origin.Y + row.Top + (row.Line.Height - text.Height) / 2));
         }
     }
 }
