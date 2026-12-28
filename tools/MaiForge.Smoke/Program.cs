@@ -235,6 +235,7 @@ internal partial class Program
     static void Main(string[] args)
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
         CheckAnalysis();
         CheckFrameRanges();
