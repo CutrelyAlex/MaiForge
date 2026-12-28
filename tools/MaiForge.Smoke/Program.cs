@@ -368,6 +368,17 @@ internal partial class Program
                     Find<RangeBase>("LaneScroll").Value = Find<RangeBase>("LaneScroll").Maximum;
                     await Task.Delay(130);
                     Snapshot("alpha-event",scale);
+                    if (string.IsNullOrEmpty(code.SelectedText) || !code.SelectedText.Contains("ROTATE"))
+                        throw new Exception("Event selection did not follow the timeline: " + code.SelectedText);
+                    var timed = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<Button>()
+                        .Single(b => b.Tag as string == "AlphaMode.Instant");
+                    timed.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    if (!Get<SimaiDocumentEditor>("_editor").Document.Text.Contains("<ROTATE*(Instant,45,4:1)>"))
+                        throw new Exception("Timed mode dropped event parameters");
+                    Call("History", false);
+                    if (Get<SimaiDocumentEditor>("_editor").Document.Text != sample)
+                        throw new Exception("Event mode undo");
+
                     var project = Directory.CreateTempSubdirectory("MaiForge-Clips-");
                     try
                     {

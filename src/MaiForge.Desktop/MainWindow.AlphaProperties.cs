@@ -83,9 +83,8 @@ public sealed partial class MainWindow
             var root = AlphaRoot ?? throw new InvalidOperationException(LocalizedAlpha("请先保存工程。", "Save the project first.", "先に保存してください。"));
             var file = await ChooseFile(Tr("选择文件…"), types);
             if (file == null || document != Doc) return;
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            AlphaAssets.LocalPath(root, relative);
-            set(relative);
+            var relative = await AlphaAssets.ImportAsync(root, file);
+            if (document == Doc && root == AlphaRoot) set(relative);
         })));
     }
 
@@ -191,7 +190,12 @@ public sealed partial class MainWindow
                     modifiers:m.Contains(f) ? m.Replace(f.ToString(), "") : m + f)), m.Contains(f));
                 if (!note.Carrier) Add(Pair(Toggle('m', "Mine"), Toggle('b', Tr("星星绝赞"))));
             }
-            if (!note.Carrier) AlphaInput(Tr("图片"), step.Skin, v => edit(part.Rewrite(token, skin:v)));
+            if (!note.Carrier)
+            {
+                void Image(string path) => edit(part.Rewrite(token, skin:path));
+                AlphaInput(Tr("图片"), step.Skin, Image);
+                AlphaFile(step.Skin, [".png", ".jpg", ".jpeg", ".bmp", ".webp"], Image);
+            }
         }
     }
 }

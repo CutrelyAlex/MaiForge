@@ -14,6 +14,30 @@ public sealed class AlphaTests
         SimaiDocument.FromBytes(Encoding.UTF8.GetBytes("&inote_5=(120){4}" + body + ",E"));
 
     [Fact]
+    public async Task LocalPickerUsesPortableNamesWithoutReplacingProjectFiles()
+    {
+        var dir = Directory.CreateTempSubdirectory("MaiForge-AssetImport-");
+        try
+        {
+            var root = dir.CreateSubdirectory("project").FullName;
+            var source = Path.Combine(dir.FullName, "视频, 轨.mp4");
+            File.WriteAllText(source, "first");
+            Task<string> Pick(string path) => AlphaAssets.ImportAsync(root, path, TestContext.Current.CancellationToken);
+            var stored = await Pick(source);
+            Assert.Equal("media/视频__轨.mp4", stored);
+            Assert.Equal(stored, await Pick(source));
+            Assert.Equal(stored, await Pick(AlphaAssets.LocalPath(root, stored)));
+            File.WriteAllText(source, "other");
+            var copy = await Pick(source);
+            Assert.NotEqual(stored, copy);
+            Assert.Equal("first", File.ReadAllText(AlphaAssets.LocalPath(root, stored)));
+            Assert.Equal("other", File.ReadAllText(AlphaAssets.LocalPath(root, copy)));
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "media")).Length);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public async Task EditingMediaKeepsExtensionKeysDraftsAndHistoryAndChecksForExternalWrites()
     {
         var dir = Directory.CreateTempSubdirectory("MaiForge-TestSheet-");
@@ -579,6 +603,21 @@ public sealed class AlphaTests
         Assert.Equal(expected, changed);
         Assert.Equal(expected, Open(changed).Difficulties[0].Notes.Single().Token);
     }
+    [Theory]
+    [InlineData("ROTATE", "(True,45,4:1,True)", "Instant", "(Instant,45,4:1,True)")]
+    [InlineData("ROTATE", "(True,45,4:1)", "False", "(False,4:1)")]
+    [InlineData("MOVE", "(True,0.2,0.4,False)", "Instant", "(Instant,0.2,0.4,8:1,False)")]
+    [InlineData("SHAKE", "(True,0.7,17,45,0.3)", "Instant", "(Instant,0.7,17,45,0.3)")]
+    [InlineData("FLIP", "(True,12,False)", "False", "(False,False)")]
+    [InlineData("SHOWJUDGEINFO", "(Default,0.3)", "True", "(True,0.3)")]
+    public void ModeControlsRetainCompatibleParameters(string name, string value, string mode, string expected)
+    {
+        Assert.True(AlphaCommandGrammar.TryFind(name, out var descriptor));
+        var modes = AlphaParameterEditor.Modes(descriptor!, AlphaArguments.Split(value), 120);
+        Assert.Equal(expected, modes[mode]);
+        Assert.All(modes.Values, item => Assert.True(AlphaCommandGrammar.TryValidate($"{name}*{item}", 120, out _)));
+    }
+
     [Fact]
     public void NoiseUses33AreasAndZeroLengthOnlyWarns()
     {

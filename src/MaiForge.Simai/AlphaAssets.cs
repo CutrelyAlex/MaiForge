@@ -32,6 +32,63 @@ public static class AlphaAssets
         return current;
     }
 
+    // Only for files explicitly picked in the editor. Chart references always go through LocalPath.
+    public static async Task<string> ImportAsync(string root, string picked, CancellationToken token = default)
+    {
+        var relative = Path.GetRelativePath(root, picked).Replace('\\', '/');
+        if (!Supported(relative) || Path.GetExtension(picked).Equals(".json", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(Tr("工程的素材路径或类型无效。") + " " + relative);
+        static bool Safe(char ch) => char.IsLetterOrDigit(ch) || ch is '.' or '_' or '-';
+        if (!Path.IsPathRooted(relative) && !relative.StartsWith("../", StringComparison.Ordinal)
+            && relative.All(ch => Safe(ch) || ch == '/'))
+        {
+            if (!File.Exists(LocalPath(root, relative))) throw new FileNotFoundException(picked);
+            return relative;
+        }
+        var folder = LocalPath(root, "media");
+        Directory.CreateDirectory(folder);
+        var stem = new string(Path.GetFileNameWithoutExtension(picked).Take(88).Select(ch => Safe(ch) ? ch : '_').ToArray());
+        if (string.IsNullOrWhiteSpace(stem)) stem = "asset";
+        string ext = Path.GetExtension(picked).ToLowerInvariant();
+        string temp = LocalPath(root, "media/" + Guid.NewGuid().ToString("N") + ".tmp");
+        await using var input = File.OpenRead(picked);
+        try
+        {
+            await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+                await input.CopyToAsync(output, token);
+            for (int i = 0; ; ++i)
+            {
+                token.ThrowIfCancellationRequested();
+                string name = "media/" + stem + (i == 0 ? "" : "_" + i) + ext;
+                string dest = LocalPath(root, name);
+                if (Path.Exists(dest))
+                {
+                    if (File.Exists(dest) && new FileInfo(dest).Length == input.Length &&
+                        await SameContent(temp, dest, token)) return name;
+                    continue;
+                }
+                try { File.Move(temp, dest); return name; }
+                catch (IOException) when (Path.Exists(dest)) { }
+            }
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private static async Task<bool> SameContent(string first, string second, CancellationToken token)
+    {
+        await using var a = File.OpenRead(first);
+        await using var b = File.OpenRead(second);
+        if (a.Length != b.Length) return false;
+        byte[] left = new byte[65536], right = new byte[left.Length];
+        int count;
+        while ((count = await a.ReadAsync(left, token)) > 0)
+        {
+            await b.ReadExactlyAsync(right.AsMemory(0, count), token);
+            if (!left.AsSpan(0, count).SequenceEqual(right.AsSpan(0, count))) return false;
+        }
+        return true;
+    }
+
     public static Dictionary<string, string> Collect(SimaiDocument doc, string? root, AlphaMediaSheet? edited = null)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

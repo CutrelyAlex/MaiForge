@@ -109,6 +109,12 @@ public sealed partial class MainWindow
     {
         int start = Chart.BodySpan.Start + Math.Min(Code.SelectionStart, Code.SelectionEnd);
         int end = Chart.BodySpan.Start + Math.Max(Code.SelectionStart, Code.SelectionEnd);
+        if (Chart.MajdataAlpha && Chart.Events.FirstOrDefault(e => !e.Name.StartsWith('@') &&
+            e.Span.Start <= start && e.Span.End > start && end <= e.Span.End) is { } item)
+        {
+            if (!ReferenceEquals(item, _alphaSelection)) FocusEvent(item, false);
+            return;
+        }
         var match = Chart.Notes.Where(n => start == end ? n.Span.Start <= start && n.Span.End >= start :
             n.Span.End > start && n.Span.Start < end).ToArray();
         SelectNotes(match, false);

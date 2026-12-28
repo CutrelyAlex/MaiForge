@@ -97,8 +97,10 @@ public sealed partial class MainWindow
             "SPAWN" or "DESTROY" => [LocalizedAlpha("半径","Radius","半径")],
             _ => off ? [mode,duration,"PV"] : [param]
         };
-        var form = desc.FormFor(AlphaCommandGrammar.ClassifyForm(args[0]), args.Length) ??
-                   desc.FormFor(AlphaArgumentFormKind.Plain, args.Length);
+        float bpm = (float)item.Bpm;
+        var form = AlphaParameterEditor.Match(desc, args, bpm);
+        var modes = AlphaParameterEditor.Modes(desc, args, bpm);
+        string[] textKeys = ["text", "duration", "x", "y", "size", "font", "index", "style", "transition", "color", "origin"];
         for (int i = 0; i < args.Length; i++)
         {
             int at = i;
@@ -115,17 +117,48 @@ public sealed partial class MainWindow
                 string next = string.Join(",", args.Select((x,j) => j == at ? prefix + text : x));
                 edit(value.TrimStart().StartsWith('(') ? "(" + next + ")" : next);
             }
-            string label = named ? prefix[..^1] : i < labels.Length ? labels[i] :
-                spec?.kind switch { AlphaValueKind.Duration => duration, AlphaValueKind.Color => color, _ => param + " " + (i+1) };
+            if (i == 0 && modes.Count > 1)
+            {
+                var selector = new Avalonia.Controls.Primitives.UniformGrid { Rows = 1 };
+                foreach (var (key, result) in modes)
+                {
+                    string caption = key switch
+                    {
+                        "True" => LocalizedAlpha("启用", "On", "オン"),
+                        "False" => LocalizedAlpha("关闭", "Off", "オフ"),
+                        "Default" => LocalizedAlpha("默认", "Reset", "既定"),
+                        _ => LocalizedAlpha("限时", "Timed", "時間指定")
+                    };
+                    bool selected = key.Equals(arg, StringComparison.OrdinalIgnoreCase);
+                    var button = Btn(caption, () => { if (!selected) edit(result); }, selected);
+                    button.Tag = "AlphaMode." + key;
+                    selector.Children.Add(button);
+                }
+                Add(selector);
+                continue;
+            }
+            int field = named ? Array.FindIndex(textKeys, key => key.Equals(prefix[..^1].Trim(), StringComparison.OrdinalIgnoreCase)) : i;
+            string label = field >= 0 && field < labels.Length ? labels[field] : param + " " + (i+1);
+            if (!curve && name != "TEXT")
+            {
+                if (spec?.kind == AlphaValueKind.Duration) label = duration;
+                if (spec?.kind == AlphaValueKind.Color) label = color;
+                if (i > 0 && spec?.kind == AlphaValueKind.Boolean)
+                    label = name is "ROTATE" or "MOVE" ? "PV" : name == "FLIP"
+                        ? LocalizedAlpha("仅音符","Notes only","音符のみ") : param + " " + (i+1);
+            }
             string[] choices = curve && i == 3 ? NoteValueTransition.Functions :
                 name == "TEXT" && label == mode ? ["Fade","Typewriter"] :
-                name == "TEXT" && (i == 10 || prefix == "origin=") ? ["TopLeft","Center"] :
+                name == "TEXT" && field == 10 ? ["TopLeft","Center"] :
+                name == "TEXT" && field == 5 ? ["Default","MicrosoftYaHei","NotoSansSC","SimSun","DengXian",
+                    "NotoSerifSC","CascadiaMono","CascadiaCode","GlobalMonospace","Aileron","Allerta"] :
                 spec?.keywords.Length > 0 ? spec.keywords :
                 !quoted && bool.TryParse(arg, out _) && !(i == 0 && form != null && form.kind != AlphaArgumentFormKind.Plain)
                     ? ["True","False"] : [];
             if (choices.Length > 0) Add(RowOf(label, AlphaChoice(choices, arg, Replace)));
             else AlphaInput(label, arg, Replace);
-            if (label == color || prefix == "color=" || curve && i < 2 && name.StartsWith("COLOR"))
+            if (name == "TEXT" && field == 5) AlphaFile(arg, [".ttf", ".otf", ".ttc"], Replace);
+            if (label == color || curve && i < 2 && name.StartsWith("COLOR"))
                 ColorButtons(Replace);
             if (i == 1 && !off && name is "AUDIO" or "PVOVERLAY")
                 AlphaFile(arg, name == "AUDIO" ? [".wav",".ogg",".mp3"] : [".png",".jpg",".jpeg",".mp4"], Replace);

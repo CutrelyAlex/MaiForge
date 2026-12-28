@@ -73,10 +73,28 @@ public sealed partial class MainWindow
         _showCode = true;
         if (_preview) SetPreview(false);
         ApplyPanels();
-        int at = Math.Clamp(span.Start - SourceChart.BodySpan.Start, 0, Body.Length);
-        Code.CaretIndex = Code.SelectionStart = at;
-        Code.SelectionEnd = Math.Min(Body.Length, at + span.Length);
-        Dispatcher.UIThread.Post(() => { Code.Focus(); _presenter?.Reveal(at); }, DispatcherPriority.Loaded);
+        HighlightAlpha(span, true);
+    }
+
+    private void HighlightAlpha(SourceSpan span, bool focus = false)
+    {
+        int size = Code.Text?.Length ?? 0;
+        int at = Math.Clamp(span.Start - SourceChart.BodySpan.Start, 0, size);
+        bool syncing = _sync;
+        _sync = true;
+        try
+        {
+            Code.CaretIndex = Code.SelectionStart = at;
+            Code.SelectionEnd = Math.Min(size, at + span.Length);
+        }
+        finally { _sync = syncing; }
+        var doc = Doc;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (doc != Doc || Code.SelectionStart != at) return;
+            if (focus) Code.Focus();
+            _presenter?.Reveal(at);
+        }, DispatcherPriority.Loaded);
     }
 
     private Dictionary<string, ExportFile> AlphaFiles()

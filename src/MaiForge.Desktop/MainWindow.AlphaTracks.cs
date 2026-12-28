@@ -187,7 +187,9 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private void SelectEvent(AlphaEvent item)
+    private void SelectEvent(AlphaEvent item) => FocusEvent(item, true);
+
+    private void FocusEvent(AlphaEvent item, bool highlight)
     {
         _editor.SelectMany([]);
         SyncSelection();
@@ -197,6 +199,8 @@ public sealed partial class MainWindow
         SelectTab(0);
         RefreshHeader();
         Seek((double)item.Seconds, false);
+        if (highlight && _showCode && !_pendingText && !Drafts.ContainsKey(_id))
+            HighlightAlpha(item.Span);
         Redraw();
     }
     private void ApplyEvent((SimaiDocument Document, int Index) result, string description)
@@ -235,7 +239,19 @@ public sealed partial class MainWindow
             {
                 var button = new MenuItem { Header = label, IsEnabled = !_locked.Contains(AlphaLaneNameOf(command)) };
                 ToolTip.SetTip(button, command);
-                button.Click += (_, _) => Guard(() => InsertAlphaCommand(command, at, stream));
+                if (label is "AUDIO" or "PVOVERLAY")
+                    button.Click += (_, _) => Run(async () =>
+                    {
+                        var root = AlphaRoot ?? throw new InvalidOperationException(LocalizedAlpha("请先保存工程。", "Save the project first.", "先に保存してください。"));
+                        var doc = Doc;
+                        int target = stream ?? _alphaStream;
+                        var path = await ChooseFile(Tr("选择文件…"), label == "AUDIO" ? [".wav",".ogg",".mp3"] : [".png",".jpg",".jpeg",".mp4"]);
+                        if (path == null || doc != Doc || root != AlphaRoot) return;
+                        var file = await AlphaAssets.ImportAsync(root, path);
+                        if (doc == Doc && root == AlphaRoot)
+                            InsertAlphaCommand($"<{label}*(True,{file})>", at, target);
+                    });
+                else button.Click += (_, _) => Guard(() => InsertAlphaCommand(command, at, stream));
                 list.Add(button);
             }
             if (lane == EventLane) AddCommand(Tr("叠加流"), "@*{8},*@", 0);

@@ -282,7 +282,11 @@ public sealed partial class MainWindow : Window
         Total.Text = "/ " + Clock(Duration);
         if (_preview && !ExportPane.IsVisible) SyncOutputRange();
         _refreshExport?.Invoke();
-        SelectionCount.Text = Fmt($"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符");
+        SelectionCount.Text = Chart.MajdataAlpha && _alphaSelection is { } entry
+            ? AlphaLaneName(AlphaLane(entry.Name)) + "   ·   " + entry.Name
+            : Chart.MajdataAlpha && _clipSelection is { } clip
+                ? ClipName(ClipLane(clip)) + "   ·   " + Clock(clip.Duration)
+                : Fmt($"已选 {_selected.Count}  /  {Chart.Notes.Count} 音符");
         UpdateCaret();
     }
 

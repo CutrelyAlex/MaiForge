@@ -82,6 +82,7 @@ public sealed partial class MainWindow
         SyncSelection();
         _alphaStart = _alphaTool = null;
         _clipSelection = clip;
+        if (_showCode) Highlight();
         SelectTab(0);
         if (clip != null)
         {
@@ -116,11 +117,9 @@ public sealed partial class MainWindow
         var owner = _editor;
         var root = AlphaRoot ?? throw new InvalidOperationException(LocalizedAlpha("请先保存工程。", "Save the project first.", "先に保存してください。"));
         bool audio = lane >= FirstClipLane + 2;
-        var path = await ChooseFile(LocalizedAlpha("选择工程内的素材", "Choose a project asset", "プロジェクト内の素材を選択"),
+        var path = await ChooseFile(Tr("选择文件…"),
             audio ? AudioExtensions : [..VideoExtensions, ".png", ".jpg", ".jpeg", ".webp", ".bmp"]);
         if (path == null || _editor != owner) return;
-        string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
-        MaiForge.Simai.AlphaAssets.LocalPath(root, relative);
         bool image = Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp";
         double duration = 3;
         if (!image)
@@ -128,7 +127,9 @@ public sealed partial class MainWindow
             await RequireMedia(audio ? MediaFeature.Audio : MediaFeature.Video);
             duration = await BackgroundReader.DurationMs(path, _components.Tool, audio:audio) / 1000d;
         }
-        if (_editor != owner || !Doc.MajdataAlpha) return;
+        if (_editor != owner || !Doc.MajdataAlpha || root != AlphaRoot) return;
+        var relative = await MaiForge.Simai.AlphaAssets.ImportAsync(root, path);
+        if (_editor != owner || !Doc.MajdataAlpha || root != AlphaRoot) return;
         _editor.LoadSheet(root);
         CommitClip(null, new() { SourcePath = relative, Track = audio ? 1 : 0, TrackIndex = (lane - FirstClipLane) % 2,
             TimelineStart = Math.Max(0, time), Duration = duration, SourceDuration = duration, IsStillImage = image });
