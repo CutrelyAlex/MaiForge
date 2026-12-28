@@ -136,13 +136,13 @@ public sealed partial class MainWindow
 
     private void StopAudition()
     {
-        if (_auditionEnd != null) Pause();
+        if (_auditionEnd != null || _alphaStop != null) Pause();
     }
 
     private async Task Audition()
     {
         DeferPreRender();
-        if (_auditionEnd != null) { Pause(); return; }
+        if (_auditionEnd != null || _alphaStop != null) { Pause(); return; }
         if (Trimming)
         {
             if (_trim is not { } cut) return;
@@ -156,8 +156,21 @@ public sealed partial class MainWindow
             return;
         }
         if (BatchVideo && _batchPreview == null) return;
-        if (!BatchVideo) CheckDrafts();
+        if (!BatchVideo)
+        {
+            if ((MovieView || IsGif) && Doc.MajdataAlpha) FlushText();
+            else CheckDrafts();
+        }
         if (Record.IsChecked == true) throw new InvalidOperationException(Tr("请先结束实时录入。"));
+        if ((MovieView || IsGif) && OutputDocument.MajdataAlpha)
+        {
+            SyncOutputRange();
+            var selection = _band ?? ResolveRange();
+            var start = _outputPosition >= selection.End ? selection.Start : Math.Max(_outputPosition, selection.Start);
+            if (AlphaComponent.Current == null) { await ShowPreferences(3); if (AlphaComponent.Current == null) return; }
+            StartAlpha(false, start, selection.End);
+            return;
+        }
         if (!BatchVideo && _pendingVideo != null && !_editor.Video.Hidden)
         {
             await RequireMedia(MediaFeature.Video);

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     }
     private sealed record SourceEntry(SourceLevel[] Levels, string? Problem);
     private sealed record BatchPreview(string Root, SimaiDocument Document, Scene Scene, Artwork Art,
-        AudioTrack? Audio, VideoTrack Video, string? Warning);
+        AudioTrack? Audio, VideoTrack Video, string? Image, string? Warning);
     private readonly Dictionary<string, SourceEntry> _sourceIndex = [];
     private readonly HashSet<string> _expandedSources = [];
     private bool _sourcesOpen = true;
@@ -188,9 +188,10 @@ public sealed partial class MainWindow
                 var problems = new List<string>();
                 AudioTrack? audio = null;
                 VideoTrack video = VideoTrack.Empty;
+                string? image = null;
                 try
                 {
-                    var image = ResolveMedia(root, project.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
+                    image = ResolveMedia(root, project.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
                     if (image == null && project.BackgroundFile != null) problems.Add(Tr("缺少素材") + "  " + project.BackgroundFile);
                     art.LoadBackground(image);
                 }
@@ -207,7 +208,7 @@ public sealed partial class MainWindow
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex) { problems.Add(ex.Message); }
                 }
-                return new BatchPreview(root, doc, scene, art, audio, video, problems.Count == 0 ? null : string.Join(Environment.NewLine, problems));
+                return new BatchPreview(root, doc, scene, art, audio, video, image, problems.Count == 0 ? null : string.Join(Environment.NewLine, problems));
             }, token);
             token.ThrowIfCancellationRequested();
             art.ShareBoardFrame(_art);

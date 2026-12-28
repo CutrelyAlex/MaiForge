@@ -23,9 +23,9 @@ internal sealed class SoundVoices
     private readonly List<Voice> _voices = [];
     private record struct Voice(SoundEvent Event, short[] Samples, int Position);
 
-    public SoundVoices(SimaiDifficulty chart, double delay)
+    public SoundVoices(SimaiDifficulty chart, double delay, SoundEvent[]? events = null)
     {
-        _events = SoundPlan.Build(chart, AudioTrack.Rate, delay);
+        _events = events ?? SoundPlan.Build(chart, AudioTrack.Rate, delay);
         // Populate the cache off the audio callback thread.
         _ = LocalMedia.Answer;
     }

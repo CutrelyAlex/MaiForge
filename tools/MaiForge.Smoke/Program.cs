@@ -235,6 +235,11 @@ internal partial class Program
     static void Main(string[] args)
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        if (args is ["--alpha-native", var root, var ffmpeg, .. var charts])
+        {
+            Task.Run(() => CheckNativeAlpha(root, ffmpeg, charts)).GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
         CheckAnalysis();
         CheckFrameRanges();

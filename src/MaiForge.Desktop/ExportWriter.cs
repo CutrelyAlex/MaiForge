@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.IO.Compression;
 using System.Text;
+using MaiForge.Core;
 using MaiForge.Simai;
 using static MaiForge.Core.Messages;
 
@@ -51,9 +52,29 @@ internal static class ExportWriter
             {
                 using var audio = source.Audio?.Open();
                 var track = source.Track;
-                if (audio != null) track = await AudioTrack.Load(audio.Name, source.Tool!, token);
+                if (audio != null && track == null && options.Kind != ExportKind.Gif) track = await AudioTrack.Load(audio.Name, source.Tool!, token);
                 var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
                 var range = options.Range ?? ExportRange.Whole((double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track);
+                VideoTrack? gameplay = source.Composition?.Track;
+                AlphaTiming? timing = null;
+                if (options.Kind == ExportKind.Wav && source.NativeAlpha != null)
+                {
+                    await using var session = await AlphaSession.Open(source, token);
+                    await session.Player.Prepare(range.Start, token);
+                    timing = await session.Player.ReadTiming(token);
+                }
+                else if (options.Video && source.Document.MajdataAlpha)
+                {
+                    progress.Report(new(ExportStep.Record, 0));
+                    var raw = Path.Combine(staging, Guid.NewGuid().ToString("N") + ".mp4");
+                    timing = await AlphaSession.Record(source, options, raw, token);
+                    long ms = await BackgroundReader.DurationMs(raw, source.Tool!, token);
+                    double expected = Math.Min(range.End, timing.LastNote);
+                    if (ms < expected * 1000 - 500)
+                        throw new IOException(Tr("原版录制中断。"));
+                    gameplay = new([new VideoClip(raw, ms, 0, 0, ms, VideoTail.Hold)]);
+                    options = options with { AlphaFootage = true, Incremental = false, GpuComposition = false };
+                }
                 string? wave = options.WritesWave ? files[^1] :
                     options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null || options.Intro > 0 || options.CountBeats) ? Path.Combine(staging, "mix.wav") : null;
                 if (wave != null)
@@ -62,13 +83,13 @@ internal static class ExportWriter
                     Transport.WriteRange(wave, track, chart, range, options.Mix ?? ExportRange.Original, token,
                         value => progress.Report(new(ExportStep.Mix, value * weight / 100)), options.Intro,
                         options.Trailer ? options.FrameSeconds : null, options.Lead,
-                        options.CountBeats ? ClockCues.For(source.Document, chart) : default, options.Opening);
+                        options.CountBeats ? ClockCues.For(source.Document, chart) : default, options.Opening, timing?.Events);
                 }
                 if (options.Video)
                 {
                     int start = wave == null ? 0 : 10;
                     token.ThrowIfCancellationRequested();
-                    job.Codec = await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, source.Composition?.Track,
+                    job.Codec = await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, gameplay,
                         wave, options, range, value => progress.Report(new(ExportStep.Render, start + value * (99 - start) / 100)),
                         token, source.Tool!);
                 }
@@ -140,7 +161,7 @@ internal static class ExportWriter
         if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
     }
 
-    private static async Task Package(ExportSnapshot source, ExportKind kind, string destination,
+    internal static async Task Package(ExportSnapshot source, ExportKind kind, string destination,
         IProgress<ExportProgress> progress, CancellationToken token)
     {
         int start = source.Composition != null ? 90 : 0;
@@ -151,7 +172,8 @@ internal static class ExportWriter
             var name = source.Video == null ? "" : "pv" + Path.GetExtension(source.Video.Path).ToLowerInvariant();
             document = document.Reparse(ChartEdit.Field(document.Text, "video", name));
         }
-        var bytes = document.GetEncodedBytes();
+        var bytes = source.AlphaDraft != null && source.NativeAlpha != null && kind == ExportKind.Folder
+            ? Encoding.UTF8.GetBytes(source.AlphaDraft) : document.GetEncodedBytes();
         if (kind == ExportKind.Text)
         {
             await File.WriteAllBytesAsync(destination, bytes, token);
@@ -177,6 +199,7 @@ internal static class ExportWriter
         foreach (var (media, stem) in new[] { (source.Audio, "track"), (source.Image, "bg"), (source.Video, "pv") })
         {
             if (media == null) continue;
+            if (zip == null && stem == "pv" && media.Path == Path.Combine(destination, "pv.mp4")) continue;
             token.ThrowIfCancellationRequested();
             await using var input = media.Open();
             var ext = Path.GetExtension(input.Name).ToLowerInvariant();

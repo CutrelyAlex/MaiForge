@@ -232,6 +232,7 @@ public sealed partial class MainWindow : Window
     private void Error(string message) => Info(message, true);
     private void Reload(bool keepCode = false, bool followCursor = true)
     {
+        StopAlpha();
         _idleCleared = false;
         DeferPreRender();
         if (_chain != null || _gesture != null || _hold != null) CancelGesture();
@@ -263,13 +264,13 @@ public sealed partial class MainWindow : Window
         var missing = _scene.Alpha?.Unrendered;
         AlphaTools.Content = missing is { Length: > 0 } ? "Alpha ⚠ ＋" : "Alpha ＋";
         ToolTip.SetTip(AlphaTools, missing is { Length: > 0 }
-            ? Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
+            ? Tr("编辑视图为简化预览，完整效果请使用原版预览。") + " · " + string.Join(", ", missing)
             : Tr("在播放头插入演出指令"));
         Title = $"{Doc.Metadata.Title ?? SourceLabel}{(Doc.MajdataAlpha ? " · MajdataAlpha" : "")}{(Dirty ? " *" : "")} · MaiForge";
         SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + Difficulty(_id) + "   " + Chart.Level
             + (Doc.MajdataAlpha ? "   ·   MajdataAlpha" : "");
         ToolTip.SetTip(SongName, _session?.ChartPath ?? SourceLabel);
-        Syntax.Text = _pendingText ? Tr("正在解析…") : Drafts.ContainsKey(_id) ? Tr("草稿 · 近似预览") : Tr("✓  语法正常");
+        Syntax.Text = _pendingText ? Tr("正在解析…") : Drafts.ContainsKey(_id) ? Tr("草稿 · 近似预览") : Doc.MajdataAlpha ? Tr("编辑索引已建立") : Tr("✓  语法正常");
         Syntax.Foreground = Drafts.ContainsKey(_id) ? Palette.Warning : Palette.Accent;
         AudioInfo.Text = _track == null ? Tr("未载入音频") : Path.GetFileName(_track.Path) + "   ·   48 kHz";
         AudioInfo.MaxWidth = 220;
@@ -436,6 +437,7 @@ public sealed partial class MainWindow : Window
     private void Pause() => PauseAndUpdate(true);
     private void PauseAndUpdate(bool follow)
     {
+        StopAlpha();
         DeferPreRender();
         if (_transport.Running)
         {
@@ -500,6 +502,7 @@ public sealed partial class MainWindow : Window
     private void Restart() { if (_transport.Running && !_auditionEnd.HasValue) { Pause(); Start(); } }
     private void TogglePlay()
     {
+        if (_alphaStop != null) { Pause(); return; }
         if (OutputView) { Run(Audition); return; }
         if (_hold != null) { Info(Tr("请先单击确认长条尾端，或按 Esc 取消")); return; }
         if (_chain != null) { Info(Tr("请先完成连续绘制")); return; }

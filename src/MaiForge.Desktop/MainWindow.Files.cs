@@ -27,11 +27,12 @@ public sealed partial class MainWindow
     private void ClosingEditor(object? sender, WindowClosingEventArgs e)
     {
         if (_closeAllowed) return;
+        StopAlpha();
         DeferPreRender();
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
         FlushText();
-        if (!_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
+        if (!_busy && _alphaWork.IsCompleted && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
         e.Cancel = true;
         if (_busy) return;
         Run(async () =>
@@ -41,6 +42,7 @@ public sealed partial class MainWindow
                 Tr("取消任务并退出"), Tr("继续导出")) != 1) return;
             if (!await CanLeave()) return;
             await _idleWork;
+            await _alphaWork;
             await _exports.Shutdown();
             await _components.Cancel();
             _closeAllowed = true;
@@ -193,7 +195,7 @@ public sealed partial class MainWindow
         _archive = null;
     }
 
-    private static void CleanupArchive(string root)
+    internal static void CleanupArchive(string root)
     {
         try { Directory.Delete(root, true); }
         catch (IOException) { _ = RetryCleanup(root); }

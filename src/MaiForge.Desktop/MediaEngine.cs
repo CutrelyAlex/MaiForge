@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MaiForge.Core;
+using MaiForge.Simai;
 using NAudio.Wave;
 using static MaiForge.Core.Messages;
 
@@ -119,12 +120,12 @@ internal sealed class Transport : IDisposable
 
     public static void WriteRange(string path, AudioTrack? track, SimaiDifficulty chart, ExportRange range,
         SoundMix levels, CancellationToken token, Action<int>? progress = null, double intro = 0, double? trailer = null,
-        LeadIn lead = default, ClockCues cues = default, IntroSettings opening = default)
+        LeadIn lead = default, ClockCues cues = default, IntroSettings opening = default, SoundEvent[]? events = null)
     {
         // A clean music stem is already PCM. Copy it by block, padding the
         // portion outside the track with silence without synthesizing cues.
         bool original = levels is { Master: 1, Music: 1, Notes: 0, Answer: 0 };
-        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime);
+        var mixer = original ? null : new PreviewStream(track, chart, range.Start, 1, levels, false, 0, 0, 0, TimeSignature.CommonTime, events: events);
         using var writer = new WaveFileWriter(path, mixer?.WaveFormat ?? new WaveFormat(AudioTrack.Rate, 16, 2));
         var block = new byte[AudioTrack.Rate * 4];
         long length = (long)Math.Round(intro * AudioTrack.Rate);
@@ -190,10 +191,10 @@ internal sealed class Transport : IDisposable
         public volatile SoundMix Levels;
 
         public PreviewStream(AudioTrack? track, SimaiDifficulty chart, double seconds, double rate, SoundMix levels,
-            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, ClockCues cues = default)
+            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, ClockCues cues = default, SoundEvent[]? events = null)
         {
             _data = track?.Pcm ?? [];
-            _voices = new SoundVoices(chart, delay);
+            _voices = new SoundVoices(chart, delay, events);
             _from = loopStart * AudioTrack.Rate;
             _to = loopEnd * AudioTrack.Rate;
             Levels = levels;

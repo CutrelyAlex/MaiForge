@@ -81,13 +81,19 @@ public sealed partial class MainWindow
     {
         if (options.Edit == null) CheckDrafts();
         if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
-        var extras = Doc.MajdataAlpha && options.Package ? AlphaFiles() : null;
+        var native = AlphaComponent.ForExport(Doc.MajdataAlpha, options);
+        if (native != null && AudioPath == null) throw new IOException(Tr("原版组件需要工程音频。"));
+        bool includeSources = options.Package || native != null;
+        var extras = Doc.MajdataAlpha && includeSources ? AlphaFiles() : null;
         bool hasVideo = VideoPath != null && !_editor.Video.Hidden;
         bool drawsVideo = options.UsesVideo;
         bool compose = options.Package && hasVideo && (_editor.Video.Visible ? !_editor.Video.CanCopy :
             !Path.GetExtension(VideoPath!).Equals(".mp4", StringComparison.OrdinalIgnoreCase));
         var needs = options.Needs(AudioPath, _pendingAudio != null, hasVideo);
         if (compose) needs |= MediaFeature.Video | MediaFeature.H264;
+        if (native != null) needs |= MediaFeature.Audio;
+        if (native != null && (options.Video || hasVideo && _editor.Video is { Visible: true, CanCopy: false }))
+            needs |= MediaFeature.Video | MediaFeature.H264;
         if (needs != MediaFeature.None && !_components.Ready(needs))
         {
             var enabled = Layout.IsEnabled;
@@ -102,16 +108,21 @@ public sealed partial class MainWindow
         if (!options.Chart && options.Range == null && (_pendingAudio == null || options.Kind == ExportKind.Gif))
             options = options with { Range = new(0, Duration) };
         bool sound = options.Edit == null && !options.Chart && !options.Still && options.Kind != ExportKind.Gif;
-        var audio = ExportFile.Capture(options.Package ? AudioPath : sound ? _pendingAudio : null);
-        var image = ExportFile.Capture(options.Package ? _background : null);
-        var video = ExportFile.Capture(options.Package && !compose && hasVideo ? VideoPath : null);
-        var composition = (compose || drawsVideo && hasVideo) ? ExportVideo.Capture(_editor.Video) : null;
+        var audio = ExportFile.Capture(includeSources ? AudioPath : sound ? _pendingAudio : null);
+        var image = ExportFile.Capture(includeSources ? _background : null);
+        bool useTimeline = compose || hasVideo && (drawsVideo || native != null && _editor.Video.Visible);
+        var video = ExportFile.Capture(includeSources && !useTimeline && hasVideo ? VideoPath : null);
+        var composition = useTimeline ? ExportVideo.Capture(_editor.Video) : null;
         double end = compose ? Math.Max(_editor.Video.Clips[^1].EndMs / 1000d,
             Math.Max(_track?.Duration ?? 0, (double)Doc.Difficulties.SelectMany(d => d.Notes).Select(n => n.EndSeconds).DefaultIfEmpty().Max() + 1)) : 0;
-        var snapshot = new ExportSnapshot(Doc, _id, options.Still && options.Card?.Layout.Brightness is int brightness ? _display with { Brightness = brightness } : _display, drawsVideo || options.Still || compose ? _art.Snapshot() : null,
+        var display = options.Still && options.Card?.Layout.Brightness is int brightness
+            ? _display with { Brightness = brightness } : _display;
+        var art = drawsVideo || options.Still || compose || native != null && composition is { Track.CanCopy: false }
+            ? _art.Snapshot() : null;
+        var snapshot = new ExportSnapshot(Doc, _id, display, art,
             sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
             options.Edit != null || audio != null || image != null || video != null || composition != null || extras != null ? _archive?.Retain() : null,
-            composition, end, extras);
+            composition, end, extras, native);
         try
         {
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
@@ -136,6 +147,7 @@ public sealed partial class MainWindow
         ExportState.Failed => Tr("失败"),
         ExportState.Cancelled => Tr("已取消"),
         _ when job.Stop?.IsCancellationRequested == true => Tr("正在取消"),
+        _ when job.Progress.Step == ExportStep.Record => Tr("原版录制中"),
         _ => (job.Progress.Step switch
         {
             ExportStep.Mix => Tr("混音中"),
@@ -192,6 +204,7 @@ public sealed partial class MainWindow
             }
             index++;
             row.Label.Text = JobText(job);
+            row.Bar.IsIndeterminate = job.State == ExportState.Running && job.Progress.Step == ExportStep.Record;
             row.Bar.Value = job.Progress.Percent;
         }
     }
