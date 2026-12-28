@@ -25,10 +25,12 @@ internal sealed class ScreenFilters
     private readonly float[] _values = new float[Names.Length];
     private readonly float[] _tint = new float[4];
     private readonly float _time;
+    private readonly double _sampleTime;
     private readonly uint _active;
 
     private ScreenFilters(AlphaTimeline score, double time)
     {
+        _sampleTime = time;
         _time = (float)time;
         for (int i = 0; i < 22; ++i)
         {
@@ -116,12 +118,12 @@ internal sealed class ScreenFilters
             }
             catch { bitmap.Dispose(); throw; }
         }
-        using var current = SourceAt(_time);
+        using var current = SourceAt(_sampleTime);
         // Five 60 Hz frames between taps. Resampling keeps backward seeks and
         // independent export chunks deterministic.
-        using var first = _values[2] > 0 ? SourceAt(_time - 5d / 60) : null;
-        using var second = _values[2] > 0 ? SourceAt(_time - 10d / 60) : null;
-        using var third = _values[2] > 0 ? SourceAt(_time - 15d / 60) : null;
+        using var first = _values[2] > 0 ? SourceAt(_sampleTime - 5d / 60) : null;
+        using var second = _values[2] > 0 ? SourceAt(_sampleTime - 10d / 60) : null;
+        using var third = _values[2] > 0 ? SourceAt(_sampleTime - 15d / 60) : null;
         using var glass = _values[12] > 0 ? AlphaGlass.Map(width, height, _values[12], _values[25]) : null;
         var program = Program(_active, out bool temporary);
         using var cleanup = temporary ? program : null;

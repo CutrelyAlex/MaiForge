@@ -38,17 +38,22 @@ internal partial class Program
                     {
                         foreach (var step in AlphaNotation.Steps(n))
                         {
-                            if (step.Rewrite(n.Token) != n.Token) failures.Add(n.Token + " => " + step.Rewrite(n.Token));
+                            var rebuilt = step.Rewrite(n.Token, end:step.Data.End);
+                            if (rebuilt != n.Token) failures.Add(n.Token + " => " + rebuilt);
                             count++;
                         }
                     }
                     catch (Exception ex) { failures.Add(n.Token + " " + ex.Message); }
                 }
+                foreach (var e in chart.Events.Where(e => e.Name == "TEXT"))
+                foreach (var caption in scene.Alpha.Captions((double)e.Seconds + .05))
+                    if (Path.HasExtension(caption.Font) && !art.AlphaFonts.ContainsKey(caption.Font))
+                        failures.Add("Missing font " + caption.Font);
                 var busiest = chart.Events.GroupBy(e => (int)e.Seconds).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? 0;
                 foreach (double time in new[]{busiest+.25, 0, scene.End*.5, busiest+.25})
                     Playfield.Compose(ink, bitmap.Width, bitmap.Height, scene, time, new Display(), art, null);
                 Console.WriteLine($"{Path.GetFileName(root)} {chart.Id} notes={chart.Notes.Count} cues={chart.Events.Count} steps={count} " +
-                    $"images={art.AlphaImages.Count} clips={plan.Clips.Length} missing={issues.Length} editErrors={failures.Count - before}");
+                    $"images={art.AlphaImages.Count} fonts={art.AlphaFonts.Count} clips={plan.Clips.Length} missing={issues.Length} editErrors={failures.Count - before}");
             }
         }
         if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures.Distinct().Take(8)));

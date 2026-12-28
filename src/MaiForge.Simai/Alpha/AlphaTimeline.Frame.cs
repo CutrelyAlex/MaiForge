@@ -70,18 +70,19 @@ public sealed partial class AlphaTimeline
         bool typing = Value("style").Equals("Typewriter", StringComparison.OrdinalIgnoreCase);
         if (!uint.TryParse(Value("color").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var color))
             color = 0xFFFFFF;
-        AlphaCommandGrammar.TryNormalizeSubtitleFont(Value("font"), out var font);
+        string requested = Value("font");
+        bool supported = AlphaCommandGrammar.TryNormalizeSubtitleFont(requested, out var font);
         if (!_captions.TryGetValue(index, out var list)) _captions.Add(index, list = []);
         list.Add(new((double)e.Seconds, duration, fade, typing ? StringInfo.ParseCombiningCharacters(text) : null,
             new(text, Number(Value("x")), Number(Value("y")), size, color, centered, font)));
         VisualEnd = Math.Max(VisualEnd, (double)e.Seconds + Math.Max(duration, 0));
-        return font is "" or "Default";
+        return requested.Length == 0 || supported;
     }
 
     public bool HasCaptions => _captions.Count > 0;
     public IEnumerable<AlphaCaption> Captions(double seconds)
     {
-        float now = (float)seconds;
+        double now = seconds;
         foreach (var list in _captions.Values)
         {
             // A replacement permanently supersedes the previous caption, even after expiry.
@@ -94,7 +95,7 @@ public sealed partial class AlphaTimeline
             if (lo == 0) continue;
             var c = list[lo - 1];
             if (c.Value.Text == "" || c.Duration >= 0 && now > c.Time + c.Duration) continue;
-            float p = c.Fade > 0 ? Math.Clamp((now - (float)c.Time) / c.Fade, 0, 1) : 1;
+            float p = c.Fade > 0 ? (float)Math.Clamp((now - c.Time) / c.Fade, 0, 1) : 1;
             if (p <= 0) continue;
             var text = c.Value.Text;
             if (c.Elements is { } elements && p < 1)

@@ -97,6 +97,34 @@ internal static partial class Playfield
     private static readonly Lazy<SKTypeface> CaptionFace = new(() => SKTypeface.FromFamilyName(
         OperatingSystem.IsMacOS() ? "PingFang SC" : "Microsoft YaHei UI", SKFontStyle.Bold) ?? SKTypeface.Default);
 
+    // MajdataViewAlpha DisplayTimelineController.ResolveSubtitleFont, using the installed
+    // fonts on this machine. File fonts live in the project's shared artwork lease.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SKTypeface>> CaptionFamilies = new();
+    private static SKTypeface CaptionFont(Artwork art, string key)
+    {
+        if (art.AlphaFonts.TryGetValue(key, out var face)) return face;
+        if (key is "" or "Default" || Path.HasExtension(key)) return CaptionFace.Value;
+        return CaptionFamilies.GetOrAdd(key, name => new Lazy<SKTypeface>(() =>
+        {
+            string[] choices = name switch
+            {
+                "CascadiaMono" => ["Cascadia Mono", "JetBrains Mono", "Cascadia Code", "Consolas"],
+                "CascadiaCode" => ["Cascadia Code", "Consolas"],
+                "MicrosoftYaHei" => ["Microsoft YaHei UI", "Microsoft YaHei"],
+                "NotoSansSC" => ["Noto Sans SC", "Noto Sans CJK SC"],
+                "SimSun" => ["NSimSun", "SimSun"],
+                "DengXian" => ["DengXian", "Microsoft YaHei UI"],
+                "NotoSerifSC" => ["Noto Serif SC", "SimSun"],
+                "GlobalMonospace" => ["Global Monospace", "Consolas"],
+                "Aileron" or "Allerta" => [name],
+                _ => []
+            };
+            foreach (var family in choices)
+                if (SKFontManager.Default.MatchFamily(family) is { } match) return match;
+            return CaptionFace.Value;
+        })).Value;
+    }
+
     private static void DrawCaptions(Ink ink, float width, float height, AlphaTimeline alpha, double seconds, Artwork art)
     {
         foreach (var caption in alpha.Captions(seconds))
@@ -107,7 +135,7 @@ internal static partial class Playfield
             var align = caption.Center ? SKTextAlign.Center : SKTextAlign.Left;
             if (caption.Center) { x += width / 2; y += (height - step * lines.Length) / 2; }
             var shadow = (uint)((caption.Color >> 24) * .85f) << 24;
-            using var font = new SKFont(art.AlphaFonts.GetValueOrDefault(caption.Font) ?? CaptionFace.Value, caption.Size) { Edging = SKFontEdging.Antialias };
+            using var font = new SKFont(CaptionFont(art, caption.Font), caption.Size) { Edging = SKFontEdging.Antialias };
             foreach (var line in lines)
             {
                 float baseline = y + step / 2 - (font.Metrics.Ascent + font.Metrics.Descent) / 2;
