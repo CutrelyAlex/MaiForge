@@ -7,7 +7,13 @@ using MaiForge.Core;
 namespace MaiForge.Simai.Alpha;
 
 public readonly record struct AlphaDisplay(int? Line, float LineOpacity, float Expansion,
-    float? Inner, float? Outer, int ComboMode, float ComboAlpha, float JudgeText, float JudgeInfo, float ComboInfo);
+    float? Inner, float? Outer, int ComboMode, float ComboAlpha, float JudgeText, float JudgeInfo, float ComboInfo,
+    float ZoneWeight, float DefaultZoneWeight)
+{
+    // Style 2 includes the touch overlay. A fade to Off retains the previous style.
+    public float Zones(bool enabled) => Line == 2 || (Line == null && enabled)
+        ? Math.Min(LineOpacity, ZoneWeight + (enabled ? DefaultZoneWeight : 0)) : 0;
+}
 public readonly record struct AlphaFilter(float Value, float A = 0, float B = 0, uint Color = 0, bool Flag = false, float Since = 0);
 
 public sealed partial class AlphaTimeline
@@ -153,6 +159,8 @@ public sealed partial class AlphaTimeline
             var old = Filter(e.Name, (double)e.Seconds, new(1));
             target = !reset && style == 0 ? old with { Value = 0 }
                 : new(1, Color: reset ? 0 : (uint)JudgeLineStyles.Supported(style), Flag: !reset);
+            AlphaFilter overlay = reset ? new(0, 1) : new(style == 2 ? 1 : 0);
+            Insert("JudgeStyleOverlayOpacity", new((float)e.Seconds, duration, overlay), true, new(0, 1));
         }
         else if (e.Name == "COMBODISPLAY")
         {
@@ -162,8 +170,9 @@ public sealed partial class AlphaTimeline
         }
         else if (e.Name is "INNERBRIGHTNESS" or "OUTERBRIGHTNESS")
         {
-            // Value is the absolute part, A the remaining contribution of the user's brightness.
-            target = reset ? new(0, 1) : new(Math.Clamp(Number(args[0]), 0, 1));
+            // MajdataAlpha stores black cover opacity. MaiForge interpolates visible light
+            // plus the remaining contribution (A) from the user's brightness setting.
+            target = reset ? new(0, 1) : new(1 - Math.Clamp(Number(args[0]), 0, 1));
             Insert(e.Name, new((float)e.Seconds, duration, target), true, new(0, 1));
             return;
         }
@@ -180,6 +189,7 @@ public sealed partial class AlphaTimeline
         var pv = Filter("PVMOVE", seconds);
         var flip = Filter("FLIP", seconds);
         var line = Filter("JUDGELINE", seconds, new(1));
+        var zones = Filter("JudgeStyleOverlayOpacity", seconds, new(0, 1));
         var expand = Filter("JUDGELINEEXPAND", seconds);
         var combo = Filter("COMBODISPLAY", seconds);
         float? Light(string name)
@@ -189,7 +199,8 @@ public sealed partial class AlphaTimeline
         }
         var display = new AlphaDisplay(line.Flag ? (int)line.Color : null, line.Value, expand.Value * (expand.Flag ? -1 : 1),
             Light("INNERBRIGHTNESS"), Light("OUTERBRIGHTNESS"), (int)combo.Color, combo.Value,
-            Filter("SHOWJUDGETEXT", seconds).Value, Filter("SHOWJUDGEINFO", seconds).Value, Filter("SHOWCOMBOINFO", seconds).Value);
+            Filter("SHOWJUDGETEXT", seconds).Value, Filter("SHOWJUDGEINFO", seconds).Value, Filter("SHOWCOMBOINFO", seconds).Value,
+            zones.Value, zones.A);
         return new(Filter("ROTATE", seconds).Value, move.A, move.B,
             Math.Clamp(1 + Filter("ZOOM", seconds).Value, .1f, 8), LineAt((float)seconds),
             flip.Value > 0 && flip.Flag ? flip.A : null, flip.Value > 0 && !flip.Flag ? flip.A : null,

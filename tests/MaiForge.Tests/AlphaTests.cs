@@ -386,10 +386,38 @@ public sealed class AlphaTests
         Assert.Empty(t.Unrendered);
         Assert.Equal(.3f, t.Filter("FLASH", .95).Value);
         Assert.Equal(-.8f, t.Filter("FLASH", .6).Value);
-        Assert.Equal(.6f, t.Frame(.5, .3f).Display.Inner!.Value, 4);
-        Assert.Equal(.6f, t.Frame(1.5, .3f).Display.Inner!.Value, 4);
+        Assert.Equal(.2f, t.Frame(.5, .3f).Display.Inner!.Value, 4);
+        Assert.Equal(.2f, t.Frame(1.5, .3f).Display.Inner!.Value, 4);
         Assert.Null(t.Frame(.2).Display.Outer);
-        Assert.Equal(.2f, t.Frame(2).Display.Outer);
+        Assert.Equal(.8f, t.Frame(2).Display.Outer);
+        Assert.Null(t.Frame(2).Display.Inner);
+    }
+
+    [Fact]
+    public void BrightnessCommandsSpecifyBlackCoverOpacity()
+    {
+        var t = new AlphaTimeline(Open("<INNERBRIGHTNESS*(0)><OUTERBRIGHTNESS*(1)>," +
+            "<INNERBRIGHTNESS*(1)><OUTERBRIGHTNESS*(0)>1").Difficulties[0]);
+        Assert.Equal(0f, t.Frame(.5).Display.Inner);
+        Assert.Equal(1f, t.Frame(.5).Display.Outer);
+        Assert.Equal(1f, t.Frame(0).Display.Inner);
+        Assert.Equal(0f, t.Frame(0).Display.Outer);
+    }
+
+    [Fact]
+    public void JudgeStyleOverlayHasIndependentFadeAndRestoresUserSetting()
+    {
+        var t = new AlphaTimeline(Open("<JUDGELINE*(1)>,<JUDGELINE*(2,0.5)>," +
+            "<JUDGELINE*(0,0.5)>,<JUDGELINE*(Default,0.5)>1").Difficulties[0]);
+        Assert.Equal(1, t.Frame(2).Display.Zones(true));
+        Assert.Equal(0, t.Frame(2).Display.Zones(false));
+        Assert.Equal(0, t.Frame(1.5).Display.Zones(true));
+        Assert.Equal(.5f, t.Frame(1.25).Display.Zones(false));
+        Assert.Equal(1, t.Frame(1).Display.Zones(false));
+        Assert.Equal(.5f, t.Frame(.75).Display.Zones(true));
+        Assert.Equal(1, t.Frame(.75).Display.LineOpacity);
+        Assert.Equal(0, t.Frame(0).Display.Zones(true));
+        Assert.Equal(1, t.Frame(-1).Display.Zones(true));
     }
 
     [Fact]

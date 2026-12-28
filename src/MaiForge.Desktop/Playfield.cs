@@ -251,7 +251,7 @@ internal static partial class Playfield
             {
                 if (light >= 1) return;
                 uint alpha = (uint)Math.Clamp((1 - light) * 255, 1, 255);
-                c.DrawRect(0, 0, width, height, d.Color((alpha << 24) | 0x101218));
+                c.DrawRect(0, 0, width, height, d.Color((alpha << 24) | (effect.HasValue ? 0u : 0x101218u)));
             }
         }
         if (fade > 0)
@@ -266,10 +266,11 @@ internal static partial class Playfield
         if (state?.Line is { } style)
         {
             var skin = style switch { 0 => BoardSkin.None, 3 => options.Layers.Skin, _ => BoardSkin.DotsAndRing };
-            options = options with { Zones = options.Zones || style == 2, Layers = options.Layers with { Skin = skin } };
+            options = options with { Layers = options.Layers with { Skin = skin } };
             if (style != 3) frame = null;
         }
-        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF, state?.LineOpacity ?? 1);
+        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF, state?.LineOpacity ?? 1,
+            state?.Zones(options.Zones) ?? (options.Zones ? 1 : 0));
         if (state?.Expansion is { } amount && amount != 0)
         {
             c.RotateDegrees(22.5f * amount);
@@ -316,13 +317,13 @@ internal static partial class Playfield
         ink.C.DrawPath(path, ink.Color(color, radius * .17f));
     }
 
-    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line, float opacity)
+    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line, float opacity, float zones)
     {
         var c = d.C;
         var layers = options.Layers;
-        if (options.Zones && layers.Opacity > 0)
+        uint alpha = (uint)(layers.Opacity * 255 * zones / 100) << 24;
+        if (alpha > 0)
         {
-            uint alpha = (uint)(layers.Opacity * 255 / 100) << 24;
             for (int i = 1; i <= 8; ++i)
             {
                 bool on = i == active || i == target;
