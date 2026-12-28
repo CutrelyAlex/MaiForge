@@ -28,8 +28,11 @@ internal readonly record struct ExportRange
     }
     public static ExportRange Whole(Scene scene, AudioTrack? track) => Whole(scene.End, track);
 
-    public static ExportRange Whole(double lastNote, AudioTrack? track) =>
-        new(0, Math.Max(track?.Duration ?? 0, Math.Max(1, lastNote + 1)));
+    public static double WholeEnd(double lastNote, AudioTrack? track, double mediaEnd = 0) =>
+        Math.Max(Math.Max(mediaEnd, track?.Duration ?? 0), Math.Max(1, lastNote + 1));
+
+    public static ExportRange Whole(double lastNote, AudioTrack? track, double mediaEnd = 0) =>
+        new(0, WholeEnd(lastNote, track, mediaEnd));
 
     public static ExportRange Selection(IReadOnlyList<SimaiNote> notes, double duration)
     {

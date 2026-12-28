@@ -34,7 +34,7 @@ public sealed partial class MainWindow
     private SimaiDocument OutputDocument => _batchPreview?.Document ?? Doc;
     private AudioTrack? OutputTrack => OutputArt.Media?.Mix ?? (BatchVideo ? _batchPreview?.Audio : _track);
     private Artwork OutputArt => _batchPreview?.Art ?? _art;
-    private double OutputDuration => BatchVideo ? Math.Max(Math.Max(OutputArt.Media?.End ?? 0, OutputTrack?.Duration ?? 0), Math.Max(1, (_batchPreview?.Scene.End ?? 0) + 1)) : Duration;
+    private double OutputDuration => BatchVideo ? ExportRange.WholeEnd(_batchPreview?.Scene.End ?? 0, OutputTrack, OutputArt.Media?.End ?? 0) : Duration;
     private string BatchPlaceholder => _previewStop != null || _indexStop != null ? Tr("正在读取…") :
         _batchFolders.Count == 0 ? Tr("请先添加来源工程。") : Tr("没有匹配的难度。");
 
@@ -201,7 +201,11 @@ public sealed partial class MainWindow
                 if (tool == null) problems.Add(Tr("请先启用 FFmpeg 以预览素材。"));
                 else
                 {
-                    try { audio = await AudioTrack.Load(SongAudio(root, project).Path, tool, token); }
+                    try
+                    {
+                        if (SongAudio(root, project, doc) is { } original)
+                            audio = await AudioTrack.Load(original.Path, tool, token);
+                    }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex) { problems.Add(ex.Message); }
                     token.ThrowIfCancellationRequested();

@@ -143,6 +143,11 @@ internal partial class Program
                 Sample(47999) != 2000 || Sample(48000) != 1000) throw new Exception("Alpha audio boundaries");
             var single = AlphaMediaPlan.Read(SimaiDocument.Parse("&inote_5=(120)1,E", majdataAlpha:true).Difficulties.Single(), temp.FullName);
             if (!ReferenceEquals(track, AlphaMediaPlayback.MixTrack(track, single, sounds, default))) throw new Exception("Doubled main track");
+            File.WriteAllText(timeline, """{"Clips":[{"Track":1,"SourcePath":"track.wav","Duration":1.485}]}""");
+            var trimmed = AlphaMediaPlan.Read(SimaiDocument.Parse("&inote_5=(120)1,E", majdataAlpha:true).Difficulties.Single(), temp.FullName);
+            if (AlphaMediaPlayback.MixTrack(track, trimmed, sounds, default)?.Pcm.Length != 71280 * 4)
+                throw new Exception("Ignored 15 ms trim");
+            if (ExportRange.Whole(1, track, 3.5).End != 3.5) throw new Exception("Media end padded twice");
             using var red = new SKBitmap(32, 18);
             red.Erase(SKColors.Red);
             using var png = red.Encode(SKEncodedImageFormat.Png, 100);
@@ -159,6 +164,7 @@ internal partial class Program
             await proc.WaitForExitAsync(stop.Token);
             if (proc.ExitCode != 0) throw new Exception(errors);
             File.WriteAllText(timeline, """{"Clips":[{"Track":0,"SourcePath":"blue.mp4","Duration":1.5}]}""");
+            if (MainWindow.SongAudioCandidates(temp.FullName, doc).Any()) throw new Exception("AUDIO picked as main track");
             var plan = AlphaMediaPlan.Read(doc.Difficulties.Single(), temp.FullName);
             using var playback = await AlphaMediaPlayback.Load(plan, temp.FullName, track, tool, stop.Token);
             foreach (double time in new[] { .2, .75, 1.25, .7, .15 })
@@ -185,7 +191,32 @@ internal partial class Program
                 var pixel = frame.GetPixel(7,7);
                 if (t == .6 ? pixel.Red < pixel.Blue + 20 : pixel.Blue < pixel.Red + 20) throw new Exception($"Wrong frame {t}={pixel}");
             }
-            Console.WriteLine("Alpha track, overlay, random seek, movie + wave and frozen lead OK");
+            var card = MainWindow.MakeCard(CoverLayout.Default, doc, doc.Difficulties.Single());
+            var opening = new IntroSettings(WipeStyle.Magical, IntroSound.None, null);
+            var full = new ExportJob(snapshot, new(ExportKind.Mp4AndWav, 320, 180, 30,
+                Card:card, Intro:IntroSequence.Classic, Opening:opening, Lead:LeadIn.Whole, CountBeats:true), FileAt("theme.mp4"));
+            await ExportWriter.Write(full, new Progress<ExportProgress>(), stop.Token);
+            double start = IntroSequence.Classic + LeadIn.Whole.Duration;
+            var duration = await BackgroundReader.DurationMs(full.Target, tool, stop.Token);
+            if (Math.Abs(duration - (start + 2) * 1000) > 55) throw new Exception($"Opening offset {duration}");
+            using var wave = new NAudio.Wave.WaveFileReader(FileAt("theme.wav"));
+            var data = new byte[wave.Length];
+            wave.ReadExactly(data);
+            int before = (int)(IntroSequence.Classic * AudioTrack.Rate) * 4, main = (int)(start * AudioTrack.Rate) * 4;
+            if (data.Length != main + 2 * AudioTrack.Rate * 4 || data.AsSpan(0, before).ContainsAnyExcept((byte)0) ||
+                !data.AsSpan(before, main - before).ContainsAnyExcept((byte)0) || BitConverter.ToInt16(data, main) != 1000)
+                throw new Exception("Wrong count-in or soundtrack offset");
+            using var film = new BackgroundReader(320,180,30,tool);
+            foreach (double t in new[] { IntroSequence.Classic - IntroSequence.ForgeDuration + 1, start + .2, start + .7, start + 1.25 })
+            {
+                if (!film.Read(new VideoSample(new(full.Target, duration, 0, 0, duration), t), frame, stop.Token))
+                    throw new Exception("Missing themed frame");
+                var pixel = frame.GetPixel(7,7);
+                if (t < start ? frame.GetPixel(160,90).Green < 140 :
+                    t - start is > .5 and < 1 ? pixel.Red < pixel.Blue + 20 : pixel.Blue < pixel.Red + 20)
+                    throw new Exception($"Wrong themed frame {t}={pixel}");
+            }
+            Console.WriteLine("Alpha track, overlay, seek, movie + wave, frozen lead, MAGiCAL intro and count-in OK");
         }
         finally { temp.Delete(true); }
     }

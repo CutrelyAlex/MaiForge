@@ -58,15 +58,15 @@ public sealed partial class MainWindow
         return stem;
     }
 
-    private static ExportFile SongAudio(string root, MaiForgeProjectFile project)
+    private static ExportFile? SongAudio(string root, MaiForgeProjectFile project, SimaiDocument doc)
     {
         string? path = ResolveMedia(root, project.AudioFile, AudioExtensions, "track", "music");
         if (path == null && project.AudioFile == null)
         {
-            var choices = Directory.EnumerateFiles(root)
-                .Where(f => AudioExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).Take(2).ToArray();
+            var choices = SongAudioCandidates(root, doc).Take(2).ToArray();
             if (choices.Length > 1) throw new IOException(Tr("存在多份音频，请在工程中指定原曲。"));
             path = choices.FirstOrDefault();
+            if (path == null && doc.MajdataAlpha) return null;
         }
         return ExportFile.Capture(path) ?? throw new FileNotFoundException(Tr("找不到工程音频，请重新导入。") + " " + project.AudioFile);
     }
@@ -124,7 +124,7 @@ public sealed partial class MainWindow
                 }
 
                 // Resolve once per song and only for the formats that consume this material.
-                var audio = new Lazy<ExportFile>(() => SongAudio(root, project));
+                var audio = new Lazy<ExportFile?>(() => SongAudio(root, project, doc));
                 var jacket = new Lazy<ExportFile?>(() =>
                 {
                     string? path = ResolveMedia(root, project.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
@@ -173,6 +173,8 @@ public sealed partial class MainWindow
                         if (options.Still && !request.Layout.Layers.Any(l => l.Visible && l.Opacity > 0 &&
                             (l.Kind != CoverElement.Frame || options.UsesVideo))) problems.Add(Tr("请至少显示一个图层。"));
                         var inputs = ExportAlpha.Capture(chart, root, options);
+                        if (!options.Still && sound == null && doc.MajdataAlpha && inputs?.Plan.HasAudio != true && problems.Count == 0)
+                            problems.Add(Tr("找不到工程音频，请重新导入。"));
                         var needs = options.Needs(sound?.Path, sound != null, pv != null) | (inputs?.Needs ?? MediaFeature.None);
                         var missing = needs & ~(tool?.Features ?? MediaFeature.None);
                         row.NeedsTool |= missing != 0;

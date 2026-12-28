@@ -127,8 +127,12 @@ public sealed partial class MainWindow
         if (MovieView && _band.HasValue && _outputPosition < AfterIntro && OutputIntro.Duration > 0)
         {
             _coverPreview ??= new CoverRenderer(_coverLayout);
+            double elapsed = _outputPosition - OutputStart;
+            using var composite = OutputIntro.IsPreview && OutputIntro.ShowingCard(elapsed) && scene.Alpha != null
+                ? art.Media?.Composite(art.Video?.Current ?? art.Background, Math.Max(1, (int)Math.Ceiling(width)),
+                    Math.Max(1, (int)Math.Ceiling(height)), OutputVideoTime, _transport.Running) : null;
             _coverPreview.DrawIntro(ink, width, height, CoverData(), art.Background, OutputIntro,
-                _outputPosition - OutputStart, art.Video?.Current, () =>
+                elapsed, composite ?? art.Video?.Current, () =>
                 {
                     Playfield.Compose(ink, width, height, scene, AfterIntro, _display, art, null);
                 });

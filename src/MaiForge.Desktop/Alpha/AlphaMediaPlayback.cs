@@ -122,8 +122,8 @@ internal sealed class AlphaMediaPlayback : IDisposable
             end = Math.Max(end, c.TimelineStart + Math.Min(c.Duration, Math.Max(0, sounds[c.SourcePath].Duration - c.SourceOffset)));
         if (end > 512L * 1024 * 1024 / (4d * rate)) throw new IOException(Tr("解码后超过 512 MiB，请截取所需片段。"));
         if (audio is [{ Overlay: false, TimelineStart: 0, SourceOffset: 0, Volume: 1, FadeIn: 0, FadeOut: 0 } only]
-            && Math.Abs(only.Duration - sounds[only.SourcePath].Duration) < .025) return sounds[only.SourcePath];
-        var bytes = new byte[(int)Math.Ceiling(end * rate) * 4];
+            && only.Duration >= sounds[only.SourcePath].Duration - .5 / rate) return sounds[only.SourcePath];
+        var bytes = new byte[(int)Math.Ceiling(Math.Max(0, end) * rate) * 4];
         var output = MemoryMarshal.Cast<byte, short>(bytes.AsSpan());
         if (!replace && original != null) original.Pcm.AsSpan().CopyTo(bytes);
         // Accumulate all voices before saturation, in short blocks to bound working memory.

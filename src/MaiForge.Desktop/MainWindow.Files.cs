@@ -257,6 +257,20 @@ public sealed partial class MainWindow
         }
         else await OpenFile(path);
     }
+    // A loose AUDIO effect in an Alpha folder must not become an extra copy of the main track.
+    internal static IEnumerable<string> SongAudioCandidates(string root, SimaiDocument doc)
+    {
+        var effects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (doc.MajdataAlpha)
+            foreach (var e in doc.Difficulties.SelectMany(c => c.Events).Where(e => e.Name == "AUDIO"))
+            {
+                var args = AlphaArguments.Split(e.Value);
+                if (args.Length > 1 && bool.TryParse(args[0], out bool on) && on) effects.Add(args[1].Trim('"'));
+            }
+        return Directory.EnumerateFiles(root).Where(f => AudioExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)
+            && !effects.Contains(Path.GetFileName(f)));
+    }
+
     private Task OpenFile(string file) => ReadSong(file, false);
     private async Task ReadSong(string file, bool detached)
     {
@@ -286,8 +300,7 @@ public sealed partial class MainWindow
         var audio = ResolveMedia(root, session?.ProjectFile.AudioFile, AudioExtensions, "track", "music");
         if (audio == null && session?.ProjectFile.AudioFile == null)
         {
-            var choices = Directory.EnumerateFiles(root).Where(f => AudioExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
-                .OrderBy(f => f).ToArray();
+            var choices = SongAudioCandidates(root, editor.Document).OrderBy(f => f).ToArray();
             if (choices.Length == 1) audio = choices[0];
             else if (choices.Length > 1)
             {

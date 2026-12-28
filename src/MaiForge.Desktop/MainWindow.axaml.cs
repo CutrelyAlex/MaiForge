@@ -94,7 +94,7 @@ public sealed partial class MainWindow : Window
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
     }
     private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText;
-    private double Duration => Math.Max(Math.Max(_art.Media?.End ?? 0, (_art.Media?.Mix ?? _track)?.Duration ?? 0), Math.Max(1, _scene.End + 1));
+    private double Duration => ExportRange.WholeEnd(_scene.End, _art.Media?.Mix ?? _track, _art.Media?.End ?? 0);
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
     private Beat CursorBeat => SnapAt(_seconds);
     private Beat SnapAt(double t) => Chart.Tempo.NearestGridBeat((decimal)t, Step);

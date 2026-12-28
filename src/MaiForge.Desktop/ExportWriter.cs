@@ -72,8 +72,9 @@ internal static class ExportWriter
                     video: options.Video, audio: options.Kind != ExportKind.Gif);
                 track = media?.Mix ?? track;
                 if (options.Video) source.Art!.SetMedia(media);
-                var range = options.Range ?? ExportRange.Whole(Math.Max(media?.End ?? 0,
-                    (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max()), track);
+                var scene = options.Video || options.Range == null && chart.MajdataAlpha ? new Scene(chart) : null;
+                var range = options.Range ?? ExportRange.Whole(scene?.End ??
+                    (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track, media?.End ?? 0);
                 string? wave = options.WritesWave ? files[^1] :
                     options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null || options.Intro > 0 || options.CountBeats) ? Path.Combine(staging, "mix.wav") : null;
                 if (wave != null)
@@ -88,7 +89,7 @@ internal static class ExportWriter
                 {
                     int start = wave == null ? 0 : 10;
                     token.ThrowIfCancellationRequested();
-                    job.Codec = await VideoExporter.Render(files[0], new Scene(chart), source.Display, source.Art!, source.Composition?.Track,
+                    job.Codec = await VideoExporter.Render(files[0], scene!, source.Display, source.Art!, source.Composition?.Track,
                         wave, options, range, value => progress.Report(new(ExportStep.Render, start + value * (99 - start) / 100)),
                         token, source.Tool!);
                 }

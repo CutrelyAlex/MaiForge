@@ -81,6 +81,7 @@ public sealed partial class MainWindow
     {
         if (options.Edit == null) CheckDrafts();
         if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
+        var submitted = (Doc, Chart, _editor.Sheet, AlphaRoot);
         var extras = Doc.MajdataAlpha && options.Package ? AlphaFiles() : null;
         bool hasVideo = VideoPath != null && !_editor.Video.Hidden;
         bool drawsVideo = options.UsesVideo;
@@ -97,7 +98,15 @@ public sealed partial class MainWindow
             finally { Layout.IsEnabled = enabled; }
         }
         if (options.Edit == null) CheckDrafts();
-        if (Doc.MajdataAlpha && options.Video)
+        if (Doc.MajdataAlpha && !options.Chart && options.Edit == null)
+        {
+            PrepareAlphaMedia();
+            var media = _alphaMediaReady;
+            await media;
+            if (media != _alphaMediaReady || submitted != (Doc, Chart, _editor.Sheet, AlphaRoot))
+                throw new InvalidOperationException(Tr("另存时谱面已发生变化。"));
+        }
+        if (Doc.MajdataAlpha && options.UsesVideo)
         {
             await _alphaReady;
             if (_art.MissingAlpha.Length > 0) throw new IOException(Tr("缺少素材") + "  " + _art.MissingAlpha[0]);
