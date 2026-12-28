@@ -86,10 +86,7 @@ public sealed partial class MainWindow
         SelectTab(0);
         if (clip != null)
         {
-            double y = Y(_rows.IndexOf(ClipLane(clip)) + 1);
-            var max = Timeline.Bounds.Height - RowHeight / 2;
-            var min = Top + RowHeight / 2;
-            if (max >= min) LaneScroll.Value += y - Math.Clamp(y, min, max);
+            RevealAlphaRow(_rows.IndexOf(ClipLane(clip)) + 1);
             Seek(clip.TimelineStart, false);
         }
         RefreshHeader();

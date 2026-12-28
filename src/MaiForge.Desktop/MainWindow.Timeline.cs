@@ -170,7 +170,8 @@ public sealed partial class MainWindow
 
         uint waveColor = Palette.Rgb(Palette.Muted);
         float font = Math.Clamp(rh * .66f, 9, 12);
-        d.Label(Fmt($"轨道  {Rows + (VideoHeight > 0 ? 2 : 1)}"), new(14, Ruler / 2), 11, Palette.Rgb(Palette.Muted), SKTextAlign.Left);
+        if (!Chart.MajdataAlpha)
+            d.Label(Fmt($"轨道  {Rows + (VideoHeight > 0 ? 2 : 1)}"), new(14, Ruler / 2), 11, Palette.Rgb(Palette.Muted), SKTextAlign.Left);
         c.Save();
         for (int row = 0; row <= Rows; row++)
         {

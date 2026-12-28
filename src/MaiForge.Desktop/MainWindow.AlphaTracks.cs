@@ -33,8 +33,12 @@ public sealed partial class MainWindow
 
     private void RefreshWriteStream()
     {
-        AlphaStreams.IsVisible = Doc.MajdataAlpha;
+        AlphaLaneJumps.IsVisible = AlphaStreams.IsVisible = Doc.MajdataAlpha;
         if (!Doc.MajdataAlpha) return;
+        JumpNotes.Content = LocalizedAlpha("↑ 音符", "↑ Notes", "↑ ノーツ");
+        JumpCues.Content = LocalizedAlpha("↓ 演出", "↓ Cues", "↓ 演出");
+        ToolTip.SetTip(JumpNotes, LocalizedAlpha("跳到音符轨道", "Jump to note tracks", "ノーツトラックへ移動"));
+        ToolTip.SetTip(JumpCues, LocalizedAlpha("跳到演出轨道", "Jump to cue tracks", "演出トラックへ移動"));
         _updatingStreams = true;
         try
         {
@@ -234,6 +238,17 @@ public sealed partial class MainWindow
         return true;
     }
 
+    private void RevealAlphaRow(int row)
+    {
+        if (row < 1 || row > Rows || !Timeline.IsVisible) return;
+        double min = Top + RowHeight / 2, max = Timeline.Bounds.Height - RowHeight / 2;
+        if (max < min) return;
+        double y = Y(row);
+        if (y >= min && y <= max) return;
+        // Leave room around a selected cue for its adjacent tracks.
+        LaneScroll.Value = Math.Clamp(LaneScroll.Value + y - (min + max) / 2, 0, LaneScroll.Maximum);
+    }
+
     private void SelectEvent(AlphaEvent item) => FocusEvent(item, true);
 
     private void FocusEvent(AlphaEvent item, bool highlight)
@@ -241,6 +256,7 @@ public sealed partial class MainWindow
         _editor.SelectMany([]);
         SyncSelection();
         _alphaSelection = item;
+        RevealAlphaRow(_rows.IndexOf(AlphaLane(item.Name)) + 1);
         _alphaTool = _alphaStart = null;
         SelectTab(0);
         RefreshHeader();

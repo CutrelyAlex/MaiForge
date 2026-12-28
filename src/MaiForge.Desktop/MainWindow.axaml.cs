@@ -369,6 +369,12 @@ public sealed partial class MainWindow : Window
             _holdBodies.Clear();
             Timeline.InvalidateVisual();
         };
+        JumpNotes.Click += (_, _) => LaneScroll.Value = 0;
+        JumpCues.Click += (_, _) =>
+        {
+            int first = _rows.IndexOf(PerformanceLane);
+            if (first >= 0) LaneScroll.Value = Math.Min(first * RowHeight, LaneScroll.Maximum);
+        };
         ByKey.Click += (_, _) => GroupTracks(false);
         ByType.Click += (_, _) => GroupTracks(true);
         EditMode.Click += (_, _) => SetPreview(false);

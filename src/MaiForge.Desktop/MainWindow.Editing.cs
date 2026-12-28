@@ -126,7 +126,11 @@ public sealed partial class MainWindow
         var match = Chart.Notes.Where(n => start == end ? n.Span.Start <= start && n.Span.End >= start :
             n.Span.End > start && n.Span.Start < end).ToArray();
         SelectNotes(match, false);
-        if (match.Length > 0) Seek((double)match[0].TimeSeconds);
+        if (match.Length > 0)
+        {
+            if (Chart.MajdataAlpha) RevealAlphaRow(Lane(match[0]));
+            Seek((double)match[0].TimeSeconds);
+        }
         else if (Chart.Events.FirstOrDefault(e => e.Name != "@OVERLAY" && e.Span.Start <= start && e.Span.End > start) is { } entry)
             Seek((double)entry.Seconds);
         else if (Chart.Slots.FirstOrDefault(s => s.End >= start) is { Division: not null } slot) Seek(At(slot.Beat));

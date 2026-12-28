@@ -342,6 +342,7 @@ internal partial class Program
                     {
                         if (Find<Button>("AlphaTools").IsVisible != alpha || rail.IsVisible != alpha ||
                             Find<StackPanel>("AlphaStreams").IsVisible != alpha ||
+                            Find<StackPanel>("AlphaLaneJumps").IsVisible != alpha ||
                             Find<TextBlock>("SimaiHeading").Text != (alpha ? "AlphaSimai" : "Simai") ||
                             Enumerable.Range(16, 9).Any(i => rows.Contains(i) != alpha))
                             throw new Exception("Wrong mode, lanes = " + string.Join(",", rows));
@@ -367,6 +368,18 @@ internal partial class Program
                     await Task.Delay(130);
                     Snapshot("alpha-note",scale);
                     CheckLanes(true);
+                    var scroll = Find<RangeBase>("LaneScroll");
+                    foreach (string control in new[] { "JumpCues", "JumpNotes" })
+                    {
+                        var button = Find<Button>(control);
+                        var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), w);
+                        if (point == null || w.InputHitTest(point.Value) is not Visual target ||
+                            target != button && !target.GetVisualAncestors().Contains(button))
+                            throw new Exception("Hidden lane jump " + control);
+                        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                        if ((scroll.Value > 0) != (control == "JumpCues" && scroll.Maximum > 0))
+                            throw new Exception("Lane jump " + control);
+                    }
                     var handles = (Array)Call("ActiveCodeHandles")!;
                     if (handles.Length != 1) throw new Exception("Expected one Q8 orbit handle");
                     Call("CommitCodeHandle", handles.GetValue(0), new SkiaSharp.SKPoint(0, 0));
@@ -378,7 +391,9 @@ internal partial class Program
                     Call("ResetSong",new SimaiDocumentEditor(alphaDoc),null,"Alpha",null,null);
                     foreach (var item in alphaChart.Events.Where(e => !e.Name.StartsWith('@')).OrderBy(e => e.Name == "ROTATE"))
                         Call("SelectEvent",item);
-                    Find<RangeBase>("LaneScroll").Value = Find<RangeBase>("LaneScroll").Maximum;
+                    var cameraY = (float)Call("Y", rows.IndexOf(20) + 1)!;
+                    if (cameraY < (float)w.GetType().GetProperty("Top", flags)!.GetValue(w)! || cameraY > timeline.Bounds.Height)
+                        throw new Exception("Selected camera track not visible");
                     await Task.Delay(130);
                     Snapshot("alpha-event",scale);
                     if (string.IsNullOrEmpty(code.SelectedText) || !code.SelectedText.Contains("ROTATE"))
