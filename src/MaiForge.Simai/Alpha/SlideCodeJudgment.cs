@@ -63,7 +63,7 @@ namespace MaiForge.Simai.Alpha
 
         private static void AddSlideAreaLookupEntries(int i, int j)
         {
-            var diff = (j - i) & 7; 
+            var diff = (j - i) & 7;
             int tmp, tmp2;
             var key = (i << 5) | j;
             switch (diff)
@@ -215,7 +215,7 @@ namespace MaiForge.Simai.Alpha
             bool applyEndTiming = true, bool allowSingleRegion = false)
         {
 
-            var nodeList = new List<(int, double)>(); 
+            var nodeList = new List<(int, double)>();
             var count = Math.Max(1, (int)Math.Round(totalLength / HitAreaCalcStep));
 
             int? lastNode = null;
