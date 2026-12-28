@@ -333,8 +333,14 @@ public sealed partial class MainWindow
             ? _locatedWarning : _warnings.Where(x => Math.Abs(x.Time - _seconds) <= .15).MinBy(x => Math.Abs(x.Time - _seconds)));
         if (item == null) return;
         var p = FieldGeometry.Zone(item.Pad);
-        float scale = _display.FieldScale(w, h);
-        var anchor = new SKPoint(w / 2 + p.X * scale, h / 2 + p.Y * scale);
+        float scale = _display.FieldScale(w, h, _scene.Alpha != null);
+        var pose = _scene.Alpha?.Frame(_seconds);
+        if (pose.HasValue)
+        {
+            scale *= pose.Value.Scale;
+            p = SKMatrix.CreateRotationDegrees(-pose.Value.Rotation).MapPoint(p);
+        }
+        var anchor = new SKPoint(w / 2 + p.X * scale + (pose?.X ?? 0) * w, h / 2 + p.Y * scale - (pose?.Y ?? 0) * h);
         string title = $"{item.Severity}  {item.KindLabel}  {item.Delta}";
         string text = item.Informational ? item.MovementRoute ?? item.HandHint ?? item.Reason : item.Pad + " · " + item.Reason;
         float width = Math.Clamp(Math.Max(d.TextWidth(title, 11), d.TextWidth(text, 11)) + 22, 149, Math.Min(260, w - 24));

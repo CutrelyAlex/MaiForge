@@ -13,11 +13,13 @@ internal readonly record struct Impact(double Time, SKPoint At, SimaiNote Source
         List<Impact> hits = [];
         foreach (var n in chart.Notes)
         {
+            if (n.IsFake) continue;
             int key = Notation.Key(n);
-            var point = key == 0 ? Zone(Notation.Zone(n)) : Key(key);
-            if (!Notation.Flags(n.Token).HasFlag(NoteFlags.Headless))
+            var point = key == 0 ? Zone(Notation.Zone(n)) : n.IsDKey ? Polar(Angle(key) - 22.5, 480) : Key(key);
+            if (!n.IsFakeHead && !Notation.Flags(n.Token).HasFlag(NoteFlags.Headless))
                 hits.Add(new((double)n.TimeSeconds, point, n));
             if (n.HoldLength is { Seconds: > 0 }) hits.Add(new((double)n.EndSeconds, point, n));
+            if (n.IsFakeSlide) continue;
             foreach (var branch in n.Branches)
             {
                 var end = branch.Segments[^1];

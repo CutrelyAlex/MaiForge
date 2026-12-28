@@ -2,6 +2,7 @@
 using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Desktop.FieldGeometry;
 using static MaiForge.Core.Messages;
 
@@ -151,7 +152,8 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
 {
     public LayerOptions Layers { get; init; } = new();
     [System.Text.Json.Serialization.JsonIgnore] public bool WideFrame { get; init; }
-    public float FieldScale(float width, float height) => Math.Min(width, height) * Zoom / (WideFrame ? 1300 : 1140);
+    public float FieldScale(float width, float height, bool alpha = false) =>
+        Math.Min(width, height) * Zoom / (WideFrame ? 1300 : alpha ? 1080 : 1140);
 
     // Field units per second. A note grows at the spawn ring, then travels at full size.
     private const float Ring = 4.8f, Travel = 3.5750003f;
@@ -192,19 +194,19 @@ internal static partial class Playfield
             active = Notation.Key(focus);
             if (focus.Branches.Count > 0) target = focus.Branches[0].Segments[^1].Path[^1] - '0';
         }
-        DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target, frame: art.BoardFrame);
+        DrawBase(d, width, height, options, art.Video?.Current ?? art.Background, active, target, frame: art.BoardFrame, effect: scene.Alpha?.Frame(seconds));
         DrawNotes(d, width, height, scene, seconds, options, art, selected, hidden, judgement);
     }
 
-    private static void Center(SKCanvas c, float width, float height, Display options)
+    private static void Center(SKCanvas c, float width, float height, Display options, bool alpha)
     {
         c.Save();
         c.Translate(width / 2, height / 2);
-        c.Scale(options.FieldScale(width, height));
+        c.Scale(options.FieldScale(width, height, alpha));
     }
 
     internal static void DrawBase(Ink d, float width, float height, Display options, SKBitmap? background,
-        int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null)
+        int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null, AlphaFrame? effect = null)
     {
         var c = d.C;
         if (!videoReady) DrawBackdrop(c, width, height, background);
@@ -216,8 +218,9 @@ internal static partial class Playfield
             paint.Color = SKColors.Black.WithAlpha((byte)(255 * fade));
             c.DrawRect(0, 0, width, height, paint);
         }
-        Center(c, width, height, options);
-        Board(d, options, active, target, frame);
+        Center(c, width, height, options, effect.HasValue);
+        TransformFrame(c, width, height, options, effect, false);
+        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF);
         c.Restore();
     }
 
@@ -237,10 +240,12 @@ internal static partial class Playfield
     internal static void DrawNotes(Ink d, float width, float height, Scene scene, double seconds, Display options,
         Artwork art, ISet<string>? selected = null, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null)
     {
-        Center(d.C, width, height, options);
+        Center(d.C, width, height, options, scene.Alpha != null);
+        TransformFrame(d.C, width, height, options, scene.Alpha?.Frame(seconds), true);
         Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
         d.C.Restore();
+        if (scene.Alpha is { HasCaptions: true } alpha) DrawCaptions(d, width, height, alpha, seconds);
     }
 
     public static void Star(Ink ink, SKPoint p, float radius, uint color)
@@ -254,7 +259,7 @@ internal static partial class Playfield
         ink.C.DrawPath(path, ink.Color(color, radius * .17f));
     }
 
-    private static void Board(Ink d, Display options, int active, int target, SKImage? frame)
+    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line)
     {
         var c = d.C;
         var layers = options.Layers;
@@ -290,15 +295,22 @@ internal static partial class Playfield
         {
             // Both MiaCode canvas sizes put the judgement line 480 px from the centre.
             float half = frame.Width == 1300 ? 650 : 540;
-            c.DrawImage(frame, new SKRect(-half, -half, half, half), Linear);
+            var bounds = new SKRect(-half, -half, half, half);
+            if (line == 0xFFFFFF) c.DrawImage(frame, bounds, Linear);
+            else
+            {
+                using var tint = SKColorFilter.CreateBlendMode(new SKColor(line | 0xFF000000), SKBlendMode.Modulate);
+                using var paint = new SKPaint { ColorFilter = tint };
+                c.DrawImage(frame, bounds, Linear, paint);
+            }
         }
-        else if (layers.Skin == BoardSkin.DotsAndRing) d.Ring(default, 480, 0xFFFFFF, 6);
+        else if (layers.Skin == BoardSkin.DotsAndRing) d.Ring(default, 480, line, 6);
         for (int k = 1; k <= 8; k++)
         {
             bool on = k == active || k == target;
             var point = Key(k);
             if (frame == null && layers.Skin is BoardSkin.DotsAndRing or BoardSkin.Dots)
-                d.Ring(point, 14, 0xFFFFFF);
+                d.Ring(point, 14, line);
             if (on) d.Ring(point, 23, Ice, 4);
             if (layers.KeyNumbers)
             {

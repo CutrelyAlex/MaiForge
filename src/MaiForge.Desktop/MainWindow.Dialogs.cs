@@ -203,7 +203,7 @@ public sealed partial class MainWindow
             : Fmt($"将移除当前难度的 {Chart.Notes.Count} 个音符，可以撤销。");
         if (await Dialog(Tr("删除 ") + Difficulty(_id), [Label(message)], Tr("取消"), Tr("删除")) != 2) return;
         // The repair preview uses body-relative offsets. Remove only the original document span.
-        var next = SimaiDocument.Parse(NoteActions.RemoveDifficulty(Doc, SourceChart), Doc.HasUtf8Bom);
+        var next = Doc.Reparse(NoteActions.RemoveDifficulty(Doc, SourceChart));
         _editor.Apply(next, [], Tr("删除难度"), _id);
         _draftRedo = null;
         Reload();

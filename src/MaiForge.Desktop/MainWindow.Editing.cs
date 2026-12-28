@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private void WireCode()
     {
         WireDiagnosticFolds();
+        AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
         PrevError.Click += (_, _) => JumpError(-1);
         NextError.Click += (_, _) => JumpError(1);
         ErrorJump.Click += (_, _) => JumpError(0);
@@ -85,7 +86,7 @@ public sealed partial class MainWindow
         if (lo == 0) { _presenter.Track(); return; }
         var last = notes[lo - 1];
         int first = lo - 1;
-        while (first > 0 && notes[first - 1].TimeSeconds == last.TimeSeconds) first--;
+        while (first > 0 && notes[first - 1].TimeSeconds == last.TimeSeconds && notes[first - 1].Stream == last.Stream) first--;
         int start = notes[first].Span.Start;
         _presenter.Track(start - chart.BodySpan.Start, last.Span.End - start);
     }
@@ -112,6 +113,8 @@ public sealed partial class MainWindow
             n.Span.End > start && n.Span.Start < end).ToArray();
         SelectNotes(match, false);
         if (match.Length > 0) Seek((double)match[0].TimeSeconds);
+        else if (Chart.Events.FirstOrDefault(e => e.Name != "@OVERLAY" && e.Span.Start <= start && e.Span.End > start) is { } entry)
+            Seek((double)entry.Seconds);
         else if (Chart.Slots.FirstOrDefault(s => s.End >= start) is { Division: not null } slot) Seek(At(slot.Beat));
     }
     private void Highlight()
@@ -139,7 +142,7 @@ public sealed partial class MainWindow
         string body = Code.Text ?? "";
         try
         {
-            var next = SimaiDocument.Parse(ChartEdit.ReplaceBody(Doc, SourceChart, body), Doc.HasUtf8Bom);
+            var next = Doc.Reparse(ChartEdit.ReplaceBody(Doc, SourceChart, body));
             _editor.Apply(next, [], Tr("Simai 文本"), _editor.RepairBody(_id) == null ? null : _id);
             Drafts.Remove(_id);
             Reload(true);
@@ -208,7 +211,7 @@ public sealed partial class MainWindow
     private void ReplaceDocument(string text, string description, string? difficulty = null)
     {
         BeforeEdit();
-        var next = SimaiDocument.Parse(text, Doc.HasUtf8Bom);
+        var next = Doc.Reparse(text);
         if (_editor.Apply(next, [], description))
         {
             _draftRedo = null;

@@ -235,6 +235,7 @@ internal partial class Program
     static void Main(string[] args)
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        if (args is ["--alpha"]) { CheckAlpha(); return; }
         CheckAnalysis();
         CheckFrameRanges();
         var demo = SimaiDocument.FromBytes(File.ReadAllBytes(

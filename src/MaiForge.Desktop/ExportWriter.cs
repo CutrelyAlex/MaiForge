@@ -77,7 +77,7 @@ internal static class ExportWriter
             job.CheckDestination();
             progress.Report(new(ExportStep.Publish, 99));
             // The renderer only touches staging. Publish the complete set together.
-            if (options.Kind == ExportKind.Folder) files = Directory.GetFiles(staging);
+            if (options.Kind == ExportKind.Folder) files = Directory.GetFiles(staging, "*", SearchOption.AllDirectories);
             job.OutputBytes = files.Sum(file => new FileInfo(file).Length);
             if (options.Kind == ExportKind.Folder && !Directory.Exists(job.Target))
                 Directory.Move(staging, job.Target);
@@ -106,14 +106,18 @@ internal static class ExportWriter
         {
             foreach (string file in files)
             {
-                string target = job.Outputs.Single(path => Path.GetFileName(path) == Path.GetFileName(file));
+                string relative = Path.GetRelativePath(staging, file);
+                string target = job.Options.Kind == ExportKind.Folder
+                    ? AlphaAssets.LocalPath(job.Target, relative) : job.Outputs.Single(path => Path.GetFileName(path) == relative);
+                if (!job.Outputs.Contains(target, StringComparer.OrdinalIgnoreCase)) throw new InvalidDataException(relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 string? previous = null;
                 if (File.Exists(target))
                 {
                     if (!job.Replacements.Contains(ExportFile.Capture(target)))
                         throw new IOException(Tr("目标已变化，请重新导出。") + " " + target);
-                    Directory.CreateDirectory(backup);
-                    previous = Path.Combine(backup, Path.GetFileName(file));
+                    previous = Path.Combine(backup, relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(previous)!);
                     File.Replace(file, target, previous);
                 }
                 else File.Move(file, target);
@@ -142,10 +146,10 @@ internal static class ExportWriter
         int start = source.Composition != null ? 90 : 0;
         progress.Report(new(ExportStep.Package, start));
         var document = source.Document;
-        if (kind != ExportKind.Text && System.Text.RegularExpressions.Regex.IsMatch(document.Text, @"(?im)^[ \t]*&video[ \t]*="))
+        if (kind != ExportKind.Text && ChartEdit.HasField(document.Text, "video"))
         {
             var name = source.Video == null ? "" : "pv" + Path.GetExtension(source.Video.Path).ToLowerInvariant();
-            document = SimaiDocument.Parse(ChartEdit.Field(document.Text, "video", name), document.HasUtf8Bom);
+            document = document.Reparse(ChartEdit.Field(document.Text, "video", name));
         }
         var bytes = document.GetEncodedBytes();
         if (kind == ExportKind.Text)
@@ -167,6 +171,7 @@ internal static class ExportWriter
         }
         var buffer = new byte[131072];
         long total = (source.Audio?.Size ?? 0) + (source.Image?.Size ?? 0) + (source.Video?.Size ?? 0);
+        if (source.ExtraFiles != null) total += source.ExtraFiles.Values.Sum(f => f.Size);
         long written = 0;
         int last = 0;
         foreach (var (media, stem) in new[] { (source.Audio, "track"), (source.Image, "bg"), (source.Video, "pv") })
@@ -192,7 +197,19 @@ internal static class ExportWriter
                 written += media.Size;
                 continue;
             }
-            await using var output = Create(stem + ext);
+            await Copy(input, stem + ext);
+        }
+        if (source.ExtraFiles != null)
+            foreach (var (name, media) in source.ExtraFiles)
+            {
+                await using var input = media.Open();
+                await Copy(input, name);
+            }
+
+        async Task Copy(Stream input, string name)
+        {
+            if (zip == null) Directory.CreateDirectory(Path.GetDirectoryName(AlphaAssets.LocalPath(destination, name))!);
+            await using var output = Create(name);
             int count;
             while ((count = await input.ReadAsync(buffer, token)) > 0)
             {

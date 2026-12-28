@@ -177,7 +177,9 @@ internal partial class Program
         Dismiss();
         try { await adx; throw new Exception("canceled ADX resumed"); } catch (OperationCanceledException) { }
         Check(!File.Exists(Path.Combine(root, "cancel.adx")), "no partial export");
-        await Call("NewSong");
+        var newChart = Call("NewSong");
+        await Press("创建");
+        await newChart;
         choose(audio);
         var import = Call("Import");
         await Until(() => ButtonFor("下载安装") != null, "on demand");

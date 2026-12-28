@@ -408,6 +408,9 @@ public sealed partial class MainWindow
                             Label(d.Notes.Count + Tr(" 个音符"), 12), "*,Auto"));
                 }
                 summary.Text = Doc.Difficulties.Count + Tr(" 个难度");
+                if (Doc.MajdataAlpha && _chartFormat == 2)
+                    try { Doc.ConvertMode(false); }
+                    catch (SimaiParseException) { reason = Tr("ADX 不支持扩展语法，请使用 ZIP 或文件夹。"); }
                 details.Text = _chartFormat switch
                 {
                     2 => Tr("含 maidata.txt、chart.json 和已载入素材。保留 MP3 和 OGG，其他音频转为 OGG。"),
@@ -449,7 +452,10 @@ public sealed partial class MainWindow
                 catch (ArgumentException e) { reason = e.Message; summary.Text = ""; }
                 catch (InvalidOperationException e) { reason = e.Message; summary.Text = ""; }
             }
-            problem.Text = reason ?? _exportError;
+            var missing = _scene.Alpha?.Unrendered;
+            problem.Text = reason ?? _exportError ?? (_exportTab is 1 or 2 or 3 or 4 && missing is { Length: > 0 }
+                ? "⚠  " + Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
+                : null);
             problem.IsVisible = problem.Text != null;
             ToolTip.SetTip(problem, problem.Text);
             submit.IsEnabled = reason == null;

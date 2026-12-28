@@ -202,6 +202,7 @@ internal static partial class VideoExporter
         token.ThrowIfCancellationRequested();
         var (width, height, time) = (options.Width, options.Height, options.FrameSeconds);
         var chart = document.Difficulties.Single(d => d.Id == difficulty);
+        var scene = new Scene(chart);
         var card = options.Card ?? MainWindow.MakeCard(CoverLayout.FrameOnly, document, chart);
         using var renderer = new CoverRenderer(card.Layout);
         using var image = new Frame(width, height);
@@ -212,8 +213,8 @@ internal static partial class VideoExporter
         renderer.Draw(image.Ink, width, height, card, time, art.Background,
             card.Layout.Transparent && options.Kind == ExportKind.Png ? null : () =>
             {
-                Playfield.DrawBase(image.Ink, width, height, display, backdrop, frame: art.BoardFrame);
-                Playfield.DrawNotes(image.Ink, width, height, new Scene(chart), time, display, art);
+                Playfield.DrawBase(image.Ink, width, height, display, backdrop, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time));
+                Playfield.DrawNotes(image.Ink, width, height, scene, time, display, art);
             });
         token.ThrowIfCancellationRequested();
         using var source = SKImage.FromBitmap(image.Bitmap);
@@ -319,17 +320,18 @@ internal static partial class VideoExporter
         double main = range.Start + options.Intro + lead.Duration;
         using var introPv = video == null || (lead.Duration == 0 && (!options.Trailer || introFrames == 0)) ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
-        using var backdrop = decoder == null ? new Frame(width, height) : null;
+        bool animatedBoard = scene?.Alpha?.ChangesFrame == true;
+        using var backdrop = decoder == null && !animatedBoard ? new Frame(width, height) : null;
         if (backdrop != null)
         {
-            Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background, frame: art.BoardFrame);
+            Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background, frame: art.BoardFrame, effect: scene?.Alpha?.Frame(0));
             backdrop.Ink.C.Flush();
         }
-        using var board = decoder != null && scene != null ? new Frame(width, height) : null;
+        using var board = decoder != null && scene != null && !animatedBoard ? new Frame(width, height) : null;
         if (board != null)
         {
             board.Ink.C.Clear(SKColors.Transparent);
-            Playfield.DrawBase(board.Ink, width, height, display, null, videoReady: true, frame: art.BoardFrame);
+            Playfield.DrawBase(board.Ink, width, height, display, null, videoReady: true, frame: art.BoardFrame, effect: scene?.Alpha?.Frame(0));
             board.Ink.C.Flush();
             board.Bitmap.SetImmutable();
         }
@@ -347,7 +349,7 @@ internal static partial class VideoExporter
                 renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
                     showPv ? introPv : null, () =>
                     {
-                        Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame);
+                        Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame, effect: scene?.Alpha?.Frame(range.Start + options.Intro));
                         Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
                     });
             }
@@ -367,7 +369,13 @@ internal static partial class VideoExporter
                     sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
                 queue.Send(local, frame, () =>
                 {
-                    if (transparent)
+                    if (animatedBoard)
+                    {
+                        if (transparent) frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
+                        Playfield.DrawBase(frame.Ink, width, height, display, ready || transparent ? null : art.Background,
+                            videoReady: ready || transparent, frame: art.BoardFrame, effect: scene!.Alpha!.Frame(time));
+                    }
+                    else if (transparent)
                     {
                         if (sample.Light >= 1) board!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());
                         else
@@ -383,7 +391,7 @@ internal static partial class VideoExporter
                         if (!ready) Playfield.DrawBackdrop(frame.Ink.C, width, height, art.Background);
                     }
                     else if (ready) frame.Ink.C.DrawBitmap(board!.Bitmap, 0, 0);
-                    else Playfield.DrawBase(frame.Ink, width, height, display, art.Background, frame: art.BoardFrame);
+                    else Playfield.DrawBase(frame.Ink, width, height, display, art.Background, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time));
 
                     if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
                     // The cover renderer owns mutable font and paint objects.

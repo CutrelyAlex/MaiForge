@@ -54,8 +54,16 @@ public sealed partial class MainWindow
     {
         var w = (float)Field.Bounds.Width; var h = (float)Field.Bounds.Height;
         var frame = FieldFrame(w, h);
-        float scale = _display.FieldScale(frame.Width, frame.Height);
-        return new((float)(p.X - w / 2) / scale, (float)(p.Y - h / 2) / scale);
+        float scale = _display.FieldScale(frame.Width, frame.Height, _scene.Alpha != null);
+        var point = new SKPoint((float)(p.X - w / 2), (float)(p.Y - h / 2));
+        if (_scene.Alpha is { } alpha)
+        {
+            var pose = alpha.Frame(_seconds);
+            point -= new SKPoint(pose.X * w, -pose.Y * h);
+            point = SKMatrix.CreateRotationDegrees(pose.Rotation).MapPoint(point);
+            scale *= pose.Scale;
+        }
+        return new(point.X / scale, point.Y / scale);
     }
     private void WireGestures()
     {
@@ -86,7 +94,8 @@ public sealed partial class MainWindow
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
-                d.C.Scale(_display.FieldScale(w, h));
+                d.C.Scale(_display.FieldScale(w, h, _scene.Alpha != null));
+                Playfield.TransformFrame(d.C, w, h, _display, _scene.Alpha?.Frame(_seconds), true);
                 if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (draft != null) DrawFieldHold(d, draft);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
@@ -262,16 +271,21 @@ public sealed partial class MainWindow
         var p = Local(point);
         Hit? nearest = null;
         double best = double.PositiveInfinity;
-        foreach (var v in _scene.Candidates(_seconds - .051, _seconds + _display.LookAhead + .001))
+        foreach (var v in _scene.Candidates(_seconds - .051, _seconds + _scene.LookAhead(_display) + .001))
         {
             var n = v.Note;
             if (Hidden(n)) continue;
             int key = Notation.Key(n);
             double lead = (double)n.TimeSeconds - _seconds;
             double approach = key == 0 ? _display.TouchApproach : _display.Approach;
-            if (Math.Abs(lead) >= best || lead > approach || _seconds > (double)n.EndSeconds + .05) continue;
-            var center = key == 0 ? Zone(Notation.Zone(n)) : Key(key, _display.Radius(lead));
-            if ((center - p).Length < 64 && (n.Branches.Count == 0 || lead >= -.05))
+            if (Math.Abs(lead) >= best || _seconds > (double)n.EndSeconds + .05) continue;
+            var motion = _scene.Alpha?.Motion(n, _seconds, (float)_display.Speed, (float)_display.TouchSpeed);
+            if (motion == null && lead > approach) continue;
+            var center = key == 0 ? Zone(Notation.Zone(n)) : Polar(Angle(key) - (n.IsDKey ? 22.5 : 0), motion?.Radius ?? _display.Radius(lead));
+            var style = _scene.Alpha?.Style(n, AlphaArguments.Target(n), v.Flags.HasFlag(NoteFlags.Break),
+                _seconds, motion!.Value.Appearance);
+            var radius = style.HasValue ? 64 * Math.Max(Math.Abs(style.Value.X), Math.Abs(style.Value.Y)) : 64;
+            if (motion is not { Scale: <= 0 } && style is not { Opacity: <= 0 } && (center - p).Length < radius && (n.Branches.Count == 0 || lead >= -.05))
             {
                 nearest = new Hit(n, center.X, center.Y, false);
                 best = Math.Abs(lead);
@@ -502,7 +516,7 @@ public sealed partial class MainWindow
             case Drag.Audio:
                 if (g.AudioShift == 0) return;
                 var adjusted = (Doc.Metadata.FirstBeatSeconds ?? 0) - (decimal)g.AudioShift;
-                var next = SimaiDocument.Parse(ChartEdit.Field(Doc.Text, "first", Num(adjusted)), Doc.HasUtf8Bom);
+                var next = Doc.Reparse(ChartEdit.Field(Doc.Text, "first", Num(adjusted)));
                 if (_editor.Apply(next, _editor.Selected, Tr("校准原曲")))
                 {
                     _draftRedo = null;

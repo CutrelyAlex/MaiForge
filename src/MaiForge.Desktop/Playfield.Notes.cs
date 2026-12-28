@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
 
@@ -144,23 +145,32 @@ internal static partial class Playfield
         if (!Sprite(d, art, "touch_point" + (hold ? "" : suffix), at, scale, opacity: alpha)) d.Ring(at, 9 * scale, Ice);
     }
 
-    private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options, float cleared)
+    private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options, float cleared, AlphaTimeline? alpha)
     {
         var pts = route.Points;
         bool wifi = route.Fan != 2;
         double hit = (double)v.Note.TimeSeconds;
-        float progress = (float)Math.Clamp((seconds - route.Start) / Math.Max(1e-9, route.End - route.Start), 0, 1);
+        float progress = alpha?.SlideProgress(v.Note, route.Start, route.End, seconds)
+            ?? (float)Math.Clamp((seconds - route.Start) / Math.Max(1e-9, route.End - route.Start), 0, 1);
         int head = (int)(progress * (pts.Length - 1));
         float arrows = Math.Max(progress, cleared);
         string suffix = PathVariant(v, route);
         uint color = suffix == "_break" ? Coral : v.SlideEach ? 0xffd540u : 0x1DE3EFu;
         // A delayed path enters at the current progress. Only early paths have a pre-hit fade.
         float opacity = 1;
-        if (seconds < hit)
+        double appearance = hit - options.StarSeconds;
+        if (alpha != null)
+        {
+            double lead = wifi && options.StarLead == 0 ? 3 / options.Velocity : options.StarSeconds;
+            (appearance, opacity) = alpha.SlideFade(v.Note, seconds, lead);
+            if (opacity <= 0) return;
+        }
+        else if (seconds < hit)
         {
             float fade = (float)Math.Clamp((seconds - hit + options.StarSeconds) / Math.Min(.2, options.StarSeconds), 0, 1);
             opacity = (wifi ? 1 : .55f) * fade * fade * (3 - 2 * fade);
         }
+        var pathStyle = alpha?.Style(v.Note, "slide", route.IsBreak, seconds, appearance) ?? AlphaStyle.Normal;
         if (wifi && route.Fan == 0)
         {
             // One expanding fan. The two side heads only provide motion, never additional arrow tracks.
@@ -168,6 +178,7 @@ internal static partial class Playfield
             {
                 var p = FanCenters[i];
                 var at = Polar(45 * (route.StartKey - 1), p.X) + Polar(45 * (route.StartKey - 1) + 90, p.Y);
+                using var layer = new AlphaLayer(d, at, pathStyle, 520);
                 if (!Sprite(d, art, $"wifi{suffix}_{i}", at, 1, 45 * (route.StartKey - 1), opacity, true))
                 {
                     var tip = at + Polar(Angle(route.StartKey) + 180, 10 + i * 12);
@@ -183,6 +194,7 @@ internal static partial class Playfield
                 if (j < (int)(arrows * (pts.Length - 1))) continue;
                 var delta = pts[j + 1] - pts[j - 1];
                 float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
+                using var layer = new AlphaLayer(d, pts[j], pathStyle);
                 if (!Sprite(d, art, "slide" + suffix, pts[j], 1, degrees + 180, opacity))
                     foreach (int side in new[] { -1, 1 })
                         d.Line(pts[j] + Polar(degrees + side * 112, 34), pts[j] + Polar(degrees, 12), color, 16);
@@ -196,6 +208,8 @@ internal static partial class Playfield
         var next = pts[Math.Min(head + 1, pts.Length - 1)];
         float t = progress * (pts.Length - 1) - head;
         var pos = wifi ? Lerp(pts[0], pts[^1], progress) : Lerp(pts[head], next, t);
+        using var guide = new AlphaLayer(d, pos, alpha?.Style(v.Note, "slidestar", route.IsBreak,
+            seconds, appearance) ?? AlphaStyle.Normal);
         if (!Sprite(d, art, "star" + suffix, pos, 1.5f * (1 + 2 * appear) / 3, rotation, appear))
             Star(d, pos, 49 * appear, color);
         static SKPoint Lerp(SKPoint a, SKPoint b, float f) => new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y));
@@ -206,26 +220,30 @@ internal static partial class Playfield
     {
         // Include firework decay and allow for the float clock used by note heads.
         double slack = (1 + Math.Abs(seconds) + options.LookAhead) * 2e-7;
-        var list = scene.Candidates(seconds - .12 - slack, seconds + options.LookAhead + slack);
+        var alpha = scene.Alpha;
+        var list = scene.Candidates(seconds - .12 - slack, seconds + scene.LookAhead(options) + slack);
         for (int i = list.Length - 1; i >= 0; i--)
         {
             var v = list[i];
             var n = v.Note;
-            if (v.Routes.Count == 0 || !options.ShowSlide((double)n.TimeSeconds, seconds) ||
+            if (v.Routes.Count == 0 || alpha == null && !options.ShowSlide((double)n.TimeSeconds, seconds) ||
                 seconds > (double)n.EndSeconds || hidden?.Invoke(n) == true) continue;
             foreach (var route in v.Routes)
-                if (seconds <= route.End) Slide(d, art, v, route, seconds, options, judgement?.Cleared(v, route, seconds) ?? 0);
+                if (seconds <= route.End) Slide(d, art, v, route, seconds, options, judgement?.Cleared(v, route, seconds) ?? 0, alpha);
         }
         foreach (var v in list)
         {
             var n = v.Note;
             if (Notation.Key(n) == 0 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
             double until = (float)n.TimeSeconds - (float)seconds;
-            if (until > options.Approach || (float)seconds > (float)(n.HoldLength != null ? n.EndSeconds : n.TimeSeconds) ||
-                options.Growth(until) <= .3f) continue;
+            if ((float)seconds > (float)(n.HoldLength != null ? n.EndSeconds : n.TimeSeconds)) continue;
+            var motion = alpha?.Motion(n, seconds, (float)options.Speed, (float)options.TouchSpeed);
+            if ((motion?.Scale ?? options.Growth(until)) <= .3f) continue;
             var suffix = Variant(v);
             if (suffix == "" && (v.Flags.HasFlag(NoteFlags.Star) || v.Routes.Count > 0 && !n.Token.Contains('@'))) suffix = "_star";
-            Sprite(d, art, "beat_line" + suffix, default, options.Radius(until) / 480, 22.5f + 45 * (Notation.Key(n) - 1));
+            float opacity = alpha?.TapLineOpacity(n, v.Flags.HasFlag(NoteFlags.Break), seconds, motion!.Value.Appearance) ?? 1;
+            Sprite(d, art, "beat_line" + suffix, default, (motion?.Radius ?? options.Radius(until)) / 480,
+                (n.IsDKey ? 0 : 22.5f) + 45 * (Notation.Key(n) - 1), opacity);
         }
         for (int i = list.Length - 1; i >= 0; i--)
         {
@@ -234,9 +252,11 @@ internal static partial class Playfield
             int key = Notation.Key(n);
             double lead = (float)n.TimeSeconds - (float)seconds;
             double remaining = n.HoldLength == null ? lead : (double)n.EndSeconds - seconds;
-            if (lead > (key == 0 ? options.TouchApproach : options.Approach) || remaining < -.12 ||
-                v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
-            var p = key == 0 ? Zone(Notation.Zone(n)) : Key(key, options.Radius(lead));
+            if (remaining < -.12 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
+            var motion = alpha?.Motion(n, seconds, (float)options.Speed, (float)options.TouchSpeed);
+            if (motion is { Scale: <= 0 } || motion == null && lead > (key == 0 ? options.TouchApproach : options.Approach)) continue;
+            var angle = Angle(key) - (n.IsDKey ? 22.5f : 0);
+            var p = key == 0 ? Zone(Notation.Zone(n)) : Polar(angle, motion?.Radius ?? options.Radius(lead));
             uint color = Tint(v);
             if (remaining < 0)
             {
@@ -253,18 +273,26 @@ internal static partial class Playfield
                     d.Line(q, q - new SKPoint(0, 22 * y), Ice, 5);
                     d.Line(q, q - new SKPoint(22 * x, 0), Ice, 5);
                 }
-            if (key == 0) { Touch(d, art, v, p, lead, options.TouchApproach, remaining); continue; }
-            float scale = options.Growth(lead);
+            using var layer = new AlphaLayer(d, p, alpha?.Style(n, AlphaArguments.Target(n),
+                v.Flags.HasFlag(NoteFlags.Break), seconds, motion!.Value.Appearance) ?? AlphaStyle.Normal,
+                n.Kind == SimaiNoteKind.Hold ? 180 + Math.Abs((motion?.Radius ?? 0) - (motion?.Tail ?? 0)) : 180);
+            if (key == 0)
+            {
+                Touch(d, art, v, p, motion?.TouchLead ?? lead, motion?.TouchDuration ?? options.TouchApproach, remaining);
+                continue;
+            }
+            float scale = motion?.Scale ?? options.Growth(lead);
             if (n.Kind == SimaiNoteKind.Hold)
             {
-                Hold(d, art, v, p, Key(key, options.Radius(remaining)), 122, scale, remaining * options.Velocity <= 3.5750003f);
+                DrawHold(d, art, v.Flags, v.Each, angle, p, Polar(angle, motion?.Tail ?? options.Radius(remaining)),
+                    122, scale, remaining * options.Velocity <= 3.5750003f, 1);
                 continue;
             }
             bool star = (v.Routes.Count > 0 && !n.Token.Contains('@')) || v.Flags.HasFlag(NoteFlags.Star);
             string kind = star ? n.Branches.Count > 1 ? "star_double" : "star" : "tap";
             float rotate = star && n.Branches.Count > 0 ?
                 (float)(180 * seconds / Math.Max(.001, (double)n.Branches.Min(b => b.Segments[^1].EndSeconds - b.Segments[0].StartSeconds))) : 0;
-            if (star) rotate += 22.5f + (key - 1) * 45;
+            if (star) rotate += angle + 90;
             if (!Sprite(d, art, kind + Variant(v), p, scale, rotate))
             {
                 if (star) Star(d, p, 50 * scale, color);

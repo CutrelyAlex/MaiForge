@@ -74,7 +74,13 @@ internal static class VideoCache
             options.Width, options.Height, fps, options.Quality, options.VideoKbps,
             Partial = timeline.Samples * fps % AudioTrack.Rate != 0,
             timeline.First, display, display.WideFrame, skin, Board = ImageKey(art.BoardFrame),
-            Background = ImageKey(background), video, media, InterfaceLanguage.Current
+            Background = ImageKey(background), video, media, InterfaceLanguage.Current,
+            // An Alpha change can affect notes before the command or long after it.
+            Alpha = scene.Alpha == null ? null : new
+            {
+                scene.Chart.Events,
+                Notes = scene.Chart.Notes.Select(n => new { n.Token, n.Stream, n.TimeSeconds, n.EndSeconds })
+            }
         });
         var card = options.Card;
         if (card != null && !card.Layout.Layers.Any(l => l.Kind == CoverElement.Text && l.Text.Contains("{notes}")))

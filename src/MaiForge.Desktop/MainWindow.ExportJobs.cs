@@ -81,6 +81,7 @@ public sealed partial class MainWindow
     {
         if (options.Edit == null) CheckDrafts();
         if (_take.Count > 0) throw new InvalidOperationException(Tr("请先结束实时录入。"));
+        var extras = Doc.MajdataAlpha && options.Package ? AlphaFiles() : null;
         bool hasVideo = VideoPath != null && !_editor.Video.Hidden;
         bool drawsVideo = options.UsesVideo;
         bool compose = options.Package && hasVideo && (_editor.Video.Visible ? !_editor.Video.CanCopy :
@@ -109,13 +110,16 @@ public sealed partial class MainWindow
             Math.Max(_track?.Duration ?? 0, (double)Doc.Difficulties.SelectMany(d => d.Notes).Select(n => n.EndSeconds).DefaultIfEmpty().Max() + 1)) : 0;
         var snapshot = new ExportSnapshot(Doc, _id, options.Still && options.Card?.Layout.Brightness is int brightness ? _display with { Brightness = brightness } : _display, drawsVideo || options.Still || compose ? _art.Snapshot() : null,
             sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
-            options.Edit != null || audio != null || image != null || video != null || composition != null ? _archive?.Retain() : null, composition, end);
+            options.Edit != null || audio != null || image != null || video != null || composition != null || extras != null ? _archive?.Retain() : null,
+            composition, end, extras);
         try
         {
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
             var job = new ExportJob(snapshot, options, Path.GetFullPath(path));
             var existing = job.Outputs.Where(File.Exists).Select(p => ExportFile.Capture(p)!).ToArray();
             if (options.Edit != null && existing.Any(f => f.Path.Equals(options.Edit.Source.Path, StringComparison.OrdinalIgnoreCase)))
+                throw new IOException(Tr("不能覆盖当前工程的源文件。"));
+            if (snapshot.ExtraFiles != null && existing.Any(f => snapshot.ExtraFiles.Values.Contains(f)))
                 throw new IOException(Tr("不能覆盖当前工程的源文件。"));
             await ConfirmOverwrite(existing);
             job.Replacements = existing;

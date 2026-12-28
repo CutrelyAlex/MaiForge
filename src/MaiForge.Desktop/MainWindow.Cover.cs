@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             _coverPreview.DrawIntro(ink, width, height, CoverData(), art.Background, OutputIntro,
                 _outputPosition - OutputStart, art.Video?.Current, () =>
                 {
-                    Playfield.DrawBase(ink, width, height, _display, null, frame: art.BoardFrame);
+                    Playfield.DrawBase(ink, width, height, _display, null, frame: art.BoardFrame, effect: scene.Alpha?.Frame(AfterIntro));
                     Playfield.DrawNotes(ink, width, height, scene, AfterIntro, _display, art);
                 });
             return;

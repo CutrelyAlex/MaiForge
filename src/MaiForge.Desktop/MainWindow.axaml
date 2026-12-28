@@ -93,6 +93,8 @@
             <StackPanel Classes="bar" Spacing="2">
               <Border x:Name="CodeGrip" Classes="grip"/>
               <TextBlock Text="Simai" FontWeight="SemiBold"/>
+              <Button x:Name="AlphaTools" Classes="flat" Content="Alpha ＋" IsVisible="False" Padding="5,2"
+                      ToolTip.Tip="{DynamicResource 'ui.在播放头插入演出指令'}"/>
             </StackPanel>
             <ToggleButton Grid.Column="1" x:Name="FollowCode" Classes="flat" Content="{DynamicResource 'ui.追踪'}" IsChecked="True" HorizontalAlignment="Right"
                           ToolTip.Tip="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}"/>

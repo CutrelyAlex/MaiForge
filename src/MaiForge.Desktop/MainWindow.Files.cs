@@ -86,8 +86,8 @@ public sealed partial class MainWindow
     }
     private async Task NewSong()
     {
-        if (!await CanLeave()) return;
-        ResetSong(new(SimaiDocument.Parse(Blank)), null, "新工程", null, null);
+        if (await ChooseChartMode() is not bool alpha || !await CanLeave()) return;
+        ResetSong(new(SimaiDocument.Parse(Blank, majdataAlpha: alpha)), null, "新工程", null, null);
         SelectTab(2);
         Info(Tr("新工程   ·   导入音频后可调整 BPM 和首拍偏移"));
     }
@@ -103,7 +103,12 @@ public sealed partial class MainWindow
             if (choice is not (1 or 2)) return;
             blank = choice == 2;
         }
-        if (blank && !await CanLeave()) return;
+        bool alpha = Doc.MajdataAlpha;
+        if (blank)
+        {
+            if (await ChooseChartMode() is not bool mode || !await CanLeave()) return;
+            alpha = mode;
+        }
         Pause();
         await RequireMedia(MediaFeature.Audio);
         Info(Tr("解码音频并生成波形…"));
@@ -111,7 +116,7 @@ public sealed partial class MainWindow
         if (blank || _session == null && !_editor.IsDirty && !VideoDirty && _source == "新工程")
         {
             var text = ChartEdit.Field(Blank, "title", Path.GetFileNameWithoutExtension(path));
-            ResetSong(new(SimaiDocument.Parse(text)), null, "新工程", audio, null);
+            ResetSong(new(SimaiDocument.Parse(text, majdataAlpha: alpha)), null, "新工程", audio, null);
         }
         _previousAudio = null;
         _track = audio; _pendingAudio = null; _mediaDirty = true;
@@ -435,8 +440,11 @@ public sealed partial class MainWindow
                 var audio = await StageMedia(AudioPath, staging, "track");
                 var bg = await StageMedia(_background, staging, "bg");
                 var next = await MaiForgeProjectSession.OpenAsync(staging);
+                next.AttachSavedEditor(new SimaiDocumentEditor(Doc));
                 next.SelectDifficulty(_id);
                 await StageVideos(next, audio, bg, names);
+                if (Doc.MajdataAlpha)
+                    await CopyExtras(AlphaFiles(), staging, default);
                 next.SetMeter(_meter);
                 next.SetTimeline(_marks, _loopA, _loopB);
                 await next.SaveAsync();

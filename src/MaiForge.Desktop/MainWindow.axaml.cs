@@ -259,8 +259,15 @@ public sealed partial class MainWindow : Window
 
     private void RefreshHeader()
     {
-        Title = $"{Doc.Metadata.Title ?? SourceLabel}{(Dirty ? " *" : "")} · MaiForge";
-        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + Difficulty(_id) + "   " + Chart.Level;
+        AlphaTools.IsVisible = Doc.MajdataAlpha;
+        var missing = _scene.Alpha?.Unrendered;
+        AlphaTools.Content = missing is { Length: > 0 } ? "Alpha ⚠ ＋" : "Alpha ＋";
+        ToolTip.SetTip(AlphaTools, missing is { Length: > 0 }
+            ? Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
+            : Tr("在播放头插入演出指令"));
+        Title = $"{Doc.Metadata.Title ?? SourceLabel}{(Doc.MajdataAlpha ? " · MajdataAlpha" : "")}{(Dirty ? " *" : "")} · MaiForge";
+        SongName.Text = (Dirty ? "●  " : "") + (Doc.Metadata.Title ?? Tr("未命名")) + "  /  " + Difficulty(_id) + "   " + Chart.Level
+            + (Doc.MajdataAlpha ? "   ·   MajdataAlpha" : "");
         ToolTip.SetTip(SongName, _session?.ChartPath ?? SourceLabel);
         Syntax.Text = _pendingText ? Tr("正在解析…") : Drafts.ContainsKey(_id) ? Tr("草稿 · 近似预览") : Tr("✓  语法正常");
         Syntax.Foreground = Drafts.ContainsKey(_id) ? Palette.Warning : Palette.Accent;

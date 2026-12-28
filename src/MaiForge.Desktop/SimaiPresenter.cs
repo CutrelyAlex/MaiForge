@@ -18,7 +18,7 @@ internal sealed partial class SimaiPresenter : TextPresenter
 {
     private static readonly IBrush Muted = Palette.Muted, Timing = Palette.Warning,
         Duration = Palette.Violet, Slide = Palette.Aqua, Accent = Palette.Orange;
-    [GeneratedRegex(@"\|\|[^\r\n]*|\([^\r\n)]*\)|\{[^\r\n}]*\}|\[[^\r\n\]]*\]|[bxf]+|(?:pp|qq|[-<>^vVpqszw])[1-8]{1,2}")]
+    [GeneratedRegex("""\|\|[^\r\n]*|\|\*[\s\S]*?\*\||<[A-Za-z][A-Za-z0-9_]*\*(?:[^"\r\n>]|"(?:\\[\s\S]|[^"\\])*")*>|\([^\r\n)]*\)|\{[^\r\n}]*\}|\[[^\r\n\]]*\]|[bxf]+|(?:pp|qq|[-<>^vVpqszw])[1-8]{1,2}""")]
     private static partial Regex Tokens();
 
     public IReadOnlyList<SimaiDiagnostic> Errors { get; private set; } = [];
@@ -79,7 +79,7 @@ internal sealed partial class SimaiPresenter : TextPresenter
         {
             var color = match.Value[0] switch
             {
-                '|' => Muted, '(' or '{' => Timing, '[' => Duration, 'b' or 'x' or 'f' => Accent, _ => Slide
+                 '<' when match.Value.EndsWith('>') => Palette.Info, '|' => Muted, '(' or '{' => Timing, '[' => Duration, 'b' or 'x' or 'f' => Accent, _ => Slide
             };
             var properties = new GenericTextRunProperties(face, FontSize, foregroundBrush: color);
             spans.Add(new ValueSpan<TextRunProperties>(match.Index, match.Length, properties));

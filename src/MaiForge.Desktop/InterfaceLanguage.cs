@@ -57,7 +57,7 @@ internal static class InterfaceLanguage
         if (_resources == null) dictionaries.Add(resources);
         else dictionaries[dictionaries.IndexOf(_resources)] = resources;
         _resources = resources;
-        Messages.UseTranslations(translations);
+        Messages.UseTranslations(translations, code);
         Current = code;
     }
 }

@@ -116,6 +116,11 @@ public sealed partial class MainWindow
         var caption = Label(Caption(), 15, Palette.Text);
         caption.FontWeight = FontWeight.SemiBold;
         Add(n == null ? caption : Pair(ToolIcons.Create(NoteTool(n.Kind)), caption, "24,*"), Rule());
+        if (n is { Stream: > 0 })
+        {
+            Add(Label(Tr("请在 Simai 中编辑叠加流音符。")), Btn(n.Token, () => RevealAlpha(n.Span)));
+            return;
+        }
         TextBox? token = null;
         if (n == null && _tool == Tool.Slide) Add(Btn(Tr("连续绘制    C"), StartChain), Label(Tr("按住 D 在圆盘手绘形状。"), 11));
         if (n != null)
@@ -568,7 +573,7 @@ public sealed partial class MainWindow
                 if (value == (current() ?? "")) return;
                 BeforeEdit();
                 string text = ChartEdit.Field(Doc.Text, key, value);
-                var next = SimaiDocument.Parse(text, Doc.HasUtf8Bom);
+                var next = Doc.Reparse(text);
                 if (!_editor.Apply(next, _selected.ToArray(), Tr("修改工程信息"))) return;
                 _draftRedo = null;
                 _applyingProperty = true;

@@ -116,13 +116,15 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
         {
             cancel.ThrowIfCancellationRequested();
             var n = v.Note;
-            if (!v.Flags.HasFlag(NoteFlags.Headless))
+            if (n.IsFake) continue;
+            if (!n.IsFakeHead && !v.Flags.HasFlag(NoteFlags.Headless))
             {
                 int key = Notation.Key(n);
-                string pad = key != 0 ? "A" + key : n.Token[0] == 'C' ? "C" : Notation.Zone(n);
+                string pad = key != 0 ? (n.IsDKey ? "D" : "A") + key : n.Token[0] == 'C' ? "C" : Notation.Zone(n);
                 if (!_keys.TryGetValue(pad, out var list)) _keys.Add(pad, list = []);
                 list.Add(new(n, pad, (double)n.TimeSeconds, (double)(n.HoldLength == null ? n.TimeSeconds : n.EndSeconds), key == 0));
             }
+            if (n.IsFakeSlide) continue;
             for (int i = 0; i < v.Routes.Count; ++i)
             {
                 var route = v.Routes[i];

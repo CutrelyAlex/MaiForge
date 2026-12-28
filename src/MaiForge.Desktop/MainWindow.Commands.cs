@@ -102,6 +102,7 @@ public sealed partial class MainWindow
             (Tr("全选     Ctrl+A"), SelectAll), (Tr("复制     Ctrl+C"), () => Copy(false)), (Tr("剪切     Ctrl+X"), () => Copy(true)),
             (Tr("粘贴     Ctrl+V"), Paste), (Tr("删除     Del"), DeleteNotes), (Tr("查找     Ctrl+F"), () => Run(Search)));
         var view = MenuGroup(Tr("视图"), (Tr("#工作区"), () => { }), (Tr("保存为启动布局"), SaveLayout), (Tr("恢复默认布局"), ResetLayoutNow),
+            (Tr("工程转换"), () => Run(ConvertChartMode)),
             (Tr("#预览与轨道"), () => { }), (Tr("全屏预览     F11"), ToggleFull),
             (Tr("恢复默认轨道宽度"), ResetLaneHeight),
             (Tr("显示所有轨道并解锁"), () => { _locked.Clear(); _hidden.Clear(); _videoLocked = false; if (_editor.Video.Hidden) ToggleVideoVisibility(); else if (_videoSelection != null) RefreshInspector(); RefreshBatch(); Redraw(); }));

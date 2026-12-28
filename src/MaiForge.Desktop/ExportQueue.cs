@@ -87,7 +87,7 @@ internal sealed record ExportVideo(VideoTrack Track, ExportFile[] Files)
 
 internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
     AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive,
-    ExportVideo? Composition, double PackageEnd) : IDisposable
+    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null) : IDisposable
 {
     public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
 }
@@ -125,7 +125,8 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
         if (source.Image != null) names.Add("bg" + Path.GetExtension(source.Image.Path).ToLowerInvariant());
         if (source.Composition != null) names.Add("pv.mp4");
         else if (source.Video != null) names.Add("pv" + Path.GetExtension(source.Video.Path).ToLowerInvariant());
-        return names.Select(name => Path.Combine(folder, name)).ToArray();
+        if (source.ExtraFiles != null) names.AddRange(source.ExtraFiles.Keys);
+        return names.Select(name => AlphaAssets.LocalPath(folder, name)).ToArray();
     }
 
     public void CheckDestination()
@@ -133,6 +134,7 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
         if (Options.Kind == ExportKind.Folder && File.Exists(Target)) throw new IOException(Tr("输出路径已被文件占用。") + " " + Target);
         foreach (var path in Outputs)
         {
+            if (Options.Kind == ExportKind.Folder) AlphaAssets.LocalPath(Target, Path.GetRelativePath(Target, path));
             if (Directory.Exists(path) || File.Exists(path) && !Replacements.Contains(ExportFile.Capture(path)))
                 throw new IOException(Tr("目标已变化，请重新导出。") + " " + path);
         }

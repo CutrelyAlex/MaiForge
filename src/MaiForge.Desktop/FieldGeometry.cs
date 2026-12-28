@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using SkiaSharp;
 
 namespace MaiForge.Desktop;
@@ -160,6 +161,9 @@ internal readonly record struct TempoMarker(double Seconds, decimal Before, deci
 internal sealed class Scene(SimaiDifficulty chart)
 {
     public SimaiDifficulty Chart { get; } = chart;
+    public AlphaTimeline? Alpha { get; } = chart.MajdataAlpha ? new(chart) : null;
+    public double LookAhead(Display display) => Alpha is { ChangesMotion: true }
+        ? Alpha.Approach((float)display.Speed, (float)display.TouchSpeed, display.StarSeconds) : display.LookAhead;
     public VisualNote[] Notes { get; } = Build(chart);
     public TempoMarker[] TempoMarkers { get; } = TempoMarker.Build(chart.Tempo);
     public Impact[] Impacts { get; } = Impact.Build(chart);
@@ -230,7 +234,7 @@ internal sealed class Scene(SimaiDifficulty chart)
                     first = segment.Path[^1] - '0';
                 }
             }
-            var simultaneous = groups[n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id);
+            var simultaneous = groups[n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id && x.IsFake == n.IsFake);
             bool each = n.Stagger == 0 && !flags.HasFlag(NoteFlags.Headless) &&
                 simultaneous.Any(x => Notation.Zone(x) != Notation.Zone(n) && !Notation.Flags(x.Token).HasFlag(NoteFlags.Headless));
             // A shared head is one press with multiple trails. A chain's segments
