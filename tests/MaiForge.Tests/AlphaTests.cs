@@ -560,6 +560,10 @@ public sealed class AlphaTests
         Assert.Equal(old, editor.Document.Text);
     }
     [Theory]
+    [InlineData("8d?-3d[384:1]b", 0, "8d?-3d[2:1]b")]
+    [InlineData("1?>C<5[1:1]b", 1, "1?>C<5[2:1]b")]
+    [InlineData("3-7[8:1]b", 0, "3-7[2:1]b")]
+    [InlineData("3-7b[8:1]", 0, "3-7b[2:1]")]
     [InlineData("1-5[8:1]*-6[4:1]", 1, "1-5[8:1]*-6[2:1]")]
     [InlineData("1Q8K5[8:1]", 0, "1Q8K5[2:1]")]
     [InlineData("1~[5-7[8:1]]", 0, "1~[5-7[2:1]]")]
@@ -570,6 +574,7 @@ public sealed class AlphaTests
     {
         var n = Open(token).ConvertMode(true).Difficulties[0].Notes.Single();
         var step = AlphaNotation.Steps(n).ElementAt(index);
+        Assert.Equal(token, step.Rewrite(token, end:step.Data.End));
         string changed = step.Rewrite(token, time:"[2:1]");
         Assert.Equal(expected, changed);
         Assert.Equal(expected, Open(changed).Difficulties[0].Notes.Single().Token);

@@ -12,6 +12,13 @@ public static class AlphaNotation
             string? time = null, string? modifiers = null, string? nodes = null, string? skin = null)
         {
             var p = Data;
+            // Both [4:1]b and b[4:1] are legal. Retain the source split, including in shared-head paths.
+            int flags = Offset + Length - p.Modifiers.Length - p.Duration.Length;
+            var tail = token.AsSpan(flags, Offset + Length - flags);
+            int split = p.Duration.Length == 0 ? p.Modifiers.Length : tail.IndexOf(p.Duration, StringComparison.Ordinal);
+            if (split < 0 || split > p.Modifiers.Length) throw new FormatException(token);
+            if (shape == null && via == null && end == null && nodes == null && skin == null && modifiers == null)
+                return time == null ? token : token.Remove(flags + split, p.Duration.Length).Insert(flags + split, time);
             shape ??= p.Shape;
             string symbol = shape == "SC" ? (nodes ?? NodeText(p)) + "K" : shape;
             if (shape is "V" or "P" or "Q") symbol += via ?? (p.Via == "" ? (shape == "V" ? "3" : "0") : p.Via);
@@ -19,7 +26,10 @@ public static class AlphaNotation
             symbol += end ?? p.End;
             skin ??= p.Skin;
             if (skin.Length != 0) symbol += "~[" + skin + "]";
-            symbol += (modifiers ?? p.Modifiers) + (time ?? p.Duration);
+            if (modifiers == null || modifiers == p.Modifiers)
+                symbol += p.Modifiers[..split] + (time ?? p.Duration) + p.Modifiers[split..];
+            else
+                symbol += modifiers + (time ?? p.Duration);
             return token.Remove(Offset, Length).Insert(Offset, symbol);
         }
     }
