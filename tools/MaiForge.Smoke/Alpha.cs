@@ -95,6 +95,7 @@ internal partial class Program
         using var png = sheet.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes("artifacts/ui-check/alpha.png", png.ToArray());
         CheckAlphaInputs();
+        CheckAlphaPairs();
         CheckScreenFilters(art);
         CheckAlphaPackage().GetAwaiter().GetResult();
         Task.Run(CheckAlphaMedia).GetAwaiter().GetResult();
@@ -103,6 +104,23 @@ internal partial class Program
 
     private static Scene AlphaScene(string body) => new(SimaiDocument.Parse(
         "&inote_5=(120){4}" + body + ",E", majdataAlpha: true).Difficulties.Single());
+
+    private static void CheckAlphaPairs()
+    {
+        var shared = AlphaScene("1-5[8:1]*-3[8:1]").Notes.Single();
+        var pair = AlphaScene("1-5[8:1]/1-3[8:1]").Notes;
+        if (shared.Each || !shared.SlideEach || !shared.DoubleStar || pair.Any(v => !v.Each || !v.SlideEach || !v.DoubleStar))
+            throw new Exception("Shared heads and stacked slides require different head counts");
+        foreach (var text in new[] { "1m/2", "1-5m[4:1]/2", "1?-5[4:1]/2" })
+            if (AlphaScene(text).Notes.Any(n => n.Each)) throw new Exception("Invalid each " + text);
+        var other = AlphaScene("@*{8}2,*@<COLOR*each=FF0000>1");
+        var main = other.Notes.Single(v => v.Note.Stream == 0);
+        if (other.Notes.Any(n => !n.Each) || other.Alpha!.Style(main.Note, "tap", false, 0, -1).Rgb != null)
+            throw new Exception("Each drawing is global, each modifiers are local");
+        var local = AlphaScene("<COLOR*each=FF0000>1/2");
+        if (local.Alpha!.Style(local.Notes[0].Note, "tap", false, 0, -1).Rgb != 0xff0000)
+            throw new Exception("Missing each modifier");
+    }
 
     private static void CheckAlphaInputs()
     {

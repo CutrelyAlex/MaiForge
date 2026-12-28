@@ -45,10 +45,16 @@ public sealed partial class AlphaTimeline
     public bool ChangesFrame => _effects.Count > 0 || _tints.Count > 0;
     public string[] Unrendered { get; }
 
+    // MajdataEdit marks simultaneous heads before applying FAKE. Global drawing and typed
+    // overrides share the time key, but typed overrides only see heads in their own stream.
+    public static decimal BeatTime(SimaiNote n) => Math.Round(n.TimeSeconds, 7);
+    public static bool CountsHead(SimaiNote n) => !n.Mine && !n.Carrier &&
+        (n.Branches.Count == 0 || !n.Branches[0].Mine) && !Notation.Flags(n.Token).HasFlag(NoteFlags.Headless);
+
     public AlphaTimeline(SimaiDifficulty chart)
     {
-        _each = chart.Notes.Where(n => !Notation.Flags(n.Token).HasFlag(NoteFlags.Headless))
-            .GroupBy(n => (n.Stream, n.TimeSeconds)).Where(g => g.Skip(1).Any()).Select(g => g.Key).ToHashSet();
+        _each = chart.Notes.Where(CountsHead)
+            .GroupBy(n => (n.Stream, BeatTime(n))).Where(g => g.Skip(1).Any()).Select(g => g.Key).ToHashSet();
         HashSet<string> missing = [];
         foreach (var e in chart.Events)
         {
@@ -139,7 +145,7 @@ public sealed partial class AlphaTimeline
     {
         if ((mineBranch ?? (type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine)) && Lookup(n.Stream, property, "mine", at) is { } mine) return mine;
         if (broken && Lookup(n.Stream, property, "break", at) is { } b) return b;
-        if (type != "blockarea" && _each.Contains((n.Stream, n.TimeSeconds)) && Lookup(n.Stream, property, "each", at) is { } each) return each;
+        if (type != "blockarea" && _each.Contains((n.Stream, BeatTime(n))) && Lookup(n.Stream, property, "each", at) is { } each) return each;
         return Lookup(n.Stream, property, type, at) ?? (type == "star" && property is "COLOR" or "COLORV"
             ? Lookup(n.Stream, property, "tap", at) : null);
     }
@@ -219,7 +225,7 @@ public sealed partial class AlphaTimeline
     {
         if ((type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine) && _scroll.TryGetValue((n.Stream, "mine"), out var mine)) return mine;
         if (broken && _scroll.TryGetValue((n.Stream, "break"), out var b)) return b;
-        if (_each.Contains((n.Stream, n.TimeSeconds)) && _scroll.TryGetValue((n.Stream, "each"), out var each)) return each;
+        if (_each.Contains((n.Stream, BeatTime(n))) && _scroll.TryGetValue((n.Stream, "each"), out var each)) return each;
         return _scroll.GetValueOrDefault((n.Stream, type)) ?? _scroll.GetValueOrDefault((n.Stream, "")) ?? NormalScroll;
     }
 

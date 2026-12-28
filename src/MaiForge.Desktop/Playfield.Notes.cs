@@ -304,7 +304,7 @@ internal static partial class Playfield
                 continue;
             }
             bool star = (v.Routes.Count > 0 && !n.Token.Contains('@')) || v.Flags.HasFlag(NoteFlags.Star);
-            string kind = star ? n.Branches.Count > 1 ? "star_double" : "star" : "tap";
+            string kind = star ? v.DoubleStar ? "star_double" : "star" : "tap";
             float rotate = star && n.Branches.Count > 0 ?
                 (float)(180 * seconds / Math.Max(.001, (double)n.Branches.Min(b => b.Segments[^1].EndSeconds - b.Segments[0].StartSeconds))) : 0;
             if (star) rotate += angle + 90;

@@ -279,7 +279,7 @@ public sealed partial class MainWindow
             if (n.HoldLength == null)
             {
                 bool star = !n.Carrier && v.Routes.Count > 0 && !n.Token.Contains('@') || v.Flags.HasFlag(NoteFlags.Star);
-                string kind = star ? n.Branches.Count > 1 ? "star_double" : "star" : "tap";
+                string kind = star ? v.DoubleStar ? "star_double" : "star" : "tap";
                 if (v.Flags.HasFlag(NoteFlags.Headless)) d.Label("×", center, font, col);
                 else if (Notation.Key(n) == 0)
                     Playfield.TouchIcon(d, _art, center, false, v.Each, r * .012f, gap: r * .43f);

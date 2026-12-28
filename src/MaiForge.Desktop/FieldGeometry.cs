@@ -184,7 +184,10 @@ internal static class FieldGeometry
 internal readonly record struct RoutePart(string Path, int Key, double Fraction);
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
     IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "");
-internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes);
+internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes)
+{
+    public bool DoubleStar { get; init; } = Note.Branches.Count > 1;
+}
 internal readonly record struct TempoMarker(double Seconds, decimal Before, decimal After, Beat Beat)
 {
     public static TempoMarker[] Build(TempoMap tempo)
@@ -287,7 +290,11 @@ internal sealed class Scene(SimaiDifficulty chart)
 
     private static VisualNote[] Build(SimaiDifficulty chart)
     {
-        var groups = chart.Notes.ToLookup(n => n.Beat);
+        var groups = chart.MajdataAlpha ? null : chart.Notes.ToLookup(n => n.Beat);
+        var heads = chart.MajdataAlpha ? chart.Notes.Where(AlphaTimeline.CountsHead)
+            .GroupBy(AlphaTimeline.BeatTime).Where(g => g.Skip(1).Any()).Select(g => g.Key).ToHashSet() : null;
+        var trails = chart.MajdataAlpha ? chart.Notes.Where(n => n.Branches.Count > 0)
+            .ToLookup(n => (n.Stream, AlphaTimeline.BeatTime(n))) : null;
         Dictionary<(string Start, string Path, int Fan), (SKPoint[] Points, List<RoutePart> Parts)> geometries = [];
         return chart.Notes.Select(n =>
         {
@@ -324,7 +331,21 @@ internal sealed class Scene(SimaiDifficulty chart)
                     first = segment.Path[^1] - '0';
                 }
             }
-            var simultaneous = groups[n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id && x.IsFake == n.IsFake && !x.Mine && !x.Carrier);
+            if (heads != null && trails != null)
+            {
+                var time = AlphaTimeline.BeatTime(n);
+                bool yellow = heads.Contains(time) && AlphaTimeline.CountsHead(n);
+                int moving = 0, sameStart = 0;
+                if (n.Branches.Count > 0)
+                foreach (var other in trails[(n.Stream, time)])
+                {
+                    int paths = other.Branches.Count(b => !b.Mine);
+                    moving += paths;
+                    if (other.IsDKey == n.IsDKey && Notation.Zone(other) == Notation.Zone(n)) sameStart += paths;
+                }
+                return new VisualNote(n, flags, yellow, moving > 1, routes) { DoubleStar = !n.Mine && sameStart > 1 };
+            }
+            var simultaneous = groups![n.Beat].Where(x => x.Stagger == n.Stagger && x.Id != n.Id && x.IsFake == n.IsFake && !x.Mine && !x.Carrier);
             bool each = !n.Mine && !n.Carrier && n.Stagger == 0 && !flags.HasFlag(NoteFlags.Headless) &&
                 simultaneous.Any(x => Notation.Zone(x) != Notation.Zone(n) && !Notation.Flags(x.Token).HasFlag(NoteFlags.Headless));
             // A shared head is one press with multiple trails. A chain's segments
