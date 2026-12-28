@@ -96,6 +96,35 @@ internal partial class Program
                 CudaComposition.Plan(single.Replace(clip, clip, clip with { StartMs = 1600 }), automatic, timeline) == null &&
                 CudaComposition.Plan(single, automatic, new(1, 3)) == null, "CPU-only compositions");
             using var emptyArt = new Artwork();
+            var wide = automatic with { Width = 1920, Height = 1080, Intro = 0, Lead = default };
+            var moving = CudaComposition.Plan(single, wide, new(.25, 1.25))!;
+            var compact = moving.ForTransfer(wide, new(), emptyArt, 30);
+            Check(compact.Compact && compact.InputWidth(wide.Width) == 1152 &&
+                compact.Filter(wide, 30).Contains("hstack=3") && !moving.Compact, "lossless foreground strips");
+            Check(!moving.ForTransfer(wide with { Overlay = true }, new(), emptyArt, 30).Compact &&
+                !moving.ForTransfer(wide, new(Brightness: 50), emptyArt, 30).Compact &&
+                !moving.ForTransfer(wide, new(Zoom: 1.2f), emptyArt, 30).Compact &&
+                !moving.ForTransfer(automatic, new(), emptyArt, 30).Compact &&
+                !(moving with { First = 1 }).ForTransfer(wide, new(), emptyArt, 30).Compact &&
+                !(moving with { Limit = 29 }).ForTransfer(wide, new(), emptyArt, 30).Compact &&
+                !(moving with { Clip = clip with { FadeOutMs = 250 } }).ForTransfer(wide, new(), emptyArt, 30).Compact,
+                "mixed and nonstandard runs stay full width");
+            using (var board = new SkiaSharp.SKBitmap(1920, 1080, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul))
+            using (var canvas = new SkiaSharp.SKCanvas(board))
+            using (var ink = new Ink(canvas))
+            {
+                canvas.Clear(SkiaSharp.SKColors.Transparent);
+                Playfield.DrawBase(ink, 1920, 1080, new(), null, videoReady: true);
+                canvas.Flush();
+                Check(CudaComposition.UniformSides(board.GetPixelSpan(), 1920), "default foreground margins");
+                var bytes = board.GetPixelSpan().ToArray();
+                foreach (int pos in new[] { 0, (1920 + CudaComposition.Margin - 1) * 4, bytes.Length - 1 })
+                {
+                    bytes[pos] ^= 1;
+                    Check(!CudaComposition.UniformSides(bytes, 1920), "one changed edge channel requires full frames");
+                    bytes[pos] ^= 1;
+                }
+            }
             string[] Keys(Scene scene, ExportOptions options) => VideoCache.Plan(scene, new(), emptyArt, null,
                 options, new(0, 12), "libx264", false, tools.Tool, default).Select(p => p.Key).ToArray();
             var cacheOptions = new ExportOptions(ExportKind.Mp4, 320, 180, 30);

@@ -66,14 +66,15 @@ internal static partial class VideoExporter
                 System.Diagnostics.Debug.WriteLine(ex);
             }
         }
+        int count = timeline.Frames(fps);
+        gpu = gpu?.ForTransfer(options, display, art, count);
         for (int pass = 1; pass <= passes; ++pass)
         {
             token.ThrowIfCancellationRequested();
             bool first = pass < passes;
             List<string> args = ["-v", "error", "-n", "-filter_threads", threads, "-filter_complex_threads", threads];
-            if (gpu != null)
-                args.AddRange(["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-abort_on", "empty_output_stream"]);
-            args.AddRange(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{height}", "-framerate", fps.ToString(), "-i", "pipe:0"]);
+            if (gpu is { Compact: true }) args.AddRange(["-nostats", "-progress", "pipe:2"]);
+            AddFrameInput(args, options, gpu);
             if (gif)
                 args.AddRange(["-filter_complex", "[0:v]split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=bayer",
                     "-an", "-loop", "0", "-threads", threads, file]);
@@ -82,7 +83,7 @@ internal static partial class VideoExporter
                 gpu?.AddInput(args);
                 if (!first && wave != null) args.AddRange(["-i", wave]);
                 if (gpu != null)
-                    args.AddRange(["-filter_complex", gpu.Filter(options, timeline.Frames(fps)), "-map", "[v]"]);
+                    args.AddRange(["-filter_complex", gpu.Filter(options, count), "-map", "[v]"]);
                 else args.AddRange(["-map", "0:v:0", "-pix_fmt", "yuv420p"]);
                 if (!first && wave != null)
                     args.AddRange(["-map", gpu == null ? "1:a:0" : "2:a:0", "-c:a", "aac", "-b:a", options.AudioKbps + "k"]);
@@ -103,6 +104,13 @@ internal static partial class VideoExporter
             {
                 await Encode(args, scene, display, art, video, options, timeline, gpu,
                     value => progress(((pass - 1) * 100 + value) / passes), token, tool);
+            }
+            catch (Exception ex) when (gpu is { Compact: true } && ex is IOException or InvalidDataException)
+            {
+                token.ThrowIfCancellationRequested();
+                gpu = gpu with { Compact = false };
+                File.Delete(file);
+                --pass;
             }
             catch (IOException) when (gpu != null)
             {
@@ -125,6 +133,15 @@ internal static partial class VideoExporter
         if (options.TargetMegabytes is { } target && new FileInfo(file).Length > target * 1_000_000)
             throw new IOException(Tr("结果超过估算体积，请提高上限或缩短区间。"));
         return gif ? "GIF" : gpu != null ? codec + " · CUDA" : codec;
+    }
+
+    private static void AddFrameInput(List<string> args, ExportOptions options, CudaComposition? gpu)
+    {
+        if (gpu != null)
+            args.AddRange(["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-abort_on", "empty_output_stream"]);
+        int width = gpu?.InputWidth(options.Width) ?? options.Width;
+        args.AddRange(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{width}x{options.Height}",
+            "-framerate", options.Fps.ToString(), "-i", "pipe:0"]);
     }
 
     private static void AddEncoder(List<string> args, string codec, ExportOptions options, int? rate)
@@ -161,10 +178,11 @@ internal static partial class VideoExporter
                     progress, token, tool, firstFrame, frameCount);
             await process.WaitForExitAsync(token);
             if (process.ExitCode != 0) throw new IOException(await log);
-            if (frameCount.HasValue)
+            if (frameCount.HasValue || gpu is { Compact: true })
             {
+                int expected = frameCount ?? range.Frames(options.Fps);
                 string? last = (await log).Split('\n').LastOrDefault(l => l.StartsWith("frame=", StringComparison.Ordinal));
-                if (last == null || !int.TryParse(last.AsSpan(6), out int frames) || frames != frameCount)
+                if (last == null || !int.TryParse(last.AsSpan(6), out int frames) || frames != expected)
                     throw new InvalidDataException();
             }
         }
@@ -213,11 +231,14 @@ internal static partial class VideoExporter
         private SKBitmap? _straight;
 
         // Skia draws premultiplied pixels. overlay_cuda expects straight alpha.
-        public SKBitmap StraightAlpha()
+        public SKBitmap StraightAlpha(bool compact)
         {
-            _straight ??= new SKBitmap(Bitmap.Width, Bitmap.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+            int x = compact ? CudaComposition.Margin : 0;
+            if (compact && !CudaComposition.UniformSides(Bitmap.GetPixelSpan(), Bitmap.Width))
+                throw new InvalidDataException("Non-uniform foreground margins");
+            _straight ??= new SKBitmap(Bitmap.Width - 2 * x, Bitmap.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
             using var pixels = Bitmap.PeekPixels();
-            if (!pixels.ReadPixels(_straight.Info, _straight.GetPixels(), _straight.RowBytes, 0, 0))
+            if (!pixels.ReadPixels(_straight.Info, _straight.GetPixels(), _straight.RowBytes, x, 0))
                 throw new IOException("BGRA premultiplied → straight alpha");
             return _straight;
         }
@@ -240,11 +261,11 @@ internal static partial class VideoExporter
     // Decode on one producer. Draw independent frames in parallel and let only
     // the next completed frame write to the encoder. A slot cannot be reused
     // until its write completes, including on cancellation or a broken pipe.
-    private sealed class FrameQueue(Stream pipe, int width, int height, int count, bool gpu, Action<int> progress,
+    private sealed class FrameQueue(Stream pipe, int width, int height, int count, CudaComposition? gpu, Action<int> progress,
         CancellationToken token) : IAsyncDisposable
     {
         private readonly Frame?[] _slots = new Frame?[Math.Clamp(Math.Min(Environment.ProcessorCount,
-            48 * 1024 * 1024 / (width * height * (gpu ? 8 : 4))), 2, 4)];
+            48 * 1024 * 1024 / (width * height * (gpu != null ? 8 : 4))), 2, 4)];
         private Task _tail = Task.CompletedTask;
         private int _last = -1;
 
@@ -267,7 +288,8 @@ internal static partial class VideoExporter
                     token.ThrowIfCancellationRequested();
                     draw?.Invoke();
                     frame.Ink.C.Flush();
-                    if (transparent) output = frame.StraightAlpha();
+                    if (transparent) output = frame.StraightAlpha(gpu is { Compact: true });
+                    else if (gpu is { Compact: true }) throw new InvalidDataException("Opaque foreground frame");
                 }
                 finally { await previous; }
                 token.ThrowIfCancellationRequested();
@@ -311,7 +333,7 @@ internal static partial class VideoExporter
             board.Ink.C.Flush();
             board.Bitmap.SetImmutable();
         }
-        await using var queue = new FrameQueue(pipe, width, height, count, gpu != null, progress, token);
+        await using var queue = new FrameQueue(pipe, width, height, count, gpu, progress, token);
         for (int local = 0; local < count; ++local)
         {
             int i = firstFrame + local;

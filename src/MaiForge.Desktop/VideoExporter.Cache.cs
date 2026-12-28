@@ -30,6 +30,7 @@ internal static partial class VideoExporter
             int hits = VideoCache.Find(parts, token);
             int total = timeline.Frames(options.Fps);
             int completed = parts.Where(p => p.FileName != null).Sum(p => p.Count);
+            bool allowCompact = true;
             for (int i = 0; i < parts.Length;)
             {
                 token.ThrowIfCancellationRequested();
@@ -43,11 +44,25 @@ internal static partial class VideoExporter
                 int first = parts[start].First;
                 int count = parts[i - 1].First + parts[i - 1].Count - first;
                 var slice = gpu?.Slice(first, count, options.Fps);
-                var args = SegmentArguments(prefix, options, timeline, slice, codec, count);
-                await Encode(args, scene, display, art, video, options, timeline, slice,
-                    value => progress((int)((completed * 95L + (long)value * count * 95 / 100) / total)),
-                    token, tool, first, count);
-                ValidateRun(prefix, i - start, count, options.Fps);
+                if (allowCompact) slice = slice?.ForTransfer(options, display, art, count);
+                try
+                {
+                    var args = SegmentArguments(prefix, options, timeline, slice, codec, count);
+                    await Encode(args, scene, display, art, video, options, timeline, slice,
+                        value => progress((int)((completed * 95L + (long)value * count * 95 / 100) / total)),
+                        token, tool, first, count);
+                    ValidateRun(prefix, i - start, count, options.Fps);
+                }
+                catch (Exception ex) when (slice is { Compact: true } && ex is IOException or InvalidDataException)
+                {
+                    // Raw input dimensions are fixed for one encoder. Discard the
+                    // entire unpublished run before retrying with the same GOPs.
+                    token.ThrowIfCancellationRequested();
+                    await RemovePending(root, Path.GetFileName(prefix));
+                    allowCompact = false;
+                    i = start;
+                    continue;
+                }
                 for (int j = start; j < i; j++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -143,10 +158,7 @@ internal static partial class VideoExporter
     {
         string threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString();
         List<string> args = ["-v", "error", "-n", "-nostats", "-progress", "pipe:2", "-filter_threads", threads, "-filter_complex_threads", threads];
-        if (gpu != null)
-            args.AddRange(["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-abort_on", "empty_output_stream"]);
-        args.AddRange(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{options.Width}x{options.Height}",
-            "-framerate", options.Fps.ToString(), "-i", "pipe:0"]);
+        AddFrameInput(args, options, gpu);
         if (gpu != null)
         {
             gpu.AddInput(args);

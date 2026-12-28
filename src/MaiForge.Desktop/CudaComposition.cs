@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Globalization;
+using System.Runtime.InteropServices;
 using MaiForge.Core;
 
 namespace MaiForge.Desktop;
@@ -33,6 +34,54 @@ internal sealed record CudaComposition(VideoClip Clip, int First, int Limit, dou
         };
     }
 
+    // Keep the original Skia canvas and its pixel grid. Only a run consisting
+    // entirely of moving, unadorned foregrounds can have a narrower raw input.
+    // The tested 1080p path keeps the centre and both seams aligned to 64 px.
+    internal const int Margin = 384;
+    public bool Compact { get; init; }
+    public int InputWidth(int width) => Compact ? width - 2 * Margin : width;
+
+    public CudaComposition ForTransfer(ExportOptions options, Display display, Artwork art, int count)
+    {
+        bool compact = First == 0 && Limit == count && count >= options.Fps &&
+            options is { Width: 1920, Height: 1080, Overlay: false } && BitConverter.IsLittleEndian &&
+            display is { Brightness: 35, Zoom: <= 1 } && (art.BoardFrame?.Width != 1300 || display.WideFrame) &&
+            Clip is { Brightness: 100, FadeInMs: 0, FadeOutMs: 0 };
+        return this with { Compact = compact };
+    }
+
+    // Default 35% background tint in premultiplied BGRA and its exact Skia
+    // straight-alpha counterpart. Any change in the painted side pixels,
+    // including effects, must restart this run at full width.
+    private const uint SidePixel = 0xA50A0B0F;
+    private const string SideColor = "0x0F1117A5";
+
+    internal static bool UniformSides(ReadOnlySpan<byte> pixels, int width)
+    {
+        var data = MemoryMarshal.Cast<byte, uint>(pixels);
+        const int edge = Margin + 16; // leave a uniform guard for chroma sampling
+        while (!data.IsEmpty)
+        {
+            var row = data[..width];
+            if (row[..edge].ContainsAnyExcept(SidePixel) || row[^edge..].ContainsAnyExcept(SidePixel))
+                return false;
+            data = data[width..];
+        }
+        return true;
+    }
+
+    private string Foreground(ExportOptions options, int count)
+    {
+        if (!Compact) return "[0:v]format=yuva420p,";
+        // 'pad' in YUVA rounds both alpha and chroma differently. Feed a
+        // single full-size BGRA swatch through the original converter, retain
+        // its two outer strips and join them to each changing centre.
+        return $"color={SideColor}:s={options.Width}x{options.Height}:r={options.Fps},format=bgra," +
+            $"format=yuva420p,trim=end_frame=1,loop=loop={count - 1}:size=1:start=0,split=2[sl][sr];" +
+            $"[sl]crop={Margin}:ih:0:0[l];[sr]crop={Margin}:ih:iw-ow:0[r];" +
+            "[0:v]format=yuva420p[c];[l][c][r]hstack=3:shortest=1,";
+    }
+
     public void AddInput(List<string> args)
     {
         args.AddRange(["-noaccurate_seek", "-ss", SourceTime.ToString("0.######", CultureInfo.InvariantCulture),
@@ -49,7 +98,7 @@ internal sealed record CudaComposition(VideoClip Clip, int First, int Limit, dou
             $"{scale},format=bgra,scale=out_color_matrix=bt601,format=yuv420p,setsar=1," +
             $"tpad=start={First}:start_mode=clone:stop={count}:stop_mode=clone,trim=end_frame={count},setpts=N," +
             "setparams=colorspace=smpte170m,hwupload[bg];" +
-            "[0:v]format=yuva420p,hwupload[fg];[bg][fg]overlay_cuda=shortest=1," +
+            Foreground(options, count) + "hwupload[fg];[bg][fg]overlay_cuda=shortest=1," +
             // The source tags no longer describe the composited frame. Match CPU output.
             "setparams=colorspace=unknown:color_primaries=unknown:color_trc=unknown[v]";
     }
