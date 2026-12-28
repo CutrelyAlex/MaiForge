@@ -89,6 +89,8 @@ public sealed partial class MainWindow : Window
         _videoSelection = null;
         _clipSelection = null;
         _alphaSelection = null;
+        _cueSet.Clear();
+        _clipSet.Clear();
         _selected.Clear();
         if (!clear) _selected.UnionWith(_editor.Selected);
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
@@ -285,7 +287,7 @@ public sealed partial class MainWindow : Window
         Total.Text = "/ " + Clock(Duration);
         if (_preview && !ExportPane.IsVisible) SyncOutputRange();
         _refreshExport?.Invoke();
-        SelectionCount.Text = Chart.MajdataAlpha && _alphaSelection is { } entry
+        SelectionCount.Text = CueCount > 1 ? CueCountLabel : Chart.MajdataAlpha && _alphaSelection is { } entry
             ? AlphaLaneName(AlphaLane(entry.Name)) + "   ·   " + CueName(entry.Name)
             : Chart.MajdataAlpha && _clipSelection is { } clip
                 ? ClipName(ClipLane(clip)) + "   ·   " + Clock(clip.Duration)

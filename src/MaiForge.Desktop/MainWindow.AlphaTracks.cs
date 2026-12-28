@@ -16,7 +16,7 @@ public sealed partial class MainWindow
         CameraLane = 20, TextLane = 21, FilterLane = 22, NoiseLane = 23, MediaLane = 24;
     private readonly Dictionary<int, AlphaEvent[]> _alphaEvents = [];
     private AlphaEvent? _alphaSelection;
-    private string? _alphaCopy;
+
     private int _alphaStream;
     private int WriteLayer => Doc.MajdataAlpha ? _alphaStream : 0;
     private string? _streamDifficulty;
@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         if (_streamNames.Length != Chart.Layers.Count + 1 || _streamNames[0] != MainStreamLabel)
             _streamNames = [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => $"@{i:00}")];
         UpdateStreamHint(true);
-        AddStream.IsEnabled = !_locked.Contains(EventLane);
+        AddStream.IsEnabled = !LaneProtected(EventLane);
         ToolTip.SetTip(AddStream, LocalizedAlpha("在播放头新建叠加流", "New overlay stream at playhead", "再生位置に重ねストリームを追加"));
     }
 
@@ -85,9 +85,10 @@ public sealed partial class MainWindow
         IndexStreams();
         if (!Chart.MajdataAlpha)
         {
-            _clipSelection = _clipCopy = null;
+            _clipSelection = null;
+            _cueClipboard = null;
             _alphaStream = 0;
-            _alphaTool = _alphaCopy = null;
+            _alphaTool = null;
             return;
         }
         _rows.Add(PerformanceLane);
@@ -134,12 +135,13 @@ public sealed partial class MainWindow
                 if (x > width + 8) break;
                 int first = i++;
                 while (i < items.Length && items[i].Seconds == item.Seconds) i++;
-                bool selected = _alphaSelection is { } sel && sel.Seconds == item.Seconds && AlphaLane(sel.Name) == lane;
-                if (selected) item = _alphaSelection!;
+                bool selected = false;
+                for (int j = first; j < i && _cueSet.Count != 0; j++)
+                    if (_cueSet.Contains(items[j])) { item = items[j]; selected = true; break; }
                 uint tint = selected ? 0xFFE3A9 : LaneTint(lane);
                 if (selected && _gesture is { Mode: Drag.AlphaEvent } g && Math.Abs(g.To.X - g.From.X) > 4)
                 {
-                    float target = X(At(SnapAt(g.ToTime(g.To.X))));
+                    float target = X((double)item.Seconds + CueShift(g));
                     d.Line(new(x, y), new(target, y), tint, 1.5f);
                     x = target;
                 }
@@ -181,49 +183,6 @@ public sealed partial class MainWindow
             d.Ring(new(x, y), r + 2, 0xBBACF5, 1);
     }
 
-    private bool PressAlphaLane(Point p, PointerPressedEventArgs e, bool right)
-    {
-        int row = Row(p.Y);
-        if (p.Y < Top || row < 1 || row > Rows || _rows[row - 1] is not (>= EventLane and <= LastClipLane) ||
-            p.X < Gutter && p.X > 73) return false;
-        int lane = _rows[row - 1];
-        if (lane >= FirstClipLane) return PressClipLane(lane, p, e, right);
-        if (_locked.Contains(lane) || _hidden.Contains(lane)) return true;
-        BeforeEdit();
-        if (p.X >= Gutter && _alphaEvents.TryGetValue(lane, out var items))
-        {
-            int i = EventIndex(items, Time(p.X + 4)) - 1;
-            if (i >= 0)
-            {
-                var item = items[i];
-                float dist = (float)p.X - X((double)item.Seconds);
-                if (dist < Math.Max(10, LabelWidth(CueName(item.Name)) + 14))
-                {
-                    int start = EventIndex(items, (double)item.Seconds);
-                    if (_alphaSelection is { } current && current.Seconds == item.Seconds && AlphaLane(current.Name) == lane)
-                    {
-                        int next = Array.IndexOf(items, current, start, i - start + 1) + 1;
-                        item = right ? current : items[next > i ? start : next];
-                    }
-                    else item = items[start];
-                    if (item.Name.StartsWith('@'))
-                    {
-                        RevealAlpha(item.Span);
-                        return true;
-                    }
-                    if (right || _tool == Tool.Erase) { UpdateAlphaEvent(item, null); return true; }
-                    SelectEvent(item);
-                    _gesture = new(Drag.AlphaEvent, false, p, e.KeyModifiers, 0, null, _origin, _editor.Revision, e.Pointer, false)
-                        { PixelsPerSecond = _pps };
-                    e.Pointer.Capture(Timeline);
-                    return true;
-                }
-            }
-        }
-        if (!right) OpenAlphaTools(lane, p.X < Gutter ? CursorBeat : SnapAt(Time(p.X)), Timeline);
-        return true;
-    }
-
     private void RevealAlphaRow(int row)
     {
         if (row < 1 || row > Rows || !Timeline.IsVisible) return;
@@ -242,6 +201,7 @@ public sealed partial class MainWindow
         _editor.SelectMany([]);
         SyncSelection();
         _alphaSelection = item;
+        _cueSet.Add(item);
         RevealAlphaRow(_rows.IndexOf(AlphaLane(item.Name)) + 1);
         _alphaTool = _alphaStart = null;
         SelectTab(0);
@@ -263,16 +223,16 @@ public sealed partial class MainWindow
     }
 
     private void EditCue(Func<SimaiDocument, SimaiDifficulty, (SimaiDocument Document, int Index)> edit,
-        string description, int lane, double time)
+        string description, int lane, double time, AlphaMediaSheet? sheet = null, int[]? lanes = null)
     {
+        if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         var doc = Doc;
         var chart = SourceChart;
         if (doc.Text.Length < 80000 && chart.Notes.Count < 2000 && chart.Events.Count < 500)
         {
-            ApplyEvent(edit(doc, chart), description);
+            ApplyEvent(edit(doc, chart), description, sheet:sheet);
             return;
         }
-        if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         _preparingCue = (lane, time);
         Timeline.InvalidateVisual();
         Info(Tr("正在解析…"));
@@ -294,21 +254,21 @@ public sealed partial class MainWindow
                     return (result, scene, result.Document.Text[target.BodySpan.Start..target.BodySpan.End]);
                 });
                 if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
-                    _pendingText || Drafts.ContainsKey(_id) || _locked.Contains(lane) || _closeAllowed || _busy || _gesture != null)
+                    _pendingText || Drafts.ContainsKey(_id) || LaneProtected(lane) || lanes?.Any(LaneProtected) == true || _closeAllowed || _busy || _gesture != null)
                 {
                     if (editor == _editor) Error(LocalizedAlpha("工程已变化，请重新放置。", "Project changed. Place again.", "譜面が変更されました。再配置してください。"));
                     return;
                 }
-                ApplyEvent(result, description, scene, text);
+                ApplyEvent(result, description, scene, text, sheet);
             }
             catch (Exception ex) { Error(ex.Message); }
             finally { _preparingCue = null; Timeline.InvalidateVisual(); }
         }
     }
 
-    private void ApplyEvent((SimaiDocument Document, int Index) result, string description, Scene? prepared = null, string? text = null)
+    private void ApplyEvent((SimaiDocument Document, int Index) result, string description, Scene? prepared = null, string? text = null, AlphaMediaSheet? sheet = null)
     {
-        if (!_editor.Apply(result.Document, [], description)) return;
+        if (!_editor.ApplyCues(result.Document, sheet, description)) return;
         _draftRedo = null;
         Reload(followCursor:false, prepared:prepared);
         var item = Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index);
@@ -338,7 +298,7 @@ public sealed partial class MainWindow
     private void UpdateAlphaEvent(AlphaEvent item, string? value, Beat? at = null, int? stream = null)
     {
         BeforeEdit();
-        if (_locked.Contains(AlphaLane(item.Name))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
+        if (LaneProtected(AlphaLane(item.Name))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         if (value != null && (at != null || stream != null))
             CheckStream(stream ?? item.Stream,at ?? Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
         EditCue((doc, chart) => ChartEdit.EditEvent(doc, chart, item, value, at, stream),
@@ -350,7 +310,7 @@ public sealed partial class MainWindow
         Beat beat = at ?? CursorBeat;
         int layer = stream ?? _alphaStream;
         CheckStream(layer,beat);
-        if (_locked.Contains(AlphaLaneNameOf(command))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
+        if (LaneProtected(AlphaLaneNameOf(command))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         EditCue((doc, chart) => ChartEdit.InsertAlpha(doc, chart, beat, command, layer),
             Tr("插入演出指令"), AlphaLaneNameOf(command), At(beat));
     }
@@ -368,7 +328,7 @@ public sealed partial class MainWindow
             void AddCommand(string label, string command, int? stream = null)
             {
                 stream ??= preferredStream;
-                var button = new MenuItem { Header = CueName(label), IsEnabled = !_locked.Contains(AlphaLaneNameOf(command)) };
+                var button = new MenuItem { Header = CueName(label), IsEnabled = !LaneProtected(AlphaLaneNameOf(command)) };
                 ToolTip.SetTip(button, command.StartsWith('<') ? CueHelp(label) + "\n" + command : command);
                 if (label is "AUDIO" or "PVOVERLAY")
                     button.Click += (_, _) => Run(async () =>
@@ -391,7 +351,7 @@ public sealed partial class MainWindow
                 for (int id = FirstClipLane; id <= LastClipLane; ++id)
                 {
                     int target = id;
-                    var clip = new MenuItem { Header = "＋ " + ClipName(id), IsEnabled = !_locked.Contains(id) };
+                    var clip = new MenuItem { Header = "＋ " + ClipName(id), IsEnabled = !LaneProtected(id) };
                     clip.Click += (_, _) => Run(() => AddClip(target, At(at)));
                     list.Add(clip);
                 }

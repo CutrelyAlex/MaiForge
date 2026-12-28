@@ -15,6 +15,8 @@ public sealed partial class MainWindow
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
+        public bool CueBox;
+        public double CueAnchor;
         public VideoClip? Video;
         public CodeHandle? Handle;
         public Point To = From;
@@ -429,6 +431,11 @@ public sealed partial class MainWindow
                 int lane = _rows[row - 1];
                 if (!list.Add(lane)) list.Remove(lane);
                 if (list == _locked) RefreshBatch();
+                if (lane >= EventLane)
+                {
+                    ClearProtectedCues();
+                    RefreshWriteStream();
+                }
                 Info(list == _locked ? Tr("切换轨道锁定   ·   仅限制可视化编辑") : Tr("已切换轨道可见性"));
             }
             else SelectNotes(Chart.Notes.Where(n => Occupies(n, row)));
@@ -552,14 +559,16 @@ public sealed partial class MainWindow
         switch (g.Mode)
         {
             case Drag.Clip:
-                if (drag && _clipSelection != null) CommitClip(_clipSelection, DragClip(_clipSelection, g));
+                if (drag && CueCount > 1) ChangeCueGroup(CueShift(g));
+                else if (drag && _clipSelection != null) CommitClip(_clipSelection, DragClip(_clipSelection, g));
                 return;
             case Drag.AlphaNode:
                 if (drag && g.Handle != null) CommitCodeHandle(g.Handle, Local(b));
                 return;
             case Drag.AlphaEvent:
-                if (drag && _alphaSelection != null)
-                    UpdateAlphaEvent(_alphaSelection, _alphaSelection.Value, finish);
+                if (drag && CueCount > 1) ChangeCueGroup(CueShift(g));
+                else if (drag && _alphaSelection != null)
+                    UpdateAlphaEvent(_alphaSelection, _alphaSelection.Value, BeatForCue(g.CueAnchor + CueShift(g)));
                 return;
             case Drag.Pan: return;
             case Drag.Audio:
@@ -593,6 +602,14 @@ public sealed partial class MainWindow
                 _marks[g.MarkerIndex] = target;
                 TimelineChanged();
                 Info(Fmt($"标记   {Clock(target)}   ·   再次右键移除"));
+                return;
+            case Drag.Box when g.CueBox:
+                if (drag) SelectCueBox(area, g.Mods.HasFlag(Primary));
+                else
+                {
+                    if (!g.Mods.HasFlag(Primary)) SelectNotes([]);
+                    Seek(At(start), false);
+                }
                 return;
             case Drag.Box:
             case Drag.Delete:

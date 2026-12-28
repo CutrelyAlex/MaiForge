@@ -66,7 +66,8 @@ public sealed partial class MainWindow
         _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
         _savedVideo = VideoTrack.Empty;
-        _clipSelection = _clipCopy = null;
+        _clipSelection = null;
+        _cueClipboard = null;
         _videoSelection = _videoCopy = null;
         _videoCollapsed = _videoLocked = false;
         ClearThumbnails();

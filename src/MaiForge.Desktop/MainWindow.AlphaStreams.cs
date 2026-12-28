@@ -172,7 +172,7 @@ public sealed partial class MainWindow
                 popup.Hide();
                 if (chart == Chart) InsertAlphaCommand("@*{8},*@",at,0);
             });
-            create.IsEnabled = !_locked.Contains(EventLane) && _alphaStart == null;
+            create.IsEnabled = !LaneProtected(EventLane) && _alphaStart == null;
             box.Children.Add(create);
         }
         popup.Opened += (_,_) => search.Focus();

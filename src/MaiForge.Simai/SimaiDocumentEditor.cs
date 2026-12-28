@@ -12,7 +12,7 @@ public sealed class SimaiDocumentEditor
 {
     private sealed record ResolvedDraft(string Id, string Body, string? Original);
     private sealed record Snapshot(string Text, bool MajdataAlpha, string[] Selection, string Description, string? Difficulty,
-        double? Cursor, VideoTrack? Video = null, ResolvedDraft? Draft = null, AlphaMediaSheet? Sheet = null);
+        double? Cursor, VideoTrack? Video = null, ResolvedDraft? Draft = null, AlphaMediaSheet? Sheet = null, bool Joint = false);
     private readonly LinkedList<Snapshot> _undo = [];
     private readonly Stack<Snapshot> _redo = [];
     private readonly int _undoLimit;
@@ -175,12 +175,27 @@ public sealed class SimaiDocumentEditor
         return true;
     }
 
+    public bool ApplyCues(SimaiDocument document, AlphaMediaSheet? sheet, string description)
+    {
+        if (sheet == null || sheet == Sheet) return Apply(document, [], description);
+        if (!document.MajdataAlpha || !Document.MajdataAlpha || Sheet == null)
+            throw new InvalidOperationException(Tr("请选择工程目录。"));
+        bool joint = document.Text != Document.Text;
+        _undo.AddLast(Capture(description) with { Sheet = Sheet, Joint = joint });
+        if (_undo.Count > _undoLimit) _undo.RemoveFirst();
+        _redo.Clear();
+        Sheet = sheet;
+        if (joint) Commit(document, [], description);
+        else Revision++;
+        return true;
+    }
+
     private Snapshot Capture(string action) => new(Document.Text, Document.MajdataAlpha, Selected.ToArray(), action, ActiveDifficulty, CursorSeconds);
 
     public bool Undo()
     {
         if (_undo.Last is not { Value: var old }) return false;
-        if (old.Video != null || old.Sheet != null)
+        if (old.Video != null || old.Sheet != null && !old.Joint)
         {
             _redo.Push(Capture(old.Description) with { Video = old.Video == null ? null : Video, Sheet = old.Sheet == null ? null : Sheet });
             _undo.RemoveLast();
@@ -190,13 +205,14 @@ public sealed class SimaiDocumentEditor
             return true;
         }
         var next = SimaiDocument.Parse(old.Text, Document.HasUtf8Bom, old.MajdataAlpha);
-        _redo.Push(Capture(old.Description) with { Draft = old.Draft });
+        _redo.Push(Capture(old.Description) with { Draft = old.Draft, Sheet = old.Joint ? Sheet : null, Joint = old.Joint });
         _undo.RemoveLast();
         if (old.Draft is { } draft)
         {
             TextDrafts[draft.Id] = draft.Body;
             if (draft.Original != null) _repairBodies[draft.Id] = draft.Original;
         }
+        if (old.Joint) Sheet = old.Sheet;
         (ActiveDifficulty, CursorSeconds) = (old.Difficulty, old.Cursor);
         Commit(next, old.Selection, Fmt($"撤销 · {old.Description}"));
         return true;
@@ -205,7 +221,7 @@ public sealed class SimaiDocumentEditor
     public bool Redo()
     {
         if (!_redo.TryPeek(out var old)) return false;
-        if (old.Video != null || old.Sheet != null)
+        if (old.Video != null || old.Sheet != null && !old.Joint)
         {
             _undo.AddLast(Capture(old.Description) with { Video = old.Video == null ? null : Video, Sheet = old.Sheet == null ? null : Sheet });
             _redo.Pop();
@@ -216,13 +232,14 @@ public sealed class SimaiDocumentEditor
         }
         var next = SimaiDocument.Parse(old.Text, Document.HasUtf8Bom, old.MajdataAlpha);
         if (old.Draft != null && !CanRedoDraft) return false;
-        _undo.AddLast(Capture(old.Description) with { Draft = old.Draft });
+        _undo.AddLast(Capture(old.Description) with { Draft = old.Draft, Sheet = old.Joint ? Sheet : null, Joint = old.Joint });
         _redo.Pop();
         if (old.Draft is { } draft)
         {
             TextDrafts.Remove(draft.Id);
             _repairBodies.Remove(draft.Id);
         }
+        if (old.Joint) Sheet = old.Sheet;
         (ActiveDifficulty, CursorSeconds) = (old.Difficulty, old.Cursor);
         Commit(next, old.Selection, Fmt($"重做 · {old.Description}"));
         return true;

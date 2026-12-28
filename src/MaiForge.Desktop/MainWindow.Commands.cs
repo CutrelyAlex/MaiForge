@@ -138,6 +138,8 @@ public sealed partial class MainWindow
         _videoSelection = null;
         _clipSelection = null;
         _alphaSelection = null;
+        _cueSet.Clear();
+        _clipSet.Clear();
         _alphaTool = _alphaStart = null;
         RefreshAlphaTools();
         _tool = tool;

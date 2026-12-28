@@ -11,7 +11,7 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private const int FirstClipLane = MediaLane + 1, LastClipLane = FirstClipLane + 3;
-    private AlphaMediaClip? _clipSelection, _clipCopy;
+    private AlphaMediaClip? _clipSelection;
     private AlphaMediaSheet? CurrentSheet => Doc.MajdataAlpha && _editor.Sheet is { } sheet &&
         (sheet != AlphaMediaSheet.Empty || _editor.SheetDirty) ? sheet : null;
     private static int ClipLane(AlphaMediaClip clip) => FirstClipLane + 2 * clip.Track + clip.TrackIndex;
@@ -21,6 +21,7 @@ public sealed partial class MainWindow
 
     private AlphaMediaClip DragClip(AlphaMediaClip clip, Gesture g)
     {
+        if (CueCount > 1) return clip with { TimelineStart = clip.TimelineStart + CueShift(g) };
         var next = clip.TimelineStart + (g.To.X - g.From.X) / g.PixelsPerSecond;
         var at = g.Mods.HasFlag(KeyModifiers.Alt) ? next : At(SnapAt(next));
         int row = Row(g.To.Y);
@@ -34,7 +35,7 @@ public sealed partial class MainWindow
         if (_editor.Sheet is not { } sheet) return;
         foreach (var source in sheet.Clips)
         {
-            bool selected = ReferenceEquals(_clipSelection, source);
+            bool selected = _clipSet.Contains(source);
             var clip = selected && _gesture is { Mode: Drag.Clip } g && Math.Abs(g.To.X - g.From.X) + Math.Abs(g.To.Y - g.From.Y) > 4 ? DragClip(source, g) : source;
             int lane = ClipLane(clip);
             if (_hidden.Contains(lane)) continue;
@@ -56,32 +57,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private bool PressClipLane(int lane, Point p, PointerPressedEventArgs e, bool right)
-    {
-        if (_locked.Contains(lane) || _hidden.Contains(lane)) return true;
-        BeforeEdit();
-        var clips = _editor.Sheet?.Clips;
-        var hit = p.X < Gutter ? null : clips?.LastOrDefault(c => ClipLane(c) == lane &&
-            p.X >= X(c.TimelineStart) - 1 && p.X <= Math.Max(X(c.TimelineStart) + 4, X(c.End)));
-        if (hit == null)
-        {
-            if (!right) Run(() => AddClip(lane, p.X < Gutter ? _seconds : At(SnapAt(Time(p.X)))));
-            return true;
-        }
-        if (right || _tool == Tool.Erase) { CommitClip(hit, null); return true; }
-        SelectClip(hit);
-        _gesture = new(Drag.Clip, false, p, e.KeyModifiers, 0, null, _origin, _editor.Revision, e.Pointer, false)
-            { PixelsPerSecond = _pps };
-        e.Pointer.Capture(Timeline);
-        return true;
-    }
-
     private void SelectClip(AlphaMediaClip? clip)
     {
         _editor.SelectMany([]);
         SyncSelection();
         _alphaStart = _alphaTool = null;
         _clipSelection = clip;
+        if (clip != null) _clipSet.Add(clip);
         if (_showCode) Highlight();
         SelectTab(0);
         if (clip != null)
@@ -97,7 +79,7 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         if (!Doc.MajdataAlpha || _editor.Sheet == null) return;
-        if (previous != null && _locked.Contains(ClipLane(previous)) || next != null && _locked.Contains(ClipLane(next)))
+        if (previous != null && LaneProtected(ClipLane(previous)) || next != null && LaneProtected(ClipLane(next)))
             throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         if (next != null && AlphaRoot != null) MaiForge.Simai.AlphaAssets.LocalPath(AlphaRoot, next.SourcePath);
         if (!_editor.EditClip(previous, next, Tr("修改属性"))) return;
