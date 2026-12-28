@@ -6,6 +6,7 @@ using MaiForge.Core;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Core.Messages;
+using static MaiForge.Desktop.FieldGeometry;
 
 namespace MaiForge.Desktop;
 
@@ -28,6 +29,68 @@ public sealed partial class MainWindow
         _ => false
     };
 
+    private Hit? PickTouch(Point point)
+    {
+        var at = Local(point);
+        string zone = ZoneAt(at);
+        Hit? hit = null;
+        double best = double.PositiveInfinity;
+        foreach (var v in _scene.Candidates(_seconds - .05, _seconds + _display.TouchApproach))
+        {
+            var n = v.Note;
+            if (n.Kind is not (SimaiNoteKind.Touch or SimaiNoteKind.TouchHold) || Hidden(n) ||
+                Notation.Zone(n) != zone || (double)n.EndSeconds < _seconds - .05) continue;
+            double distance = Math.Abs((double)n.TimeSeconds - _seconds);
+            if (distance >= best || (double)n.TimeSeconds - _seconds >= _display.TouchApproach) continue;
+            hit = new(n, at.X, at.Y, false);
+            best = distance;
+        }
+        return hit;
+    }
+
+    private void TrackGesture(Gesture g, Point to, bool paint)
+    {
+        var from = g.To;
+        g.To = to;
+        if (g.Mode != Drag.Place) return;
+        g.Paint = paint;
+        if (!g.OnField || _tool != Tool.Touch) return;
+        if (!paint) { g.TouchZones.Clear(); return; }
+        StopPressDelay();
+        // Sample between pointer events so fast strokes still cross the inner sensors.
+        var a = Local(from);
+        var b = Local(to);
+        int steps = Math.Clamp((int)Math.Ceiling((b - a).Length / 16), 1, 128);
+        for (int i = 0; i <= steps; i++)
+        {
+            var p = new SKPoint(a.X + (b.X - a.X) * i / steps, a.Y + (b.Y - a.Y) * i / steps);
+            if (p.Length > 578) continue;
+            string zone = ZoneAt(p);
+            if (!g.TouchZones.Contains(zone)) g.TouchZones.Add(zone);
+        }
+    }
+
+    private IReadOnlyList<string> TouchTargets(Gesture g) =>
+        g.Paint ? g.TouchZones : [ZoneAt(Local(g.To))];
+
+    private void PlaceFieldTouches(Gesture g, Beat start)
+    {
+        var targets = TouchTargets(g);
+        if (!g.Paint)
+        {
+            Place(Tool.Touch, start, _key, targets[0], g.Flags, _endKey);
+            return;
+        }
+        var occupied = Chart.Notes.Where(n => n.Kind == SimaiNoteKind.Touch && n.SlotBeat == start && n.Stagger == 0)
+            .Select(Notation.Zone).ToHashSet();
+        var run = targets.Where(z => !occupied.Contains(z))
+            .Select(z => new Placement(start, Notation.SetFlags(z, g.Flags))).ToArray();
+        if (run.Length == 0) return;
+        _zone = targets[^1];
+        Change([], run, Fmt($"连续放置 {run.Length} 个音符"));
+        Seek(At(_advance ? start + Step : start));
+    }
+
     private IDisposable? _pressDelay;
     private void StopPressDelay()
     {
@@ -38,6 +101,7 @@ public sealed partial class MainWindow
     private void ArmPressDelay(Gesture g)
     {
         if (g is not { Mode: Drag.Place, Right: false, Hit: { Tail: false } hit } ||
+            g.Paint && PlacementTool(g.OnField, g.From.Y) is Tool.Touch or Tool.Tap ||
             _star != null || _chain != null || !SameKind(PlacementTool(g.OnField, g.From.Y), hit.Note)) return;
         StopPressDelay();
         Info(Fmt($"短按叠放   ·   保持 {_settings.MoveDelay:0.###} 秒后可移动"));
@@ -54,17 +118,16 @@ public sealed partial class MainWindow
     private int TargetRow(int lane) => Types ? _rows.IndexOf(lane) + 1 : lane;
 
     // Preview and commit use the very same snapped beats, including reverse strokes and BPM changes.
-    private IEnumerable<(Beat Beat, int Key)> TapTargets(Gesture g, Tool tool)
+    private IEnumerable<(Beat Beat, int Key)> TapTargets(Gesture g)
     {
         var start = SnapAt(g.ToTime(g.From.X));
         var finish = SnapAt(g.ToTime(g.To.X));
         int from = Row(g.From.Y), to = Row(g.To.Y);
         int first = !Types && from is >= 1 and <= 8 ? from : _key;
         int last = !Types && to is >= 1 and <= 8 ? to : first;
-        bool paint = tool == Tool.Tap ? g.PaintTap : _paintTouch;
-        if (!paint || start == finish)
+        if (!g.Paint || start == finish)
         {
-            yield return tool == Tool.Touch ? (start, first) : (finish, last);
+            yield return (finish, last);
             yield break;
         }
         decimal distance = Math.Round(Math.Abs((finish - start).ToDecimal()) / Step.ToDecimal());
@@ -81,8 +144,14 @@ public sealed partial class MainWindow
     private void DrawTapPreview(Ink ink, Gesture gesture, float radius)
     {
         var variant = gesture.Flags.HasFlag(NoteFlags.Break) ? "_break" : "";
-        foreach (var (beat, key) in TapTargets(gesture, Tool.Tap))
+        bool touch = PlacementTool(false, gesture.From.Y) == Tool.Touch;
+        foreach (var (beat, key) in TapTargets(gesture))
         {
+            if (touch)
+            {
+                Playfield.TouchIcon(ink, _art, new(X(At(beat)), Y(Types ? TargetRow(14) : 9)), false, false, radius * .012f, .62f);
+                continue;
+            }
             var center = new SKPoint(X(At(beat)), Y(Types ? TargetRow(11) : key));
             if (!Playfield.Sprite(ink, _art, "tap" + variant, center, radius / 44, opacity: .62f))
                 ink.Ring(center, radius, 0x995FEACF, 2);

@@ -11,25 +11,32 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private sealed record HoldDraft(Tool Tool, Beat Start, int Key, string Zone, NoteFlags Flags,
-        double? FieldX, bool Advance, Beat End);
+        double? FieldX, Beat End);
 
     private HoldDraft? _hold;
 
+    private HoldDraft? CurrentHold()
+    {
+        if (_gesture is not { Mode: Drag.Place } pending) return _hold;
+        var tool = PlacementTool(pending.OnField, pending.From.Y);
+        return tool is Tool.Hold or Tool.TouchHold ? BeginHold(pending, tool) : null;
+    }
+
     private HoldDraft BeginHold(Gesture g, Tool tool)
     {
-        int row = Row(g.From.Y);
-        int key = g.OnField ? KeyAt(Local(g.From)) : !Types && row is >= 1 and <= 8 ? row : _key;
-        var start = g.OnField ? CursorBeat : SnapAt(g.ToTime(g.From.X));
-        var zone = g.OnField ? ZoneAt(Local(g.From)) : _zone;
-        if (g.Hit is { Tail: false } hit && SameKind(tool, hit.Note) && (g.OnField || Math.Abs(hit.X - g.From.X) < 9))
+        int row = Row(g.To.Y);
+        int key = g.OnField ? KeyAt(Local(g.To)) : !Types && row is >= 1 and <= 8 ? row : _key;
+        var start = g.OnField ? CursorBeat : SnapAt(g.ToTime(g.To.X));
+        var zone = g.OnField ? ZoneAt(Local(g.To)) : _zone;
+        if (double.Hypot(g.To.X - g.From.X, g.To.Y - g.From.Y) <= 4 && g.Hit is { Tail: false } hit && SameKind(tool, hit.Note) &&
+            (g.OnField || Math.Abs(hit.X - g.From.X) < 9))
         {
             if (tool == Tool.TouchHold) zone = Notation.Zone(hit.Note);
             else key = Notation.Key(hit.Note);
             start = hit.Note.SlotBeat;
         }
-        var draft = new HoldDraft(tool, start, key, zone, g.Flags, g.OnField ? g.From.X : null,
-            g.Right, start + (_length > 0 ? Notation.Beats(_length) : Step));
-        return Math.Abs(g.To.X - g.From.X) > 4 ? HoldAt(draft, g.OnField, g.To) : draft;
+        return new(tool, start, key, zone, g.Flags, g.OnField ? g.To.X : null,
+            start + (_length > 0 ? Notation.Beats(_length) : Step));
     }
 
     private HoldDraft HoldAt(HoldDraft draft, bool field, Point point)
@@ -55,16 +62,14 @@ public sealed partial class MainWindow
     {
         decimal length = HoldBeats(draft);
         if (length <= 0) { PreviewHold(draft); return; }
-        Place(draft.Tool, draft.Start, draft.Key, draft.Zone, draft.Flags, _endKey, length, draft.Advance);
+        Place(draft.Tool, draft.Start, draft.Key, draft.Zone, draft.Flags, _endKey, length);
         _hold = null;
         Redraw();
     }
 
     private void DrawHoldDraft(Ink ink, float radius)
     {
-        var draft = _hold;
-        if (_gesture is { Mode: Drag.Place } pending && PlacementTool(pending.OnField, pending.From.Y) is Tool.Hold or Tool.TouchHold)
-            draft = BeginHold(pending, PlacementTool(pending.OnField, pending.From.Y));
+        var draft = CurrentHold();
         float x, end, y;
         bool touch;
         NoteFlags flags;
@@ -82,21 +87,38 @@ public sealed partial class MainWindow
             flags = Notation.Flags(n.Token);
         }
         else return;
-        uint tint = end <= x ? 0xDDFF6C69u : flags.HasFlag(NoteFlags.Break) ? 0xDDFFA65Du : 0xCC6FF2DCu;
-        float h = touch ? Math.Clamp(radius * .86f, 3, 8) : radius * 1.7f;
-        ink.Line(new(x, y), new(end, y), tint, h);
-        ink.Ring(new(x, y), radius + 1, tint, 2);
-        ink.Line(new(end, y - radius - 2), new(end, y + radius + 2), tint, 2.5f);
-        if (flags.HasFlag(NoteFlags.Ex) && !touch)
-            ink.Box(Math.Min(x, end), y - h / 2 - 2, Math.Abs(end - x), 1.5f, 0xDEFFBDED);
+        if (end <= x)
+        {
+            ink.Ring(new(x, y), radius + 1, 0xDDFF6C69, 2);
+            ink.Line(new(end, y - radius), new(end, y + radius), 0xDDFF6C69, 2.5f);
+            return;
+        }
+        if (touch) DrawTouchHoldBar(ink, x, end, y, radius, true);
+        else Playfield.DrawHold(ink, _art, flags, false, 0, new(x, y), new(end, y), 2.1f * radius, 1, false, .62f);
+    }
+
+    private void DrawTouchHoldBar(Ink ink, float x, float end, float y, float radius, bool preview)
+    {
+        float h = Math.Clamp(radius * .5f, 1.5f, 7);
+        float start = x + radius * .44f;
+        if (end > start)
+        {
+            uint alpha = preview ? 0xA0000000u : 0xFF000000u;
+            ink.Box(start, y - h, end - start, h, alpha | 0xF0490A);
+            ink.Box(start, y, end - start, h, alpha | 0xFFF30A);
+        }
+        Playfield.TouchIcon(ink, _art, new(x, y), true, false, radius * .016f, preview ? .68f : 1);
     }
 
     private void DrawFieldHold(Ink d, HoldDraft draft)
     {
         var p = draft.Tool == Tool.TouchHold ? Zone(draft.Zone) : Key(draft.Key);
         var length = HoldBeats(draft);
-        d.Ring(p, 55, length > 0 ? 0xCF70F5DBu : 0xCFFF7D72u, 9);
-        var at = new SKPoint(p.X * .62f, p.Y * .62f + (p.Length < 75 ? 95 : 0));
+        if (length <= 0) d.Ring(p, 55, 0xCFFF7D72, 9);
+        else if (draft.Tool == Tool.TouchHold) Playfield.TouchIcon(d, _art, p, true, false, 1, .68f);
+        else Playfield.DrawHold(d, _art, draft.Flags, false, Angle(draft.Key), p,
+            Key(draft.Key, _display.Radius(At(draft.End) - At(draft.Start))), 122, 1, false, .62f);
+        var at = p.Length < 75 ? new SKPoint(0, 115) : new SKPoint(0, 0);
         d.Box(at.X - 114, at.Y - 28, 228, 56, 0xEE14202A, 8);
         d.Label(length > 0 ? Fmt($"{length:0.###} 拍") : Tr("无效时长"), at, 38, 0xE4FBFF);
     }

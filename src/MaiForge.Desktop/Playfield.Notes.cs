@@ -57,21 +57,26 @@ internal static partial class Playfield
         return true;
     }
 
-    internal static void Hold(Ink d, Artwork art, VisualNote v, SKPoint a, SKPoint b, float width, float grow = 1, bool tail = false)
+    internal static void Hold(Ink d, Artwork art, VisualNote v, SKPoint a, SKPoint b, float width, float grow = 1, bool tail = false) =>
+        DrawHold(d, art, v.Flags, v.Each, Angle(Notation.Key(v.Note)), a, b, width, grow, tail, 1);
+
+    internal static void DrawHold(Ink d, Artwork art, NoteFlags flags, bool each, float angle, SKPoint a, SKPoint b,
+        float width, float grow, bool tail, float opacity)
     {
+        string variant = flags.HasFlag(NoteFlags.Break) ? "_break" : each ? "_each" : "";
         if (grow <= 0) return;
         float length = (b - a).Length;
         var c = d.C;
         c.Save();
         c.Translate(a);
-        c.RotateDegrees(length == 0 && width == 122 ? Angle(Notation.Key(v.Note)) + 90 :
+        c.RotateDegrees(length == 0 && width == 122 ? angle + 90 :
             (float)(Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI - 90));
         float w = width * grow, cap = w * .57f;
-        if (art.Skin.TryGetValue("hold" + Variant(v), out var main))
+        if (art.Skin.TryGetValue("hold" + variant, out var main))
         {
             Stamp(main);
-            if (v.Flags.HasFlag(NoteFlags.Ex) && art.Skin.TryGetValue("hold_ex", out var edge)) Stamp(edge, ExTint(v));
-            if (tail) Sprite(d, art, "hold" + Variant(v) + "_end", new(0, length), w / 122);
+            if (flags.HasFlag(NoteFlags.Ex) && art.Skin.TryGetValue("hold_ex", out var edge)) Stamp(edge, ExTint(flags, each));
+            if (tail) Sprite(d, art, "hold" + variant + "_end", new(0, length), w / 122);
         }
         else
         {
@@ -80,12 +85,13 @@ internal static partial class Playfield
             shape.AddPoly([new(0,-cap),new(x,-cap/2),new(x,length+cap/2),new(0,length+cap),
                 new(-x,length+cap/2),new(-x,-cap/2)], true);
             c.DrawPath(shape, d.Color(0x252732));
-            c.DrawPath(shape, d.Color(Tint(v), w * .14f));
+            c.DrawPath(shape, d.Color(variant == "_break" ? Coral : each ? 0xFFCE42u : 0xFF437Fu, w * .14f));
         }
         c.Restore();
         void Stamp(SKImage bitmap, SKColorFilter? tint = null)
         {
             var paint = d.Color(0xFFFFFF);
+            paint.Color = paint.Color.WithAlpha((byte)(255 * opacity));
             paint.ColorFilter = tint;
             // Unity's sliced Hold has a 61 px head and 56 px tail, centred 73 px above its origin.
             float unit = w / 122;
@@ -107,19 +113,7 @@ internal static partial class Playfield
         float alpha = (float)Math.Clamp((1 - lead / duration) * 5, 0, 1);
         float gap = (float)Math.Clamp(42 - 100 * Math.Exp(-4 * lead / duration - .85), 0, 40);
         bool hold = v.Note.Kind == SimaiNoteKind.TouchHold;
-        string suffix = v.Each ? "_each" : "";
-        for (int i = 0; i < 4; i++)
-        {
-            float angle = 90 * i + (hold ? 45 : 0);
-            var p = at + Polar(angle - 90, gap + 22.434f);
-            if (!Sprite(d, art, hold ? "touchhold_" + i : "touch" + suffix, p, 1, angle + 180, alpha))
-            {
-                var tip = at + Polar(angle - 90, gap + 18);
-                d.Line(at + Polar(angle - 120, gap + 54), tip, Ice, 9);
-                d.Line(at + Polar(angle - 60, gap + 54), tip, Ice, 9);
-            }
-        }
-        if (!Sprite(d, art, "touch_point" + (hold ? "" : suffix), at, opacity: alpha)) d.Ring(at, 9, Ice);
+        TouchIcon(d, art, at, hold, v.Each, 1, alpha, gap);
         if (hold && lead <= 0 && v.Note.HoldLength is { Seconds: > 0 } time)
         {
             float sweep = (float)Math.Clamp(360 * remaining / (double)time.Seconds, 0, 360);
@@ -131,6 +125,23 @@ internal static partial class Playfield
             if (!Sprite(d, art, "touchhold_border", at)) d.Ring(at, 84, Mint, 8);
             d.C.Restore();
         }
+    }
+
+    internal static void TouchIcon(Ink d, Artwork art, SKPoint at, bool hold, bool each, float scale, float alpha = 1, float gap = 0)
+    {
+        string suffix = each ? "_each" : "";
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = 90 * i + (hold ? 45 : 0);
+            var p = at + Polar(angle - 90, gap + 22.434f * scale);
+            if (!Sprite(d, art, hold ? "touchhold_" + i : "touch" + suffix, p, scale, angle + 180, alpha))
+            {
+                var tip = at + Polar(angle - 90, gap + 18 * scale);
+                d.Line(at + Polar(angle - 120, gap + 54 * scale), tip, Ice, 9 * scale);
+                d.Line(at + Polar(angle - 60, gap + 54 * scale), tip, Ice, 9 * scale);
+            }
+        }
+        if (!Sprite(d, art, "touch_point" + (hold ? "" : suffix), at, scale, opacity: alpha)) d.Ring(at, 9 * scale, Ice);
     }
 
     private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options, float cleared)

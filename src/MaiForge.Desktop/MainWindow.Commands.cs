@@ -15,7 +15,7 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private readonly List<ToggleButton> _buttons = [];
-    private static string[] ToolNames() => [Tr("选择"), "Tap", "Hold", Tr("星星"), "Wifi", "Touch", "Touch Hold", Tr("橡皮擦"), Tr("平移")];
+    private static string[] ToolNames() => [Tr("选择"), "Tap", "Hold", "Slide", "Wifi", "Touch", "Touch Hold", Tr("橡皮擦"), Tr("平移")];
     private string[] _names = [];
     private const string KeysByTool = "VAHQWTREG";
     private bool _beforeFull;
@@ -150,10 +150,10 @@ public sealed partial class MainWindow
         Info(_tool switch
         {
             Tool.Select => Tr("单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除"),
-            Tool.Hold or Tool.TouchHold => Tr("单击起点，移动预览，再单击定尾   ·   圆盘上也可滚轮调时长   ·   右键或 Esc 取消"),
+            Tool.Hold or Tool.TouchHold => Tr("松手定起点，移动预览，再单击定尾   ·   圆盘滚轮调时长   ·   右键或 Esc 取消"),
             Tool.Slide => Tr("拖动或点击起终点   ·   按住 D 手绘形状   ·   C 连续绘制"),
             Tool.Wifi => Tr("圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消"),
-            Tool.Touch => Tr("点击触区放置   ·   右键放置并前进一格"),
+            Tool.Touch => Tr("拖动调整落点   ·   Shift 拖动连续铺 Touch   ·   右键擦除"),
             Tool.Erase => Tr("单击或框选删除   ·   Ctrl+Z 撤销"),
             Tool.Pan => Tr("拖动平移时间轴   ·   Ctrl + 滚轮缩放时间   ·   Alt + 滚轮缩放轨道宽度"),
             _ => Tr("点击圆盘或轨道放置，Shift 拖动铺 Tap   ·   Ctrl 绝赞   ·   Alt 保护套")

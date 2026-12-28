@@ -817,6 +817,65 @@ internal partial class Program
                     c.RaiseEvent(new PointerReleasedEventArgs(c, ptr, root, P(to), 2, new PointerPointProperties(0, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),
                         mods, right ? MouseButton.Right : MouseButton.Left));
                 }
+                if (args.Contains("--placement"))
+                {
+                    var empty = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(150){16},,,,E"));
+                    Call("ResetSong", empty, null, "手势", null, null);
+                    Call("Seek", 0d, true);
+                    await Task.Delay(65);
+                    Point Lane(double sec, int row) => new((float)Call("X", sec)!, Y(row));
+                    var touchCenter = new Point(field.Bounds.Width / 2, field.Bounds.Height / 2);
+                    var notes = () => empty.Document.Difficulties[0].Notes;
+                    void UndoStroke()
+                    {
+                        Send(Key.Z, KeyModifiers.Control);
+                        Assert(notes().Count == 0, "one undo removes the stroke");
+                    }
+                    Send(Key.T);
+                    Gesture(field, Pad(1), touchCenter, capture: "touch-preview");
+                    Assert(notes() is [{ Token: "C" }], "release determines Touch zone");
+                    Gesture(field, touchCenter, touchCenter, right: true);
+                    Gesture(field, Pad(2), Pad(2), right: true);
+                    Assert(notes().Count == 0 && Get<double>("_seconds") == 0, "right click erases without advancing");
+                    Gesture(field, Pad(1), Pad(1), KeyModifiers.Shift, via: [Pad(5)], capture: "touch-brush");
+                    var zones = notes().Select(n => n.Token).ToHashSet();
+                    Assert(zones.IsSupersetOf(["A1", "B1", "C", "B5", "A5"]) && zones.Count == notes().Count &&
+                        notes().All(n => n.TimeSeconds == 0), "field brush interpolates and deduplicates");
+                    UndoStroke();
+                    Gesture(timeline, Lane(.2, 9), Lane(.6, 9));
+                    Assert(notes() is [{ Kind: SimaiNoteKind.Touch, TimeSeconds: .6m }], "Touch drag adjusts time");
+                    UndoStroke();
+                    Gesture(timeline, Lane(.6, 9), Lane(.2, 9), KeyModifiers.Shift);
+                    Assert(notes().Count == 5 && notes().All(n => n.Kind == SimaiNoteKind.Touch), "reverse Touch brush");
+                    UndoStroke();
+                    Send(Key.H);
+                    Gesture(timeline, Lane(.2, 2), Lane(.5, 4), KeyModifiers.Alt, capture: "hold-head");
+                    Assert(notes().Count == 0, "Hold head is pending");
+                    Gesture(timeline, Lane(1.3, 4), Lane(1.3, 4));
+                    Assert(notes() is [{ Token: "4hx[4:2]", TimeSeconds: .5m }], "Hold head follows key and beat");
+                    UndoStroke();
+                    Send(Key.R);
+                    Gesture(timeline, Lane(.3, 10), Lane(.7, 10), capture: "touchhold-head");
+                    Gesture(timeline, Lane(1.5, 10), Lane(1.5, 10));
+                    Assert(notes() is [{ Kind: SimaiNoteKind.TouchHold, TimeSeconds: .7m, EndSeconds: 1.5m }], "TouchHold head follows beat");
+                    UndoStroke();
+                    Gesture(field, Pad(4), touchCenter);
+                    Gesture(field, touchCenter, touchCenter);
+                    Assert(notes().Single().Token.StartsWith("Ch"), "TouchHold head follows zone");
+                    UndoStroke();
+                    Send(Key.H);
+                    Gesture(field, Pad(2), Pad(7));
+                    Gesture(field, Pad(7), Pad(7));
+                    Assert(notes().Single().Token.StartsWith("7h"), "Hold head follows key");
+                    UndoStroke();
+                    Gesture(field, Pad(3), Pad(1));
+                    Gesture(field, Pad(1), Pad(1), right: true);
+                    Assert(notes().Count == 0 && Get<object?>("_hold") == null, "right click cancels");
+                    Console.WriteLine("Touch brushes, right-click, drag previews and two-phase holds OK");
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 Assert(w.ExtendClientAreaToDecorationsHint && w.IsExtendedIntoWindowDecorations, "custom window caption");
                 Assert(w.FindControl<Button>("ImportAudio") == null && w.FindControl<Button>("Save") == null, "file commands live in menu");
                 void CheckTransport()
@@ -1536,7 +1595,7 @@ internal partial class Program
                 Send(Key.Z, KeyModifiers.Control);
                 Assert(editor.Document.Text == old, "brush undo");
                 Send(Key.H);
-                Gesture(timeline, new(X(1.75), Y(4)), new(X(2.55), Y(4)), KeyModifiers.Alt);
+                Gesture(timeline, new(X(1.55), Y(3)), new(X(1.75), Y(4)), KeyModifiers.Alt);
                 Assert(editor.Document.Text == old, "first release does not commit Hold");
                 await Task.Delay(100);
                 Snapshot("hold-preview", scale);

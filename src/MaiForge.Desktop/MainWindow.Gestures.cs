@@ -17,7 +17,8 @@ public sealed partial class MainWindow
     {
         public VideoClip? Video;
         public Point To = From;
-        public bool PaintTap = Mods.HasFlag(KeyModifiers.Shift);
+        public bool Paint = Mods.HasFlag(KeyModifiers.Shift);
+        public List<string> TouchZones { get; } = [];
         public int MarkerIndex = -1;
         public double MarkerStart;
         public bool MarkerMoved => Math.Abs(To.X - From.X) > 2;
@@ -48,7 +49,6 @@ public sealed partial class MainWindow
     private Gesture? _gesture;
     private readonly Cursor _audioCursor = new(StandardCursorType.SizeWestEast);
     private bool _overAudio;
-    private bool _paintTouch = true;
     private (int Key, Beat Beat, NoteFlags Flags)? _star;
     private SKPoint Local(Point p)
     {
@@ -76,24 +76,30 @@ public sealed partial class MainWindow
             }
             int active = _chain?.LastKey ?? _star?.Key ?? 0;
             var g = _gesture;
-            if (g is { OnField: true }) active = KeyAt(Local(g.To));
+            if (g is { OnField: true } && _tool is not (Tool.Touch or Tool.TouchHold)) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
-            if (g is { OnField: true } || _star.HasValue || _chain != null || _hold != null || _shapePreview != null)
+            var draft = CurrentHold();
+            if (g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
                 d.C.Scale(_display.FieldScale(w, h));
                 if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
-                if (_hold != null) DrawFieldHold(d, _hold);
-                else if (g is { Mode: Drag.Place, OnField: true } && _tool is Tool.Hold or Tool.TouchHold)
-                    DrawFieldHold(d, BeginHold(g, _tool));
+                if (draft != null) DrawFieldHold(d, draft);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
                 if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
-                else if (_chain == null && g is { OnField: true })
+                else if (g is { OnField: true, Mode: Drag.Place } && _tool == Tool.Touch)
+                {
+                    foreach (var zone in TouchTargets(g))
+                        Playfield.TouchIcon(d, _art, Zone(zone), false, false, 1, .65f);
+                }
+                else if (g is { OnField: true, Mode: Drag.Move, Hit.Note.Kind: SimaiNoteKind.Touch or SimaiNoteKind.TouchHold })
+                    Playfield.TouchIcon(d, _art, Zone(ZoneAt(Local(g.To))), g.Hit.Value.Note.Kind == SimaiNoteKind.TouchHold, false, 1, .65f);
+                else if (_chain == null && g is { OnField: true } && !(g.Mode == Drag.Place && _tool is Tool.Hold or Tool.TouchHold))
                 {
                     var to = Local(g.To);
                     bool touch = _tool is Tool.Touch or Tool.TouchHold || g.Hit is { Note.Kind: SimaiNoteKind.Touch or SimaiNoteKind.TouchHold };
@@ -143,8 +149,7 @@ public sealed partial class MainWindow
                     }
                     return;
                 }
-                g.To = e.GetPosition(surface);
-                if (g.Mode == Drag.Place) g.PaintTap = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+                TrackGesture(g, e.GetPosition(surface), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
                 if (_pressDelay != null && double.Hypot(g.To.X - g.From.X, g.To.Y - g.From.Y) > 5) StopPressDelay();
                 if (g.Mode == Drag.Draw)
                 {
@@ -171,7 +176,7 @@ public sealed partial class MainWindow
                         : Fmt($"拍位 {SnapAt(Time(g.To.X))}    轨道 {Row(g.To.Y)}");
                     if (_pressDelay == null)
                         Info(g.Mode == Drag.Place && PlacementTool(field, g.From.Y) is Tool.Hold or Tool.TouchHold
-                            ? Tr("预览长条   ·   松手后再单击确定尾端   ·   Esc 取消") : Fmt($"{target}     ·     松手提交     Esc 取消"));
+                            ? Tr("拖动调整起点   ·   松手后移动预览，再单击定尾   ·   Esc 取消") : Fmt($"{target}     ·     松手提交     Esc 取消"));
                 }
                 Redraw();
             };
@@ -180,7 +185,7 @@ public sealed partial class MainWindow
                 if (_gesture is not { } g || g.OnField != field) return;
                 // Commit exactly the brush preview shown on the last movement, even if
                 // Shift is released immediately before the mouse button.
-                g.To = e.GetPosition(surface);
+                TrackGesture(g, e.GetPosition(surface), g.Paint);
                 StopPressDelay();
                 _gesture = null;
                 e.Pointer.Capture(null);
@@ -349,7 +354,7 @@ public sealed partial class MainWindow
         }
         if (field && Record.IsChecked == true && _transport.Running)
         {
-            if (Local(p).Length <= 570)
+            if (left && Local(p).Length <= 570)
                 CaptureKey(_tool == Tool.Touch ? ZoneAt(Local(p)) : KeyAt(Local(p)).ToString(), e.KeyModifiers);
             return;
         }
@@ -426,9 +431,10 @@ public sealed partial class MainWindow
             if (field && Local(p).Length > 578) return;
             if (_transport.Running) PauseAndUpdate(false);
             BeforeEdit();
-            hit = _chain == null ? Pick(p, field) : null;
+            hit = _chain != null ? null : field && right && _tool is Tool.Touch or Tool.TouchHold
+                ? PickTouch(p) : Pick(p, field);
             if (right && _star != null) { CancelGesture(); return; }
-            if (_tool == Tool.Erase || right && !(field && _tool is Tool.Touch or Tool.TouchHold)) mode = Drag.Delete;
+            if (_tool == Tool.Erase || right) mode = Drag.Delete;
             else if (_tool != Tool.Select)
             {
                 var tool = PlacementTool(field, p.Y);
@@ -442,7 +448,8 @@ public sealed partial class MainWindow
                         SelectNotes([target.Note]);
                         mode = Drag.Stretch;
                     }
-                    else if (!SameKind(tool, target.Note) && _selected.Contains(target.Note.Id))
+                    else if (!SameKind(tool, target.Note) && _selected.Contains(target.Note.Id) &&
+                        !(tool == Tool.Touch && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
                         mode = target.Tail ? Drag.Stretch : Drag.Move;
                 }
             }
@@ -466,6 +473,7 @@ public sealed partial class MainWindow
         {
             TempoTarget = tempoTarget, MarkerIndex = marker, MarkerStart = marker < 0 ? 0 : _marks[marker], PixelsPerSecond = _pps
         };
+        TrackGesture(_gesture, p, _gesture.Paint);
         e.Pointer.Capture(surface);
         ArmPressDelay(_gesture);
         Redraw();
@@ -565,6 +573,11 @@ public sealed partial class MainWindow
                         tool == Tool.Touch ? Notation.Zone(headNote) : _zone, g.Flags, _endKey, stagger: headNote.Stagger);
                     return;
                 }
+                if (g.OnField && tool == Tool.Touch)
+                {
+                    PlaceFieldTouches(g, start);
+                    return;
+                }
                 if (g.OnField && tool == Tool.Tap)
                 {
                     Place(tool, start, end, _zone, g.Flags, _endKey);
@@ -572,7 +585,7 @@ public sealed partial class MainWindow
                 }
                 if (!g.OnField && tool is Tool.Tap or Tool.Touch)
                 {
-                    var placements = TapTargets(g, tool).ToArray();
+                    var placements = TapTargets(g).ToArray();
                     if (placements.Length == 0) throw new ArgumentException(Tr("笔刷范围过长，请缩小选区。"));
                     if (placements.Length == 1)
                     {
@@ -610,7 +623,7 @@ public sealed partial class MainWindow
                     var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - _wait;
                     if (diff > 0) length = Math.Round(diff, 6);
                 }
-                Place(tool, start, first, g.OnField ? ZoneAt(Local(a)) : _zone, g.Flags, end, length, g.Right);
+                Place(tool, start, first, _zone, g.Flags, end, length);
                 return;
             case Drag.Move when note != null:
                 if (!drag) { Seek((double)note.TimeSeconds); return; }

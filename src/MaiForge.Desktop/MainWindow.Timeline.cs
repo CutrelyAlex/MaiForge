@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<string, SimaiNote[]> _touchGroups = [];
     private int Rows => _rows.Count;
     private static readonly string[] LaneNames = ["原曲", "1","2","3","4","5","6","7","8","Touch","TouchHold",
-        "Tap", "Hold", "星星", "Touch", "TouchHold"];
+        "Tap", "Hold", "Slide", "Touch", "TouchHold"];
 
     private void ArrangeLanes()
     {
@@ -264,12 +264,7 @@ public sealed partial class MainWindow
             if (n.HoldLength != null)
             {
                 if (n.Kind == SimaiNoteKind.TouchHold)
-                {
-                    float weight = Math.Clamp(r, 2.5f, 7);
-                    uint bar = selected ? 0x8FF6E5u : Playfield.Mint;
-                    if (end > x + r) d.Line(new(x + r, y), new(end, y), bar, weight);
-                    d.Line(new(end, y - weight * .86f), new(end, y + weight * .86f), bar, 2.5f);
-                }
+                    DrawTouchHoldBar(d, x, end, y, r, false);
                 else Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
                 if (y >= Top && y < height) _holdBodies.Add(new(new(n, x, y, false), end));
                 _hits.Add(new(n, end, y, true));
@@ -277,21 +272,13 @@ public sealed partial class MainWindow
             if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);
             var center = new SKPoint(x, y);
             if (selected) d.Ring(center, r + 4, 0xC0F6FF, 1.4f);
-            if (n.HoldLength == null || Notation.Key(n) == 0)
+            if (n.HoldLength == null)
             {
                 bool star = v.Routes.Count > 0 && !n.Token.Contains('@') || v.Flags.HasFlag(NoteFlags.Star);
                 string kind = star ? n.Branches.Count > 1 ? "star_double" : "star" : "tap";
                 if (v.Flags.HasFlag(NoteFlags.Headless)) d.Label("×", center, font, col);
                 else if (Notation.Key(n) == 0)
-                {
-                    for (int j = 0; j < 4; j++)
-                    {
-                        string touch = n.HoldLength == null ? v.Each ? "touch_each" : "touch" : "touchhold_" + j;
-                        float angle = j * 90 + (n.HoldLength == null ? 0 : 45);
-                        if (!Playfield.Sprite(d, _art, touch, center + FieldGeometry.Polar(angle - 90, r * .7), r * .012f, 180 + angle))
-                            d.Line(center + FieldGeometry.Polar(45 + j * 90, r), center + FieldGeometry.Polar(45 + j * 90, r * .5), col, 2.9f);
-                    }
-                }
+                    Playfield.TouchIcon(d, _art, center, false, v.Each, r * .012f, gap: r * .43f);
                 else
                 {
                     if (!Playfield.Sprite(d, _art, kind + Playfield.Variant(v), center, r / 44))
@@ -317,8 +304,20 @@ public sealed partial class MainWindow
             int row = Types ? _rows.IndexOf(touch ? 14 : 11) + 1 : touch ? 9 : take.Token[0] - '0';
             d.Ring(new(X(At(take.Beat)), Y(row)), radius, 0xF97665, 3);
         }
-        if (_gesture is { Mode: Drag.Place, OnField: false } tap && PlacementTool(false, tap.From.Y) == Tool.Tap)
+        if (_gesture is { Mode: Drag.Place, OnField: false } tap && PlacementTool(false, tap.From.Y) is Tool.Tap or Tool.Touch)
             DrawTapPreview(d, tap, radius);
+        if (_gesture is { Mode: Drag.Move, OnField: false, Hit: { Note: var note, Y: var rowY } } move &&
+            note.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold)
+        {
+            var beat = note.SlotBeat + (SnapAt(move.ToTime(move.To.X)) - SnapAt(move.ToTime(move.From.X)));
+            if (beat.CompareTo(default) >= 0)
+            {
+                float x = X(At(beat));
+                if (note.HoldLength is { } hold)
+                    DrawTouchHoldBar(d, x, X(At(beat) + (double)hold.Seconds), rowY, radius, true);
+                else Playfield.TouchIcon(d, _art, new(x, rowY), false, false, radius * .012f, .62f);
+            }
+        }
         DrawHoldDraft(d, radius);
         c.Restore();
         float firstVisible = Top;
@@ -363,7 +362,10 @@ public sealed partial class MainWindow
                 float x = X(At(SnapAt(Time(g.To.X))));
                 d.Line(new(x, 0), new(x, height), 0xBDEEFF, 1);
                 int row = Row(g.To.Y);
-                if (row > 0 && row <= Rows && Y(row) >= Top && (g.Mode != Drag.Place || PlacementTool(false, g.From.Y) != Tool.Tap))
+                if (row > 0 && row <= Rows && Y(row) >= Top &&
+                    !(g.Mode == Drag.Place && PlacementTool(false, g.From.Y) is Tool.Tap or Tool.Touch or Tool.Hold or Tool.TouchHold) &&
+                    !(g.Mode == Drag.Stretch && g.Hit?.Note.HoldLength != null) &&
+                    !(g.Mode == Drag.Move && g.Hit?.Note.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold))
                     d.Ring(new(x, Y(row)), radius + 2, Playfield.Ice, 2);
             }
         }

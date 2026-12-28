@@ -112,7 +112,7 @@ public sealed partial class MainWindow
         int first = n == null ? _key : Notation.Key(n);
         int last = n != null && slide ? n.Branches[0].Segments[^1].Path[^1] - '0' : _endKey;
         string shape = n != null && slide ? Notation.PathParts().Match(n.Token).Groups[1].Value : _tool == Tool.Wifi ? "w" : _shape;
-        string Caption() => n == null ? Tr("放置  ") + _names[(int)_tool] : $"{(n.Kind == SimaiNoteKind.Slide ? Tr("星星") : n.Kind.ToString())}     ·     {Clock((double)n.TimeSeconds)}";
+        string Caption() => n == null ? Tr("放置  ") + _names[(int)_tool] : $"{n.Kind}     ·     {Clock((double)n.TimeSeconds)}";
         var caption = Label(Caption(), 15, Palette.Text);
         caption.FontWeight = FontWeight.SemiBold;
         Add(n == null ? caption : Pair(ToolIcons.Create(NoteTool(n.Kind)), caption, "24,*"), Rule());
@@ -224,12 +224,7 @@ public sealed partial class MainWindow
         {
             var advance = new CheckBox { Content = Tr("放置后前进一格"), IsChecked = _advance };
             if (_tool == Tool.Tap) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Tap。"), 12));
-            if (_tool == Tool.Touch)
-            {
-                var brush = new CheckBox { Content = Tr("拖动连续放置 Touch"), IsChecked = _paintTouch };
-                brush.IsCheckedChanged += (_, _) => _paintTouch = brush.IsChecked == true;
-                Add(brush);
-            }
+            if (_tool == Tool.Touch) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Touch。"), 12));
             advance.IsCheckedChanged += (_, _) => _advance = advance.IsChecked == true;
             Add(advance, Btn(Tr("在播放头放置"), () =>
             {
