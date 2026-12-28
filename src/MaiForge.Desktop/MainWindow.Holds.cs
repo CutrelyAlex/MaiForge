@@ -99,13 +99,15 @@ public sealed partial class MainWindow
 
     private void DrawTouchHoldBar(Ink ink, float x, float end, float y, float radius, bool preview)
     {
-        float h = Math.Clamp(radius * .5f, 1.5f, 7);
+        float stripe = Math.Clamp(MathF.Round(radius * .3f), 1, 4);
         float start = x + radius * .44f;
         if (end > start)
         {
             uint alpha = preview ? 0xA0000000u : 0xFF000000u;
-            ink.Box(start, y - h, end - start, h, alpha | 0xF0490A);
-            ink.Box(start, y, end - start, h, alpha | 0xFFF30A);
+            ReadOnlySpan<uint> colors = [0xF0490A, 0xFFF30A, 0x1CAA6A, 0x0F92F5];
+            float top = MathF.Round(y - stripe * 2);
+            for (int i = 0; i < colors.Length; i++)
+                ink.Box(start, top + stripe * i, end - start, stripe, alpha | colors[i]);
         }
         Playfield.TouchIcon(ink, _art, new(x, y), true, false, radius * .016f, preview ? .68f : 1);
     }
