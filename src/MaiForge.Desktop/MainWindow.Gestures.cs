@@ -11,7 +11,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { AlphaEvent, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
+    private enum Drag { Clip, AlphaEvent, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
@@ -533,6 +533,9 @@ public sealed partial class MainWindow
         var note = g.Hit?.Note;
         switch (g.Mode)
         {
+            case Drag.Clip:
+                if (drag && _clipSelection != null) CommitClip(_clipSelection, DragClip(_clipSelection, g));
+                return;
             case Drag.AlphaEvent:
                 if (drag && _alphaSelection != null)
                     UpdateAlphaEvent(_alphaSelection, _alphaSelection.Value, finish);

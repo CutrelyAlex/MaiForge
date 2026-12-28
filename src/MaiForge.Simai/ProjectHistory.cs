@@ -19,7 +19,7 @@ internal static class ProjectHistory
         return root;
     }
 
-    public static async Task<string> CaptureAsync(string project, byte[] chart, byte[]? metadata, CancellationToken token)
+    public static async Task<string> CaptureAsync(string project, byte[] chart, byte[]? metadata, CancellationToken token, byte[]? timeline = null)
     {
         var root = HistoryRoot(project);
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
@@ -30,6 +30,8 @@ internal static class ProjectHistory
         {
             // The last saved chart may itself need repair. Preserve the exact bytes, including its BOM.
             await VerifiedFile.WriteAsync(Path.Combine(staging, "maidata.txt"), chart, null, token).ConfigureAwait(false);
+            if (timeline != null)
+                await VerifiedFile.WriteAsync(Path.Combine(staging, AlphaAssets.Timeline), timeline, null, token).ConfigureAwait(false);
             if (metadata != null)
                 await VerifiedFile.WriteAsync(Path.Combine(staging, ".maiforge", "project.json"), metadata, null, token)
                     .ConfigureAwait(false);
@@ -59,7 +61,7 @@ internal static class ProjectHistory
         foreach (var item in directory.EnumerateFileSystemInfos())
         {
             if (item.Attributes.HasFlag(FileAttributes.ReparsePoint)) return;
-            if (item is FileInfo { Name: "maidata.txt" }) continue;
+            if (item is FileInfo { Name: "maidata.txt" or AlphaAssets.Timeline }) continue;
             if (item is not DirectoryInfo { Name: ".maiforge" } state ||
                 state.EnumerateFileSystemInfos().Any(f => f is not FileInfo { Name: "project.json" } ||
                     f.Attributes.HasFlag(FileAttributes.ReparsePoint))) return;
@@ -70,6 +72,7 @@ internal static class ProjectHistory
             File.Delete(Path.Combine(folder, "project.json"));
             Directory.Delete(folder);
         }
+        File.Delete(Path.Combine(directory.FullName, AlphaAssets.Timeline));
         File.Delete(Path.Combine(directory.FullName, "maidata.txt"));
         directory.Delete();
     }

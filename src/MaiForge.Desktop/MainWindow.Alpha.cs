@@ -54,6 +54,13 @@ public sealed partial class MainWindow
                 Label(target ? Tr("支持扩展指令和叠加流。仅当全部难度符合标准 Simai 时可转回。")
                     : Tr("全部难度均可用标准 Simai 解析，转换将保留原文。"))],
             Tr("转换"), Tr("取消")) != 1) return;
+        if (!target && _editor.SheetDirty)
+        {
+            var message = LocalizedAlpha("切换前需保存媒体剪辑。标准 Simai 工程将保留文件，但不播放这些剪辑。",
+                "Save the media edits first. Standard Simai keeps the files but skips these clips.",
+                "先にメディアの編集を保存してください。標準 Simai ではファイルを保持し、クリップを再生しません。");
+            if (await Dialog(title, [Label(message)], Tr("保存"), Tr("取消")) != 1 || !await SaveProject(false)) return;
+        }
         if (!_editor.ConvertMode(target)) return;
         _draftRedo = null;
         Reload();
@@ -75,7 +82,7 @@ public sealed partial class MainWindow
     private Dictionary<string, ExportFile> AlphaFiles()
     {
         var root = _session?.RootDirectory ?? _archiveRoot ?? Path.GetDirectoryName(_openedSource);
-        var files = AlphaAssets.Collect(Doc, root);
+        var files = AlphaAssets.Collect(Doc, root, CurrentSheet);
         foreach (var (stem, source) in new[] { ("track", AudioPath), ("bg", _background), ("pv", VideoPath) })
         {
             if (source == null) continue;

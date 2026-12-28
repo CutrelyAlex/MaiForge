@@ -267,13 +267,21 @@ public sealed partial class MainWindow
     }
     private void DeleteNotes()
     {
-        if (_alphaSelection is { } item) UpdateAlphaEvent(item, null);
+        if (_clipSelection != null) CommitClip(_clipSelection, null);
+        else if (_alphaSelection is { } item) UpdateAlphaEvent(item, null);
         else if (_videoSelection != null) DeleteVideo();
         else Change(RequireNotes(), [], Tr("删除选区"));
     }
     private void Copy(bool cut)
     {
         _alphaCopy = null;
+        _clipCopy = _clipSelection;
+        if (_clipCopy != null)
+        {
+            if (cut) DeleteNotes();
+            Info(Tr("复制") + "   ·   " + Path.GetFileName(_clipCopy.SourcePath));
+            return;
+        }
         if (_alphaSelection is { } item && !item.Name.StartsWith('@'))
         {
             _alphaCopy = Doc.Text[item.Span.Start..item.Span.End];
@@ -297,6 +305,11 @@ public sealed partial class MainWindow
     }
     private void Paste()
     {
+        if (_clipCopy != null && Doc.MajdataAlpha)
+        {
+            CommitClip(null, _clipCopy with { TimelineStart = Math.Max(0, At(CursorBeat)) });
+            return;
+        }
         if (_alphaCopy != null && Doc.MajdataAlpha) { InsertAlphaCommand(_alphaCopy); return; }
         if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));

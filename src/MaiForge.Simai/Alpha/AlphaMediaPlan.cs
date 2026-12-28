@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // From MajdataEdit MediaTimelineProject, MajdataPlayAlpha AlphaMediaTimeline
 // and MajdataViewAlpha MediaTimelineController. All times are chart seconds.
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using MaiForge.Core;
 using static MaiForge.Core.Messages;
@@ -10,6 +9,7 @@ namespace MaiForge.Simai.Alpha;
 
 public sealed record AlphaMediaClip
 {
+    [JsonIgnore] public int Index { get; init; } = -1;
     public int Track { get; init; }
     public int TrackIndex { get; init; }
     public string SourcePath { get; init; } = "";
@@ -49,8 +49,6 @@ public sealed record AlphaMediaClip
 
 public sealed class AlphaMediaPlan
 {
-    private sealed record Project(AlphaMediaClip?[]? Clips);
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     public AlphaMediaClip[] Clips { get; }
     public double End { get; }
     public bool HasAudio { get; }
@@ -65,24 +63,11 @@ public sealed class AlphaMediaPlan
         HasVideo = clips.Any(c => c.Track == 0);
     }
 
-    public static AlphaMediaPlan Read(SimaiDifficulty chart, string? root)
+    public static AlphaMediaPlan Read(SimaiDifficulty chart, string? root, AlphaMediaSheet? sheet = null)
     {
         if (!chart.MajdataAlpha) return Empty;
-        List<AlphaMediaClip> clips = [];
-        if (root != null && File.Exists(AlphaAssets.LocalPath(root, AlphaAssets.Timeline)))
-        {
-            var file = AlphaAssets.LocalPath(root, AlphaAssets.Timeline);
-            if (new FileInfo(file).Length > 8 * 1024 * 1024) throw new InvalidDataException(Tr("压缩包内容超出工程读取上限。"));
-            foreach (var item in JsonSerializer.Deserialize<Project>(File.ReadAllBytes(file), Json)?.Clips ?? [])
-            {
-                if (item == null || item.Track is not (0 or 1)) continue;
-                var clip = item.Normalize();
-                if (!AlphaAssets.Supported(clip.SourcePath) || clip.End > int.MaxValue / 1000d || clip.SourceDuration > int.MaxValue / 1000d)
-                    throw new InvalidDataException(Tr("工程的素材路径或类型无效。") + " " + clip.SourcePath);
-                AlphaAssets.LocalPath(root, clip.SourcePath);
-                clips.Add(clip);
-            }
-        }
+        sheet ??= AlphaMediaSheet.Load(root);
+        List<AlphaMediaClip> clips = [..sheet.Clips];
         foreach (string name in new[] { "AUDIO", "PVOVERLAY" })
         {
             int previous = -1, outgoing = -1, lane = 2;

@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         TextLane => LocalizedAlpha("字幕", "Text", "字幕"),
         FilterLane => LocalizedAlpha("滤镜", "Effects", "エフェクト"),
         NoiseLane => LocalizedAlpha("噪域", "Noise", "ノイズ"),
+        >= FirstClipLane and <= LastClipLane => ClipName(lane),
         _ => LocalizedAlpha("媒体", "Media", "メディア")
     };
     private static int AlphaLane(string name) => name switch
@@ -54,6 +55,7 @@ public sealed partial class MainWindow
         _alphaStart = null;
         if (!Chart.MajdataAlpha)
         {
+            _clipSelection = _clipCopy = null;
             _alphaStream = 0;
             _alphaTool = _alphaCopy = null;
             return;
@@ -62,6 +64,8 @@ public sealed partial class MainWindow
         _rows.Add(PerformanceLane);
         foreach (var note in Chart.Notes.Where(PerformanceNote)) _assigned[note.Id] = _rows.Count;
         for (int lane = EventLane; lane <= MediaLane; lane++) _rows.Add(lane);
+        if (_editor.Sheet is { } sheet)
+            foreach (var lane in sheet.Clips.Select(ClipLane).Distinct().Order()) _rows.Add(lane);
         foreach (var group in Chart.Events.GroupBy(e => AlphaLane(e.Name)))
             _alphaEvents[group.Key] = group.OrderBy(e => e.Seconds).ToArray();
     }
@@ -80,6 +84,7 @@ public sealed partial class MainWindow
 
     private void DrawAlphaLanes(Ink d, float width, float height)
     {
+        DrawClips(d, width, height);
         foreach (var (lane, items) in _alphaEvents)
         {
             if (_hidden.Contains(lane)) continue;
@@ -140,9 +145,10 @@ public sealed partial class MainWindow
     private bool PressAlphaLane(Point p, PointerPressedEventArgs e, bool right)
     {
         int row = Row(p.Y);
-        if (p.Y < Top || row < 1 || row > Rows || _rows[row - 1] is not (>= EventLane and <= MediaLane) ||
+        if (p.Y < Top || row < 1 || row > Rows || _rows[row - 1] is not (>= EventLane and <= LastClipLane) ||
             p.X < Gutter && p.X > 73) return false;
         int lane = _rows[row - 1];
+        if (lane >= FirstClipLane) return PressClipLane(lane, p, e, right);
         if (_locked.Contains(lane) || _hidden.Contains(lane)) return true;
         BeforeEdit();
         if (p.X >= Gutter && _alphaEvents.TryGetValue(lane, out var items))
@@ -233,6 +239,17 @@ public sealed partial class MainWindow
                 list.Add(button);
             }
             if (lane == EventLane) AddCommand(Tr("叠加流"), "@*{8},*@", 0);
+            if (lane == MediaLane)
+            {
+                for (int id = FirstClipLane; id <= LastClipLane; ++id)
+                {
+                    int target = id;
+                    var clip = new MenuItem { Header = "＋ " + ClipName(id), IsEnabled = !_locked.Contains(id) };
+                    clip.Click += (_, _) => Run(() => AddClip(target, At(at)));
+                    list.Add(clip);
+                }
+                list.Add(new Separator());
+            }
             if (lane == NoiseLane) AddCommand(AlphaLaneName(lane), "XC[4:1]");
             foreach (var desc in AlphaCommandGrammar.Commands.Where(c => AlphaLane(c.name) == lane))
             {

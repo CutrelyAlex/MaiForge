@@ -87,6 +87,7 @@ public sealed partial class MainWindow : Window
     private void SyncSelection(bool clear = false)
     {
         _videoSelection = null;
+        _clipSelection = null;
         _alphaSelection = null;
         _selected.Clear();
         if (!clear) _selected.UnionWith(_editor.Selected);

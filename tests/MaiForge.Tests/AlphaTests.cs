@@ -14,6 +14,80 @@ public sealed class AlphaTests
         SimaiDocument.FromBytes(Encoding.UTF8.GetBytes("&inote_5=(120){4}" + body + ",E"));
 
     [Fact]
+    public async Task EditingMediaKeepsExtensionKeysDraftsAndHistoryAndChecksForExternalWrites()
+    {
+        var dir = Directory.CreateTempSubdirectory("MaiForge-TestSheet-");
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            const string text = "&inote_5=(120){4}1m,2,E";
+            const string json = """{"Version":2,"Future":123,"Clips":[{"Id":"stay","Name":"test","Track":1,"SourcePath":"loop.wav","duration":3.5,"FutureKey":42}]}""";
+            var file = Path.Combine(dir.FullName, AlphaAssets.Timeline);
+            File.WriteAllText(Path.Combine(dir.FullName, "maidata.txt"), text);
+            File.WriteAllText(file, json);
+            Task<MaiForgeProjectSession> Open() => MaiForgeProjectSession.OpenAsync(dir.FullName, token:token);
+            var session = await Open();
+            var editor = session.Editor;
+            var clip = Assert.Single(editor.LoadSheet(dir.FullName).Clips);
+            Assert.True(editor.EditClip(clip, clip with { TimelineStart = 2, Volume = .5, Duration = 2.75 }, "move"));
+            Assert.True(session.IsDirty);
+            Assert.Throws<InvalidOperationException>(() => editor.ConvertMode(false));
+            Assert.True(editor.Undo());
+            Assert.False(session.IsDirty);
+            Assert.True(editor.Redo());
+            Assert.True(editor.MoveTap(editor.Document.Difficulties.Single().Notes[1].Id, 3));
+            Assert.True(editor.Undo());
+            Assert.Equal(text, editor.Document.Text);
+            await session.SaveDraftAsync(token);
+            Assert.Equal(json, File.ReadAllText(file));
+            var recovered = await Open();
+            recovered.RestoreDraft();
+            var current = Assert.Single(recovered.Editor.LoadSheet(dir.FullName).Clips);
+            Assert.Equal(.5, current.Volume);
+            Assert.Equal(2, current.TimelineStart);
+            Assert.Equal(2.75, current.Duration);
+            await recovered.AutoSaveAsync(2, token);
+            Assert.False(recovered.IsDirty);
+            var history = Assert.Single(Directory.GetDirectories(Path.Combine(dir.FullName, "auto-saves")));
+            Assert.Equal(json, File.ReadAllText(Path.Combine(history, AlphaAssets.Timeline)));
+            var result = File.ReadAllText(file);
+            Assert.Contains("FutureKey", result);
+            Assert.Contains("stay", result);
+            Assert.Contains("123", result);
+            Assert.Equal(text, File.ReadAllText(Path.Combine(dir.FullName,"maidata.txt")));
+            var reopened = await Open();
+            var saved = Assert.Single(reopened.Editor.LoadSheet(dir.FullName).Clips);
+            Assert.Equal(2.75, saved.Duration);
+            Assert.True(reopened.Editor.EditClip(saved, null, "delete"));
+            File.WriteAllText(file, json);
+            await Assert.ThrowsAsync<IOException>(() => reopened.SaveAsync(token));
+            Assert.Equal(json, File.ReadAllText(file));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task ExplicitStandardModeDoesNotAutoEnableAlphaWhenTextChangesOnDisk()
+    {
+        var dir = Directory.CreateTempSubdirectory("MaiForge-TestStandard-");
+        try
+        {
+            string chart = Path.Combine(dir.FullName, "maidata.txt");
+            File.WriteAllText(chart, "&inote_5=(120)1,E");
+            var token = TestContext.Current.CancellationToken;
+            var session = await MaiForgeProjectSession.OpenAsync(dir.FullName, token:token);
+            await session.SaveAsync(token);
+            File.WriteAllText(chart, "&inote_5=(120)<COLOR*00FFFF>1,E");
+            File.WriteAllText(Path.Combine(dir.FullName, AlphaAssets.Timeline), "broken");
+            var reopened = await MaiForgeProjectSession.OpenAsync(dir.FullName, token:token, allowRepair:true);
+            Assert.False(reopened.Editor.Document.MajdataAlpha);
+            Assert.Single(reopened.TextDrafts);
+            Assert.Same(AlphaMediaSheet.Empty, reopened.Editor.LoadSheet(dir.FullName));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void MediaClipsAreIndependentOfOverlayCuesAndStandardSimaiIgnoresThem()
     {
         var temp = Directory.CreateTempSubdirectory("MaiForge-MediaPlan-");

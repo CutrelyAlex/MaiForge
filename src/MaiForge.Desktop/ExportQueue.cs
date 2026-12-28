@@ -90,10 +90,10 @@ internal sealed record ExportVideo(VideoTrack Track, ExportFile[] Files)
 
 internal sealed record ExportAlpha(AlphaMediaPlan Plan, ExportFile[] Files, MediaFeature Needs)
 {
-    public static ExportAlpha? Capture(SimaiDifficulty chart, string? root, ExportOptions options)
+    public static ExportAlpha? Capture(SimaiDifficulty chart, string? root, ExportOptions options, AlphaMediaSheet? sheet = null)
     {
         if (!chart.MajdataAlpha || options.Chart || options.Edit != null) return null;
-        var plan = AlphaMediaPlan.Read(chart, root);
+        var plan = AlphaMediaPlan.Read(chart, root, sheet);
         var needs = MediaFeature.None;
         bool sound = !options.Still && options.Kind != ExportKind.Gif;
         if (plan.HasAudio && sound)
@@ -110,7 +110,8 @@ internal sealed record ExportAlpha(AlphaMediaPlan Plan, ExportFile[] Files, Medi
 
 internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
     AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive,
-    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null, string? AlphaDirectory = null, ExportAlpha? Inputs = null) : IDisposable
+    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null, string? AlphaDirectory = null, ExportAlpha? Inputs = null,
+    AlphaMediaSheet? PackageSheet = null) : IDisposable
 {
     public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
 }
@@ -149,6 +150,7 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
         if (source.Composition != null) names.Add("pv.mp4");
         else if (source.Video != null) names.Add("pv" + Path.GetExtension(source.Video.Path).ToLowerInvariant());
         if (source.ExtraFiles != null) names.AddRange(source.ExtraFiles.Keys);
+        if (source.PackageSheet != null) names.Add(AlphaAssets.Timeline);
         return names.Select(name => AlphaAssets.LocalPath(folder, name)).ToArray();
     }
 

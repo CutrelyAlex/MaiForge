@@ -63,6 +63,7 @@ public sealed partial class MainWindow
         _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
         _savedVideo = VideoTrack.Empty;
+        _clipSelection = _clipCopy = null;
         _videoSelection = _videoCopy = null;
         _videoCollapsed = _videoLocked = false;
         ClearThumbnails();
@@ -270,7 +271,8 @@ public sealed partial class MainWindow
             else if (action == 2) await session.DiscardDraftAsync();
             else return;
         }
-        var editor = session?.Editor ?? SimaiDocumentEditor.OpenForEditing(await File.ReadAllBytesAsync(file));
+        var editor = session?.Editor ?? SimaiDocumentEditor.OpenForEditing(await File.ReadAllBytesAsync(file),
+            majdataAlpha: detached && File.Exists(Path.Combine(root, AlphaAssets.Timeline)) ? true : null);
         string? broken = editor.Document.Difficulties.FirstOrDefault(d => editor.TextDrafts.ContainsKey(d.Id))?.Id;
         if (broken != null)
         {
@@ -314,7 +316,7 @@ public sealed partial class MainWindow
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
         ResetSong(editor, session, Path.GetFileName(file), decoded, background);
         _openedSource = file;
-        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); }
+        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); ArrangeLanes(); }
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
@@ -445,7 +447,11 @@ public sealed partial class MainWindow
                 next.SelectDifficulty(_id);
                 await StageVideos(next, audio, bg, names);
                 if (Doc.MajdataAlpha)
+                {
                     await CopyExtras(AlphaFiles(), staging, default);
+                    if (CurrentSheet is { } sheet)
+                        await File.WriteAllBytesAsync(Path.Combine(staging, AlphaAssets.Timeline), sheet.Encode());
+                }
                 next.SetMeter(_meter);
                 next.SetTimeline(_marks, _loopA, _loopB);
                 await next.SaveAsync();
@@ -490,7 +496,7 @@ public sealed partial class MainWindow
         // Keep extracted files while video history, clipboard or audio restore can still use them.
         if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null && _previousAudio == null) ReleaseArchive();
         _openedSource = _session.ChartPath;
-        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); }
+        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); ArrangeLanes(); }
         _source = "maidata.txt"; _mediaDirty = false;
         AnalyzeOn(CheckTiming.Save);
         RefreshHeader();

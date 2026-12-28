@@ -236,6 +236,7 @@ internal partial class Program
     {
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
+        if (args is ["--alpha-community", .. var inputs]) { CheckCommunity(inputs); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
         bool alphaUi = args is ["--alpha-ui"];
         SimaiDocument demo = null!;
@@ -367,6 +368,32 @@ internal partial class Program
                     Find<RangeBase>("LaneScroll").Value = Find<RangeBase>("LaneScroll").Maximum;
                     await Task.Delay(130);
                     Snapshot("alpha-event",scale);
+                    var project = Directory.CreateTempSubdirectory("MaiForge-Clips-");
+                    try
+                    {
+                        File.WriteAllText(Path.Combine(project.FullName,"maidata.txt"),sample);
+                        File.Copy(Output("alpha-note.png"),Path.Combine(project.FullName,"still.png"));
+                        File.WriteAllText(Path.Combine(project.FullName,AlphaAssets.Timeline),
+                            """{"Clips":[{"Track":0,"TrackIndex":1,"SourcePath":"still.png","IsStillImage":true,"Duration":3}]}""");
+                        var clipSession = await MaiForgeProjectSession.OpenAsync(project.FullName);
+                        Call("ResetSong", clipSession.Editor,clipSession,"Alpha clips",null,null);
+                        await Get<Task>("_alphaMediaReady");
+                        if (!rows.Contains(26)) throw new Exception("Missing V2");
+                        var clip = clipSession.Editor.Sheet!.Clips.Single();
+                        Call("SelectClip",clip);
+                        Call("CommitClip",clip,clip with { TimelineStart = .5, FadeIn = .3, Opacity = .7 });
+                        await Get<Task>("_alphaMediaReady");
+                        await Task.Delay(100);
+                        Snapshot("alpha-clip",scale);
+                        if (Get<Artwork>("_art").Media?.Plan.Clips.Single().TimelineStart != .5) throw new Exception("Media preview lost edit");
+                        Call("History",false);
+                        if (clipSession.Editor.Sheet.Clips.Single().TimelineStart != 0) throw new Exception("Media undo");
+                        Call("History",true);
+                        await Get<Task>("_alphaMediaReady");
+                        if (clipSession.Editor.Sheet.Clips.Single().TimelineStart != .5) throw new Exception("Media redo");
+                        await clipSession.SaveAsync();
+                    }
+                    finally { project.Delete(true); }
                     Call("ResetSong",new SimaiDocumentEditor(SimaiDocument.Parse(basic)),null,"Simai",null,null);
                     await Task.Delay(100);
                     CheckLanes(false);

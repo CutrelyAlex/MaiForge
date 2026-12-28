@@ -181,7 +181,8 @@ public sealed partial class MainWindow
             if (row > 0 && y + h / 2 <= Top) continue;
             if (y - h / 2 >= height) break;
             bool focus = row != 0 && (active.Any(n => Occupies(n, row)) ||
-                _alphaSelection is { } item && AlphaLane(item.Name) == lane);
+                _alphaSelection is { } item && AlphaLane(item.Name) == lane ||
+                _clipSelection is { } clip && ClipLane(clip) == lane);
             d.Box(0, y - h / 2, width, h, focus ? Palette.Rgb(Palette.Tint) : row % 2 == 0 ? Palette.Rgb(Palette.Input) : Palette.Rgb(Palette.Panel));
             d.Line(new(0, y - h / 2), new(width, y - h / 2), Palette.Rgb(Palette.Line), .8f);
             if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? Palette.Rgb(Palette.Tint) : Palette.Rgb(Palette.Raised), 3);

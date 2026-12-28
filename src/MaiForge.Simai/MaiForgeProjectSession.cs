@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Text.Json;
 using MaiForge.Core;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
@@ -9,7 +10,8 @@ namespace MaiForge.Simai;
 public sealed class MaiForgeProjectSession
 {
     private sealed record Draft(int SchemaVersion, byte[] Original, byte[] Chart, byte[]? PreviousSidecar,
-        MaiForgeProjectFile Project, Dictionary<string, string>? TextDrafts = null, string[]? RepairIds = null);
+        MaiForgeProjectFile Project, Dictionary<string, string>? TextDrafts = null, string[]? RepairIds = null,
+        byte[]? PreviousTimeline = null, byte[]? Timeline = null);
 
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly MaiForgeUserSettings _settings;
@@ -71,8 +73,9 @@ public sealed class MaiForgeProjectSession
         _draft = draft;
         _settings = settings;
         ProjectFile = _savedProject = project;
-        Editor = allowRepair ? SimaiDocumentEditor.OpenForEditing(bytes, settings.UndoLimit, project.MajdataAlpha)
-            : new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes, majdataAlpha: project.MajdataAlpha), settings.UndoLimit);
+        var mode = SavedMode(project, sidecar);
+        Editor = allowRepair ? SimaiDocumentEditor.OpenForEditing(bytes, settings.UndoLimit, mode)
+            : new SimaiDocumentEditor(SimaiDocument.FromBytes(bytes, majdataAlpha: mode), settings.UndoLimit);
         HasPendingRecovery = draft is not null;
     }
 
@@ -91,8 +94,17 @@ public sealed class MaiForgeProjectSession
     public static async Task<(SimaiDocument Document, MaiForgeProjectFile Project)> ReadForExportAsync(
         string directory, Action<string, SimaiParseException> onError, CancellationToken token = default)
     {
-        var (chart, project, _) = await ReadSavedAsync(Path.GetFullPath(directory), token).ConfigureAwait(false);
-        return (SimaiDocument.FromBytes(chart, onError, project.MajdataAlpha), project);
+        var (chart, project, sidecar) = await ReadSavedAsync(Path.GetFullPath(directory), token).ConfigureAwait(false);
+        return (SimaiDocument.FromBytes(chart, onError, SavedMode(project, sidecar)), project);
+    }
+
+    private static bool? SavedMode(MaiForgeProjectFile project, byte[]? sidecar)
+    {
+        // Only an unbound import or an older project without a mode may infer it from the text.
+        if (sidecar == null) return null;
+        using var data = JsonDocument.Parse(sidecar);
+        return data.RootElement.EnumerateObject().Any(p => p.Name.Equals("majdataAlpha", StringComparison.OrdinalIgnoreCase))
+            ? project.MajdataAlpha : null;
     }
 
     private static async Task<(byte[] Chart, MaiForgeProjectFile Project, byte[]? Sidecar)> ReadSavedAsync(string root, CancellationToken token)
@@ -119,6 +131,13 @@ public sealed class MaiForgeProjectSession
     {
         if (!_original.AsSpan().SequenceEqual(editor.Document.GetEncodedBytes()) || HasPendingRecovery)
             throw new InvalidOperationException(Tr("另存时谱面已发生变化。"));
+        if (editor.Document.MajdataAlpha && editor.Sheet != null)
+        {
+            var saved = AlphaMediaSheet.Load(RootDirectory);
+            if (!saved.Encode().AsSpan().SequenceEqual(editor.Sheet.Encode()))
+                throw new InvalidOperationException(Tr("另存时谱面已发生变化。"));
+            editor.MarkSheetSaved(editor.Sheet, saved.Original);
+        }
         Editor = editor;
         Editor.MarkSaved(editor.Document);
     }
@@ -138,6 +157,14 @@ public sealed class MaiForgeProjectSession
             throw new IOException(Tr("工程信息已变化，无法直接恢复。草稿已保留。"));
         var recovered = new SimaiDocumentEditor(SimaiDocument.FromBytes(draft.Chart, majdataAlpha: draft.Project.MajdataAlpha), _settings.UndoLimit);
         recovered.RestoreText(Editor, draft.TextDrafts, draft.RepairIds);
+        if (draft.Project.MajdataAlpha && draft.Timeline != null)
+        {
+            var saved = AlphaMediaSheet.Load(RootDirectory);
+            if (!saved.Original.AsSpan().SequenceEqual(draft.PreviousTimeline) &&
+                !saved.Original.AsSpan().SequenceEqual(draft.Timeline))
+                throw new IOException(Tr("工程信息已变化，无法直接恢复。草稿已保留。"));
+            recovered.RestoreSheet(saved, new AlphaMediaSheet(draft.Timeline));
+        }
         Editor = recovered;
         ProjectFile = draft.Project;
         HasPendingRecovery = false;
@@ -191,12 +218,17 @@ public sealed class MaiForgeProjectSession
             var project = ProjectFile with { MajdataAlpha = document.MajdataAlpha };
             var bytes = document.GetEncodedBytes();
             bool changed = !_original.AsSpan().SequenceEqual(bytes);
+            var sheet = Editor.SheetDirty ? Editor.Sheet : null;
+            var timeline = sheet?.Encode();
+            var previousTimeline = Editor.SavedTimeline;
+            var timelinePath = sheet == null ? null : AlphaAssets.LocalPath(RootDirectory, AlphaAssets.Timeline);
             if (!draftOnly && TextDrafts.Count > 0)
                 throw new InvalidOperationException(Tr("请先修复未完成的文本草稿。"));
             if (Editor.IsDirty || project != _savedProject)
             {
                 var repairIds = TextDrafts.Keys.Where(id => Editor.RepairBody(id) != null).ToArray();
-                var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts, repairIds), VerifiedFile.Json);
+                var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts, repairIds,
+                    sheet == null ? null : previousTimeline, timeline), VerifiedFile.Json);
                 if (!draft.AsSpan().SequenceEqual(_draft))
                 {
                     await VerifiedFile.WriteAsync(DraftPath, draft, _draft, token);
@@ -205,15 +237,17 @@ public sealed class MaiForgeProjectSession
             }
             else
                 await ClearDraftAsync(token);
-            if (draftOnly || historyLimit.HasValue && !changed && project == _savedProject)
+            if (draftOnly || historyLimit.HasValue && !changed && sheet == null && project == _savedProject)
                 return;
 
             await VerifiedFile.CheckAsync(ChartPath, _original, token);
             await VerifiedFile.CheckAsync(ProjectPath, _sidecar, token);
+            if (timelinePath != null) await VerifiedFile.CheckAsync(timelinePath, previousTimeline, token);
             // Switching difficulty alone must not evict previous chart edits from history.
-            bool contentChanged = changed || (project with { SelectedDifficulty = _savedProject.SelectedDifficulty }) != _savedProject;
+            bool contentChanged = changed || sheet != null || (project with { SelectedDifficulty = _savedProject.SelectedDifficulty }) != _savedProject;
             string? snapshot = historyLimit.HasValue && contentChanged
-                ? await ProjectHistory.CaptureAsync(RootDirectory, _original, _sidecar, token) : null;
+                ? await ProjectHistory.CaptureAsync(RootDirectory, _original, _sidecar, token,
+                    document.MajdataAlpha ? previousTimeline : null) : null;
             if (_sidecar is null || project != _savedProject)
             {
                 var metadata = JsonSerializer.SerializeToUtf8Bytes(project, VerifiedFile.Json);
@@ -226,6 +260,11 @@ public sealed class MaiForgeProjectSession
             {
                 await VerifiedFile.WriteAsync(ChartPath, bytes, _original, token, chart: true, backup: true);
                 _original = bytes;
+            }
+            if (sheet != null)
+            {
+                await VerifiedFile.WriteAsync(timelinePath!, timeline!, previousTimeline, token, backup:true);
+                Editor.MarkSheetSaved(sheet, timeline);
             }
             Editor.MarkSaved(document);
             await ClearDraftAsync(CancellationToken.None);

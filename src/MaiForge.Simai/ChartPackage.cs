@@ -46,7 +46,8 @@ public static class ChartPackage
                 await source.CopyToAsync(target, token);
                 if (target.Length != file.Length) throw new InvalidDataException(Tr("素材长度校验失败。"));
             }
-            if (chart) alpha = AlphaSyntax.Detect(await File.ReadAllTextAsync(output, token));
+            if (chart) alpha = AlphaSyntax.Detect(await File.ReadAllTextAsync(output, token)) ||
+                entries.Any(entry => entry.Name == prefix + AlphaAssets.Timeline);
         }
         return Path.Combine(destination, "maidata.txt");
     }

@@ -185,6 +185,11 @@ internal static class ExportWriter
             zip.CreateEntry(name, compress ? CompressionLevel.Optimal : CompressionLevel.NoCompression).Open();
 
         await using (var text = Create("maidata.txt", true)) await text.WriteAsync(bytes, token);
+        if (source.PackageSheet != null)
+        {
+            await using var timeline = Create(AlphaAssets.Timeline, true);
+            await timeline.WriteAsync(source.PackageSheet.Encode(), token);
+        }
         if (adx)
         {
             await using var metadata = Create("chart.json", true);

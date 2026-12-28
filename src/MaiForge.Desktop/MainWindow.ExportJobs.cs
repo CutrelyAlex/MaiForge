@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         bool compose = options.Package && hasVideo && (_editor.Video.Visible ? !_editor.Video.CanCopy :
             !Path.GetExtension(VideoPath!).Equals(".mp4", StringComparison.OrdinalIgnoreCase));
         var needs = options.Needs(AudioPath, _pendingAudio != null, hasVideo);
-        var inputs = ExportAlpha.Capture(Chart, AlphaRoot, options);
+        var inputs = ExportAlpha.Capture(Chart, AlphaRoot, options, _editor.Sheet);
         needs |= inputs?.Needs ?? MediaFeature.None;
         if (compose) needs |= MediaFeature.Video | MediaFeature.H264;
         if (needs != MediaFeature.None && !_components.Ready(needs))
@@ -118,7 +118,7 @@ public sealed partial class MainWindow
         var snapshot = new ExportSnapshot(Doc, _id, options.Still && options.Card?.Layout.Brightness is int brightness ? _display with { Brightness = brightness } : _display, drawsVideo || options.Still || compose ? _art.Snapshot() : null,
             sound ? _track : null, audio, image, video, needs == MediaFeature.None ? null : _components.Tool,
             options.Edit != null || audio != null || image != null || video != null || composition != null || extras != null || Doc.MajdataAlpha ? _archive?.Retain() : null,
-            composition, end, extras, Doc.MajdataAlpha ? AlphaRoot : null, inputs);
+            composition, end, extras, Doc.MajdataAlpha ? AlphaRoot : null, inputs, options.Package ? CurrentSheet : null);
         try
         {
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
@@ -128,6 +128,9 @@ public sealed partial class MainWindow
                 throw new IOException(Tr("不能覆盖当前工程的源文件。"));
             if (snapshot.ExtraFiles != null && existing.Any(f => snapshot.ExtraFiles.Values.Contains(f)) ||
                 inputs != null && existing.Any(inputs.Files.Contains))
+                throw new IOException(Tr("不能覆盖当前工程的源文件。"));
+            if (snapshot.PackageSheet != null && AlphaRoot != null &&
+                existing.Any(f => f.Path.Equals(Path.Combine(AlphaRoot, MaiForge.Simai.AlphaAssets.Timeline), StringComparison.OrdinalIgnoreCase)))
                 throw new IOException(Tr("不能覆盖当前工程的源文件。"));
             await ConfirmOverwrite(existing);
             job.Replacements = existing;

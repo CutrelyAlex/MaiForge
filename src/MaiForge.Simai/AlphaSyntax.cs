@@ -96,7 +96,7 @@ internal static partial class AlphaSyntax
     [GeneratedRegex(@"(?im)^[ \t]*&inote_[0-9]+\s*=")]
     private static partial Regex BodyStart();
 
-    [GeneratedRegex(@"<([a-zA-Z][a-zA-Z0-9_]*)\*|\|\*|@(?:\{|\*|[0-9]+/|[a-fA-F0-9]{6}\b|NULL\b|start\b|end\b)|(?<!\w)(?:X(?:[ABDE][1-8]|C)(?!\w)|[1-8]d|(?:[1-8]|[ABDE][1-8]|C)[^,\s/]*?(?:[ABCPQ][0-9]+K|K[1-8ABCDE]|[PQ][0-9]|rp|rq|~\[|<<|>>|[-<>][ABDE]))|(?:[ABDE][1-8]|C)[!?]?[-<>pqV]|[1-8][!?bxm]*[-<>]?[1-8]d")]
+    [GeneratedRegex(@"<([a-zA-Z][a-zA-Z0-9_]*)\*|\|\*|@(?:\{|\*|[0-9]+/|[a-fA-F0-9]{6}\b|NULL\b|start\b|end\b)|(?<!\w)(?:(?:[1-8]|[ABDE][1-8]|C)[hbx!$?fd]*m|X(?:[ABDE][1-8]|C)(?!\w)|[1-8]d|(?:[1-8]|[ABDE][1-8]|C)[^,\s/]*?(?:[ABCPQ][0-9]+K|K[1-8ABCDE]|[PQ][0-9]|rp|rq|~\[|<<|>>|[-<>][ABDE]))|(?:[ABDE][1-8]|C)[!?]?[-<>pqV]|[1-8][!?bxm]*[-<>]?[1-8]d")]
     private static partial Regex Extension();
 
     internal static bool Detect(string text)

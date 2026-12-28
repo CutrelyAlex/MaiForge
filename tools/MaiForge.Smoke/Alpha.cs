@@ -8,6 +8,52 @@ using SkiaSharp;
 
 internal partial class Program
 {
+    private static void CheckCommunity(string[] paths)
+    {
+        if (paths.Length == 0) throw new ArgumentException("Specify at least one maidata.txt");
+        using var art = new Artwork();
+        art.LoadSkin(LocalMedia.StartupSkin());
+        using var bitmap = new SKBitmap(960, 540);
+        using var canvas = new SKCanvas(bitmap);
+        using var ink = new Ink(canvas);
+        var failures = new List<string>();
+        foreach (var file in paths)
+        {
+            var root = Path.GetDirectoryName(file)!;
+            var bytes = File.ReadAllBytes(file);
+            var doc = SimaiDocument.FromBytes(bytes);
+            if (!doc.MajdataAlpha || !doc.GetEncodedBytes().SequenceEqual(bytes)) throw new Exception("Import mismatch " + file);
+            foreach (var chart in doc.Difficulties.Where(c => c.Notes.Count + c.Events.Count > 0))
+            {
+                var scene = new Scene(chart);
+                var plan = AlphaMediaPlan.Read(chart,root);
+                art.LoadAlpha(root,Artwork.AlphaPaths(chart));
+                var issues = scene.Alpha!.Unrendered.Concat(art.MissingAlpha).Distinct().ToArray();
+                if (issues.Length > 0) failures.Add(string.Join(",", issues.Take(8)));
+                int count = 0, before = failures.Count;
+                foreach (var n in chart.Notes)
+                {
+                    if (n.Decoration == null) { failures.Add("Missing decoration " + n.Token); continue; }
+                    try
+                    {
+                        foreach (var step in AlphaNotation.Steps(n))
+                        {
+                            if (step.Rewrite(n.Token) != n.Token) failures.Add(n.Token + " => " + step.Rewrite(n.Token));
+                            count++;
+                        }
+                    }
+                    catch (Exception ex) { failures.Add(n.Token + " " + ex.Message); }
+                }
+                var busiest = chart.Events.GroupBy(e => (int)e.Seconds).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? 0;
+                foreach (double time in new[]{busiest+.25, 0, scene.End*.5, busiest+.25})
+                    Playfield.Compose(ink, bitmap.Width, bitmap.Height, scene, time, new Display(), art, null);
+                Console.WriteLine($"{Path.GetFileName(root)} {chart.Id} notes={chart.Notes.Count} cues={chart.Events.Count} steps={count} " +
+                    $"images={art.AlphaImages.Count} clips={plan.Clips.Length} missing={issues.Length} editErrors={failures.Count - before}");
+            }
+        }
+        if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures.Distinct().Take(8)));
+    }
+
     private static void CheckAlpha()
     {
         const string chart = """

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
@@ -11,7 +12,7 @@ public sealed class SimaiDocumentEditor
 {
     private sealed record ResolvedDraft(string Id, string Body, string? Original);
     private sealed record Snapshot(string Text, bool MajdataAlpha, string[] Selection, string Description, string? Difficulty,
-        double? Cursor, VideoTrack? Video = null, ResolvedDraft? Draft = null);
+        double? Cursor, VideoTrack? Video = null, ResolvedDraft? Draft = null, AlphaMediaSheet? Sheet = null);
     private readonly LinkedList<Snapshot> _undo = [];
     private readonly Stack<Snapshot> _redo = [];
     private readonly int _undoLimit;
@@ -26,7 +27,7 @@ public sealed class SimaiDocumentEditor
     public bool CanRedoDraft => _redo.TryPeek(out var item) && item.Draft is { } draft &&
         TextDrafts.GetValueOrDefault(draft.Id) == draft.Body;
 
-    public static SimaiDocumentEditor OpenForEditing(byte[] bytes, int undoLimit = 100, bool majdataAlpha = false)
+    public static SimaiDocumentEditor OpenForEditing(byte[] bytes, int undoLimit = 100, bool? majdataAlpha = null)
     {
         var (snapshot, broken) = SimaiDocument.OpenForRepair(bytes, majdataAlpha);
         var editor = new SimaiDocumentEditor(snapshot, undoLimit);
@@ -66,9 +67,49 @@ public sealed class SimaiDocumentEditor
     public long Revision { get; private set; }
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public bool IsDirty => Document.MajdataAlpha != _savedAlpha || Document.Text != _saved || TextDrafts.Count != _savedDrafts.Count ||
+    public bool IsDirty => SheetDirty || Document.MajdataAlpha != _savedAlpha || Document.Text != _saved || TextDrafts.Count != _savedDrafts.Count ||
         TextDrafts.Any(pair => _savedDrafts.GetValueOrDefault(pair.Key) != pair.Value);
     public event Action<SimaiEditResult>? Changed;
+
+    public AlphaMediaSheet? Sheet { get; private set; }
+    private AlphaMediaSheet? _savedSheet;
+    internal byte[]? SavedTimeline { get; private set; }
+    public bool SheetDirty => Document.MajdataAlpha && Sheet != _savedSheet;
+
+    public AlphaMediaSheet LoadSheet(string? root)
+    {
+        if (!Document.MajdataAlpha) return AlphaMediaSheet.Empty;
+        if (Sheet != null) return Sheet;
+        if (root == null) return AlphaMediaSheet.Empty;
+        var saved = AlphaMediaSheet.Load(root);
+        MarkSheetSaved(saved, saved.Original);
+        return Sheet = saved;
+    }
+
+    internal void MarkSheetSaved(AlphaMediaSheet sheet, byte[]? baseline)
+    {
+        _savedSheet = sheet;
+        SavedTimeline = baseline;
+    }
+
+    internal void RestoreSheet(AlphaMediaSheet saved, AlphaMediaSheet? current = null)
+    {
+        MarkSheetSaved(saved, saved.Original);
+        Sheet = current ?? saved;
+    }
+
+    public bool EditClip(AlphaMediaClip? before, AlphaMediaClip? after, string description)
+    {
+        if (!Document.MajdataAlpha || Sheet == null) throw new InvalidOperationException(Tr("请选择工程目录。"));
+        var next = Sheet.Edit(before, after);
+        if (next == Sheet) return false;
+        _undo.AddLast(Capture(description) with { Sheet = Sheet });
+        if (_undo.Count > _undoLimit) _undo.RemoveFirst();
+        _redo.Clear();
+        Sheet = next;
+        Revision++;
+        return true;
+    }
 
     // Only video edits carry a track. This keeps media changes interleaved with
     // chart history without reparsing the chart or invalidating note selections.
@@ -114,6 +155,7 @@ public sealed class SimaiDocumentEditor
     public bool ConvertMode(bool majdataAlpha)
     {
         if (TextDrafts.Count != 0) throw new InvalidOperationException(Tr("请先修正所有难度的文本草稿。"));
+        if (!majdataAlpha && SheetDirty) throw new InvalidOperationException(Tr("请先保存工程。"));
         return Apply(Document.ConvertMode(majdataAlpha), Selected, Tr("工程转换"));
     }
 
@@ -138,11 +180,12 @@ public sealed class SimaiDocumentEditor
     public bool Undo()
     {
         if (_undo.Last is not { Value: var old }) return false;
-        if (old.Video != null)
+        if (old.Video != null || old.Sheet != null)
         {
-            _redo.Push(Capture(old.Description) with { Video = Video });
+            _redo.Push(Capture(old.Description) with { Video = old.Video == null ? null : Video, Sheet = old.Sheet == null ? null : Sheet });
             _undo.RemoveLast();
-            Video = old.Video;
+            if (old.Video != null) Video = old.Video;
+            if (old.Sheet != null) Sheet = old.Sheet;
             Revision++;
             return true;
         }
@@ -162,11 +205,12 @@ public sealed class SimaiDocumentEditor
     public bool Redo()
     {
         if (!_redo.TryPeek(out var old)) return false;
-        if (old.Video != null)
+        if (old.Video != null || old.Sheet != null)
         {
-            _undo.AddLast(Capture(old.Description) with { Video = Video });
+            _undo.AddLast(Capture(old.Description) with { Video = old.Video == null ? null : Video, Sheet = old.Sheet == null ? null : Sheet });
             _redo.Pop();
-            Video = old.Video;
+            if (old.Video != null) Video = old.Video;
+            if (old.Sheet != null) Sheet = old.Sheet;
             Revision++;
             return true;
         }

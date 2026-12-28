@@ -34,11 +34,11 @@ public sealed class SimaiDocument
         Difficulties = difficulties.AsReadOnly();
     }
 
-    public static SimaiDocument FromBytes(ReadOnlySpan<byte> bytes, Action<string, SimaiParseException>? onError = null, bool majdataAlpha = false)
+    public static SimaiDocument FromBytes(ReadOnlySpan<byte> bytes, Action<string, SimaiParseException>? onError = null, bool? majdataAlpha = null)
     {
         bool bom = bytes.StartsWith(Encoding.UTF8.Preamble);
         var text = Utf8.GetString(bom ? bytes[Encoding.UTF8.Preamble.Length..] : bytes);
-        return Read(text, bom, onError, majdataAlpha || AlphaSyntax.Detect(text));
+        return Read(text, bom, onError, majdataAlpha ?? AlphaSyntax.Detect(text));
     }
 
     public byte[] GetEncodedBytes()
@@ -61,7 +61,7 @@ public sealed class SimaiDocument
     }
 
     /// <summary>Keep broken bodies as verbatim drafts until explicitly repaired or removed.</summary>
-    public static (SimaiDocument Snapshot, Dictionary<string, string> Drafts) OpenForRepair(byte[] bytes, bool majdataAlpha = false)
+    public static (SimaiDocument Snapshot, Dictionary<string, string> Drafts) OpenForRepair(byte[] bytes, bool? majdataAlpha = null)
     {
         var invalid = new HashSet<string>();
         var partial = FromBytes(bytes, (id, _) => invalid.Add(id), majdataAlpha);

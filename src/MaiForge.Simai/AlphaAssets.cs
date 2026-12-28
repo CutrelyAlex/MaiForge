@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-using System.Text.Json;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
@@ -32,7 +32,7 @@ public static class AlphaAssets
         return current;
     }
 
-    public static Dictionary<string, string> Collect(SimaiDocument doc, string? root)
+    public static Dictionary<string, string> Collect(SimaiDocument doc, string? root, AlphaMediaSheet? edited = null)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!doc.MajdataAlpha) return result;
@@ -86,14 +86,9 @@ public static class AlphaAssets
         foreach (var name in new[] { "cover.png", "cover.jpg", "cover.jpeg", "cover.bmp", "cover.apng", "cover.gif",
                      "cover.mp4", "bg.bmp", "bg.apng", "bg.gif", "mv.mp4", Timeline })
             Add(name, optional: true);
-        if (result.TryGetValue(Timeline, out var timeline))
-        {
-            if (new FileInfo(timeline).Length > 8 * 1024 * 1024) throw new InvalidDataException(Tr("压缩包内容超出工程读取上限。"));
-            using var project = JsonDocument.Parse(File.ReadAllBytes(timeline));
-            var clips = project.RootElement.EnumerateObject().Single(p => p.Name.Equals("Clips", StringComparison.OrdinalIgnoreCase));
-            foreach (var clip in clips.Value.EnumerateArray())
-                Add(clip.EnumerateObject().Single(p => p.Name.Equals("SourcePath", StringComparison.OrdinalIgnoreCase)).Value.GetString() ?? "");
-        }
+        if (edited != null) result.Remove(Timeline);
+        if (edited != null || result.ContainsKey(Timeline))
+            foreach (var clip in (edited ?? AlphaMediaSheet.Load(root)).Clips) Add(clip.SourcePath);
         return result;
     }
 }

@@ -21,29 +21,39 @@ public sealed partial class MainWindow
 {
     private CancellationTokenSource? _alphaMediaCancel;
     private Task _alphaMediaReady = Task.CompletedTask;
-    private (string? Root, AudioTrack? Audio, Ffmpeg? Tool, string Id, long Stamp) _mediaIdentity;
+    private (string? Root, AudioTrack? Audio, Ffmpeg? Tool, string Id, AlphaMediaSheet? Sheet) _mediaIdentity;
     private (decimal Time, decimal Bpm, string Name, string Value)[] _mediaCues = [];
     private string? _alphaMediaError;
 
     private void PrepareAlphaMedia()
     {
-        if (!Chart.MajdataAlpha && _art.Media == null && _alphaMediaCancel == null && _mediaIdentity == default) return;
+        if (!Chart.MajdataAlpha && _art.Media == null && _alphaMediaCancel == null && _mediaIdentity == default && _alphaMediaError == null) return;
         string? root = Chart.MajdataAlpha ? AlphaRoot : null;
         var tool = _components.Active;
         var track = _track;
         var chart = Chart;
         var cues = chart.MajdataAlpha ? chart.Events.Where(e => e.Name is "PVOVERLAY" or "AUDIO")
             .Select(e => (e.Seconds, e.Bpm, e.Name, e.Value)).ToArray() : [];
-        string? sidecar = root == null ? null : Path.Combine(root, AlphaAssets.Timeline);
-        long stamp = File.Exists(sidecar) ? File.GetLastWriteTimeUtc(sidecar).Ticks : 0;
-        var identity = (root, track, tool, chart.Id, stamp);
+        AlphaMediaSheet? sheet;
+        try { sheet = chart.MajdataAlpha ? _editor.LoadSheet(root) : null; }
+        catch (Exception ex)
+        {
+            _alphaMediaCancel?.Cancel();
+            _art.SetMedia(null);
+            _mediaIdentity = default;
+            _alphaMediaReady = Task.CompletedTask;
+            _alphaMediaError = ex.Message;
+            Error(ex.Message);
+            return;
+        }
+        var identity = (root, track, tool, chart.Id, sheet);
         if (identity == _mediaIdentity && cues.SequenceEqual(_mediaCues)) return;
         _mediaIdentity = chart.MajdataAlpha ? identity : default;
         _mediaCues = cues;
         _alphaMediaCancel?.Cancel();
         _art.SetMedia(null);
         _alphaMediaError = null;
-        _alphaMediaReady = stamp == 0 && cues.Length == 0 ? Task.CompletedTask : Decode();
+        _alphaMediaReady = sheet?.Clips.Count is null or 0 && cues.Length == 0 ? Task.CompletedTask : Decode();
 
         async Task Decode()
         {
@@ -51,7 +61,7 @@ public sealed partial class MainWindow
             var token = stop.Token;
             try
             {
-                var result = await Task.Run(() => AlphaMediaPlayback.Load(AlphaMediaPlan.Read(chart, root),
+                var result = await Task.Run(() => AlphaMediaPlayback.Load(AlphaMediaPlan.Read(chart, root, sheet),
                     root, track, tool, token), token);
                 if (token.IsCancellationRequested) { result?.Dispose(); return; }
                 result?.Preview(PreviewWidth, Field.InvalidateVisual, Error);

@@ -22,9 +22,9 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
     private Task<string>? _log;
     private bool _end;
 
-    public static async Task<long> DurationMs(string path, Ffmpeg tool, CancellationToken token = default)
+    public static async Task<long> DurationMs(string path, Ffmpeg tool, CancellationToken token = default, bool audio = false)
     {
-        using var p = tool.Start(["-hide_banner", "-nostdin", "-i", path, "-map", "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"]);
+        using var p = tool.Start(["-hide_banner", "-nostdin", "-i", path, "-map", audio ? "0:a:0" : "0:V:0", "-c", "copy", "-t", "0", "-f", "null", "-"]);
         var errors = p.StandardError.ReadToEndAsync();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));

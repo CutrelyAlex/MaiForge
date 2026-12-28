@@ -136,6 +136,7 @@ public sealed partial class MainWindow
     {
         CancelGesture();
         _videoSelection = null;
+        _clipSelection = null;
         _alphaSelection = null;
         _alphaTool = _alphaStart = null;
         RefreshAlphaTools();
