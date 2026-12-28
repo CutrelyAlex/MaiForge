@@ -11,7 +11,7 @@ public sealed record SlideStep(int Branch, int Index, int Start, string Shape, i
 
 public static class SlideEditing
 {
-    private static bool OrdinaryStar(string token) => token.IndexOfAny(['?', '!', '@', 'm']) < 0;
+    private static bool OrdinaryStar(string token) => char.IsAsciiDigit(token[0]) && token.IndexOfAny(['?', '!', '@', 'm', '~', 'd', 'K', 'P', 'Q', 'r']) < 0;
 
     // Only visual placement and moves may attach to a head. A literal slash in
     // imported or typed Simai always means two independent presses.
@@ -19,7 +19,7 @@ public static class SlideEditing
     {
         if (!OrdinaryStar(slide.Token) || !Notation.PathParts().IsMatch(slide.Token)) return null;
         var head = chart.Notes.FirstOrDefault(n => Notation.IsSlide(n) && n.Token[0] == slide.Token[0] &&
-            n.Stagger == slide.Stagger && n.SlotBeat == slide.Beat && OrdinaryStar(n.Token));
+            n.Stream == slide.Stream && n.Stagger == slide.Stagger && n.SlotBeat == slide.Beat && OrdinaryStar(n.Token));
         return head == null ? null : (head, head.At(AppendBranches(head.Token, slide.Token)));
     }
 
@@ -37,7 +37,7 @@ public static class SlideEditing
         SimaiDifficulty chart, SimaiNote[] notes, Placement[] moves)
     {
         if (notes.Length != moves.Length) throw new ArgumentException("Expected one destination per note.", nameof(moves));
-        var arrivals = new Dictionary<(Beat Beat, int Stagger, char Key), List<int>>();
+        var arrivals = new Dictionary<(int Stream, Beat Beat, int Stagger, char Key), List<int>>();
         var departing = new HashSet<string>();
         for (int i = 0; i < notes.Length; i++)
         {
@@ -46,17 +46,17 @@ public static class SlideEditing
             if (!Notation.IsSlide(n) || n.SlotBeat == p.Beat && n.Stagger == p.Stagger && n.Token[0] == p.Token[0]) continue;
             departing.Add(n.Id);
             if (!OrdinaryStar(n.Token) || !OrdinaryStar(p.Token)) continue;
-            var target = (p.Beat, p.Stagger, p.Token[0]);
+            var target = (p.Stream, p.Beat, p.Stagger, p.Token[0]);
             if (!arrivals.TryGetValue(target, out var indices)) arrivals[target] = indices = [];
             indices.Add(i);
         }
         if (arrivals.Count == 0) return null;
 
-        var stationary = new Dictionary<(Beat, int, char), SimaiNote>();
+        var stationary = new Dictionary<(int, Beat, int, char), SimaiNote>();
         foreach (var n in chart.Notes)
         {
             if (!Notation.IsSlide(n) || departing.Contains(n.Id)) continue;
-            var key = (n.SlotBeat, n.Stagger, n.Token[0]);
+            var key = (n.Stream, n.SlotBeat, n.Stagger, n.Token[0]);
             if (arrivals.ContainsKey(key) && OrdinaryStar(n.Token)) stationary.TryAdd(key, n);
         }
         var remove = notes.ToList();

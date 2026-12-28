@@ -106,6 +106,8 @@ public static partial class ChartEdit
         HashSet<int> affected = removed.Select(n => Slot(n.SlotBeat)).Concat(additionsBySlot.Select(g => g.Key)).ToHashSet();
 
 
+        var noises = chart.Events.Where(e => e.Name == "NOISE" && e.Stream == stream)
+            .ToLookup(e => Slot(Notation.Beats(chart.Tempo.BeatAtSeconds(e.Seconds))));
         var inserted = new HashSet<Placement>(add, ReferenceEqualityComparer.Instance);
         int offset = 0;
         var originalsBefore = new int[slots.Count];
@@ -139,11 +141,18 @@ public static partial class ChartEdit
             }
 
             int start = originals.Count == 0 ? slot.End : originals[0].Span.Start;
-            int end = originals.Count == 0 ? start : originals[^1].Span.End;
+            int end = originals.Count == 0 ? 0 : originals[^1].Span.End;
+            foreach (var noise in noises[i])
+            {
+                start = Math.Min(start, noise.Span.Start);
+                end = Math.Max(end, noise.Span.End);
+                var delay = (int)Math.Round((chart.Tempo.BeatAtSeconds(noise.Seconds) - slot.Beat.ToDecimal()) * 32);
+                entries.Add(new(slot.Beat, noise.Value, delay));
+            }
+            end = Math.Max(start, end);
+            if (noises[i].Any()) entries = entries.OrderBy(p => p.Beat).ThenBy(p => p.Stagger).ToList();
             if (doc.MajdataAlpha && (doc.Text[start..end].Contains("|*") || chart.Events.Any(e =>
-                e.Span.Start < end && e.Span.End > start ||
-                e.Name is "EXTENDED" or "NOISE" && e.Stream == stream &&
-                e.Span.Start >= (i == 0 ? chart.BodySpan.Start : slots[i - 1].End + 1) && e.Span.End <= slot.End)))
+                e.Stream == stream && e.Name != "NOISE" && e.Span.Start < end && e.Span.End > start)))
                 throw new InvalidOperationException(Tr("这一拍含有扩展内容，请在 Simai 中编辑。"));
             if (doc.Text[start..end].Contains("||"))
                 throw new InvalidOperationException(Tr("同拍内部有行注释，请用文本编辑以保留注释。"));
@@ -243,6 +252,7 @@ public static partial class ChartEdit
     {
         if (!doc.MajdataAlpha) throw new InvalidOperationException(Tr("请先转换为 MajdataAlpha 模式。"));
         string text = doc.Text;
+        bool noise = command.StartsWith('X') || command.StartsWith('x');
         var layer = chart.Layer(stream);
         var local = LocalBeat(chart, stream, beat);
         var slot = layer.Slots.FirstOrDefault(s => s.Beat == local);
@@ -252,6 +262,7 @@ public static partial class ChartEdit
             int first = layer.Notes.FirstOrDefault(n => n.Stream == stream && n.SlotBeat == local)?.Span.Start ?? slot.End;
             at = layer.Events.Where(e => e.Stream == stream && e.Name is "NOISE" or "EXTENDED" &&
                 e.Seconds == chart.Tempo.SecondsAt(beat)).Select(e => e.Span.Start).Append(first).Min();
+            if (noise && at != slot.End) command += "/";
             if (at == slot.End && slot.Equals(layer.Slots[^1]))
             {
                 if (stream == 0 && slot.Beat == default && !doc.WholeBpm.HasValue &&

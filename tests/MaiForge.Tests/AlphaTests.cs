@@ -383,4 +383,43 @@ public sealed class AlphaTests
         Assert.Equal("body.png", n.Branches[0].Segments[0].Steps[0].Skin);
         Assert.Equal(token, Notation.SetFlags(Notation.SetFlags(token, NoteFlags.SlideBreak), 0, NoteFlags.SlideBreak));
     }
+
+    [Fact]
+    public void MixedNoiseAndOverlayCommandsCanMoveWithoutChangingOtherStreams()
+    {
+        var editor = new SimaiDocumentEditor(Open("XA1[8:1]/1,@*{8}<ALPHAV*0.5>2,3,*@4,5"));
+        SimaiDifficulty Chart() => editor.Document.Difficulties.Single();
+        var old = editor.Document.Text;
+        var first = Chart().Notes[0];
+        editor.Retoken(first, "1m", "mine");
+        Assert.Equal(old.Replace("/1,", "/1m,"), editor.Document.Text);
+        editor.Change("5", [], [new(default, "3")], "add");
+        Assert.Equal(2, Chart().Notes.Count(n => n.TimeSeconds == 0));
+        var item = Chart().Events.Single(e => e.Name == "ALPHAV");
+        var (changed, at) = ChartEdit.EditEvent(editor.Document, Chart(), item, "0.25", new Beat(3, 2));
+        Assert.StartsWith("<ALPHAV*0.25>3", changed.Text[at..]);
+        editor.Apply(changed, [], "move");
+        var noise = Chart().Events.Single(e => e.Name == "NOISE");
+        var (removed, _) = ChartEdit.EditEvent(editor.Document, Chart(), noise, null);
+        Assert.DoesNotContain("XA1", removed.Text);
+        Assert.True(editor.Undo());
+        Assert.True(editor.Undo());
+        Assert.True(editor.Undo());
+        Assert.Equal(old, editor.Document.Text);
+    }
+    [Theory]
+    [InlineData("1-5[8:1]*-6[4:1]", 1, "1-5[8:1]*-6[2:1]")]
+    [InlineData("1Q8K5[8:1]", 0, "1Q8K5[2:1]")]
+    [InlineData("1~[5-7[8:1]]", 0, "1~[5-7[2:1]]")]
+    [InlineData("1~[img/bm-x5.png]-5~[body.png][4:1]", 0, "1~[img/bm-x5.png]-5~[body.png][2:1]")]
+    [InlineData("1-4-7[4:1]", 1, "1-4-7[2:1]")]
+    [InlineData("1-4[8:1]-7[4:1]", 1, "1-4[8:1]-7[2:1]")]
+    public void EditOneAlphaSegment(string token, int index, string expected)
+    {
+        var n = Open(token).ConvertMode(true).Difficulties[0].Notes.Single();
+        var step = AlphaNotation.Steps(n).ElementAt(index);
+        string changed = step.Rewrite(token, time:"[2:1]");
+        Assert.Equal(expected, changed);
+        Assert.Equal(expected, Open(changed).Difficulties[0].Notes.Single().Token);
+    }
 }
