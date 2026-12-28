@@ -62,6 +62,7 @@ public sealed partial class MainWindow
             if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
             if (e.Key == Key.Escape) { box.Text = current?.Invoke() ?? value; box.ClearValue(TemplatedControl.BorderBrushProperty); Field.Focus(); e.Handled = true; }
         };
+        box.TextChanging += (_, _) => { if (_stepping) Commit(); };
         box.LostFocus += (_, _) => Commit();
         return box;
     }
@@ -117,7 +118,7 @@ public sealed partial class MainWindow
     private static string MusicalTime(decimal seconds, decimal bpm, bool secondsMode) =>
         secondsMode ? Num(seconds) : Notation.Length(Notation.Beats(seconds * bpm / 60))[1..^1];
 
-    private Control KeyGrid(int active, Action<int> apply)
+    private Control KeyGrid(int active, Action<int> apply, Func<int, bool>? allowed = null)
     {
         var grid = new UniformGrid { Columns = 4, Rows = 2 };
         var buttons = new List<Button>();
@@ -129,6 +130,7 @@ public sealed partial class MainWindow
                 apply(number);
                 for (int i = 0; i < buttons.Count; i++) buttons[i].Classes.Set("primary", number == i + 1);
             }, number == active);
+            button.IsEnabled = allowed == null || allowed(number);
             button.Margin = new Thickness(2,1);
             buttons.Add(button);
             grid.Children.Add(button);

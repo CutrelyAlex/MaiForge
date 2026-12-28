@@ -251,6 +251,14 @@ public sealed partial class MainWindow
             };
             if (mac != null) { e.Handled = true; Guard(mac); return; }
         }
+        if (e.Key == Key.Escape && (_pickPath != null || _alphaStart != null))
+        {
+            _pickPath = null;
+            CancelGesture();
+            RefreshInspector();
+            e.Handled = true;
+            return;
+        }
         if (_hold != null && e.Key is Key.Escape or Key.Enter)
         {
             e.Handled = true;

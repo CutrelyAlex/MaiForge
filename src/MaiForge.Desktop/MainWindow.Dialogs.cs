@@ -209,50 +209,6 @@ public sealed partial class MainWindow
         Reload();
         Info(Tr("删除难度") + Tr("   ·   Ctrl+Z 撤销"));
     }
-    private async Task AppendSlide()
-    {
-        var notes = RequireNotes();
-        if (notes.Length != 1 || !Notation.IsSlide(notes[0])) throw new ArgumentException(Tr("请先选中一条星星。"));
-        var n = notes[0];
-        var shape = Choice(Notation.Shapes);
-        var end = Choice(Enumerable.Range(1, 8).Select(k => k.ToString()).ToArray());
-        var duration = new TextBox { Text = "1" };
-        int action = await Dialog(Tr("连接星星"), [RowOf(Tr("路径"), shape), RowOf(Tr("终点"), end), RowOf(Tr("时长 / 拍"), WithSteps(duration, Tr("时长"), duration: true)),
-            Label(Tr("续接从最后一段的终点出发，分支与原星星共用星头。"))], Tr("续接"), Tr("同头分支"), Tr("取消"));
-        if (action is not (1 or 2)) return;
-        string next = SlideEditing.Extend(n, action == 2, Notation.Shapes[shape.SelectedIndex], end.SelectedIndex + 1, Notation.Beats(Number(duration.Text)));
-        Change(notes, [n.At(next)], Tr("连接星星"));
-    }
-
-    private async Task EditSegment()
-    {
-        var notes = RequireNotes();
-        if (notes.Length != 1 || !Notation.IsSlide(notes[0])) throw new ArgumentException(Tr("请先选中一条星星。"));
-        var n = notes[0];
-        var steps = SlideEditing.Steps(n.Token);
-        var index = Choice(steps.Select(s => Fmt($"分支 {s.Branch + 1}   ·   第 {s.Index + 1} 段     {s.Start} {s.Shape} {s.End}")).ToArray());
-        var shape = Choice(Notation.Shapes);
-        var end = Choice(Enumerable.Range(1, 8).Select(i => i.ToString()).ToArray());
-        var turn = Choice([Tr("自动"), .. Enumerable.Range(1, 8).Select(i => i.ToString())]);
-        var time = new TextBox();
-        void ShowPart()
-        {
-            var step = steps[Math.Max(index.SelectedIndex, 0)];
-            shape.SelectedIndex = Array.IndexOf(Notation.Shapes, step.Shape);
-            end.SelectedIndex = step.End - 1;
-            turn.SelectedIndex = step.Turn;
-            time.Text = step.Suffix;
-        }
-        ShowPart();
-        index.SelectionChanged += (_, _) => ShowPart();
-        int result = await Dialog(Tr("编辑星星分段"), [index, RowOf(Tr("形状"), shape), RowOf(Tr("终点"), end), RowOf(Tr("V 折点"), turn),
-            RowOf(Tr("时值"), time), Label(Tr("共用时长时只在末段填写时值。修改终点将同时改变下一段的起点。"))], Tr("应用"), Tr("移除末段"), Tr("取消"));
-        if (result is not (1 or 2)) return;
-        var next = result == 1 ? SlideEditing.Edit(n.Token, steps[index.SelectedIndex], Notation.Shapes[shape.SelectedIndex],
-            end.SelectedIndex + 1, turn.SelectedIndex, time.Text ?? "") : SlideEditing.Trim(n.Token);
-        Change(notes, [n.At(next)], Tr("编辑星星分段"));
-    }
-
     private async Task ConnectSlides()
     {
         var notes = RequireNotes();

@@ -109,20 +109,29 @@ public sealed partial class MainWindow
             : Btn(Tr("定位到正文"), () => RevealAlpha(n.Span))));
         if (n.Kind == SimaiNoteKind.Tap) Add(Flag(Tr("烟花"), 'f', flags.HasFlag(NoteFlags.Firework)));
         StreamChoice(n.Stream, stream => Change([n], [n.Position() with { Stream = stream }], Tr("移动选区")));
-        Add(RowOf(Tr("位置"), AlphaChoice(AlphaPositions, pos, v => Edit(v + token[pos.Length..]))));
+        Add(PositionGrid(pos, true, v => Edit(v + token[pos.Length..])));
         AlphaInput(Tr("拍位"), Num(n.SlotBeat.ToDecimal()), v =>
             MoveNotes([n], [n.Position() with { Beat = Notation.Beats(Number(v)) }], Tr("移动选区")), true);
-        decimal bpm = Chart.Layer(n.Stream).Tempo.BpmAt(ChartEdit.LocalBeat(Chart, n.Stream, n.SlotBeat));
-        if (n.HoldLength is { } hold && NoteExpressionParser.TryParse(token, out var expr, out _))
+        AlphaHoldLength(n,Edit);
+        AlphaAppearance(n,Edit);
+    }
+
+    private void AlphaHoldLength(SimaiNote n, Action<string> edit)
+    {
+        if (n.HoldLength is not { } hold || !NoteExpressionParser.TryParse(n.Token,out var expr,out _)) return;
+        decimal bpm = Chart.Layer(n.Stream).Tempo.BpmAt(ChartEdit.LocalBeat(Chart,n.Stream,n.SlotBeat));
+        Add(RowOf(Tr("时长"),TimeField(hold.Seconds,bpm,(seconds,unit) =>
         {
-            AlphaInput(Tr("时长"), Num(hold.Seconds * bpm / 60), value =>
-            {
-                string length = Notation.Length(Notation.Beats(Number(value)));
-                int idx = expr.duration == "" ? token.Length : token.IndexOf(expr.duration, StringComparison.Ordinal);
-                Edit(token.Remove(idx, expr.duration.Length).Insert(idx, length));
-            }, true);
-        }
-        if (n.Carrier || n.Branches.Count > 0) AlphaPathPanel(n, Edit);
+            string length = unit ? "[#" + Num(seconds) + "]" : Notation.Length(Notation.Beats(seconds * bpm/60));
+            int idx = expr.duration == "" ? n.Token.Length : n.Token.IndexOf(expr.duration,StringComparison.Ordinal);
+            edit(n.Token.Remove(idx,expr.duration.Length).Insert(idx,length));
+        })));
+    }
+
+    private void AlphaAppearance(SimaiNote n, Action<string> Edit)
+    {
+        var info = n.Decoration!;
+        string token = n.Token, pos = Notation.Zone(n);
         Add(Heading(AlphaLaneName(StyleLane)));
         if (n.Kind == SimaiNoteKind.Touch && !pos.StartsWith('C') && !n.Carrier)
         {
@@ -131,7 +140,7 @@ public sealed partial class MainWindow
         }
         void Skin(string path) => Edit(AlphaNotation.Attachment(token, info.Skin, path));
         AlphaInput(Tr("图片"), info.Skin, Skin);
-        AlphaFile(info.Skin, [".png", ".jpg", ".jpeg", ".bmp", ".webp"], Skin);
+        AlphaFile(info.Skin, [".png", ".jpg", ".jpeg"], Skin);
         string type = AlphaArguments.Target(n);
         string Target(string command, string value) => $"<{command}*{type}={value}>";
         void Style(string name, string value) => InsertAlphaCommand(Target(name, value), n.SlotBeat, n.Stream);
@@ -143,58 +152,4 @@ public sealed partial class MainWindow
         Add(Btn(Tr("插入演出指令"), () => OpenAlphaTools(null, n.SlotBeat, Inspector, n.Stream)));
     }
 
-    private void AlphaPathPanel(SimaiNote note, Action<string> edit)
-    {
-        string token = note.Token;
-        int index = 0;
-        foreach (var part in AlphaNotation.Steps(note))
-        {
-            var step = part.Data;
-            Add(Heading($"{(note.Carrier ? AlphaToolLabel("Carrier") : "Slide")} {part.Branch + 1}    ·    {++index}"));
-            string[] shapes = [..Notation.Shapes, "rp", "rq", "P", "Q", ">>", "<<", ">>>", "<<<", "SC"];
-            Add(Pair(AlphaChoice(shapes, step.Shape, s => edit(part.Rewrite(token, shape:s))),
-                AlphaChoice(AlphaPositions, step.End, pos => edit(part.Rewrite(token, end:pos)))));
-            if (step.Shape is "V" or "P" or "Q")
-                Add(RowOf(Tr("折点"), AlphaChoice(step.Shape == "V" ? AlphaPositions : ["0", "9", ..AlphaPositions],
-                    step.Via, s => edit(part.Rewrite(token, via:s)))));
-            if (step.Shape == "SC" && SlideCodeParser.TryParse(step.Code, out var path, out _))
-            {
-                var nodes = path.instructions.Skip(1).SkipLast(1).Select(i => i.command == SlideCodeCommand.C
-                    ? "C" : i.command.ToString() + i.parameter).ToList();
-                void Replace(List<string> values) => edit(part.Rewrite(token, nodes:string.Concat(values)));
-                string[] options = ["C", ..new[] { "A","B","P","Q" }.SelectMany(s =>
-                    Enumerable.Range(s is "P" or "Q" ? 0 : 1, s is "P" or "Q" ? 10 : 8).Select(i => s+i))];
-                for (int i = 0; i < nodes.Count; i++)
-                {
-                    int at = i;
-                    var choice = AlphaChoice(options, nodes[i], v => { var next = nodes.ToList(); next[at] = v; Replace(next); });
-                    Add(Pair(choice, Pair(Btn("+", () => { var next = nodes.ToList(); next.Insert(at, "C"); Replace(next); }),
-                        Btn("−", () => Replace(nodes.Where((_, j) => j != at).ToList()))), "*,72"));
-                }
-                Add(Btn("＋ SlideCode", () => Replace([..nodes,"C"])));
-            }
-            if (step.Duration != "")
-            {
-                var branch = note.Decoration?.Carrier ?? note.Branches[part.Branch];
-                var timing = branch.Segments.First(t => t.Steps.Any(s => ReferenceEquals(s, step)));
-                bool first = !note.Carrier && timing == branch.Segments[0];
-                if (first)
-                    AlphaInput(Tr("等待") + " (s)", Num(branch.WaitSeconds), v =>
-                        edit(part.Rewrite(token, time:"[" + Num(Number(v)) + "##" + Num(timing.Duration.Seconds) + "]")), true);
-                AlphaInput(Tr("时长") + " (s)", Num(timing.Duration.Seconds), v =>
-                    edit(part.Rewrite(token, time:"[" + (first ? Num(branch.WaitSeconds) + "##" : "#") + Num(Number(v)) + "]")), true);
-                AlphaInput("Simai", step.Duration[1..^1], v => edit(part.Rewrite(token, time:"[" + v + "]")));
-                var m = step.Modifiers;
-                Button Toggle(char f, string title) => Btn(title, () => edit(part.Rewrite(token,
-                    modifiers:m.Contains(f) ? m.Replace(f.ToString(), "") : m + f)), m.Contains(f));
-                if (!note.Carrier) Add(Pair(Toggle('m', "Mine"), Toggle('b', Tr("星星绝赞"))));
-            }
-            if (!note.Carrier)
-            {
-                void Image(string path) => edit(part.Rewrite(token, skin:path));
-                AlphaInput(Tr("图片"), step.Skin, Image);
-                AlphaFile(step.Skin, [".png", ".jpg", ".jpeg", ".bmp", ".webp"], Image);
-            }
-        }
-    }
 }

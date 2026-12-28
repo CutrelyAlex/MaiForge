@@ -306,7 +306,7 @@ internal partial class Program
                     ShowInTaskbar = false, ShowActivated = false
                 };
                 w.Show();
-                double scale = w.RenderScaling;
+                double scale = alphaUi ? 1 : w.RenderScaling;
                 w.Width = 1920 / scale; w.Height = 1080 / scale;
                 Console.WriteLine("DPI " + scale);
                 await Task.Delay(550);
@@ -356,6 +356,19 @@ internal partial class Program
                         }
                     }
                     CheckLanes(false);
+                    Call("ResetLayoutNow");
+                    await Task.Delay(100);
+                    var segmented = SimaiDocument.Parse("&inote_5=(150){4}6>6[4:1]V42[4:1]*-1[4:1]-3[4:1],E");
+                    Call("ResetSong",new SimaiDocumentEditor(segmented),null,"Simai",null,null);
+                    Call("SelectNotes",new[]{segmented.Difficulties[0].Notes.Single()}, true);
+                    await Task.Delay(100);
+                    var pathPanel = Find<StackPanel>("Inspector");
+                    var parts = pathPanel.GetVisualDescendants().OfType<Button>().Where(b => b.Tag is string s && s.StartsWith("Slide.Part.")).ToArray();
+                    if (parts.Length != 4) throw new Exception("Expected four compact segment rows");
+                    parts[1].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(90);
+                    Snapshot("slide-segments",scale);
+                    Console.WriteLine("Slide pathPanel " + pathPanel.Bounds + " visible " + Find<ScrollViewer>("InspectorScroll").Viewport);
                     Call("ResetSong",new SimaiDocumentEditor(alphaDoc),null,"Alpha",null,null);
                     await Task.Delay(200);
                     foreach (var note in alphaChart.Notes)
@@ -1322,7 +1335,7 @@ internal partial class Program
                 Call("ResetSong", repairEditor, null, "诊断测试", null, null);
                 foreach (var pair in drafts) repairEditor.TextDrafts[pair.Key] = pair.Value;
                 Set("_id", drafts.Keys.First());
-                Call("Reload", false, true);
+                Call("Reload", false, true, null);
                 await Task.Delay(200);
                 var analysis = Get<DraftAnalysis>("_draftAnalysis");
                 var firstError = analysis.Errors.First();

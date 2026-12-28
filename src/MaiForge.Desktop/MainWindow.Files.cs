@@ -60,6 +60,7 @@ public sealed partial class MainWindow
         _editor = editor; _session = session; _source = source;
         ConfigureAutoSave();
         _streamDifficulty = null;
+        _segmentOwner = null;
         _id = session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
         _track = track; _background = background;
         _pendingAudio = _pendingVideo = null;

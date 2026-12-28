@@ -49,52 +49,6 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private void LiveNumber(TextBox box, Func<decimal> current, Action<decimal> apply)
-    {
-        box.Classes.Add("noteInput");
-        bool sync = false;
-        IDisposable? pending = null;
-        void Restore()
-        {
-            sync = true;
-            try { box.Text = Num(current()); box.Classes.Remove("invalidValue"); }
-            finally { sync = false; }
-        }
-        void Commit(bool normalize)
-        {
-            pending?.Dispose();
-            pending = null;
-            if (sync || _applyingProperty || !box.IsAttachedToVisualTree()) return;
-            try
-            {
-                decimal number = Number(box.Text);
-                if (number != current()) apply(number);
-                box.Classes.Remove("invalidValue");
-                if (normalize) Restore();
-            }
-            catch (Exception e)
-            {
-                box.Classes.Set("invalidValue", true);
-                Error(e.Message);
-            }
-        }
-        box.TextChanging += (_, _) =>
-        {
-            if (sync || _applyingProperty) return;
-            pending?.Dispose();
-            if (box.IsFocused && !_stepping)
-                pending = DispatcherTimer.RunOnce(() => Commit(false), TimeSpan.FromMilliseconds(260));
-            else Commit(true);
-        };
-        box.LostFocus += (_, _) => Commit(true);
-        box.DetachedFromVisualTree += (_, _) => pending?.Dispose();
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == Avalonia.Input.Key.Enter) { Commit(true); e.Handled = true; }
-            if (e.Key == Avalonia.Input.Key.Escape) { pending?.Dispose(); Restore(); Field.Focus(); e.Handled = true; }
-        };
-    }
-
     private void ClearShapePreview()
     {
         if (_shapePreview == null) return;

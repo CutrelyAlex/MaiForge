@@ -345,6 +345,15 @@ public sealed partial class MainWindow
         surface.Focus();
         e.Handled = true;
         if (OutputView) { if (left && (OutputBar.IsVisible || _full)) TogglePlay(); return; }
+        if (_pickPath is { } pick && field && (left || right))
+        {
+            if (!right && Local(p).Length > 576) return;
+            if (left) pick(Local(p));
+            _pickPath = null;
+            RefreshInspector();
+            Redraw();
+            return;
+        }
         if (_hold is { } draft)
         {
             if (right) { CancelGesture(); Info(Tr("已取消长条")); return; }

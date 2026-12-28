@@ -105,7 +105,10 @@ public sealed partial class MainWindow
         TitleRow(AlphaToolLabel(_alphaTool!));
         StreamChoice(_alphaStream, SetWriteStream);
         if (_alphaTool is "Touch Slide" or "SlideCode" or "Carrier" or "Noise")
-            AlphaInput(Tr("时长"), Num(_length), text => _length = Math.Clamp(Number(text), .001m, 10000m), true);
+        {
+            decimal bpm = WriteBpm(CursorBeat);
+            Add(RowOf(Tr("时长"),TimeField(_length * 60 / bpm, bpm,(s,_) => _length = s * bpm / 60,false)));
+        }
         if (_alphaTool == "SlideCode")
             Add(Label(LocalizedAlpha("点击起点，按 Shift 添加节点，再点击终点。", "Pick a start, Shift-click nodes, then pick an end.",
                 "始点を選択し、Shift でノードを追加してから終点を選択。"), 12));
