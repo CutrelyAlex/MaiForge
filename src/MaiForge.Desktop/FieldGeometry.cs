@@ -242,7 +242,9 @@ internal sealed class Scene(SimaiDifficulty chart)
     public TempoMarker[] TempoMarkers { get; } = TempoMarker.Build(chart.Tempo);
     public Impact[] Impacts { get; } = Impact.Build(chart);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
-    public double End { get; } = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
+    private readonly double _end = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
+    public double End => Alpha == null ? _end : Math.Max(_end, Math.Max(Alpha.NoiseEnd,
+        Chart.Events.Count == 0 ? 0 : (double)Chart.Events[^1].Seconds));
     // Preserve source order even for staggered notes. Discard only prefixes
     // that have completely ended and suffixes that have yet to start.
     private readonly (double End, double Start)[] _bounds = Bounds(chart);

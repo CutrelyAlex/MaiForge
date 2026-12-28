@@ -422,4 +422,20 @@ public sealed class AlphaTests
         Assert.Equal(expected, changed);
         Assert.Equal(expected, Open(changed).Difficulties[0].Notes.Single().Token);
     }
+    [Fact]
+    public void NoiseUses33AreasAndZeroLengthOnlyWarns()
+    {
+        var chart = Open("XE1[4:1]/XC[4:1]/XD1[#0.09]/1,XE1[4:1],XA1,3").Difficulties[0];
+        var timeline = new AlphaTimeline(chart);
+        Assert.Equal(2, chart.Notes.Count);
+        Assert.Equal(33, timeline.Blocks(.1,8).Length);
+        Assert.True(timeline.Blocks(.06,8)[17].Active);
+        Assert.False(timeline.Blocks(.1,8)[17].Active);
+        Assert.True(timeline.Noise.TryGetActiveSpan(25,.5,out var start,out var end));
+        Assert.Equal(0,start);
+        Assert.Equal(1,end);
+        Assert.True(timeline.Blocks(.95,8)[0].Warning > 0);
+        Assert.False(timeline.Blocks(1,8)[0].Active);
+        Assert.True(timeline.Blocks(0,8)[16].Active);
+    }
 }

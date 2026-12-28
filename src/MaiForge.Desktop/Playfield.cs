@@ -246,6 +246,7 @@ internal static partial class Playfield
     {
         Center(d.C, width, height, options, scene.Alpha != null);
         TransformFrame(d.C, width, height, options, scene.Alpha?.Frame(seconds), true);
+        if (scene.Alpha is { HasNoise: true } noise) DrawNoise(d, noise, seconds, (float)options.TouchSpeed);
         Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
         d.C.Restore();

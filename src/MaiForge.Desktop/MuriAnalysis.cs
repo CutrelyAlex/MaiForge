@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
-internal enum MuriKind { 外键, 撞尾, 叠键, 内屏, 多押 }
+internal enum MuriKind { 外键, 撞尾, 叠键, 内屏, 多押, Mine, 噪域 }
 
 internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Source, string Pad, double Expected,
     double? Candidate, double? Actual, string DetailText, int Hands = 0)
@@ -35,6 +36,7 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
         $"{((Actual ?? Candidate) - Expected) * 1000:+0;-0;0} ms";
     public string Reason => Kind switch
     {
+        MuriKind.Mine or MuriKind.噪域 => Detail,
         MuriKind.外键 when Informational => Tr("同头星星交替起滑"),
         MuriKind.外键 => Tr("起滑可能误触按键"),
         MuriKind.撞尾 => Tr("滑动途经按键"),
@@ -100,6 +102,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
     {
         var job = new MuriAnalysis(cancel, limits is { Valid: true } ? limits : new());
         job.Index(scene);
+        if (scene.Alpha != null) job.AlphaContacts(scene, scan, simulate);
         job.CheckPresses(scan, simulate);
         if (simulate)
         {
@@ -107,6 +110,41 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
             job.ResolveSlideDetours(scene);
         }
         return new(job._issues.OrderBy(x => x.Time).ThenBy(x => x.Kind).ToArray(), job._progress);
+    }
+
+    private void AlphaContacts(Scene scene, bool scan, bool simulate)
+    {
+        string Text(string zh,string en,string ja) => Language switch { "en-US" => en, "ja-JP" => ja, _ => zh };
+        var noise = scene.Alpha!.Noise;
+        foreach (var (pad, presses) in _keys)
+        foreach (var press in presses)
+        {
+            if (!press.Touch || !noise.TryGetActiveSpan(AlphaTimeline.Sensor(pad), press.Start, out _, out var until)) continue;
+            _issues.Add(new(MuriKind.噪域, press.Note, press.Note, pad, press.Start,
+                scan ? until : null, simulate ? press.Start : null, Text("触区处于噪域内","Touch inside a noise zone","ノイズ領域のタッチ")));
+        }
+        foreach (var v in scene.Notes)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var n = v.Note;
+            if (!n.Mine || n.IsFakeHead || v.Flags.HasFlag(NoteFlags.Headless)) continue;
+            int key = Notation.Key(n);
+            string pad = key == 0 ? n.Token[0] == 'C' ? "C" : Notation.Zone(n) : (n.IsDKey ? "D" : "A") + key;
+            double start = (double)n.TimeSeconds;
+            void Contact(SimaiNote source, double at)
+            {
+                float delta = (float)(at-start);
+                if (MineJudgment.HeadCleared(delta, key == 0) || !MineJudgment.HeadCanHit(delta, key == 0)) return;
+                _issues.Add(new(MuriKind.Mine, n, source, pad, start, scan ? at : null, simulate ? at : null,
+                    Text("操作可能触发 Mine", "Possible Mine contact", "Mine に接触する可能性")));
+            }
+            if (_keys.TryGetValue(pad,out var presses))
+                foreach (var press in presses) Contact(press.Note,Math.Clamp(start,press.Start,press.End));
+            foreach (var stroke in _strokes)
+                if (stroke.Route.Start < start + .05 && stroke.Route.End > start - .15)
+                    foreach (var visit in stroke.Areas)
+                        if (visit.Pad == pad) Contact(stroke.Note,stroke.At(visit.Closest));
+        }
     }
 
     private void Index(Scene scene)

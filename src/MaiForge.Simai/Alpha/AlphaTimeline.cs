@@ -52,7 +52,7 @@ public sealed partial class AlphaTimeline
         HashSet<string> missing = [];
         foreach (var e in chart.Events)
         {
-            if (e.Name is "@OVERLAY" or "@DIRECTIVE" or "FAKE") continue;
+            if (e.Name is "@OVERLAY" or "@DIRECTIVE" or "FAKE" or "NOISE") continue;
             if (e.Name == "JLINE") { AddTint(e); continue; }
             if (e.Name == "TEXT")
             {
@@ -89,7 +89,6 @@ public sealed partial class AlphaTimeline
                     (x, y) = (sx, sy);
                 if (e.Name == "BOUNCE") x = (float)AlphaArguments.Seconds(raw, e.Bpm);
                 if (e.Name == "SPAWNMODE") x = raw.Equals("once", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                if (type == "blockarea") missing.Add(type);
                 var key = (e.Stream, e.Name, type);
                 if (!_states.TryGetValue(key, out var list)) _states[key] = list = [];
                 list.Add(new((double)e.Seconds, type, reset, x, y, rgb, curve, !motion && e.Name.EndsWith('V')));
@@ -114,6 +113,9 @@ public sealed partial class AlphaTimeline
         var starts = Values("SPAWN", DefaultSpawnRadius);
         var ends = Values("DESTROY", DefaultDestroyRadius);
         _longestPath = Math.Max(Math.Abs(ends.Max() - starts.Min()), Math.Abs(starts.Max() - ends.Min()));
+        foreach (var item in chart.Events.Where(e => e.Name == "NOISE")) AddBlock(item);
+        if (_blocks.Count > 0) Noise.Configure(_blocks.Select(b => new NoiseZoneEvent(b.Sensor,
+            (double)b.Source.TimeSeconds, (double)b.Source.HoldLength!.Value.Seconds, GetTouchMotionDuration(8 * b.Hs))));
         Unrendered = [.. missing];
     }
 
@@ -136,7 +138,7 @@ public sealed partial class AlphaTimeline
     {
         if ((mineBranch ?? (type is "slide" or "slidestar" ? n.Branches.Any(b => b.Mine) : n.Mine)) && Lookup(n.Stream, property, "mine", at) is { } mine) return mine;
         if (broken && Lookup(n.Stream, property, "break", at) is { } b) return b;
-        if (_each.Contains((n.Stream, n.TimeSeconds)) && Lookup(n.Stream, property, "each", at) is { } each) return each;
+        if (type != "blockarea" && _each.Contains((n.Stream, n.TimeSeconds)) && Lookup(n.Stream, property, "each", at) is { } each) return each;
         return Lookup(n.Stream, property, type, at) ?? (type == "star" && property is "COLOR" or "COLORV"
             ? Lookup(n.Stream, property, "tap", at) : null);
     }
