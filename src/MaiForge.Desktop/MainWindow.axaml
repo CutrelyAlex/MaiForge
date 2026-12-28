@@ -288,8 +288,9 @@
               <ToggleButton x:Name="Properties" Classes="category" Margin="3,0" Content="{DynamicResource 'ui.属性'}" IsChecked="True" HorizontalAlignment="Stretch" Height="28"/>
             </UniformGrid>
           </Grid>
-          <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="12,6,12,5" Spacing="4" x:Name="Inspector"/>
+          <ScrollViewer Grid.Row="1" x:Name="InspectorScroll" Background="Transparent"
+                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+            <StackPanel Margin="9,6,7,5" Spacing="4" x:Name="Inspector"/>
           </ScrollViewer>
           <Border Grid.Row="2" x:Name="InspectorFooter" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Studio.Line}" Padding="12,5,12,6" IsVisible="False"/>
         </Grid>

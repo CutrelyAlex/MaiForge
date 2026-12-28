@@ -374,6 +374,7 @@ internal partial class Program
                     parts[1].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     await Task.Delay(90);
                     Snapshot("slide-segments",scale);
+                    await CheckInspectorScroll(w);
                     Console.WriteLine("Slide pathPanel " + pathPanel.Bounds + " visible " + Find<ScrollViewer>("InspectorScroll").Viewport);
                     Call("ResetSong",new SimaiDocumentEditor(alphaDoc),null,"Alpha",null,null);
                     await Task.Delay(200);
