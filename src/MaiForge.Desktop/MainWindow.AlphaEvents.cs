@@ -128,7 +128,7 @@ public sealed partial class MainWindow
             if (label == color || prefix == "color=" || curve && i < 2 && name.StartsWith("COLOR"))
                 ColorButtons(Replace);
             if (i == 1 && !off && name is "AUDIO" or "PVOVERLAY")
-                AlphaFile(arg, name == "AUDIO" ? [".wav",".ogg",".mp3",".flac"] : [".mp4",".webm",".mov",".mkv"], Replace);
+                AlphaFile(arg, name == "AUDIO" ? [".wav",".ogg",".mp3"] : [".png",".jpg",".jpeg",".mp4"], Replace);
             if (curve && i == 3)
             {
                 var transition = new NoteValueTransition { duration = 1, easing = arg,

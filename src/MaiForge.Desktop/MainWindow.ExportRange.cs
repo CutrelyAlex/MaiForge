@@ -170,6 +170,11 @@ public sealed partial class MainWindow
             _pendingAudio = null;
             RefreshHeader();
         }
+        if (!BatchVideo && Chart.MajdataAlpha)
+        {
+            PrepareAlphaMedia();
+            await _alphaMediaReady;
+        }
         SyncOutputRange();
         var range = _band ?? ResolveRange();
         if (_outputPosition >= range.End || _outputPosition < OutputStart) _outputPosition = OutputStart;

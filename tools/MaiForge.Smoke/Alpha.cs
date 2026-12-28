@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Desktop;
+using MaiForge.Simai.Alpha;
+using MaiForge.Core;
+using System.Runtime.InteropServices;
 using MaiForge.Simai;
 using SkiaSharp;
 
@@ -42,6 +45,7 @@ internal partial class Program
         File.WriteAllBytes("artifacts/ui-check/alpha.png", png.ToArray());
         CheckScreenFilters(art);
         CheckAlphaPackage().GetAwaiter().GetResult();
+        Task.Run(CheckAlphaMedia).GetAwaiter().GetResult();
         Console.WriteLine("Alpha preview and export agree at 12 sample times. Nested ZIP and folder overwrite OK.");
     }
 
@@ -66,6 +70,73 @@ internal partial class Program
             Playfield.Compose(ink, 512, 288, scene, .4, new Display(), art, null);
             if (!pixels.SequenceEqual(target.Bytes)) throw new Exception("Seek mismatch: " + code);
         }
+    }
+
+    private static async Task CheckAlphaMedia()
+    {
+        var temp = Directory.CreateTempSubdirectory("MaiForge-AlphaMedia-");
+        try
+        {
+            string FileAt(string name) => Path.Combine(temp.FullName, name);
+            var doc = SimaiDocument.Parse("&inote_5=(120){4}1,<AUDIO*(True,fx.wav)><PVOVERLAY*(True,red.png)>2," +
+                "<AUDIO*(False)><PVOVERLAY*(False)>3,E", majdataAlpha: true);
+            var timeline = FileAt(AlphaAssets.Timeline);
+            File.WriteAllText(timeline, """{"Clips":[{"Track":1,"SourcePath":"track.wav","Duration":1.5}]}""");
+            var audioPlan = AlphaMediaPlan.Read(doc.Difficulties.Single(), temp.FullName);
+            var track = new AudioTrack(FileAt("track.wav"), new byte[AudioTrack.Rate * 6], []);
+            MemoryMarshal.Cast<byte, short>(track.Pcm.AsSpan()).Fill(1000);
+            var sounds = new Dictionary<string, AudioTrack> { ["track.wav"] = track, ["fx.wav"] = track };
+            var mix = AlphaMediaPlayback.MixTrack(track, audioPlan, sounds, default)!;
+            short Sample(int frame) => BitConverter.ToInt16(mix.Pcm, frame * 4);
+            if (Sample(0) != 1000 || Sample(23999) != 1000 || Sample(24000) != 2000 ||
+                Sample(47999) != 2000 || Sample(48000) != 1000) throw new Exception("Alpha audio boundaries");
+            var single = AlphaMediaPlan.Read(SimaiDocument.Parse("&inote_5=(120)1,E", majdataAlpha:true).Difficulties.Single(), temp.FullName);
+            if (!ReferenceEquals(track, AlphaMediaPlayback.MixTrack(track, single, sounds, default))) throw new Exception("Doubled main track");
+            using var red = new SKBitmap(32, 18);
+            red.Erase(SKColors.Red);
+            using var png = red.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(FileAt("red.png"), png.ToArray());
+            var file = new FileInfo(Environment.GetEnvironmentVariable("MAIFORGE_FFMPEG") ??
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiForge", "tools", "ffmpeg.exe"));
+            if (!file.Exists) { Console.WriteLine("No local FFmpeg, skipping movie test"); return; }
+            var tool = new Ffmpeg(file.FullName, ToolSource.Managed, "test", MediaFeature.All, file.Length, file.LastWriteTimeUtc);
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            using var proc = tool.Start(["-nostdin","-v","error","-f","lavfi","-i","color=blue:s=320x180:r=30:d=1.5",
+                "-f","lavfi","-i","anullsrc=r=48000:cl=stereo:d=0.6","-map","0:v","-c:v","libx264",FileAt("blue.mp4"),"-map","1:a",FileAt("fx.wav")]);
+            using var kill = stop.Token.Register(() => Ffmpeg.Stop(proc));
+            var errors = await proc.StandardError.ReadToEndAsync(stop.Token);
+            await proc.WaitForExitAsync(stop.Token);
+            if (proc.ExitCode != 0) throw new Exception(errors);
+            File.WriteAllText(timeline, """{"Clips":[{"Track":0,"SourcePath":"blue.mp4","Duration":1.5}]}""");
+            var plan = AlphaMediaPlan.Read(doc.Difficulties.Single(), temp.FullName);
+            using var playback = await AlphaMediaPlayback.Load(plan, temp.FullName, track, tool, stop.Token);
+            foreach (double time in new[] { .2, .75, 1.25, .7, .15 })
+            {
+                using var image = playback!.Composite(null, 320, 180, time, false)!;
+                var pixel = image.GetPixel(2, 2);
+                if (time is >= .5 and < 1 ? pixel.Red < 220 : pixel.Blue < 220)
+                    throw new Exception($"Alpha composite {time}={pixel}");
+            }
+            using var art = new Artwork();
+            art.LoadSkin(LocalMedia.StartupSkin());
+            using var snapshot = new ExportSnapshot(doc, "5", new Display(Brightness:100), art, track, null, null, null,
+                tool, null, null, 0, AlphaDirectory:temp.FullName);
+            var job = new ExportJob(snapshot, new(ExportKind.Mp4AndWav, 320, 180, 30, Range:new(.25, 1.25),
+                Lead:new(.1, true), CountBeats:true, Incremental:false), FileAt("out.mp4"));
+            await ExportWriter.Write(job, new Progress<ExportProgress>(), stop.Token);
+            var length = await BackgroundReader.DurationMs(job.Target, tool, stop.Token);
+            if (Math.Abs(length - 1100) > 55 || !File.Exists(FileAt("out.wav"))) throw new Exception($"Wrong export length {length}");
+            using var decoder = new BackgroundReader(320,180,30,tool);
+            using var frame = new SKBitmap(320,180,SKColorType.Bgra8888,SKAlphaType.Premul);
+            foreach (double t in new[] { .2, .6, .95 })
+            {
+                if (!decoder.Read(new VideoSample(new(job.Target, length, 0, 0, length), t), frame, stop.Token)) throw new Exception("Missing frame");
+                var pixel = frame.GetPixel(7,7);
+                if (t == .6 ? pixel.Red < pixel.Blue + 20 : pixel.Blue < pixel.Red + 20) throw new Exception($"Wrong frame {t}={pixel}");
+            }
+            Console.WriteLine("Alpha track, overlay, random seek, movie + wave and frozen lead OK");
+        }
+        finally { temp.Delete(true); }
     }
 
     private static async Task CheckAlphaPackage()

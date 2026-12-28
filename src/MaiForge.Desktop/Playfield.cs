@@ -142,7 +142,7 @@ internal sealed partial class Artwork : IDisposable
         BeatMasks = masks;
         SkinFolder = folder;
     }
-    public void Dispose() { SetVideo(null); LoadBackground(null); LoadSkin(null); ShareBoardFrame(null); ShareAlpha(null); }
+    public void Dispose() { SetMedia(null); SetVideo(null); LoadBackground(null); LoadSkin(null); ShareBoardFrame(null); ShareAlpha(null); }
 }
 
 internal enum BoardSkin { DotsAndRing, Dots, None, Custom }
@@ -206,9 +206,11 @@ internal static partial class Playfield
         Artwork art, SKBitmap? background, float fade = 0, int active = 0, int target = 0, ISet<string>? selected = null,
         Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false)
     {
+        using var composite = scene.Alpha == null ? null : art.Media?.Composite(background,
+            Math.Max(1, (int)Math.Ceiling(width)), Math.Max(1, (int)Math.Ceiling(height)), seconds, art.Media.Playing);
         void Render(Ink ink, double at)
         {
-            DrawBase(ink, width, height, options, background, active, target, videoReady, fade, art.BoardFrame,
+            DrawBase(ink, width, height, options, composite ?? background, active, target, videoReady && composite == null, fade, art.BoardFrame,
                 scene.Alpha?.Frame(at, options.Brightness / 100f));
             DrawNotes(ink, width, height, scene, at, options, art, selected, hidden, judgement);
         }

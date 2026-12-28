@@ -52,7 +52,7 @@ public sealed partial class AlphaTimeline
         HashSet<string> missing = [];
         foreach (var e in chart.Events)
         {
-            if (e.Name is "@OVERLAY" or "@DIRECTIVE" or "FAKE" or "NOISE") continue;
+            if (e.Name is "@OVERLAY" or "@DIRECTIVE" or "FAKE" or "NOISE" or "AUDIO" or "PVOVERLAY") continue;
             if (e.Name == "JLINE") { AddTint(e); continue; }
             if (e.Name == "TEXT")
             {

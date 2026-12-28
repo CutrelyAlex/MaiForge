@@ -21,7 +21,7 @@ internal sealed partial class Artwork
         foreach (var note in chart.Notes)
         {
             if (note.Decoration is { Skin.Length: > 0 } dec) paths.Add(dec.Skin);
-            foreach (var branch in note.Branches)
+            foreach (var branch in note.Decoration?.Carrier is { } carrier ? note.Branches.Append(carrier) : note.Branches)
             foreach (var segment in branch.Segments)
             foreach (var step in segment.Steps)
             {

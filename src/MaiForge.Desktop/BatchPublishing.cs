@@ -172,7 +172,8 @@ public sealed partial class MainWindow
                         }
                         if (options.Still && !request.Layout.Layers.Any(l => l.Visible && l.Opacity > 0 &&
                             (l.Kind != CoverElement.Frame || options.UsesVideo))) problems.Add(Tr("请至少显示一个图层。"));
-                        var needs = options.Needs(sound?.Path, sound != null, pv != null);
+                        var inputs = ExportAlpha.Capture(chart, root, options);
+                        var needs = options.Needs(sound?.Path, sound != null, pv != null) | (inputs?.Needs ?? MediaFeature.None);
                         var missing = needs & ~(tool?.Features ?? MediaFeature.None);
                         row.NeedsTool |= missing != 0;
                         if (missing != 0) problems.Add(Tr("需要音视频组件") + "  " + Capabilities(missing));
@@ -182,7 +183,7 @@ public sealed partial class MainWindow
                             var display = options.Still && options.Card?.Layout.Brightness is int b ? request.Display with { Brightness = b } : request.Display;
                             row.Options = options;
                             row.Source = new(doc, chart.Id, display, null, null, sound, image, null,
-                                needs == MediaFeature.None ? null : tool, null, pv, 0, AlphaDirectory: doc.MajdataAlpha ? root : null);
+                                needs == MediaFeature.None ? null : tool, null, pv, 0, AlphaDirectory: doc.MajdataAlpha ? root : null, Inputs: inputs);
                         }
                     }
                     catch (OperationCanceledException) { throw; }

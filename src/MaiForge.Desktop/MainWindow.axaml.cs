@@ -93,7 +93,7 @@ public sealed partial class MainWindow : Window
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
     }
     private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText;
-    private double Duration => Math.Max(_track?.Duration ?? 0, Math.Max(1, _scene.End + 1));
+    private double Duration => Math.Max(Math.Max(_art.Media?.End ?? 0, (_art.Media?.Mix ?? _track)?.Duration ?? 0), Math.Max(1, _scene.End + 1));
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
     private Beat CursorBeat => SnapAt(_seconds);
     private Beat SnapAt(double t) => Chart.Tempo.NearestGridBeat((decimal)t, Step);
@@ -192,7 +192,7 @@ public sealed partial class MainWindow : Window
             SaveCoverSettings();
             _coverPreview?.Dispose();
             _exports.Clear();
-            _transport.Dispose(); ClearTrim(); ClearThumbnails(); _alphaDecode?.Cancel(); _art.Dispose(); ReleaseArchive();
+            _transport.Dispose(); ClearTrim(); ClearThumbnails(); _alphaDecode?.Cancel(); _pendingAlphaStart = null; _alphaMediaCancel?.Cancel(); _art.Dispose(); ReleaseArchive();
         };
     }
 
@@ -244,6 +244,7 @@ public sealed partial class MainWindow : Window
         AnalyzeDraft(draft, !keepCode);
         _scene = new Scene(Chart);
         PrepareAlphaImages();
+        PrepareAlphaMedia();
         AnalyzeOn(CheckTiming.Edit);
         ArrangeLanes();
         _editor.ActiveDifficulty = _id;
@@ -263,7 +264,7 @@ public sealed partial class MainWindow : Window
     {
         RefreshAlphaTools();
         AlphaTools.IsVisible = Doc.MajdataAlpha;
-        string[] missing = _scene.Alpha == null ? [] : [.._scene.Alpha.Unrendered, .._art.MissingAlpha.Take(4)];
+        string[] missing = _scene.Alpha == null ? [] : [.._scene.Alpha.Unrendered, .._art.MissingAlpha.Take(4), ..(_alphaMediaError == null ? Array.Empty<string>() : new[] { _alphaMediaError })];
         AlphaTools.Content = missing is { Length: > 0 } ? "AlphaSimai ⚠" : "AlphaSimai";
         ToolTip.SetTip(AlphaTools, missing is { Length: > 0 }
             ? Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
@@ -308,6 +309,7 @@ public sealed partial class MainWindow : Window
         _editor.CursorSeconds = _seconds;
         _updateVideoPanel?.Invoke();
         TrackPlayback();
+        if (_art.Media != null) _art.Media.Playing = _transport.Running;
         _art.Video?.Seek(_editor.Video, _seconds, _transport.Running);
         var (bar, pulse) = _meter.Locate(Chart.Tempo.BeatAtSeconds((decimal)_seconds));
         MeasureText.Text = Fmt($"第 {bar} 小节  ·  {pulse:0.###} 拍    {_meter}");
@@ -440,6 +442,7 @@ public sealed partial class MainWindow : Window
     private void Pause() => PauseAndUpdate(true);
     private void PauseAndUpdate(bool follow)
     {
+        _pendingAlphaStart = null;
         DeferPreRender();
         if (_transport.Running)
         {
@@ -487,13 +490,14 @@ public sealed partial class MainWindow : Window
     }
     private void Start()
     {
+        if (Chart.MajdataAlpha && !_alphaMediaReady.IsCompleted) { Run(WaitForAlphaPlayback); return; }
         DeferPreRender();
         if (_seconds >= Duration) _seconds = StartTime;
         bool loop = Repeat.IsChecked == true;
         bool region = loop && _loopB > _loopA;
         double a = region ? _loopA : StartTime, b = region ? _loopB : Duration;
         if (loop && (_seconds < a || _seconds >= b)) _seconds = a;
-        var warning = _transport.Start(_seconds, _rates[Math.Max(Speed.SelectedIndex, 0)], _track, Chart,
+        var warning = _transport.Start(_seconds, _rates[Math.Max(Speed.SelectedIndex, 0)], _art.Media?.Mix ?? _track, Chart,
             PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0, _meter);
         if (warning != null) Error(warning);
         _timer.Start();
@@ -504,6 +508,7 @@ public sealed partial class MainWindow : Window
     private void Restart() { if (_transport.Running && !_auditionEnd.HasValue) { Pause(); Start(); } }
     private void TogglePlay()
     {
+        if (_pendingAlphaStart != null) { Pause(); return; }
         if (OutputView) { Run(Audition); return; }
         if (_hold != null) { Info(Tr("请先单击确认长条尾端，或按 Esc 取消")); return; }
         if (_chain != null) { Info(Tr("请先完成连续绘制")); return; }

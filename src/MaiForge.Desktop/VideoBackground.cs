@@ -184,7 +184,12 @@ internal sealed class BackgroundPreview : IDisposable
 
     public void Seek(VideoTrack track, double seconds, bool playing)
     {
-        var target = new Request(track.Sample(playing ? Math.Floor(seconds * 30) / 30 : seconds), playing);
+        Seek(track.Sample(playing ? Math.Floor(seconds * 30) / 30 : seconds), playing);
+    }
+
+    public void Seek(VideoSample sample, bool playing)
+    {
+        var target = new Request(sample, playing);
         if (target == _wanted) return;
         if (target.Sample.Clip != _wanted?.Sample.Clip || target.Sample.Black != _wanted?.Sample.Black)
         {

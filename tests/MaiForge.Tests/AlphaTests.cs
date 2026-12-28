@@ -14,6 +14,44 @@ public sealed class AlphaTests
         SimaiDocument.FromBytes(Encoding.UTF8.GetBytes("&inote_5=(120){4}" + body + ",E"));
 
     [Fact]
+    public void MediaClipsAreIndependentOfOverlayCuesAndStandardSimaiIgnoresThem()
+    {
+        var temp = Directory.CreateTempSubdirectory("MaiForge-MediaPlan-");
+        try
+        {
+            string file = Path.Combine(temp.FullName, AlphaAssets.Timeline);
+            File.WriteAllText(file, "broken");
+            Assert.Same(AlphaMediaPlan.Empty, AlphaMediaPlan.Read(Open("1").Difficulties.Single(), temp.FullName));
+            File.WriteAllText(file, """
+                {"Clips":[{"Track":1,"SourcePath":"track.mp3","Duration":5,"Volume":1.2},
+                    {"Track":0,"TrackIndex":1,"SourcePath":"intro.mp4","Duration":2,"FadeIn":0.5,"FadeOut":1,"SourceOffset":1.25}]}
+                """);
+            var chart = SimaiDocument.Parse("&inote_5=(120){4}<AUDIO*(True,fx.wav)><PVOVERLAY*(True,a.png)>1," +
+                "<PVOVERLAY*(True,b.png,8:1)>2,<AUDIO*(False)><PVOVERLAY*(False,0.2)>3,<AUDIO*(True,fx.wav)>4,E",
+                majdataAlpha: true).Difficulties.Single();
+            var plan = AlphaMediaPlan.Read(chart, temp.FullName);
+            Assert.True(plan.HasAudio && plan.HasVideo);
+            Assert.Equal(5, plan.End);
+            var pv = Assert.Single(plan.Clips, c => c.TrackIndex == 1);
+            Assert.Equal(1.25, pv.SourceOffset);
+            Assert.Equal(.5, pv.Gain(.25));
+            Assert.Equal(.5, pv.Gain(1.5));
+            Assert.Equal(0, pv.Gain(2));
+            var effects = plan.Clips.Where(c => c.Overlay && c.Track == 1).OrderBy(c => c.TimelineStart).ToArray();
+            Assert.Equal(2, effects.Length);
+            Assert.Equal(1, effects[0].End);
+            Assert.Equal(1.5, effects[1].TimelineStart);
+            Assert.True(double.IsPositiveInfinity(effects[1].End));
+            var images = plan.Clips.Where(c => c.IsStillImage).OrderBy(c => c.TimelineStart).ToArray();
+            Assert.Equal(0, images[0].FadeIn);
+            Assert.Equal(.75, images[0].End);
+            Assert.Equal(.5, images[1].Gain(.625));
+            Assert.Equal(1.2, images[1].End, 6);
+        }
+        finally { temp.Delete(true); }
+    }
+
+    [Fact]
     public void ModeChangesAreUndoableAndStrictAcrossDifficulties()
     {
         const string text = "&title=Test\r\n&inote_1=(120)1<5[4:1],E\r\n&inote_5=(120)1,E";

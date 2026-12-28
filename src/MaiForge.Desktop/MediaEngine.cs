@@ -37,7 +37,7 @@ internal sealed record AudioTrack(string Path, byte[] Pcm, float[] Peaks)
         finally { Ffmpeg.Stop(p); }
     }
 
-    private static float[] BuildPeaks(byte[] bytes)
+    internal static float[] BuildPeaks(byte[] bytes)
     {
         var samples = MemoryMarshal.Cast<byte, short>(bytes);
         var peaks = new float[(samples.Length + 479) / 480];

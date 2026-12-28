@@ -121,6 +121,7 @@ public sealed partial class MainWindow
         }
         var art = OutputArt;
         var scene = OutputScene;
+        if (art.Media != null) art.Media.Playing = _transport.Running;
         bool cover = ExportPane.IsVisible && _exportTab == 4;
         bool overlay = MovieView && _videoOverlay;
         if (MovieView && _band.HasValue && _outputPosition < AfterIntro && OutputIntro.Duration > 0)

@@ -314,6 +314,7 @@ public sealed partial class MainWindow
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
         ResetSong(editor, session, Path.GetFileName(file), decoded, background);
         _openedSource = file;
+        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); }
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
@@ -489,6 +490,7 @@ public sealed partial class MainWindow
         // Keep extracted files while video history, clipboard or audio restore can still use them.
         if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null && _previousAudio == null) ReleaseArchive();
         _openedSource = _session.ChartPath;
+        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); }
         _source = "maidata.txt"; _mediaDirty = false;
         AnalyzeOn(CheckTiming.Save);
         RefreshHeader();

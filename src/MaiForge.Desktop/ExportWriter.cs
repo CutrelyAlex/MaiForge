@@ -2,6 +2,7 @@
 using System.IO.Compression;
 using System.Text;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -22,12 +23,25 @@ internal static class ExportWriter
         {
             var files = job.Paths.Select(path => Path.Combine(staging, Path.GetFileName(path))).ToArray();
             using var videos = source.Composition?.Open();
+            using var leases = source.Inputs == null ? null : ExportVideo.Open(source.Inputs.Files);
             // Folder batches bind the selected skin but decode their own jacket
             // only while this item occupies the queue's single worker.
             if (!options.Chart && source.Image != null && source.Art != null)
             {
                 using var background = source.Image.Open();
                 source.Art.LoadBackground(background.Name);
+            }
+            if (options.UsesVideo && source.Document.MajdataAlpha && source.AlphaDirectory != null)
+            {
+                var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
+                source.Art!.LoadAlpha(source.AlphaDirectory, Artwork.AlphaPaths(chart), token);
+                if (source.Art.MissingAlpha.Length > 0) throw new IOException(Tr("缺少素材") + " " + source.Art.MissingAlpha[0]);
+            }
+            if (options.Still && options.UsesVideo && source.Document.MajdataAlpha)
+            {
+                var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
+                source.Art!.SetMedia(await AlphaMediaPlayback.Load(source.Inputs?.Plan ?? AlphaMediaPlan.Read(chart, source.AlphaDirectory),
+                    source.AlphaDirectory, null, source.Tool, token, audio: false));
             }
             if (options.Still)
                 await VideoExporter.Cover(files[0], source.Document, source.Difficulty, source.Display, source.Art!,
@@ -53,12 +67,13 @@ internal static class ExportWriter
                 var track = source.Track;
                 if (audio != null) track = await AudioTrack.Load(audio.Name, source.Tool!, token);
                 var chart = source.Document.Difficulties.Single(d => d.Id == source.Difficulty);
-                if (options.Video && source.AlphaDirectory != null)
-                {
-                    source.Art!.LoadAlpha(source.AlphaDirectory, Artwork.AlphaPaths(chart), token);
-                    if (source.Art.MissingAlpha.Length > 0) throw new IOException(Tr("缺少素材") + " " + source.Art.MissingAlpha[0]);
-                }
-                var range = options.Range ?? ExportRange.Whole((double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track);
+                using var media = !chart.MajdataAlpha ? null : await AlphaMediaPlayback.Load(
+                    source.Inputs?.Plan ?? AlphaMediaPlan.Read(chart, source.AlphaDirectory), source.AlphaDirectory, track, source.Tool, token,
+                    video: options.Video, audio: options.Kind != ExportKind.Gif);
+                track = media?.Mix ?? track;
+                if (options.Video) source.Art!.SetMedia(media);
+                var range = options.Range ?? ExportRange.Whole(Math.Max(media?.End ?? 0,
+                    (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max()), track);
                 string? wave = options.WritesWave ? files[^1] :
                     options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null || options.Intro > 0 || options.CountBeats) ? Path.Combine(staging, "mix.wav") : null;
                 if (wave != null)
@@ -91,6 +106,7 @@ internal static class ExportWriter
         }
         finally
         {
+            if (source.Document.MajdataAlpha && options.UsesVideo) source.Art?.SetMedia(null);
             if (!options.Chart && source.Image != null) source.Art?.LoadBackground(null);
             // A Windows hardware encoder can retain an output handle briefly after process exit.
             for (int retry = 0; Directory.Exists(staging); retry++)

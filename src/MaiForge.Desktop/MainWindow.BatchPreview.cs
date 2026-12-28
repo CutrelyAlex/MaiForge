@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -31,9 +32,9 @@ public sealed partial class MainWindow
 
     private Scene OutputScene => _batchPreview?.Scene ?? _scene;
     private SimaiDocument OutputDocument => _batchPreview?.Document ?? Doc;
-    private AudioTrack? OutputTrack => BatchVideo ? _batchPreview?.Audio : _track;
+    private AudioTrack? OutputTrack => OutputArt.Media?.Mix ?? (BatchVideo ? _batchPreview?.Audio : _track);
     private Artwork OutputArt => _batchPreview?.Art ?? _art;
-    private double OutputDuration => BatchVideo ? Math.Max(OutputTrack?.Duration ?? 0, Math.Max(1, (_batchPreview?.Scene.End ?? 0) + 1)) : Duration;
+    private double OutputDuration => BatchVideo ? Math.Max(Math.Max(OutputArt.Media?.End ?? 0, OutputTrack?.Duration ?? 0), Math.Max(1, (_batchPreview?.Scene.End ?? 0) + 1)) : Duration;
     private string BatchPlaceholder => _previewStop != null || _indexStop != null ? Tr("正在读取…") :
         _batchFolders.Count == 0 ? Tr("请先添加来源工程。") : Tr("没有匹配的难度。");
 
@@ -147,7 +148,7 @@ public sealed partial class MainWindow
         }
         StopAudition();
         _batchSelection = (root, id);
-        if (_batchPreview is { } current && current.Root == root &&
+        if (_batchPreview is { } current && current.Root == root && !current.Document.MajdataAlpha &&
             current.Document.Difficulties.FirstOrDefault(d => d.Id == id) is { } chart)
         {
             _batchPreview = current with { Scene = new Scene(chart) };
@@ -208,10 +209,13 @@ public sealed partial class MainWindow
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex) { problems.Add(ex.Message); }
                 }
+                if (chart.MajdataAlpha)
+                    art.SetMedia(await AlphaMediaPlayback.Load(AlphaMediaPlan.Read(chart, root), root, audio, tool, token));
                 return new BatchPreview(root, doc, scene, art, audio, video, problems.Count == 0 ? null : string.Join(Environment.NewLine, problems));
             }, token);
             token.ThrowIfCancellationRequested();
             art.ShareBoardFrame(_art);
+            art.Media?.Preview(PreviewWidth, Field.InvalidateVisual, Error);
             _batchPreview = preview;
             ShowBatchTitle();
             UpdatePreviewAspect();

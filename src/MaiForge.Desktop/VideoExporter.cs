@@ -50,7 +50,7 @@ internal static partial class VideoExporter
         }
         string codec = gif || passes == 2 || options.Encoder == ExportEncoder.Software
             ? "libx264" : await Probe(tool, options, token);
-        var gpu = codec == "h264_nvenc" && scene != null && scene.Alpha?.TransformsBackground != true ? CudaComposition.Plan(video, options, timeline) : null;
+        var gpu = codec == "h264_nvenc" && scene != null && scene.Alpha?.TransformsBackground != true && art.Media?.HasVideo != true ? CudaComposition.Plan(video, options, timeline) : null;
         if (scene != null && scene.Alpha == null && VideoCache.Eligible(options))
         {
             try
@@ -319,7 +319,9 @@ internal static partial class VideoExporter
         double main = range.Start + options.Intro + lead.Duration;
         using var introPv = video == null || (lead.Duration == 0 && (!options.Trailer || introFrames == 0)) ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
-        bool animatedBoard = scene?.Alpha?.ChangesFrame == true;
+        bool media = art.Media?.HasVideo == true && scene?.Alpha != null;
+        bool animatedBoard = scene?.Alpha?.ChangesFrame == true || media;
+        if (media) art.Media!.Export(fps);
         using var backdrop = decoder == null && !animatedBoard ? new Frame(width, height) : null;
         if (backdrop != null)
         {
@@ -365,14 +367,14 @@ internal static partial class VideoExporter
                 bool transparent = gpu != null && local >= gpu.First && local < gpu.Limit;
                 bool ready = !transparent && decoder != null && decoder.Read(sample, frame.Bitmap, token,
                     sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
-                queue.Send(local, frame, () =>
+                void DrawFrame()
                 {
                     if (animatedBoard)
                     {
                         if (transparent) frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
                         var pose = scene!.Alpha!.Frame(time);
                         bool transform = pose.PvRotation != 0 || pose.PvX != 0 || pose.PvY != 0 || pose.FullFlip != null;
-                        bool copy = ready && (transform || ScreenFilters.At(scene.Alpha, time) != null);
+                        bool copy = ready && (media || transform || ScreenFilters.At(scene.Alpha, time) != null);
                         using var source = copy ? frame.Bitmap.Copy() : null;
                         Playfield.Compose(frame.Ink, width, height, scene, time, display, art,
                             ready || transparent ? source : art.Background, videoReady: (ready || transparent) && !copy);
@@ -399,7 +401,10 @@ internal static partial class VideoExporter
                     // The cover renderer owns mutable font and paint objects.
                     if (options.Overlay && card != null)
                         lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);
-                }, transparent);
+                }
+                // Overlay decoders are ordered producers, never accessed by frame workers.
+                if (media) { DrawFrame(); queue.Send(local, frame); }
+                else queue.Send(local, frame, DrawFrame, transparent);
                 continue;
             }
             queue.Send(local, frame);

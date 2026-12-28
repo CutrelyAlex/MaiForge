@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -72,22 +73,44 @@ internal sealed record ExportVideo(VideoTrack Track, ExportFile[] Files)
     public static ExportVideo Capture(VideoTrack track) =>
         new(track, track.Clips.Select(c => c.Source).Distinct().Select(p => ExportFile.Capture(p)!).ToArray());
 
-    public IDisposable Open()
+    public IDisposable Open() => Open(Files);
+
+    internal static IDisposable Open(IEnumerable<ExportFile> files)
     {
         List<FileStream> inputs = [];
         var lease = new SharedAsset(() => inputs.ForEach(input => input.Dispose()));
         try
         {
-            foreach (var file in Files) inputs.Add(file.Open());
+            foreach (var file in files) inputs.Add(file.Open());
             return lease;
         }
         catch { lease.Dispose(); throw; }
     }
 }
 
+internal sealed record ExportAlpha(AlphaMediaPlan Plan, ExportFile[] Files, MediaFeature Needs)
+{
+    public static ExportAlpha? Capture(SimaiDifficulty chart, string? root, ExportOptions options)
+    {
+        if (!chart.MajdataAlpha || options.Chart || options.Edit != null) return null;
+        var plan = AlphaMediaPlan.Read(chart, root);
+        var needs = MediaFeature.None;
+        bool sound = !options.Still && options.Kind != ExportKind.Gif;
+        if (plan.HasAudio && sound)
+            needs |= MediaFeature.Audio | (options.Video ? MediaFeature.Aac : MediaFeature.None);
+        if (options.UsesVideo && plan.Clips.Any(c => c.Track == 0 && !c.IsStillImage)) needs |= MediaFeature.Video;
+        var paths = plan.Clips.Where(c => c.Track == 1 ? sound : options.UsesVideo).Select(c => c.SourcePath);
+        if (options.UsesVideo) paths = paths.Concat(Artwork.AlphaPaths(chart));
+        var files = paths.Distinct().Select(name => root == null
+            ? throw new FileNotFoundException(Tr("缺少素材") + " " + name)
+            : ExportFile.Capture(AlphaAssets.LocalPath(root, name))!).ToArray();
+        return new(plan, files, needs);
+    }
+}
+
 internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
     AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive,
-    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null, string? AlphaDirectory = null) : IDisposable
+    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null, string? AlphaDirectory = null, ExportAlpha? Inputs = null) : IDisposable
 {
     public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
 }
