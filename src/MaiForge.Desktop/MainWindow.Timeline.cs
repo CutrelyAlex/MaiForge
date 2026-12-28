@@ -245,7 +245,16 @@ public sealed partial class MainWindow
         c.ClipRect(new SKRect(Gutter, 0, width, height));
         c.Save();
         c.ClipRect(new SKRect(Gutter, Top, width, height));
-        if (Chart.MajdataAlpha) DrawAlphaLanes(d, width, height);
+        if (Chart.MajdataAlpha)
+        {
+            if (_alphaStream > 0)
+            {
+                float x = X((double)_streamStarts[_alphaStream]);
+                if (x > Gutter) d.Box(Gutter, Top, Math.Min(width,x) - Gutter, height - Top, 0x20000000);
+                if (x >= Gutter && x < width) d.Line(new(x,Top),new(x,height),Palette.Rgb(Palette.Accent),1.5f);
+            }
+            DrawAlphaLanes(d, width, height);
+        }
         float radius = Math.Min(14, rh * .31f);
         foreach (var v in _scene.Candidates(Time(Gutter - 21), Time(width + 21)))
         {

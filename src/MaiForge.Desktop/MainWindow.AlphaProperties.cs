@@ -53,12 +53,13 @@ public sealed partial class MainWindow
         };
         return box;
     }
-    private void StreamChoice(int index, Action<int> apply)
+    private void StreamChoice(int index, Action<int> apply, Beat? beat = null)
     {
-        if (Chart.Layers.Count == 0) return;
-        var streams = _streamNames.Length == Chart.Layers.Count + 1 ? _streamNames
-            : [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => "@ " + i)];
-        Add(RowOf(LocalizedAlpha("音符流", "Stream", "ストリーム"), AlphaChoice(streams, streams[index], v => apply(Array.IndexOf(streams, v)))));
+        if (Chart.Layers.Count == 0 || index >= _streamStarts.Length) return;
+        Button button = null!;
+        button = Btn(StreamCaption(index) + "  ▾", () =>
+            OpenStreamPicker(button, beat ?? CursorBeat, index, apply, beat == null));
+        Add(RowOf(LocalizedAlpha("音符流", "Stream", "ストリーム"), button));
     }
     private void ColorButtons(Action<string> change)
     {
@@ -108,7 +109,7 @@ public sealed partial class MainWindow
             : Notation.IsSlide(n) ? Btn(LocalizedAlpha("无头", "Headless", "始点なし"), () => Flags(NoteFlags.Headless), flags.HasFlag(NoteFlags.Headless))
             : Btn(Tr("定位到正文"), () => RevealAlpha(n.Span))));
         if (n.Kind == SimaiNoteKind.Tap) Add(Flag(Tr("烟花"), 'f', flags.HasFlag(NoteFlags.Firework)));
-        StreamChoice(n.Stream, stream => Change([n], [n.Position() with { Stream = stream }], Tr("移动选区")));
+        StreamChoice(n.Stream, stream => Change([n], [n.Position() with { Stream = stream }], Tr("移动选区")), n.Beat);
         Add(PositionGrid(pos, true, v => Edit(v + token[pos.Length..])));
         AlphaInput(Tr("拍位"), Num(n.SlotBeat.ToDecimal()), v =>
             MoveNotes([n], [n.Position() with { Beat = Notation.Beats(Number(v)) }], Tr("移动选区")), true);

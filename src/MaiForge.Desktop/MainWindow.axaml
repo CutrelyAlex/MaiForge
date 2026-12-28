@@ -73,7 +73,8 @@
                    VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
         <StackPanel x:Name="EditSettings" Grid.Column="2" Classes="bar" HorizontalAlignment="Right">
           <StackPanel x:Name="AlphaStreams" Classes="bar" IsVisible="False" Spacing="1">
-            <ComboBox x:Name="WriteStream" Width="94" MaxDropDownHeight="300"/>
+            <Button x:Name="WriteStream" MinWidth="76" MaxWidth="148" Height="26" Padding="6,1" FontSize="12"/>
+            <Button x:Name="SuggestStream" IsVisible="False" Classes="flat" Padding="4,1" FontSize="12" Foreground="{DynamicResource Studio.Accent}"/>
             <Button x:Name="AddStream" Content="＋" Classes="flat" Padding="4,2" MinWidth="24"/>
             <Border Width="1" Height="15" Margin="4,0,0,0" Background="{DynamicResource Studio.Edge}"/>
           </StackPanel>

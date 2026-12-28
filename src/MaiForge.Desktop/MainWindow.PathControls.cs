@@ -122,7 +122,7 @@ public sealed partial class MainWindow
 
     private void SegmentExtras(SimaiNote n, AlphaNotation.Step part, Action<string> edit)
     {
-        StreamChoice(n.Stream, stream => Change([n], [n.Position() with { Stream = stream }], Tr("移动选区")));
+        StreamChoice(n.Stream, stream => Change([n], [n.Position() with { Stream = stream }], Tr("移动选区")), n.Beat);
         if (!n.Carrier)
         {
             var mods = part.Data.Modifiers;

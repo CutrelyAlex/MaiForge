@@ -21,7 +21,6 @@ public sealed partial class MainWindow
     private int WriteLayer => Doc.MajdataAlpha ? _alphaStream : 0;
     private string? _streamDifficulty;
     private string[] _streamNames = [];
-    private bool _updatingStreams;
     private string MainStreamLabel => LocalizedAlpha("主流", "Main", "メイン");
 
     private decimal WriteBpm(Beat start)
@@ -39,30 +38,11 @@ public sealed partial class MainWindow
         JumpCues.Content = LocalizedAlpha("↓ 演出", "↓ Cues", "↓ 演出");
         ToolTip.SetTip(JumpNotes, LocalizedAlpha("跳到音符轨道", "Jump to note tracks", "ノーツトラックへ移動"));
         ToolTip.SetTip(JumpCues, LocalizedAlpha("跳到演出轨道", "Jump to cue tracks", "演出トラックへ移動"));
-        _updatingStreams = true;
-        try
-        {
-            if (_streamNames.Length != Chart.Layers.Count + 1 || _streamNames[0] != MainStreamLabel)
-            {
-                _streamNames = [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => "@ " + i)];
-                WriteStream.ItemsSource = _streamNames;
-            }
-            WriteStream.SelectedIndex = _alphaStream;
-            ToolTip.SetTip(WriteStream, LocalizedAlpha("写入音符流", "Write to stream", "入力先ストリーム") +
-                "  ·  " + _streamNames[_alphaStream] + "  ·  " + Clock((double)Chart.Layer(_alphaStream).Tempo.SecondsAt(default)));
-            AddStream.IsEnabled = !_locked.Contains(EventLane);
-            ToolTip.SetTip(AddStream, LocalizedAlpha("在播放头新建叠加流", "New overlay stream at playhead", "再生位置に重ねストリームを追加"));
-        }
-        finally { _updatingStreams = false; }
-    }
-
-    private void SetWriteStream(int stream)
-    {
-        if (!Doc.MajdataAlpha || stream < 0 || stream > Chart.Layers.Count || _alphaStream == stream) return;
-        CancelGesture();
-        _alphaStream = stream;
-        RefreshWriteStream();
-        RefreshInspector();
+        if (_streamNames.Length != Chart.Layers.Count + 1 || _streamNames[0] != MainStreamLabel)
+            _streamNames = [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => $"@{i:00}")];
+        UpdateStreamHint(true);
+        AddStream.IsEnabled = !_locked.Contains(EventLane);
+        ToolTip.SetTip(AddStream, LocalizedAlpha("在播放头新建叠加流", "New overlay stream at playhead", "再生位置に重ねストリームを追加"));
     }
 
     private int OverlayIndex(AlphaEvent item) => Chart.Layers.ToList()
@@ -102,8 +82,7 @@ public sealed partial class MainWindow
     private void ArrangeAlphaLanes()
     {
         _alphaEvents.Clear();
-        _alphaStart = null;
-        if (_streamDifficulty != _id) { _streamDifficulty = _id; _alphaStream = 0; }
+        IndexStreams();
         if (!Chart.MajdataAlpha)
         {
             _clipSelection = _clipCopy = null;
@@ -111,7 +90,6 @@ public sealed partial class MainWindow
             _alphaTool = _alphaCopy = null;
             return;
         }
-        if (_alphaStream > Chart.Layers.Count) _alphaStream = 0;
         _rows.Add(PerformanceLane);
         foreach (var note in Chart.Notes.Where(PerformanceNote)) _assigned[note.Id] = _rows.Count;
         for (int lane = EventLane; lane <= MediaLane; lane++) _rows.Add(lane);
@@ -230,8 +208,6 @@ public sealed partial class MainWindow
                     else item = items[start];
                     if (item.Name.StartsWith('@'))
                     {
-                        if (item.Name == "@OVERLAY")
-                            SetWriteStream(OverlayIndex(item));
                         RevealAlpha(item.Span);
                         return true;
                     }
@@ -363,6 +339,8 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         if (_locked.Contains(AlphaLane(item.Name))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
+        if (value != null && (at != null || stream != null))
+            CheckStream(stream ?? item.Stream,at ?? Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
         EditCue((doc, chart) => ChartEdit.EditEvent(doc, chart, item, value, at, stream),
             value == null ? Tr("删除选区") : Tr("修改属性"), AlphaLane(item.Name), at is { } target ? At(target) : (double)item.Seconds);
     }
@@ -371,6 +349,8 @@ public sealed partial class MainWindow
         BeforeEdit();
         Beat beat = at ?? CursorBeat;
         int layer = stream ?? _alphaStream;
+        CheckStream(layer,beat);
+        if (_locked.Contains(AlphaLaneNameOf(command))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         EditCue((doc, chart) => ChartEdit.InsertAlpha(doc, chart, beat, command, layer),
             Tr("插入演出指令"), AlphaLaneNameOf(command), At(beat));
     }

@@ -236,7 +236,7 @@ public sealed partial class MainWindow : Window
     {
         _idleCleared = false;
         DeferPreRender();
-        if (_chain != null || _gesture != null || _hold != null) CancelGesture();
+        if (_chain != null || _gesture != null || _hold != null || _alphaStart != null) CancelGesture();
         TempoPopup.IsVisible = false;
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
@@ -315,6 +315,7 @@ public sealed partial class MainWindow : Window
     {
         if (OutputView) { UpdateOutput(); return; }
         _editor.CursorSeconds = _seconds;
+        if (Chart.MajdataAlpha) UpdateStreamHint();
         _updateVideoPanel?.Invoke();
         TrackPlayback();
         if (_art.Media != null) _art.Media.Playing = _transport.Running;
@@ -497,6 +498,7 @@ public sealed partial class MainWindow : Window
         var beat = SnapAt(_transport.Position);
         var token = Notation.SetFlags(value, Modifiers(modifiers));
         if (IsLockedToken(token)) { Error(Tr("目标轨道已锁定")); return; }
+        if (!CanWrite(WriteLayer,beat)) { Error(Tr("目标位置早于叠加流起点。")); return; }
         var item = new Placement(beat, token, Stream: WriteLayer);
         if (!_take.Contains(item)) _take.Add(item);
         Info(Fmt($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   空格结束，Esc 放弃"));

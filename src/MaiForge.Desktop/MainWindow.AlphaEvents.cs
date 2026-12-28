@@ -18,7 +18,7 @@ public sealed partial class MainWindow
                 UpdateAlphaEvent(item, value, beat, stream);
         }
         Add(Pair(Label(CueName(name), 15, Palette.Text), Btn("AlphaSimai ↗", () => RevealAlpha(item.Span))));
-        StreamChoice(item.Stream, i => Edit(item.Value, stream:i));
+        StreamChoice(item.Stream, i => Edit(item.Value, stream:i), Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
         AlphaInput(Tr("拍位"), Num(Chart.Tempo.BeatAtSeconds(item.Seconds)),
             s => Edit(item.Value, Notation.Beats(Number(s))), true);
         if (name == "NOISE")

@@ -449,15 +449,15 @@ internal partial class Program
                     var overlay = new SimaiDocumentEditor(SimaiDocument.Parse(basic, majdataAlpha: true));
                     Call("ResetSong", overlay, null, "Alpha", null, null);
                     Find<Button>("AddStream").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                    var chooser = Find<ComboBox>("WriteStream");
-                    if (chooser.SelectedIndex != 1 || overlay.Document.Difficulties.Single().Layers.Count != 1)
+                    var chooser = Find<Button>("WriteStream");
+                    if (chooser.Content?.ToString()?.Contains("@01") != true || overlay.Document.Difficulties.Single().Layers.Count != 1)
                         throw new Exception("New stream was not activated: " + overlay.Document.Text);
                     Call("Place", Enum.Parse(AppType("Tool"), "Tap"), default(MaiForge.Core.Beat), 5, "C",
                         MaiForge.Simai.NoteFlags.None, 1, null, false, null, 0);
                     var layered = overlay.Document.Difficulties.Single();
                     if (layered.Notes.Single(n => n.Token == "5").Stream != 1 || layered.Notes.Count(n => n.Stream == 0) != 3)
                         throw new Exception("Regular placement leaked to main: " + overlay.Document.Text);
-                    chooser.SelectedIndex = 0;
+                    Call("SetWriteStream",0);
                     if (Get<int>("_alphaStream") != 0) throw new Exception("Stream chooser");
                     Call("ResetSong",new SimaiDocumentEditor(SimaiDocument.Parse(basic)),null,"Simai",null,null);
                     await Task.Delay(100);

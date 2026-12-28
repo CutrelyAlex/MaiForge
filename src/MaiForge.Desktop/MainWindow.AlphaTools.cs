@@ -18,6 +18,8 @@ public sealed partial class MainWindow
     private readonly StackPanel _alphaRail = new() { Spacing = 1, IsVisible = false };
     private string? _alphaTool, _alphaStart;
     private SKPoint _alphaHover;
+    private Beat _alphaOrigin;
+    private long _alphaDraftRevision;
     private readonly List<string> _alphaNodes = [];
     private static readonly string[] AlphaToolNames = ["D", "Mine", "Touch Slide", "SlideCode", "Carrier", "Noise"];
     private static readonly string[] AlphaIcons =
@@ -126,7 +128,7 @@ public sealed partial class MainWindow
         {
             if (_alphaNodes.Count > 0) _alphaNodes.RemoveAt(_alphaNodes.Count - 1);
             else if (_alphaStart != null) _alphaStart = null;
-            else return false;
+            UpdateStreamHint(true);
             Redraw();
             return true;
         }
@@ -134,7 +136,8 @@ public sealed partial class MainWindow
         var point = Local(p);
         if (point.Length > 576) return true;
         string zone = AlphaPosition(point);
-        string time = DurationCode(_length, CursorBeat, false);
+        Beat origin = _alphaStart != null ? _alphaOrigin : CursorBeat;
+        string time = DurationCode(_length, origin, false);
         if (_alphaTool == "Noise")
         {
             if (!_locked.Contains(NoiseLane)) InsertAlphaCommand("X" + zone + time);
@@ -147,6 +150,9 @@ public sealed partial class MainWindow
             if (_alphaStart == null)
             {
                 _alphaStart = zone;
+                _alphaOrigin = origin;
+                _alphaDraftRevision = _editor.Revision;
+                Info(LocalizedAlpha("点击终点 · 右键退一步 · Esc 取消", "Click end · Right click to step back · Esc to cancel", "終点を選択 · 右クリックで戻る · Esc で取消"));
                 _alphaHover = point;
                 _alphaNodes.Clear();
                 Redraw();
@@ -159,6 +165,18 @@ public sealed partial class MainWindow
                 Redraw();
                 return true;
             }
+            if (_alphaDraftRevision != _editor.Revision)
+            {
+                CancelGesture();
+                throw new InvalidOperationException(LocalizedAlpha("谱面已改变，请重选起点。", "Chart changed. Pick a new start.", "譜面が変更されました。始点を選び直してください。"));
+            }
+            _alphaHover = point;
+            Redraw();
+            CheckStream(_alphaStream, origin);
+            if (_alphaTool == "SlideCode" && AlphaPreview(_alphaStart + string.Concat(_alphaNodes) + "K" + zone).Length < 2)
+                throw new ArgumentException(LocalizedAlpha("无法连接终点，请换一个位置或右键撤回上一节点。",
+                    "Cannot reach the end. Pick another position or right-click to undo a node.",
+                    "終点に接続できません。別の位置を選ぶか右クリックで戻ってください。"));
             token = _alphaTool switch
             {
                 "Carrier" => "1~[" + _alphaStart + "-" + zone + time + "]",
@@ -167,10 +185,12 @@ public sealed partial class MainWindow
             };
         }
         if (_alphaTool != "Mine") token = Notation.SetFlags(token, Modifiers(e.KeyModifiers));
-        Change([], [new(CursorBeat, token, Stream: _alphaStream)], Tr("放置 ") + token);
+        if (_alphaTool == "SlideCode" && (!NoteExpressionParser.TryParse(token, out var parsed, out var error) ||
+            parsed.kind != NoteExpressionKind.Slide)) throw new ArgumentException(error ?? Tr("该路径不能连接这两个键位。"));
+        if (!Change([], [new(origin, token, Stream: _alphaStream)], Tr("放置 ") + token)) return true;
         _alphaStart = null;
         _alphaNodes.Clear();
-        if (_advance) StepCursor(1);
+        if (_advance) Seek(At(origin + Step));
         return true;
     }
 
@@ -192,6 +212,9 @@ public sealed partial class MainWindow
         var to = valid ? _draftPoints[^1] : FieldGeometry.AlphaPosition(zone);
         if (valid) DrawAlphaPath(d, _draftPoints);
         d.Ring(from, 42, Playfield.Ice, 6);
+        d.Label(_alphaTool == "SlideCode"
+            ? LocalizedAlpha("单击终点  ·  Shift 加节点", "Click end  ·  Shift adds a node", "終点を選択  ·  Shift で点を追加")
+            : LocalizedAlpha("单击终点", "Click end", "終点を選択"), new(0, 502), 21, Playfield.Ice);
         if (_alphaNodes.Count > 0 && SlideCodeParser.TryParse(expression, out var code, out _))
             foreach (var instruction in code.instructions.Skip(1).SkipLast(1))
                 d.Ring(HandlePosition(instruction), 18, 0xFFD28A, 6);

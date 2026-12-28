@@ -18,10 +18,8 @@ public sealed partial class MainWindow
     {
         WireDiagnosticFolds();
         AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
-        WriteStream.SelectionChanged += (_, _) =>
-        {
-            if (!_sync && !_updatingStreams) Guard(() => SetWriteStream(WriteStream.SelectedIndex));
-        };
+        WriteStream.Click += (_, _) => Guard(() => OpenWriteStreams(CursorBeat));
+        SuggestStream.Click += (_, _) => Guard(() => SetWriteStream(SuggestedStream(_alphaStart == null ? CursorBeat : _alphaOrigin)));
         AddStream.Click += (_, _) => Guard(() =>
         {
             if (Doc.MajdataAlpha && !_locked.Contains(EventLane)) InsertAlphaCommand("@*{8},*@", CursorBeat, 0);
@@ -246,6 +244,8 @@ public sealed partial class MainWindow
         var old = remove.ToArray();
         if (old.Any(n => Locked(n))) throw new InvalidOperationException(Tr("选区中有锁定轨道，请先解锁。"));
         var additions = insert.ToArray();
+        if (Doc.MajdataAlpha)
+            foreach (var item in additions.Where(p => p.Stream > 0)) CheckStream(item.Stream,item.Beat);
         if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         bool replace = Doc.MajdataAlpha && old.Length == 1 && additions.Length == 1 &&
             old[0].At(additions[0].Token) == additions[0];
@@ -334,7 +334,10 @@ public sealed partial class MainWindow
         if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
         var origin = CursorBeat;
-        if (!Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin }), Tr("粘贴选区")) ||
+        int source = _clipboard[0].Stream;
+        bool singleStream = _clipboard.All(p => p.Stream == source);
+        if (!Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin,
+                Stream = singleStream ? WriteLayer : p.Stream }), Tr("粘贴选区")) ||
             !_settings.AutoAdvanceAfterPaste) return;
 
         // A hold or slide can outlast later taps, including across tempo changes.
