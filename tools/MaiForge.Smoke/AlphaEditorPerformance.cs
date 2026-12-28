@@ -36,6 +36,10 @@ internal partial class Program
             var display = (Display)Field("_display")!;
             var field = window.FindControl<StudioCanvas>("Field")!;
             var draw = field.Draw!;
+            var axis = window.FindControl<StudioCanvas>("Timeline")!;
+            var drawAxis = axis.Draw!;
+            int axisDraws = 0;
+            axis.Draw = (ink,w,h) => { ++axisDraws; drawAxis(ink,w,h); };
             var busiest = chart.Events.GroupBy(e => (int)e.Seconds).MaxBy(g => g.Count())?.Key ?? 0;
             double start = Math.Max(0, Math.Min(busiest - 5, (double)chart.Notes.Max(n => n.TimeSeconds) - 12));
             Console.WriteLine($"silent playfield draw intervals from {start:F1}s, 10s each, window={window.Bounds.Size}");
@@ -69,7 +73,7 @@ internal partial class Program
                     transport.Start(start,1,null,chart,new SoundMix(0,0,0,0,[]),false,0,0,0,TimeSignature.CommonTime);
                     ticker.Start();
                     await Task.Delay(500);
-                    samples.Clear(); previous = 0;
+                    samples.Clear(); previous = 0; axisDraws = 0;
                     int gc = GC.CollectionCount(0);
                     clock.Restart();
                     await Task.Delay(10000);
@@ -77,13 +81,14 @@ internal partial class Program
                     Call("Pause");
                     samples.Sort();
                     if (samples.Count == 0) throw new Exception("No offscreen draws for " + name);
-                    Console.WriteLine($"{name} n={samples.Count} median={samples[samples.Count / 2]:F1}ms p95={samples[(int)(samples.Count*.95)]:F1}ms over33={samples.Count(s => s > 33)} gc0={GC.CollectionCount(0)-gc}");
+                    Console.WriteLine($"{name} n={samples.Count} median={samples[samples.Count / 2]:F1}ms p95={samples[(int)(samples.Count*.95)]:F1}ms over33={samples.Count(s => s > 33)} gc0={GC.CollectionCount(0)-gc} timeline={axisDraws}");
                 }
             }
             finally
             {
                 clock.Stop();
                 field.Draw = draw;
+                axis.Draw = drawAxis;
                 ticker.Stop();
                 transport.Dispose();
             }

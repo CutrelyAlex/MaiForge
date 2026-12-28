@@ -385,6 +385,12 @@
     </Border>
     <Grid Grid.Row="1" x:Name="TimelinePane" ColumnDefinitions="*,Auto">
       <local:StudioCanvas x:Name="Timeline" AutomationProperties.Name="{DynamicResource 'ui.时间轴与波形'}"/>
+      <Grid x:Name="PlaybackCursor" ClipToBounds="True" IsVisible="False" IsHitTestVisible="False">
+        <Grid x:Name="PlaybackNeedle" Width="10" HorizontalAlignment="Left">
+          <Border Width="1.4" HorizontalAlignment="Center" Background="{DynamicResource Studio.Accent}"/>
+          <Border Height="12" VerticalAlignment="Top" CornerRadius="2" Background="{DynamicResource Studio.Accent}"/>
+        </Grid>
+      </Grid>
       <StackPanel x:Name="AlphaLaneJumps" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
                   Orientation="Horizontal" Margin="3,0" Spacing="1">
         <Button x:Name="JumpNotes" Classes="flat" Width="59" Height="21" MinHeight="0" Padding="0" FontSize="11"/>

@@ -268,7 +268,13 @@ public sealed partial class MainWindow
                 y += ((slot.Order + .5f) / slot.Count - .5f) * rh;
                 r = Math.Min(r, rh * .4f / slot.Count);
             }
-            if (n.Branches.Count == 0 && (y + rh < Top || y - rh > height)) continue;
+            if (n.Branches.Count == 0 || PerformanceNote(n) || Types)
+            {
+                float lastRow = Types && !PerformanceNote(n) ? y + Math.Max(0, n.Branches.Count - 1) * rh : y;
+                if (lastRow + rh < Top || y - rh > height) continue;
+            }
+            // A key-mode slide can cross rows even when its head is offscreen.
+            else if (Y(Math.Max(9, Lane(n))) + rh < Top) continue;
             uint col = Playfield.Tint(v);
             bool selected = _selected.Contains(n.Id);
             if (_touchGroups.TryGetValue(n.Id, out var touches))
@@ -342,9 +348,12 @@ public sealed partial class MainWindow
         c.Restore();
         float firstVisible = Top;
         _hits.RemoveAll(h => h.Y < firstVisible || h.Y >= height);
-        float cursor = X(_seconds);
-        d.Line(new(cursor, 0), new(cursor, height), Palette.Rgb(Palette.Accent), 1.4f);
-        d.Box(cursor - 5, 0, 10, 12, Palette.Rgb(Palette.Accent), 2);
+        if (!PlaybackCursor.IsVisible)
+        {
+            float cursor = X(_seconds);
+            d.Line(new(cursor, 0), new(cursor, height), Palette.Rgb(Palette.Accent), 1.4f);
+            d.Box(cursor - 5, 0, 10, 12, Palette.Rgb(Palette.Accent), 2);
+        }
         for (int i = 0; i < _marks.Count; i++)
         {
             float mx = _gesture is { Mode: Drag.Marker } moving && moving.MarkerIndex == i ? X(MovingMarkerTime(moving)) : X(_marks[i]);

@@ -314,8 +314,26 @@ public sealed partial class MainWindow : Window
         Redraw();
     }
 
-    private void Redraw() { PositionTempo(); Field.InvalidateVisual(); Timeline.InvalidateVisual(); }
-    private void UpdateCursor(bool follow = true)
+    // During playback the playhead moves independently over the existing timeline
+    // bitmap. All editor changes and scrolling still use the full redraw path.
+    private readonly TranslateTransform _playheadOffset = new();
+    private void Redraw() => RefreshCanvases(false);
+    private void RefreshCanvases(bool playbackTick)
+    {
+        PositionTempo();
+        Field.InvalidateVisual();
+        if (!Timeline.IsVisible)
+        {
+            PlaybackCursor.IsVisible = false;
+            return;
+        }
+        bool moving = _transport.Running && !OutputView && _gesture == null;
+        if (moving) _playheadOffset.X = X(_seconds) - Gutter - 5;
+        if (playbackTick && moving && PlaybackCursor.IsVisible) return;
+        PlaybackCursor.IsVisible = moving;
+        Timeline.InvalidateVisual();
+    }
+    private void UpdateCursor(bool follow = true, bool playbackTick = false)
     {
         if (OutputView) { UpdateOutput(); return; }
         _editor.CursorSeconds = _seconds;
@@ -328,12 +346,13 @@ public sealed partial class MainWindow : Window
         MeasureText.Text = Fmt($"第 {bar} 小节  ·  {pulse:0.###} 拍    {_meter}");
         Bpm.Text = $"{Chart.Tempo.TempoAtSeconds((decimal)_seconds).Bpm:0.###} BPM";
         Timecode.Text = Clock(_seconds);
+        double previousOrigin = _origin;
         if (follow && Timeline.Bounds.Width > Gutter)
         {
             double span = (Timeline.Bounds.Width - Gutter) / _pps;
             if (_seconds < _origin || _seconds > _origin + span * .9) _origin = _seconds - span * .25;
         }
-        Redraw();
+        RefreshCanvases(playbackTick && previousOrigin == _origin);
     }
 
     private void WireTransport()
@@ -556,6 +575,6 @@ public sealed partial class MainWindow : Window
             Pause();
             _seconds = Duration;
         }
-        UpdateCursor();
+        UpdateCursor(playbackTick: true);
     }
 }

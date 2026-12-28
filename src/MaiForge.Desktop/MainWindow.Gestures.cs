@@ -72,6 +72,8 @@ public sealed partial class MainWindow
     private void WireGestures()
     {
         Timeline.Draw = DrawTimeline;
+        PlaybackCursor.Margin = new Thickness(Gutter, 0, 0, 0);
+        PlaybackNeedle.RenderTransform = _playheadOffset;
         Field.Draw = (d, w, h) =>
         {
             var frame = FieldFrame(w, h);
