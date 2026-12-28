@@ -9,6 +9,9 @@ public sealed record SimaiDifficulty(
     TempoMap Tempo,
     IReadOnlyList<SimaiNote> Notes)
 {
+    // Local grids are indexed by stream - 1. Their spans refer to the complete document.
+    public IReadOnlyList<SimaiDifficulty> Layers { get; init; } = [];
+    public SimaiDifficulty Layer(int stream) => stream == 0 ? this : Layers[stream - 1];
     public bool MajdataAlpha { get; init; }
     public IReadOnlyList<AlphaEvent> Events { get; init; } = [];
     public IReadOnlyList<BeatSlot> Slots { get; init; } = [];

@@ -7,7 +7,7 @@ namespace MaiForge.Simai;
 
 public static class NoteActions
 {
-    public static Placement At(this SimaiNote n, string token) => new(n.SlotBeat, token, n.Stagger);
+    public static Placement At(this SimaiNote n, string token) => new(n.SlotBeat, token, n.Stagger, n.Stream);
     public static Placement Position(this SimaiNote n) => n.At(n.Token);
 
     public static bool Supports(SimaiNote n, NoteFlags flag) => flag switch
@@ -58,7 +58,7 @@ public static class NoteActions
         for (int i = 0; i == 0 || tempo.SecondsAt(at) <= note.EndSeconds; i++, at += step)
         {
             if (i > 20000) throw new ArgumentException(Tr("连打数量过多，请调低细分。"));
-            yield return new Placement(at, token);
+            yield return new Placement(at, token, Stream: note.Stream);
         }
     }
 
@@ -68,7 +68,7 @@ public static class NoteActions
         {
             bool restore = group.Any(n => n.Stagger > 0);
             int i = 0;
-            foreach (var n in group) yield return new Placement(n.SlotBeat, n.Token, restore ? 0 : i++);
+            foreach (var n in group) yield return new Placement(n.SlotBeat, n.Token, restore ? 0 : i++, n.Stream);
         }
     }
 

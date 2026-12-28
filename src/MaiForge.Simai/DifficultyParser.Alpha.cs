@@ -7,6 +7,7 @@ namespace MaiForge.Simai;
 
 internal sealed partial class DifficultyParser
 {
+    private readonly List<SimaiDifficulty> _layers = [];
     private readonly List<(Beat Beat, SourceSpan Span, string Name, string Value)> _events = [];
     private readonly List<(Beat Beat, decimal Bpm, SourceSpan Content)> _overlays = [];
 
@@ -147,6 +148,7 @@ internal sealed partial class DifficultyParser
             var item = _overlays[i];
             var layer = new DifficultyParser(source, item.Content, id, tempo.SecondsAt(item.Beat),
                 item.Bpm, issues, true, i + 1).Parse(null, null);
+            _layers.Add(layer);
             events.AddRange(layer.Events);
             foreach (var note in layer.Notes)
             {

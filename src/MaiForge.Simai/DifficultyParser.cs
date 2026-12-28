@@ -161,7 +161,7 @@ internal sealed partial class DifficultyParser(SourceText source, SourceSpan spa
         var events = alpha ? ResolveAlpha(tempo, notes) : [];
         return new SimaiDifficulty(id, level, designer, span, tempo, notes.AsReadOnly())
         {
-            Slots = _slots.AsReadOnly(), Events = events, MajdataAlpha = alpha
+            Layers = _layers.AsReadOnly(), Slots = _slots.AsReadOnly(), Events = events, MajdataAlpha = alpha
         };
     }
 

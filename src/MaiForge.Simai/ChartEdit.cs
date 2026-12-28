@@ -7,10 +7,10 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
-public sealed record Placement(Beat Beat, string Token, int Stagger = 0);
+public sealed record Placement(Beat Beat, string Token, int Stagger = 0, int Stream = 0);
 
 /// <summary>Rewrites only the comma slots touched by a gesture. Finer grids are scoped to a single slot.</summary>
-public static class ChartEdit
+public static partial class ChartEdit
 {
     private sealed record Patch(int Start, int Length, string Text, bool Restore = false);
 
@@ -33,8 +33,60 @@ public static class ChartEdit
         var add = additions.ToList();
         if (removed.Count > 0 && !removed.IsSubsetOf(chart.Notes))
             throw new InvalidOperationException(Tr("选区已变化，请重新选择。"));
-        if (removed.Any(n => n.Stream != 0))
-            throw new InvalidOperationException(Tr("请在 Simai 中编辑叠加流音符。"));
+        var patches = new List<Patch>();
+        Dictionary<int, HashSet<int>> selected = [];
+        var streams = removed.Select(n => n.Stream).Concat(add.Select(p => p.Stream)).Distinct();
+        foreach (int stream in streams)
+        {
+            var layer = chart.Layer(stream);
+            var spans = removed.Where(n => n.Stream == stream).Select(n => n.Span).ToHashSet();
+            var old = stream == 0 ? removed.Where(n => n.Stream == 0).ToHashSet()
+                : layer.Notes.Where(n => spans.Contains(n.Span)).ToHashSet();
+            var placements = add.Where(p => p.Stream == stream).Select(p => stream == 0 ? p :
+                p with { Beat = LocalBeat(chart, stream, p.Beat) }).ToList();
+            selected[stream] = [];
+            WriteSlots(doc, layer, stream, old, placements, patches, selected[stream]);
+        }
+        var result = new StringBuilder(doc.Text);
+        foreach (var p in patches.OrderByDescending(p => p.Start).ThenBy(p => p.Restore))
+            result.Remove(p.Start, p.Length).Insert(p.Start, p.Text);
+        var next = doc.Reparse(result.ToString());
+        var updated = next.Difficulties.First(d => d.Id == difficulty);
+        if (updated.Notes.Count != chart.Notes.Count - removed.Count + add.Count ||
+            updated.Layers.Count != chart.Layers.Count)
+            throw new InvalidOperationException(Tr("音符数量发生意外变化，修改已取消。"));
+        var inserted = updated.Notes.Where(n => selected.ContainsKey(n.Stream)).GroupBy(n => n.Stream)
+            .SelectMany(group => group.Where((_, i) => selected[group.Key].Contains(i))).ToArray();
+        if (inserted.Length != add.Count || !add.ToHashSet().SetEquals(inserted.Select(n => n.Position())))
+            throw new InvalidOperationException(Tr("无法保留目标拍位，修改已取消。"));
+        return editor.Apply(next, inserted.Select(n => n.Id), description);
+    }
+
+    public static Beat LocalBeat(SimaiDifficulty chart, int stream, Beat beat)
+    {
+        if (stream == 0) return beat;
+        var local = chart.Layer(stream).Tempo.BeatAtSeconds(chart.Tempo.SecondsAt(beat));
+        if (local < -0.00000051m) throw new ArgumentException(Tr("目标位置早于叠加流起点。"));
+        return Notation.Beats(Math.Max(0, local));
+    }
+
+    private static bool AlphaToken(string text)
+    {
+        if (text.IndexOfAny(['\r','\n','&','|']) >= 0) return false;
+        int depth = 0;
+        foreach (char ch in text)
+        {
+            if (ch == '[') depth++;
+            else if (ch == ']') depth--;
+            else if (depth == 0 && (ch is '/' or ',' or '`' or '(' or '{' || char.IsWhiteSpace(ch))) return false;
+            if (depth < 0) return false;
+        }
+        return depth == 0;
+    }
+
+    private static void WriteSlots(SimaiDocument doc, SimaiDifficulty chart, int stream,
+        HashSet<SimaiNote> removed, List<Placement> add, List<Patch> patches, HashSet<int> selectedIndices)
+    {
         var slots = chart.Slots;
         int Slot(Beat beat)
         {
@@ -50,10 +102,10 @@ public static class ChartEdit
         }
 
         var additionsBySlot = add.ToLookup(p => Slot(p.Beat));
-        var notesBySlot = chart.Notes.Where(n => n.Stream == 0).ToLookup(n => Slot(n.SlotBeat));
+        var notesBySlot = chart.Notes.Where(n => n.Stream == stream).ToLookup(n => Slot(n.SlotBeat));
         HashSet<int> affected = removed.Select(n => Slot(n.SlotBeat)).Concat(additionsBySlot.Select(g => g.Key)).ToHashSet();
-        var patches = new List<Patch>();
-        var selectedIndices = new HashSet<int>();
+
+
         var inserted = new HashSet<Placement>(add, ReferenceEqualityComparer.Instance);
         int offset = 0;
         var originalsBefore = new int[slots.Count];
@@ -81,7 +133,8 @@ public static class ChartEdit
             offset += entries.Count - originals.Count;
             foreach (var p in entries)
             {
-                if (!Regex.IsMatch(p.Token, @"^[1-8A-E][^\s,/&|`,(){}]*$"))
+                if (!(doc.MajdataAlpha && p.Token.Contains("~[") && AlphaToken(p.Token)) &&
+                    !Regex.IsMatch(p.Token, @"^[1-8A-E][^\s,/&|`,(){}]*$"))
                     throw new ArgumentException(Tr("属性只能填写单个音符。"));
             }
 
@@ -89,17 +142,17 @@ public static class ChartEdit
             int end = originals.Count == 0 ? start : originals[^1].Span.End;
             if (doc.MajdataAlpha && (doc.Text[start..end].Contains("|*") || chart.Events.Any(e =>
                 e.Span.Start < end && e.Span.End > start ||
-                e.Name is "EXTENDED" or "NOISE" && e.Stream == 0 &&
+                e.Name is "EXTENDED" or "NOISE" && e.Stream == stream &&
                 e.Span.Start >= (i == 0 ? chart.BodySpan.Start : slots[i - 1].End + 1) && e.Span.End <= slot.End)))
                 throw new InvalidOperationException(Tr("这一拍含有扩展内容，请在 Simai 中编辑。"));
             if (doc.Text[start..end].Contains("||"))
                 throw new InvalidOperationException(Tr("同拍内部有行注释，请用文本编辑以保留注释。"));
             var output = new StringBuilder();
-            if (terminal && start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E'))
+            if (stream == 0 && terminal && start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E'))
             {
                 if (start > 0 && doc.Text[start - 1] is not ('\n' or '\r')) output.AppendLine();
             }
-            if (terminal && chart.Notes.Count == 0 && slots.Count == 1 &&
+            if (stream == 0 && terminal && chart.Notes.Count == 0 && slots.Count == 1 &&
                 !doc.Text[chart.BodySpan.Start..start].Contains('(') && !Regex.IsMatch(doc.Text, @"(?im)^\s*&wholebpm\s*="))
                 output.Append("(120)");
             var step = slot.Step;
@@ -136,7 +189,7 @@ public static class ChartEdit
             if (terminal)
             {
                 if (entries.Count > 0) output.Append(',');
-                if (start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E')) output.AppendLine();
+                if (stream == 0 && start == slot.End && (start == doc.Text.Length || doc.Text[start] != 'E')) output.AppendLine();
             }
             else if (position != slot.Beat)
             {
@@ -159,23 +212,11 @@ public static class ChartEdit
                 for (int j = 0; j < (int)times - (reserveComma ? 1 : 0); ++j)
                 {
                     output.Append(',');
-                    if (j % 32 == 31) output.AppendLine();
+                    if (!chart.MajdataAlpha && j % 32 == 31) output.AppendLine();
                 }
                 position = target;
             }
         }
-        var result = new StringBuilder(doc.Text);
-        foreach (var p in patches.OrderByDescending(p => p.Start).ThenBy(p => p.Restore))
-            result.Remove(p.Start, p.Length).Insert(p.Start, p.Text);
-        var next = doc.Reparse(result.ToString());
-        var wanted = add.ToHashSet();
-        var updated = next.Difficulties.First(d => d.Id == difficulty);
-        if (!wanted.IsSubsetOf(updated.Notes.Where(n => n.Stream == 0).Select(n => new Placement(n.SlotBeat, n.Token, n.Stagger))))
-            throw new InvalidOperationException(Tr("无法保留目标拍位，修改已取消。"));
-        if (updated.Notes.Count != chart.Notes.Count - removed.Count + add.Count)
-            throw new InvalidOperationException(Tr("音符数量发生意外变化，修改已取消。"));
-        var selected = updated.Notes.Where(n => n.Stream == 0).Where((_, i) => selectedIndices.Contains(i)).Select(n => n.Id);
-        return editor.Apply(next, selected, description);
     }
 
     public static bool HasField(string text, string name) =>
@@ -198,20 +239,22 @@ public static class ChartEdit
         return $"&{name}={value}" + (text.Contains("\r\n") ? "\r\n" : "\n") + text;
     }
 
-    public static (SimaiDocument Document, int Index) InsertAlpha(SimaiDocument doc, SimaiDifficulty chart, Beat beat, string command)
+    public static (SimaiDocument Document, int Index) InsertAlpha(SimaiDocument doc, SimaiDifficulty chart, Beat beat, string command, int stream = 0)
     {
         if (!doc.MajdataAlpha) throw new InvalidOperationException(Tr("请先转换为 MajdataAlpha 模式。"));
         string text = doc.Text;
-        var slot = chart.Slots.FirstOrDefault(s => s.Beat == beat);
+        var layer = chart.Layer(stream);
+        var local = LocalBeat(chart, stream, beat);
+        var slot = layer.Slots.FirstOrDefault(s => s.Beat == local);
         int at;
         if (slot.Division != null)
         {
-            int first = chart.Notes.FirstOrDefault(n => n.Stream == 0 && n.SlotBeat == beat)?.Span.Start ?? slot.End;
-            at = chart.Events.Where(e => e.Stream == 0 && e.Name is "NOISE" or "EXTENDED" &&
+            int first = layer.Notes.FirstOrDefault(n => n.Stream == stream && n.SlotBeat == local)?.Span.Start ?? slot.End;
+            at = layer.Events.Where(e => e.Stream == stream && e.Name is "NOISE" or "EXTENDED" &&
                 e.Seconds == chart.Tempo.SecondsAt(beat)).Select(e => e.Span.Start).Append(first).Min();
-            if (at == slot.End && slot.Equals(chart.Slots[^1]))
+            if (at == slot.End && slot.Equals(layer.Slots[^1]))
             {
-                if (slot.Beat == default && !doc.WholeBpm.HasValue &&
+                if (stream == 0 && slot.Beat == default && !doc.WholeBpm.HasValue &&
                     !Regex.IsMatch(AlphaSyntax.HeaderView(text[chart.BodySpan.Start..at], body: true), @"\(\s*[0-9.]+\s*\)"))
                 {
                     text = text.Insert(at, "(120)");
@@ -224,14 +267,14 @@ public static class ChartEdit
         {
             // Reuse the editor's subdivision and terminal-slot logic.
             var scratch = new SimaiDocumentEditor(doc);
-            scratch.Change(chart.Id, [], [new(beat, "C")], Tr("插入演出指令"));
+            scratch.Change(chart.Id, [], [new(beat, "C", Stream: stream)], Tr("插入演出指令"));
             var marker = scratch.Document.FindNote(scratch.Selection!);
             at = marker.Span.Start;
             text = scratch.Document.Text.Remove(at, marker.Span.Length);
         }
         var next = doc.Reparse(text.Insert(at, command));
         var updated = next.Difficulties.Single(d => d.Id == chart.Id);
-        if (!updated.Events.Any(e => e.Span.Start == at && e.Seconds == chart.Tempo.SecondsAt(beat)))
+        if (!updated.Events.Any(e => e.Span.Start == at && e.Stream == stream && Math.Abs(e.Seconds - chart.Tempo.SecondsAt(beat)) < 0.000001m))
             throw new InvalidOperationException(Tr("这一拍含有扩展内容，请在 Simai 中编辑。"));
         return (next, at);
     }

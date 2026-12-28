@@ -76,11 +76,32 @@ public sealed class AlphaTests
         Assert.Equal(new Beat(3, 1), chart.Notes[3].Beat);
         Assert.Equal(2, chart.Tempo.Changes.Count);
         var editor = new SimaiDocumentEditor(doc);
-        Assert.Throws<InvalidOperationException>(() => editor.Change("5", [chart.Notes[1]], [], "remove"));
+        Assert.True(editor.Change("5", [chart.Notes[1]], [], "remove"));
+        Assert.Equal(doc.Text.Replace("@{8}4,", "@{8},"), editor.Document.Text);
+        Assert.True(editor.Undo());
+        Assert.Equal(doc.Text, editor.Document.Text);
+        chart = editor.Document.Difficulties.Single();
         editor.Change("5", [chart.Notes[6]], [new(new(1, 1), "8")], "replace");
         Assert.Contains(layer, editor.Document.Text);
         Assert.Equal("8", editor.Document.FindNote(editor.Selection!).Token);
         Assert.Equal(0, editor.Document.FindNote(editor.Selection!).Stream);
+    }
+
+    [Fact]
+    public void OverlayChangesUseLocalGridAndRemainOneUndo()
+    {
+        var doc = Open("1,@*{8}2,(60)<ALPHAV*0.4>3,4,*@5,@{4}6,7,\r\n8");
+        var ed = new SimaiDocumentEditor(doc);
+        var chart = doc.Difficulties.Single();
+        var old = chart.Notes.Single(n => n.Token == "3");
+        Assert.True(ed.Change("5", [old], [old.At("3b") with { Beat = new(5, 2) }], "move"));
+        Assert.Equal(doc.Text.Replace("0.4>3,4", "0.4>,4/3b"), ed.Document.Text);
+        Assert.Equal(1, ed.Document.FindNote(ed.Selection!).Stream);
+        Assert.True(ed.Undo());
+        Assert.Equal(doc.Text, ed.Document.Text);
+        Assert.True(ed.Redo());
+        var (updated, _) = ChartEdit.InsertAlpha(ed.Document, ed.Document.Difficulties[0], new(5, 2), "<COLOR*FF7700>", 1);
+        Assert.Contains("0.4>,<COLOR*FF7700>4/3b", updated.Text);
     }
 
     [Theory]
