@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         {
             int first = _rows.Count + 1;
             _rows.Add(lane);
-            var notes = Chart.Notes.Where(n => (Types ? TypeLane(n) : KeyLane(n)) == lane);
+            var notes = Chart.Notes.Where(n => !PerformanceNote(n) && (Types ? TypeLane(n) : KeyLane(n)) == lane);
             if (lane == 13)
             {
                 // A type lane has no key axis. Reserve a row per concurrent path so branches remain readable.
@@ -80,6 +80,7 @@ public sealed partial class MainWindow
                 }
             }
         }
+        ArrangeAlphaLanes();
         UpdateLaneScroll();
     }
     private static readonly SKPath Speaker = SKPath.ParseSvgPathData("M-8 -3H-5L0 -7V7L-5 3H-8Z");
@@ -127,7 +128,7 @@ public sealed partial class MainWindow
         SetLaneHeight(DefaultLaneHeight, Top);
     }
 
-    private static int KeyLane(SimaiNote n) => n.Kind switch { SimaiNoteKind.Touch => 9, SimaiNoteKind.TouchHold => 10, _ => Notation.Key(n) };
+    private static int KeyLane(SimaiNote n) => n.Decoration != null && Notation.Key(n) == 0 && Notation.IsSlide(n) ? 9 : n.Kind switch { SimaiNoteKind.Touch => 9, SimaiNoteKind.TouchHold => 10, _ => Notation.Key(n) };
     private static int TypeLane(SimaiNote n) => n.Kind switch
     {
         SimaiNoteKind.Tap => 11,
@@ -139,8 +140,8 @@ public sealed partial class MainWindow
     private int Lane(SimaiNote n) => _assigned.GetValueOrDefault(n.Id, 1);
     private bool Occupies(SimaiNote n, int row) => Lane(n) == row ||
         Types && row > Lane(n) && row < Lane(n) + n.Branches.Count;
-    private bool Locked(SimaiNote n) => _locked.Contains(KeyLane(n)) || _locked.Contains(TypeLane(n));
-    private bool Hidden(SimaiNote n) => _hidden.Contains(KeyLane(n)) || _hidden.Contains(TypeLane(n));
+    private bool Locked(SimaiNote n) => PerformanceNote(n) ? _locked.Contains(PerformanceLane) : _locked.Contains(KeyLane(n)) || _locked.Contains(TypeLane(n));
+    private bool Hidden(SimaiNote n) => PerformanceNote(n) ? _hidden.Contains(PerformanceLane) : _hidden.Contains(KeyLane(n)) || _hidden.Contains(TypeLane(n));
     private bool IsLockedToken(string token)
     {
         if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException(Tr("音符写法不能为空。"));
@@ -179,11 +180,12 @@ public sealed partial class MainWindow
             float y = row == 0 ? Ruler + h / 2 : Y(row);
             if (row > 0 && y + h / 2 <= Top) continue;
             if (y - h / 2 >= height) break;
-            bool focus = row != 0 && active.Any(n => Occupies(n, row));
+            bool focus = row != 0 && (active.Any(n => Occupies(n, row)) ||
+                _alphaSelection is { } item && AlphaLane(item.Name) == lane);
             d.Box(0, y - h / 2, width, h, focus ? Palette.Rgb(Palette.Tint) : row % 2 == 0 ? Palette.Rgb(Palette.Input) : Palette.Rgb(Palette.Panel));
             d.Line(new(0, y - h / 2), new(width, y - h / 2), Palette.Rgb(Palette.Line), .8f);
             if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? Palette.Rgb(Palette.Tint) : Palette.Rgb(Palette.Raised), 3);
-            string label = Tr(LaneNames[lane]);
+            string label = lane >= PerformanceLane ? AlphaLaneName(lane) : Tr(LaneNames[lane]);
             if (Types && row != 0 && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
             d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, focus ? Palette.Rgb(Palette.Accent) : Palette.Rgb(Palette.Text), SKTextAlign.Left);
             bool off = row == 0 ? !_waveform : _hidden.Contains(lane);
@@ -241,6 +243,7 @@ public sealed partial class MainWindow
         c.ClipRect(new SKRect(Gutter, 0, width, height));
         c.Save();
         c.ClipRect(new SKRect(Gutter, Top, width, height));
+        if (Chart.MajdataAlpha) DrawAlphaLanes(d, width, height);
         float radius = Math.Min(14, rh * .31f);
         foreach (var v in _scene.Candidates(Time(Gutter - 21), Time(width + 21)))
         {
@@ -274,7 +277,7 @@ public sealed partial class MainWindow
             if (selected) d.Ring(center, r + 4, 0xC0F6FF, 1.4f);
             if (n.HoldLength == null)
             {
-                bool star = v.Routes.Count > 0 && !n.Token.Contains('@') || v.Flags.HasFlag(NoteFlags.Star);
+                bool star = !n.Carrier && v.Routes.Count > 0 && !n.Token.Contains('@') || v.Flags.HasFlag(NoteFlags.Star);
                 string kind = star ? n.Branches.Count > 1 ? "star_double" : "star" : "tap";
                 if (v.Flags.HasFlag(NoteFlags.Headless)) d.Label("×", center, font, col);
                 else if (Notation.Key(n) == 0)
@@ -295,6 +298,7 @@ public sealed partial class MainWindow
                 if (v.Routes.Count == 0 && r >= 6) d.Label(Notation.Zone(n), center, Math.Min(10, r), 0xF2FAFF);
                 else if (v.Routes.Count > 0) d.Label(Notation.Zone(n), new(x + r + 5, y - r * .7f), font * .8f, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
             }
+            if (n.Decoration != null) DrawAlphaBadge(d, n, x, end, y, r);
             _hits.Add(new(n, x, y, false));
         }
 

@@ -227,7 +227,10 @@ public sealed partial class MainWindow
         if (old.Any(n => Locked(n))) throw new InvalidOperationException(Tr("选区中有锁定轨道，请先解锁。"));
         var additions = insert.ToArray();
         if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
-        if (!_editor.Change(_id, old, additions, message)) return false;
+        bool replace = Doc.MajdataAlpha && old.Length == 1 && additions.Length == 1 &&
+            old[0].At(additions[0].Token) == additions[0];
+        if (!(replace ? _editor.Retoken(old[0], additions[0].Token, message)
+            : _editor.Change(_id, old, additions, message))) return false;
         _draftRedo = null;
         Reload();
         Info(message + Tr("   ·   Ctrl+Z 撤销"));
@@ -264,11 +267,19 @@ public sealed partial class MainWindow
     }
     private void DeleteNotes()
     {
-        if (_videoSelection != null) DeleteVideo();
+        if (_alphaSelection is { } item) UpdateAlphaEvent(item, null);
+        else if (_videoSelection != null) DeleteVideo();
         else Change(RequireNotes(), [], Tr("删除选区"));
     }
     private void Copy(bool cut)
     {
+        _alphaCopy = null;
+        if (_alphaSelection is { } item && !item.Name.StartsWith('@'))
+        {
+            _alphaCopy = Doc.Text[item.Span.Start..item.Span.End];
+            if (cut) DeleteNotes();
+            return;
+        }
         if (_videoSelection != null)
         {
             if (cut && _videoLocked) return;
@@ -286,6 +297,7 @@ public sealed partial class MainWindow
     }
     private void Paste()
     {
+        if (_alphaCopy != null && Doc.MajdataAlpha) { InsertAlphaCommand(_alphaCopy); return; }
         if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
         var origin = CursorBeat;

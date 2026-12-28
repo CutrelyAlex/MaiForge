@@ -15,9 +15,9 @@ public sealed partial class MainWindow
         {
             var branch = n.Branches[branchIndex];
             float sx = X((double)branch.Segments[0].StartSeconds);
-            float sy = Types ? Y(Lane(n) + branchIndex) : y;
+            float sy = Types && !PerformanceNote(n) ? Y(Lane(n) + branchIndex) : y;
             string variant = Playfield.PathVariant(v, v.Routes[routeIndex]);
-            uint color = variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice;
+            uint color = branch.Mine ? 0x939CABu : variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice;
             // Wait guides belong to their own paths, never to other simultaneous heads.
             // Use one guide for coincident branches on a key lane and one per row in type view.
             if (Types || branchIndex == 0)
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
                     var part = route.Parts[i];
                     bool shared = i + 1 < route.Parts.Count;
                     double time = shared ? route.Start + (route.End - route.Start) * part.Fraction : route.End;
-                    float ex = X(time), ey = Types ? sy : Y(part.Key);
+                    float ex = X(time), ey = Types || PerformanceNote(n) ? sy : Y(part.Key);
                     if (ex >= Gutter - 10 && sx < width + 10)
                     {
                         DrawTrackStrip(d, new(sx, sy), new(ex, ey), radius, width, color, variant, selected);

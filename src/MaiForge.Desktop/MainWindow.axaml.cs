@@ -87,6 +87,7 @@ public sealed partial class MainWindow : Window
     private void SyncSelection(bool clear = false)
     {
         _videoSelection = null;
+        _alphaSelection = null;
         _selected.Clear();
         if (!clear) _selected.UnionWith(_editor.Selected);
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
@@ -259,9 +260,10 @@ public sealed partial class MainWindow : Window
 
     private void RefreshHeader()
     {
+        RefreshAlphaTools();
         AlphaTools.IsVisible = Doc.MajdataAlpha;
         var missing = _scene.Alpha?.Unrendered;
-        AlphaTools.Content = missing is { Length: > 0 } ? "Alpha ⚠ ＋" : "Alpha ＋";
+        AlphaTools.Content = missing is { Length: > 0 } ? "AlphaSimai ⚠" : "AlphaSimai";
         ToolTip.SetTip(AlphaTools, missing is { Length: > 0 }
             ? Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
             : Tr("在播放头插入演出指令"));
@@ -284,6 +286,7 @@ public sealed partial class MainWindow : Window
     private void SelectNotes(IEnumerable<SimaiNote> selection, bool reveal = true)
     {
         var notes = selection.ToArray();
+        if (notes.Length > 0 && _alphaTool != null) SetTool(Tool.Select);
         if (notes.Length > 0 && _tab == 2)
         {
             _tab = 0; Properties.IsChecked = true; Project.IsChecked = false;

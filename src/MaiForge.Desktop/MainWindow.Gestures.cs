@@ -11,7 +11,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
+    private enum Drag { AlphaEvent, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
             var draft = CurrentHold();
-            if (g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null)
+            if (g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
@@ -98,6 +98,7 @@ public sealed partial class MainWindow
                 Playfield.TransformFrame(d.C, w, h, _display, _scene.Alpha?.Frame(_seconds), true);
                 if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (draft != null) DrawFieldHold(d, draft);
+                if (_alphaStart != null) DrawAlphaDraft(d);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
                 if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
@@ -134,6 +135,12 @@ public sealed partial class MainWindow
                         var next = HoldAt(draft, field, pointer);
                         if (next != draft) PreviewHold(next);
                     }
+                    return;
+                }
+                if (field && _alphaStart != null && _gesture == null)
+                {
+                    _alphaHover = Local(e.GetPosition(surface));
+                    Field.InvalidateVisual();
                     return;
                 }
                 if (field && _chain != null)
@@ -344,6 +351,11 @@ public sealed partial class MainWindow
             PressVideo(p, e, right);
             return;
         }
+        if (Doc.MajdataAlpha && !_preview && !ExportPane.IsVisible && _chain == null && (left || right))
+        {
+            if (!field && _tool != Tool.Pan && PressAlphaLane(p, e, right)) return;
+            if (field && _alphaTool != null && PressAlphaField(p, e, right)) return;
+        }
         if (!field && right && ShareMenu(p)) return;
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
         {
@@ -512,6 +524,10 @@ public sealed partial class MainWindow
         var note = g.Hit?.Note;
         switch (g.Mode)
         {
+            case Drag.AlphaEvent:
+                if (drag && _alphaSelection != null)
+                    UpdateAlphaEvent(_alphaSelection, _alphaSelection.Value, finish);
+                return;
             case Drag.Pan: return;
             case Drag.Audio:
                 if (g.AudioShift == 0) return;
@@ -654,7 +670,7 @@ public sealed partial class MainWindow
                             temp = temp with { Token = Notation.Map(temp, shift > 0 ? Transform.Clockwise : Transform.Counterclockwise) };
                         text = temp.Token;
                     }
-                    return new Placement(n.SlotBeat + delta, text, n.Stagger);
+                    return new Placement(n.SlotBeat + delta, text, n.Stagger, n.Stream);
                 }, Tr("移动选区"));
                 Seek(At(note.SlotBeat + delta));
                 return;
@@ -670,6 +686,12 @@ public sealed partial class MainWindow
                             Info(Tr("空心节点共用总时长，按路径长度定位。在按键位视图上下拖动可换键。"));
                             return;
                         }
+                        if (note.Decoration != null)
+                        {
+                            var shared = AlphaNotation.Steps(note).ElementAt(join.SharedStep);
+                            Change([note], [note.At(shared.Rewrite(token, end:end.ToString()))], Tr("调整连续星星中间键位"));
+                            return;
+                        }
                         var part = SlideEditing.Steps(token)[join.SharedStep];
                         token = SlideEditing.Edit(token, part, part.Shape, end, part.Turn, part.Suffix);
                         Change([note], [note.At(token)], Tr("调整连续星星中间键位"));
@@ -678,6 +700,22 @@ public sealed partial class MainWindow
                     int index = g.Hit!.Value.Segment;
                     var segment = note.Branches.SelectMany(b => b.Segments).ElementAt(index);
                     if (!drag) { Seek((double)segment.EndSeconds); return; }
+                    if (note.Decoration != null)
+                    {
+                        var part = AlphaNotation.Steps(note).Where(x => x.Data.Duration.Length > 0).ElementAt(index);
+                        string? alphaLength = null;
+                        if (!g.OnField && Math.Abs(a.X - b.X) > 3)
+                        {
+                            decimal seconds = Chart.Tempo.SecondsAt(finish) - segment.StartSeconds;
+                            if (seconds <= 0) throw new ArgumentException(Tr("请将终点拖到等待或上段结束之后。"));
+                            var path = note.Branches[part.Branch];
+                            alphaLength = "[" + (path.Segments[0] == segment ? Num(path.WaitSeconds) + "##" : "#") + Num(seconds) + "]";
+                        }
+                        string? alphaEnd = g.OnField ? Local(b).Length >= 392 ? end.ToString() : ZoneAt(Local(b))
+                            : !Types && Row(b.Y) is >= 1 and <= 8 && Row(a.Y) != Row(b.Y) ? end.ToString() : null;
+                        Change([note], [note.At(part.Rewrite(token, end:alphaEnd, time:alphaLength))], Tr("调整终点"));
+                        return;
+                    }
                     var step = SlideEditing.Steps(token).Where(s => s.Suffix.Contains('[')).ElementAt(index);
                     string time = step.Suffix;
                     if (!g.OnField && Math.Abs(a.X - b.X) > 3)
@@ -709,6 +747,7 @@ public sealed partial class MainWindow
         StopPressDelay();
         var active = _gesture;
         _gesture = null; _star = null; _hold = null;
+        _alphaStart = null; _alphaNodes.Clear();
         if (_chain != null)
         {
             _chain = null;

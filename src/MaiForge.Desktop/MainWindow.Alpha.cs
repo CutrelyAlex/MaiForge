@@ -72,50 +72,6 @@ public sealed partial class MainWindow
         Dispatcher.UIThread.Post(() => { Code.Focus(); _presenter?.Reveal(at); }, DispatcherPriority.Loaded);
     }
 
-    private void OpenAlphaTools()
-    {
-        BeforeEdit();
-        if (!Doc.MajdataAlpha) return;
-        var menu = new ContextMenu();
-        menu.Items.Add(new MenuItem { Header = Tr("在播放头插入演出指令") + "   " + Clock(At(CursorBeat)), IsEnabled = false });
-        void Add(string label, string command)
-        {
-            var item = new MenuItem { Header = label };
-            ToolTip.SetTip(item, command);
-            item.Click += (_, _) => Guard(() => InsertAlphaCommand(command));
-            menu.Items.Add(item);
-        }
-        Add(Tr("字幕") + "   TEXT", "<TEXT*(\"" + Tr("字幕") + "\",2,origin=Center)>");
-        Add(Tr("音符颜色") + "   COLOR", "<COLOR*00BBFF>");
-        Add(Tr("颜色渐变") + "   COLORV", "<COLORV*(FF7737,00BBFF,4:1,linear)>");
-        Add(Tr("音符大小") + "   SIZE", "<SIZE*1.25>");
-        Add(Tr("不透明度") + "   ALPHA", "<ALPHA*0.5>");
-        Add(Tr("音符旋转") + "   ANGLE", "<ANGLE*45>");
-        Add("SV", "<SV*1.5>");
-        Add("HS", "<HS*1.5>");
-        Add("BOUNCE", "<BOUNCE*4:1>");
-        Add("JLINE", "<JLINE*(00BBFF,8:1)>");
-        Add(Tr("视觉音符") + "   FAKE", "<FAKE*True>");
-        Add(Tr("恢复音符外观"), "<COLOR*NULL><COLORV*NULL><SIZE*NULL><ALPHA*NULL><ANGLE*NULL><FAKE*False><BOUNCE*NULL>");
-        menu.Items.Add(new Separator());
-        Add(Tr("镜头旋转") + "   ROTATE", "<ROTATE*(True,45,4:1)>");
-        Add(Tr("镜头移动") + "   MOVE", "<MOVE*(True,0.1,0,4:1)>");
-        Add(Tr("镜头缩放") + "   ZOOM", "<ZOOM*(True,0.2,4:1)>");
-        Add(Tr("恢复镜头"), "<ROTATE*(False,4:1)><MOVE*(False,4:1)><ZOOM*(False,4:1)>");
-        Add(Tr("叠加流") + "   @", "@*{8}1,2,*@");
-        menu.Open(AlphaTools);
-    }
-
-    private void InsertAlphaCommand(string command)
-    {
-        BeforeEdit();
-        var (next, index) = ChartEdit.InsertAlpha(Doc, SourceChart, CursorBeat, command);
-        if (!_editor.Apply(next, [], Tr("插入演出指令"))) return;
-        _draftRedo = null;
-        Reload();
-        RevealAlpha(new SourceSpan(index, command.Length));
-    }
-
     private Dictionary<string, ExportFile> AlphaFiles()
     {
         var root = _session?.RootDirectory ?? _archiveRoot ?? Path.GetDirectoryName(_openedSource);

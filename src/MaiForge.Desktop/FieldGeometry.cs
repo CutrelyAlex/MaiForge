@@ -16,6 +16,15 @@ internal static class FieldGeometry
     }
     public static SKPoint Key(int key, float radius = 480) => Polar(Angle(key), radius);
     public static int KeyAt(SKPoint point) => Notation.Wrap(1 + (int)Math.Floor((Math.Atan2(point.Y, point.X) * 180 / Math.PI + 90) / 45));
+    public static SKPoint AlphaPosition(string zone, float? radius = null)
+    {
+        if (string.IsNullOrEmpty(zone) || zone[0] == 'C') return default;
+        bool key = char.IsAsciiDigit(zone[0]);
+        float angle = Angle(zone[key ? 0 : 1] - '0');
+        if (zone[0] is 'D' or 'E' || key && zone.EndsWith('d')) angle -= 22.5f;
+        return Polar(angle, radius ?? (key ? 480 : zone[0] switch { 'B' => 230, 'E' => 300, _ => 410 }));
+    }
+
     public static SKPoint Zone(string zone)
     {
         if (zone[0] == 'C') return default;

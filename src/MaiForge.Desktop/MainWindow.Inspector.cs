@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         Inspector.Children.Clear();
         InspectorFooter.Child = null;
         InspectorFooter.IsVisible = false;
-        Properties.IsVisible = _videoSelection != null || _selected.Count > 0 || _tool is not (Tool.Select or Tool.Pan or Tool.Erase);
+        Properties.IsVisible = _alphaSelection != null || _alphaTool != null || _videoSelection != null || _selected.Count > 0 || _tool is not (Tool.Select or Tool.Pan or Tool.Erase);
         if (_chain != null) { ChainPanel(_chain); return; }
         if (!explicitBatch && !Properties.IsVisible)
         {
@@ -96,6 +96,7 @@ public sealed partial class MainWindow
         }
         if (_tab == 1) { BatchPanel(); return; }
         if (_tab == 2) { SongPanel(); return; }
+        if (_alphaSelection is { } selectedEvent) { AlphaEventPanel(selectedEvent); return; }
         if (_videoSelection is { } video) { VideoPanel(video); return; }
         var items = Selection;
         if (items.Length > 1)
@@ -104,6 +105,8 @@ public sealed partial class MainWindow
             return;
         }
         var n = items.FirstOrDefault();
+        if (Doc.MajdataAlpha && n == null && _alphaTool != null) { AlphaToolPanel(); return; }
+        if (n?.Decoration != null) { AlphaNotePanel(n); return; }
         bool slide = n == null ? _tool is Tool.Slide or Tool.Wifi : Notation.IsSlide(n);
         bool touch = n == null ? _tool is Tool.Touch or Tool.TouchHold : Notation.Key(n) == 0;
         bool timed = slide || (n == null ? _tool is Tool.Hold or Tool.TouchHold : n.HoldLength != null);
@@ -116,11 +119,6 @@ public sealed partial class MainWindow
         var caption = Label(Caption(), 15, Palette.Text);
         caption.FontWeight = FontWeight.SemiBold;
         Add(n == null ? caption : Pair(ToolIcons.Create(NoteTool(n.Kind)), caption, "24,*"), Rule());
-        if (n is { Stream: > 0 })
-        {
-            Add(Label(Tr("请在 Simai 中编辑叠加流音符。")), Btn(n.Token, () => RevealAlpha(n.Span)));
-            return;
-        }
         TextBox? token = null;
         if (n == null && _tool == Tool.Slide) Add(Btn(Tr("连续绘制    C"), StartChain), Label(Tr("按住 D 在圆盘手绘形状。"), 11));
         if (n != null)
@@ -196,9 +194,9 @@ public sealed partial class MainWindow
             try
             {
                 if (slide && (beat != n.SlotBeat || value[0] != n.Token[0]))
-                    MoveNotes([n], [new(beat, value, n.Stagger)], Tr("修改属性"));
+                    MoveNotes([n], [new(beat, value, n.Stagger, n.Stream)], Tr("修改属性"));
                 else
-                    Change([n], [new(beat, value, n.Stagger)], Tr("修改属性"));
+                    Change([n], [new(beat, value, n.Stagger, n.Stream)], Tr("修改属性"));
                 n = Selection.Single();
                 caption.Text = Caption();
                 token!.Text = n.Token;
@@ -280,7 +278,7 @@ public sealed partial class MainWindow
     private Grid MarkerButtons(SimaiNote n)
     {
         bool slide = Notation.IsSlide(n);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(slide || Notation.Key(n) == 0 ? "*,*,*" : "*,*"), ColumnSpacing = 4 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(slide && Notation.Key(n) == 0 ? "*,*,*,*" : slide || Notation.Key(n) == 0 ? "*,*,*" : "*,*"), ColumnSpacing = 4 };
         void Icon(NoteFlags flag, string title, string path, string key, IBrush accent)
         {
             bool on = Notation.Flags(n.Token).HasFlag(flag);

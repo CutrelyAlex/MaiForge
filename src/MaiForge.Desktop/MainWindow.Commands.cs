@@ -34,6 +34,7 @@ public sealed partial class MainWindow
             button.Click += (_, _) => SetTool(tool);
             Rail.Children.Add(button); _buttons.Add(button);
         }
+        BuildAlphaTools();
         WireDocking();
         RefreshCommandLabels();
         WireWarningControls();
@@ -135,6 +136,9 @@ public sealed partial class MainWindow
     {
         CancelGesture();
         _videoSelection = null;
+        _alphaSelection = null;
+        _alphaTool = _alphaStart = null;
+        RefreshAlphaTools();
         _tool = tool;
         for (int i = 0; i < _buttons.Count; i++) _buttons[i].IsChecked = (int)tool == i;
         ActiveToolIcon.Child = ToolIcons.Create(tool);

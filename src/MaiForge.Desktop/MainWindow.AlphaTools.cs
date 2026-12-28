@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Media;
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
+using static MaiForge.Core.Messages;
+using static MaiForge.Desktop.FieldGeometry;
+
+namespace MaiForge.Desktop;
+
+public sealed partial class MainWindow
+{
+    private readonly StackPanel _alphaRail = new() { Spacing = 1, IsVisible = false };
+    private string? _alphaTool, _alphaStart;
+    private SKPoint _alphaHover;
+    private readonly List<string> _alphaNodes = [];
+    private static readonly string[] AlphaToolNames = ["D", "Mine", "Touch Slide", "SlideCode", "Carrier", "Noise"];
+    private static readonly string[] AlphaIcons =
+    [
+        "M3 12 A9 9 0 1 0 12 3 M12 12 L5 5 M5 2 A3 3 0 1 0 5 8 A3 3 0 1 0 5 2",
+        "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 M9 9 L15 15 M9 15 L15 9 M12 1 V4 M1 12 H4 M12 20 V23 M20 12 H23",
+        "M3 16 L7 12 L11 16 L7 20 Z M10 13 Q11 5 16 7 M18 2 L19 6 L23 7 L20 9 L20 13 L17 11 L14 13 L15 9 L12 7 L16 6Z",
+        "M3 16 H8 V21 H3 Z M16 3 H21 V8 H16 Z M5 16 C4 1 20 24 18 8 M10 10 L14 10 L14 14 L10 14 Z",
+        "M4 18 C4 5 20 19 20 6 M4 15 A3 3 0 1 0 4 21 A3 3 0 1 0 4 15 M20 3 A3 3 0 1 0 20 9 A3 3 0 1 0 20 3",
+        "M12 2 L21 7 V17 L12 22 L3 17 V7 Z M7 9 L10 14 L13 9 L16 14 L18 10"
+    ];
+
+    private void BuildAlphaTools()
+    {
+        Rail.Children.Add(_alphaRail);
+        for (int i = 0; i < AlphaToolNames.Length; i++)
+        {
+            string name = AlphaToolNames[i];
+            var button = new ToggleButton
+            {
+                Width = 36, Height = 28, Padding = default, Tag = name,
+                Content = new Avalonia.Controls.Shapes.Path
+                {
+                    Width = 19, Height = 19, Data = Geometry.Parse(AlphaIcons[i]),
+                    Stretch = Stretch.Uniform, StrokeThickness = 1.6, Stroke = Palette.Secondary,
+                    StrokeLineCap = PenLineCap.Round
+                }
+            };
+            button.Classes.Add("flat");
+            button.Click += (_, _) => Guard(() =>
+            {
+                if (!Doc.MajdataAlpha) return;
+                bool active = _alphaTool == name;
+                SetTool(Tool.Select);
+                if (active) return;
+                SelectNotes([]);
+                _alphaTool = name;
+                _alphaNodes.Clear();
+                RefreshAlphaTools();
+                SelectTab(0);
+                Field.Focus();
+            });
+            _alphaRail.Children.Add(button);
+        }
+    }
+    private static string AlphaToolLabel(string name) => name switch
+    {
+        "Noise" => AlphaLaneName(NoiseLane), "Carrier" => LocalizedAlpha("轨迹继承", "Carrier", "軌跡継承"),
+        "D" => LocalizedAlpha("D 键", "D key", "D キー"), _ => name
+    };
+    private void RefreshAlphaTools()
+    {
+        _alphaRail.IsVisible = Doc.MajdataAlpha;
+        if (!_alphaRail.IsVisible)
+        {
+            _alphaSelection = null;
+            _alphaStart = _alphaTool = null;
+            _alphaNodes.Clear();
+            return;
+        }
+        foreach (var button in _alphaRail.Children.OfType<ToggleButton>())
+        {
+            string key = (string)button.Tag!;
+            button.IsChecked = _alphaTool == key;
+            ((Avalonia.Controls.Shapes.Path)button.Content!).Stroke = button.IsChecked == true ? Palette.Accent : Palette.Secondary;
+            ToolTip.SetTip(button, AlphaToolLabel(key));
+            Avalonia.Automation.AutomationProperties.SetName(button, AlphaToolLabel(key));
+        }
+        if (_alphaTool != null)
+        {
+            _buttons[0].IsChecked = false;
+            ToolLabel.Text = AlphaToolLabel(_alphaTool);
+        }
+    }
+
+    private void AlphaToolPanel()
+    {
+        TitleRow(AlphaToolLabel(_alphaTool!));
+        StreamChoice(_alphaStream, i => _alphaStream = i);
+        if (_alphaTool is "Touch Slide" or "SlideCode" or "Carrier" or "Noise")
+            AlphaInput(Tr("时长"), Num(_length), text => _length = Math.Clamp(Number(text), .001m, 10000m), true);
+        if (_alphaTool == "SlideCode")
+            Add(Label(LocalizedAlpha("点击起点，按 Shift 添加节点，再点击终点。", "Pick a start, Shift-click nodes, then pick an end.",
+                "始点を選択し、Shift でノードを追加してから終点を選択。"), 12));
+    }
+
+    private static int DKeyAt(SKPoint p) => Notation.Wrap(1 + (int)Math.Round((Math.Atan2(p.Y, p.X) * 180 / Math.PI + 90) / 45));
+    private string AlphaPosition(SKPoint point) => _alphaTool switch
+    {
+        "D" => DKeyAt(point) + "d", "Noise" or "Touch Slide" => ZoneAt(point),
+        _ => point.Length >= 392 ? KeyAt(point).ToString() : ZoneAt(point)
+    };
+    private bool PressAlphaField(Point p, PointerPressedEventArgs e, bool right)
+    {
+        if (right)
+        {
+            if (_alphaNodes.Count > 0) _alphaNodes.RemoveAt(_alphaNodes.Count - 1);
+            else if (_alphaStart != null) _alphaStart = null;
+            else return false;
+            Redraw();
+            return true;
+        }
+        BeforeEdit();
+        var point = Local(p);
+        if (point.Length > 576) return true;
+        string zone = AlphaPosition(point);
+        string time = DurationCode(_length, CursorBeat, false);
+        if (_alphaTool == "Noise")
+        {
+            if (!_locked.Contains(NoiseLane)) InsertAlphaCommand("X" + zone + time);
+            return true;
+        }
+        string token = zone;
+        if (_alphaTool == "Mine") token += "m";
+        else if (_alphaTool != "D")
+        {
+            if (_alphaStart == null)
+            {
+                _alphaStart = zone;
+                _alphaHover = point;
+                _alphaNodes.Clear();
+                Redraw();
+                return true;
+            }
+            if (_alphaTool == "SlideCode" && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                _alphaNodes.Add(point.Length < 100 ? "C" : (point.Length > 330 ? "A" : "B") + KeyAt(point));
+                Redraw();
+                return true;
+            }
+            token = _alphaTool switch
+            {
+                "Carrier" => "1~[" + _alphaStart + "-" + zone + time + "]",
+                "SlideCode" => _alphaStart + string.Concat(_alphaNodes) + "K" + zone + time,
+                _ => _alphaStart + "-" + zone + time
+            };
+        }
+        if (_alphaTool != "Mine") token = Notation.SetFlags(token, Modifiers(e.KeyModifiers));
+        Change([], [new(CursorBeat, token, Stream: _alphaStream)], Tr("放置 ") + token);
+        _alphaStart = null;
+        _alphaNodes.Clear();
+        if (_advance) StepCursor(1);
+        return true;
+    }
+
+    private void DrawAlphaDraft(Ink d)
+    {
+        if (_alphaStart == null) return;
+        SKPoint last = FieldGeometry.AlphaPosition(_alphaStart);
+        d.Ring(last, 42, Playfield.Ice, 6);
+        foreach (var node in _alphaNodes)
+        {
+            var pos = node == "C" ? default : Key(node[1] - '0', node[0] == 'A' ? 480 : 230);
+            d.Line(last, pos, Playfield.Ice, 5);
+            d.Ring(pos, 18, 0xFFD28A, 6);
+            last = pos;
+        }
+        var to = FieldGeometry.AlphaPosition(AlphaPosition(_alphaHover));
+        d.Line(last, to, 0xC086DAFE, 6);
+        Playfield.Star(d, to, 40, Playfield.Ice);
+    }
+}

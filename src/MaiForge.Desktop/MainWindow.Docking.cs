@@ -177,7 +177,7 @@ public sealed partial class MainWindow
         Grid.SetRow(ToolsPane, WindowTools ? 2 : 0);
         Grid.SetRowSpan(ToolsPane, WindowTools ? 4 : 1);
         ToolsPane.Margin = horizontal ? new Thickness(4) : new Thickness(1, 0);
-        Rail.Orientation = Locks.Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical;
+        Rail.Orientation = _alphaRail.Orientation = Locks.Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical;
         ToolRule.Width = horizontal ? 1 : 25;
         ToolRule.Height = horizontal ? 22 : 1;
         ToolRule.Margin = horizontal ? new Thickness(4, 0) : new Thickness(0, 4);
