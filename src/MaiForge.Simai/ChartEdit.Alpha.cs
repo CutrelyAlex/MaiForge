@@ -1,11 +1,58 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using MaiForge.Core;
+using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Simai;
 
 public static partial class ChartEdit
 {
+    private static int AlphaAnchor(SimaiDifficulty layer, int stream, BeatSlot slot, decimal seconds)
+    {
+        int first = layer.Notes.FirstOrDefault(n => n.Stream == stream && n.SlotBeat == slot.Beat)?.Span.Start ?? slot.End;
+        return layer.Events.Where(e => e.Stream == stream && e.Name is "NOISE" or "EXTENDED" &&
+            e.Seconds == seconds).Select(e => e.Span.Start).Append(first).Min();
+    }
+
+    // Only the filter pass consumes this snapshot. Keep note, media and camera state in
+    // the committed scene. The same evaluator handles envelopes, aliases and resets.
+    public static AlphaTimeline? PreviewFilters(SimaiDifficulty chart, Beat beat, string command, int stream = 0)
+    {
+        int star = command.IndexOf('*');
+        if (!chart.MajdataAlpha || star < 2 || command[0] != '<' || !command.EndsWith('>') ||
+            AlphaSyntax.Close(command, 0, command.Length) != command.Length - 1) return null;
+        string name = command[1..star].ToUpperInvariant();
+        string body = command[(star + 1)..^1].Trim();
+        if (!AlphaCommandGrammar.TryFind(name, out var spec) || spec!.kind != AlphaCommandKind.Effect ||
+            name is "MOVE" or "ROTATE" or "ZOOM" or "FLIP") return null;
+        var layer = chart.Layer(stream);
+        var local = LocalBeat(chart, stream, beat);
+        decimal seconds = layer.Tempo.SecondsAt(local);
+        decimal bpm = layer.Tempo.BpmAt(local);
+        if (!AlphaArguments.Balanced(body) || !AlphaCommandGrammar.TryValidate(name + "*" + body, (float)bpm, out _))
+            return null;
+        var slot = layer.Slots.FirstOrDefault(s => s.Beat == local);
+        // Subdivision needs a full rewrite. If another cue shares that instant we
+        // cannot predict its source order until the new slot has been created.
+        if (slot.Division == null && chart.Events.Any(e => e.Seconds == seconds)) return null;
+        int at = slot.Division == null ? 0 : AlphaAnchor(layer, stream, slot, chart.Tempo.SecondsAt(beat));
+        var pending = new AlphaEvent(name, body, new(at, command.Length), seconds, bpm, stream);
+        var effects = new List<AlphaEvent>();
+        bool added = false;
+        foreach (var e in chart.Events)
+        {
+            if (!added && (e.Seconds > seconds || e.Seconds == seconds && e.Span.Start >= at))
+            {
+                effects.Add(pending);
+                added = true;
+            }
+            if (AlphaCommandGrammar.TryFind(e.Name, out var entry) && entry!.kind == AlphaCommandKind.Effect)
+                effects.Add(e);
+        }
+        if (!added) effects.Add(pending);
+        return new AlphaTimeline(chart with { Notes = [], Events = effects, Layers = [], Slots = [] });
+    }
+
     public static (SimaiDocument Document, int Index) EditEvent(SimaiDocument doc, SimaiDifficulty chart,
         AlphaEvent item, string? value, Beat? destination = null, int? stream = null)
     {

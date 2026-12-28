@@ -239,7 +239,8 @@ public sealed partial class MainWindow : Window
     {
         _idleCleared = false;
         DeferPreRender();
-        if (_chain != null || _gesture != null || _hold != null || _noise != null || _alphaStart != null) CancelGesture();
+        if (_chain != null || _hold != null || _noise != null || _alphaStart != null ||
+            _gesture != null && (prepared == null || !BrowsingTimeline)) CancelGesture();
         TempoPopup.IsVisible = false;
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
@@ -248,6 +249,7 @@ public sealed partial class MainWindow : Window
         if (prepared == null && _deferredCode != null) FlushDeferredCode(false);
         if (!keepCode && prepared == null) Code.Text = draft ?? Body;
         AnalyzeDraft(draft, !keepCode);
+        _filterPreview = null;
         _scene = prepared ?? new Scene(Chart);
         PrepareAlphaImages();
         PrepareAlphaMedia();

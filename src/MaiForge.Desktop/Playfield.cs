@@ -190,7 +190,7 @@ internal static partial class Playfield
 
     public static void Draw(Ink d, float width, float height, Scene scene, double seconds, Display options,
         Artwork art, ISet<string>? selected = null, int active = 0, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null,
-        SimaiNote? focus = null)
+        SimaiNote? focus = null, AlphaTimeline? filterPreview = null)
     {
         int target = 0;
         if (focus != null)
@@ -199,12 +199,12 @@ internal static partial class Playfield
             if (focus.Branches.Count > 0) target = focus.Branches[0].Segments[^1].Path[^1] - '0';
         }
         Compose(d, width, height, scene, seconds, options, art, art.Video?.Current ?? art.Background,
-            active: active, target: target, selected: selected, hidden: hidden, judgement: judgement);
+            active: active, target: target, selected: selected, hidden: hidden, judgement: judgement, filterPreview: filterPreview);
     }
 
     internal static void Compose(Ink d, float width, float height, Scene scene, double seconds, Display options,
         Artwork art, SKBitmap? background, float fade = 0, int active = 0, int target = 0, ISet<string>? selected = null,
-        Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false)
+        Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false, AlphaTimeline? filterPreview = null)
     {
         using var composite = scene.Alpha == null ? null : art.Media?.Composite(background,
             Math.Max(1, (int)Math.Ceiling(width)), Math.Max(1, (int)Math.Ceiling(height)), seconds, art.Media.Playing);
@@ -214,7 +214,7 @@ internal static partial class Playfield
                 scene.Alpha?.Frame(at, options.Brightness / 100f));
             DrawNotes(ink, width, height, scene, at, options, art, selected, hidden, judgement);
         }
-        if (ScreenFilters.At(scene.Alpha, seconds) is { } filters) filters.Draw(d, width, height, Render);
+        if (ScreenFilters.At(filterPreview ?? scene.Alpha, seconds) is { } filters) filters.Draw(d, width, height, Render);
         else Render(d, seconds);
     }
 

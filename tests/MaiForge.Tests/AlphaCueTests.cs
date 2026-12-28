@@ -11,6 +11,59 @@ public sealed class AlphaCueTests
     private static SimaiDocument Open(string body) =>
         SimaiDocument.Parse("&inote_5=(120){4}" + body + ",E", majdataAlpha:true);
 
+    [Theory]
+    [InlineData(0, "<BRIGHTNESS*(True,2)>", "BRIGHTNESS")]
+    [InlineData(1, "<BRIGHTNESS*(True,2)>", "BRIGHTNESS")]
+    [InlineData(1, "<FLASH*(Instant,0.9,4:1)>", "FLASH")]
+    [InlineData(0, "<BLOOM*(True,2,4:1)>", "BLOOM")]
+    public void FilterDraftAgreesWithCommittedFrameAcrossStreams(int stream, string command, string key)
+    {
+        var doc = Open("<FLASH*(True,0.3)>@*{4}(180)<BRIGHTNESS*(True,1)>3,*@<BRIGHTNESS*(True,0.5)>1,2");
+        var chart = doc.Difficulties.Single();
+        var draft = ChartEdit.PreviewFilters(chart, default, command, stream)!;
+        var committed = new AlphaTimeline(ChartEdit.InsertAlpha(doc, chart, default, command, stream).Document.Difficulties.Single());
+        foreach (double at in new[] {-0.05, 0, .25, .4, 1})
+        {
+            Assert.Equal(committed.Filter(key, at), draft.Filter(key, at));
+            Assert.Equal(committed.Filter("FLASH", at), draft.Filter("FLASH", at));
+            Assert.Equal(committed.Filter("BRIGHTNESS", at), draft.Filter("BRIGHTNESS", at));
+        }
+        Assert.Equal(0.5f, new AlphaTimeline(chart).Filter("BRIGHTNESS", 0).Value);
+    }
+
+    [Fact]
+    public void FilterMenuDefaultsFollowTheirActualTransitionWhileScrubbing()
+    {
+        var doc = Open("<FLASH*(True,0.1)>1,2");
+        var chart = doc.Difficulties.Single();
+        foreach (var entry in AlphaCommandGrammar.Commands.Where(x => x.kind == AlphaCommandKind.Effect))
+        {
+            Assert.True(AlphaCommandGrammar.TryFind(" " + entry.name.ToLowerInvariant() + " ", out var match));
+            Assert.Same(entry, match);
+            if (entry.name is "MOVE" or "ROTATE" or "ZOOM" or "FLIP") continue;
+            string command = AlphaCommandExamples.Examples(entry.name).Split(" / ")[0];
+            var draft = ChartEdit.PreviewFilters(chart, default, command);
+            Assert.NotNull(draft);
+            var committed = new AlphaTimeline(ChartEdit.InsertAlpha(doc, chart, default, command).Document.Difficulties.Single());
+            string key = entry.Canonical.ToUpperInvariant();
+            foreach (double at in new[] { 0, .125, .25, 1 })
+                Assert.Equal(committed.Filter(key, at), draft.Filter(key, at));
+        }
+    }
+
+    [Fact]
+    public void FilterDraftSkipsInvalidAndNonFilterCommands()
+    {
+        var chart = Open("1,2").Difficulties.Single();
+        Assert.Null(ChartEdit.PreviewFilters(chart, default, "<BRIGHTNESS*(True,oops)>"));
+        Assert.Null(ChartEdit.PreviewFilters(chart, default, "<ROTATE*(True,45)>"));
+        Assert.Null(ChartEdit.PreviewFilters(chart, default, "<COLOR*FF0000>"));
+        Assert.Null(ChartEdit.PreviewFilters(chart, default, "<FLASH*(True,1)><FLASH*(False)>"));
+        var split = ChartEdit.PreviewFilters(chart, new(1,2), "<BRIGHTNESS*(True,2)>")!;
+        Assert.Equal(0, split.Filter("BRIGHTNESS", .24).Value);
+        Assert.Equal(2, split.Filter("BRIGHTNESS", .25).Value);
+    }
+
     [Fact]
     public void MultiZoneWritesPreserveTapsNeighboursAndOtherStreams()
     {

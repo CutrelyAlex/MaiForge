@@ -259,9 +259,7 @@ public static partial class ChartEdit
         int at;
         if (slot.Division != null)
         {
-            int first = layer.Notes.FirstOrDefault(n => n.Stream == stream && n.SlotBeat == local)?.Span.Start ?? slot.End;
-            at = layer.Events.Where(e => e.Stream == stream && e.Name is "NOISE" or "EXTENDED" &&
-                e.Seconds == chart.Tempo.SecondsAt(beat)).Select(e => e.Span.Start).Append(first).Min();
+            at = AlphaAnchor(layer, stream, slot, chart.Tempo.SecondsAt(beat));
             if (noise && at != slot.End) command += "/";
             if (at == slot.End && slot.Equals(layer.Slots[^1]))
             {

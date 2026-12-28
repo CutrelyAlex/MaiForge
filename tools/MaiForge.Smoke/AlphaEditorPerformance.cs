@@ -117,12 +117,29 @@ internal partial class Program
         }
         Array.Sort(times);
         Console.WriteLine($"LineNumbers median={times[12]:F3}ms p95={times[22]:F3}ms allocated={bytes/24d/1024:F1}KiB");
-        var elapsed = Stopwatch.StartNew();
+        var elapsed = new Stopwatch();
+        var canvas = window.FindControl<StudioCanvas>("Field")!;
+        var render = canvas.Draw!;
+        var tracks = window.FindControl<StudioCanvas>("Timeline")!;
+        var paint = tracks.Draw!;
+        double preview = -1, marker = -1;
+        tracks.Draw = (ink,w,h) =>
+        {
+            paint(ink,w,h);
+            if (marker < 0 && editor.Revision == 0 && Field("_preparingCue") != null) marker = elapsed.Elapsed.TotalMilliseconds;
+        };
+        canvas.Draw = (ink,w,h) =>
+        {
+            render(ink,w,h);
+            if (preview < 0 && Field("_filterPreview") != null) preview = elapsed.Elapsed.TotalMilliseconds;
+        };
+        elapsed.Start();
         Call("InsertAlphaCommand","<BRIGHTNESS*(True,2)>",default(Beat),0);
         var returned = elapsed.Elapsed.TotalMilliseconds;
         bool pending = Field("_preparingCue") != null;
         double last = returned, worst = 0, applied = -1, ready = -1;
         int ticks = 0;
+        double? scrubbed = null;
         while (elapsed.Elapsed.TotalSeconds < 40)
         {
             await Task.Delay(10);
@@ -130,15 +147,25 @@ internal partial class Program
             worst = Math.Max(worst,now-last);
             last = now;
             ++ticks;
+            if (preview >= 0 && editor.Revision == 0 && scrubbed == null)
+            {
+                Call("Seek", (double)Field("_seconds")! + .125, false);
+                scrubbed = (double)Field("_seconds")!;
+            }
             if (editor.Revision != 0 && applied < 0) applied = now;
             if (ready < 0 && Field("_preparingCue") == null && Field("_deferredCode") == null) ready = now;
             if (ready >= 0 && now - ready >= 400) break;
         }
+        canvas.Draw = render;
+        tracks.Draw = paint;
+        if (scrubbed != null && (double)Field("_seconds")! != scrubbed)
+            throw new Exception("Applying the filter reset the playhead");
+        if (Field("_filterPreview") != null) throw new Exception("Filter draft survived reload");
         var edited = editor.Document.Difficulties.Single(d => d.Id == chart.Id);
         if (applied < 0 || ready < 0 || code.IsReadOnly || edited.Events.Count != chart.Events.Count + 1 ||
             !editor.Document.Text.Contains("<BRIGHTNESS*(True,2)>") ||
             code.Text != editor.Document.Text[edited.BodySpan.Start..edited.BodySpan.End] || text.Rows.Length == 0)
             throw new Exception("Effect insert failed: " + window.FindControl<TextBlock>("Status")!.Text);
-        Console.WriteLine($"insert handler={returned:F2}ms pending={pending} apply observed={applied:F1}ms text ready={ready:F1}ms max UI sampling interval={worst:F1}ms ticks={ticks}");
+        Console.WriteLine($"insert handler={returned:F2}ms pending={pending} marker draw={marker:F1}ms filter draw={preview:F1}ms apply observed={applied:F1}ms text ready={ready:F1}ms max UI sampling interval={worst:F1}ms ticks={ticks}");
     }
 }

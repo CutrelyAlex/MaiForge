@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from Jian04/MajdataViewAlpha v0.6.2, Assets/MajdataCore/AlphaCommandGrammar.cs
-// MaiForge changes: namespace, nullable context and host-independent diagnostics.
+// MaiForge changes: namespace, nullable context, indexed lookup and host-independent diagnostics.
 #nullable disable warnings
 using System;
 using System.Collections.Generic;
@@ -531,6 +531,8 @@ namespace MaiForge.Simai.Alpha
             };
 
         private static readonly AlphaCommandDescriptor[] Descriptors = BuildDescriptors();
+        private static readonly Dictionary<string, AlphaCommandDescriptor> ByName =
+            Descriptors.ToDictionary(d => d.name, StringComparer.OrdinalIgnoreCase);
 
         public static IReadOnlyList<AlphaCommandDescriptor> Commands
         {
@@ -542,14 +544,7 @@ namespace MaiForge.Simai.Alpha
             descriptor = null;
             if (string.IsNullOrEmpty(commandName))
                 return false;
-            var name = commandName.Trim();
-            for (var index = 0; index < Descriptors.Length; index++)
-                if (Descriptors[index].Matches(name))
-                {
-                    descriptor = Descriptors[index];
-                    return true;
-                }
-            return false;
+            return ByName.TryGetValue(commandName.Trim(), out descriptor);
         }
 
         // Splits the text between "<" and ">" into its name and its body.

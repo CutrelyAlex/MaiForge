@@ -94,7 +94,8 @@ public sealed partial class MainWindow
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
-                _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
+                _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault(),
+                OutputView || _pendingText ? null : _filterPreview);
             var draft = CurrentHold();
             var handles = ActiveCodeHandles();
             if (NoiseOverlay || handles.Length > 0 || g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
@@ -821,6 +822,8 @@ public sealed partial class MainWindow
                 return;
         }
     }
+    private bool BrowsingTimeline => _gesture is { Mode: Drag.Scrub or Drag.Pan };
+
     private void CancelGesture()
     {
         StopPressDelay();

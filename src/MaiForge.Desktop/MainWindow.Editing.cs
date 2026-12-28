@@ -58,7 +58,7 @@ public sealed partial class MainWindow
             _debounce.Stop(); _debounce.Start();
             RefreshHeader();
         };
-        Code.LostFocus += (_, _) => FlushText();
+        Code.LostFocus += (_, _) => { if (_pendingText) FlushText(); };
         Code.PropertyChanged += (_, e) =>
         {
             if (!_sync && e.Property == TextBox.CaretIndexProperty && Code.IsFocused)
@@ -203,6 +203,7 @@ public sealed partial class MainWindow
     }
     private void BeforeEdit()
     {
+        if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         FlushText();
         if (Drafts.ContainsKey(_id)) throw new InvalidOperationException(Tr("请先修正本难度的文本，或撤销草稿。"));
         if (_transport.Running) Pause();

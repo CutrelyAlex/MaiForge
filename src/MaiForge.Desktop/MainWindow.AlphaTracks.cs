@@ -165,7 +165,7 @@ public sealed partial class MainWindow
             }
         }
         DrawNoiseTails(d);
-        if (_preparingCue is { } cue && _deferredCode == null && !_hidden.Contains(cue.Lane))
+        if (_preparingCue is { } cue && ReferenceEquals(cue.Source, _scene.Chart) && !_hidden.Contains(cue.Lane))
         {
             float cx = X(cue.Time), cy = Y(_rows.IndexOf(cue.Lane) + 1);
             var label = cue.Label + "…";
@@ -208,7 +208,7 @@ public sealed partial class MainWindow
 
     private void SelectEvent(AlphaEvent item) => FocusEvent(item, true);
 
-    private void FocusEvent(AlphaEvent item, bool highlight)
+    private void FocusEvent(AlphaEvent item, bool highlight, bool seek = true)
     {
         _editor.SelectMany([]);
         SyncSelection();
@@ -218,13 +218,14 @@ public sealed partial class MainWindow
         _alphaTool = _alphaStart = null;
         SelectTab(0);
         RefreshHeader();
-        Seek((double)item.Seconds, false);
+        if (seek) Seek((double)item.Seconds, false);
         if (highlight && _showCode && !_pendingText && !Drafts.ContainsKey(_id))
             HighlightAlpha(item.Span);
         Redraw();
     }
-    private (int Lane, double Time, string Label)? _preparingCue;
+    private (SimaiDifficulty Source, int Lane, double Time, string Label)? _preparingCue;
     private Action? _deferredCode;
+    private AlphaTimeline? _filterPreview;
 
     private void FlushDeferredCode(bool apply = true)
     {
@@ -235,7 +236,8 @@ public sealed partial class MainWindow
     }
 
     private void EditCue(Func<SimaiDocument, SimaiDifficulty, (SimaiDocument Document, int Index)> edit,
-        string description, int lane, double time, AlphaMediaSheet? sheet = null, int[]? lanes = null, string? label = null)
+        string description, int lane, double time, AlphaMediaSheet? sheet = null, int[]? lanes = null, string? label = null,
+        Func<SimaiDifficulty, AlphaTimeline?>? filterPreview = null)
     {
         if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         var doc = Doc;
@@ -245,7 +247,8 @@ public sealed partial class MainWindow
             ApplyEvent(edit(doc, chart), description, sheet:sheet);
             return;
         }
-        _preparingCue = (lane, time, label ?? AlphaLaneName(lane));
+        _preparingCue = (chart, lane, time, label ?? AlphaLaneName(lane));
+        RevealAlphaRow(_rows.IndexOf(lane) + 1);
         Timeline.InvalidateVisual();
         Info(Tr("正在解析…"));
         var editor = _editor;
@@ -259,6 +262,22 @@ public sealed partial class MainWindow
         {
             try
             {
+                double cursor = _seconds;
+                if (filterPreview != null && !OutputView)
+                {
+                    var draft = await Task.Run(() => filterPreview(chart));
+                    if (draft != null && editor == _editor && _id == chart.Id && ReferenceEquals(doc, Doc) &&
+                        editor.Revision == revision && !_pendingText && !OutputView && !LaneProtected(lane))
+                    {
+                        _filterPreview = draft;
+                        if (cursor == _seconds && cursor != time && _gesture == null && !_transport.Running)
+                        {
+                            Seek(time, false);
+                            cursor = _seconds;
+                        }
+                        else Field.InvalidateVisual();
+                    }
+                }
                 var (result, target, text) = await Task.Run(() =>
                 {
                     var result = edit(doc, chart);
@@ -286,12 +305,15 @@ public sealed partial class MainWindow
                     });
                     if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
                         _pendingText || Drafts.ContainsKey(_id) || LaneProtected(lane) || lanes?.Any(LaneProtected) == true ||
-                        _closeAllowed || _busy || _gesture != null)
+                        _closeAllowed || _busy || _gesture != null && !BrowsingTimeline)
                     {
                         if (editor == _editor) Error(LocalizedAlpha("工程已变化，请重新放置。", "Project changed. Place again.", "譜面が変更されました。再配置してください。"));
                         return;
                     }
-                    ApplyEvent(result, description, scene, text, sheet);
+                    // Navigation while parsing must not cancel the edit or pull the
+                    // playhead back from a later point in a transition.
+                    ApplyEvent(result, description, scene, text, sheet,
+                        seek: _seconds == cursor && !BrowsingTimeline && !_transport.Running && !OutputView);
                     callback = _deferredCode;
                 }
                 finally
@@ -316,11 +338,16 @@ public sealed partial class MainWindow
                 }
             }
             catch (Exception ex) { if (editor == _editor) Error(ex.Message); }
-            finally { _preparingCue = null; Timeline.InvalidateVisual(); }
+            finally
+            {
+                _preparingCue = null;
+                if (_filterPreview != null) { _filterPreview = null; Field.InvalidateVisual(); }
+                Timeline.InvalidateVisual();
+            }
         }
     }
 
-    private void ApplyEvent((SimaiDocument Document, int Index) result, string description, Scene? prepared = null, string? text = null, AlphaMediaSheet? sheet = null)
+    private void ApplyEvent((SimaiDocument Document, int Index) result, string description, Scene? prepared = null, string? text = null, AlphaMediaSheet? sheet = null, bool seek = true)
     {
         if (!_editor.ApplyCues(result.Document, sheet, description)) return;
         _draftRedo = null;
@@ -329,7 +356,7 @@ public sealed partial class MainWindow
         if (item != null)
         {
             if (item.Name == "@OVERLAY") SetWriteStream(OverlayIndex(item));
-            else if (!item.Name.StartsWith('@')) FocusEvent(item, prepared == null);
+            else if (!item.Name.StartsWith('@')) FocusEvent(item, prepared == null, seek);
         }
         if (prepared != null)
         {
@@ -363,10 +390,12 @@ public sealed partial class MainWindow
         Beat beat = at ?? CursorBeat;
         int layer = stream ?? _alphaStream;
         CheckStream(layer,beat);
-        if (LaneProtected(AlphaLaneNameOf(command))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
+        int lane = AlphaLaneNameOf(command);
+        if (LaneProtected(lane)) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         EditCue((doc, chart) => ChartEdit.InsertAlpha(doc, chart, beat, command, layer),
-            Tr("插入演出指令"), AlphaLaneNameOf(command), At(beat),
-            label: command.StartsWith('<') ? CueName(command[1..command.IndexOf('*')]) : null);
+            Tr("插入演出指令"), lane, At(beat),
+            label: command.StartsWith('<') ? CueName(command[1..command.IndexOf('*')]) : null,
+            filterPreview: lane == FilterLane ? chart => ChartEdit.PreviewFilters(chart, beat, command, layer) : null);
     }
     private void OpenAlphaTools() => OpenAlphaTools(null, CursorBeat, AlphaTools);
     private void OpenAlphaTools(int? only, Beat at, Control anchor, int? preferredStream = null)
