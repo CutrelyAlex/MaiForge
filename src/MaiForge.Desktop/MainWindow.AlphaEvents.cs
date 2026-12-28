@@ -21,15 +21,7 @@ public sealed partial class MainWindow
         StreamChoice(item.Stream, i => Edit(item.Value, stream:i), Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
         AlphaInput(Tr("拍位"), Num(Chart.Tempo.BeatAtSeconds(item.Seconds)),
             s => Edit(item.Value, Notation.Beats(Number(s))), true);
-        if (name == "NOISE")
-        {
-            int start = item.Value.IndexOf('[');
-            var zone = start < 0 ? item.Value[1..] : item.Value[1..start];
-            string length = start < 0 ? "" : item.Value[start..];
-            Add(RowOf(Tr("位置"), AlphaChoice(FieldGeometry.Zones, zone, z => Edit("X" + z + length))));
-            AlphaInput(Tr("时长"), length.Trim('[',']'), v => Edit("X" + zone + "[" + v + "]"));
-        }
-        else if (AlphaCommandGrammar.TryFind(name, out var desc) && desc != null)
+        if (AlphaCommandGrammar.TryFind(name, out var desc) && desc != null)
         {
             var header = Heading(AlphaLaneName(AlphaLane(name)));
             ToolTip.SetTip(header, CueHelp(name));

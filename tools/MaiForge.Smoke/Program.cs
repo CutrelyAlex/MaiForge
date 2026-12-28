@@ -420,6 +420,19 @@ internal partial class Program
                     if (Get<SimaiDocumentEditor>("_editor").Document.Text != sample)
                         throw new Exception("Event mode undo");
 
+                    var noiseDoc = SimaiDocument.Parse("&inote_5=(120){4}XE1[4:1]/XC[4:1]/XD1[#0.09]/1,2,E",majdataAlpha:true);
+                    var noiseEditor = new SimaiDocumentEditor(noiseDoc);
+                    Call("ResetSong",noiseEditor,null,"Noise",null,null);
+                    var noiseList = noiseDoc.Difficulties.Single().Events.ToArray();
+                    Call("SelectCues",noiseList,Array.Empty<MaiForge.Simai.Alpha.AlphaMediaClip>());
+                    await Task.Delay(80);
+                    Snapshot("alpha-noise",scale);
+                    Call("Copy",false);
+                    Call("Seek",.5,false);
+                    Call("Paste");
+                    if (noiseEditor.Document.Difficulties[0].Events.Count != 6) throw new Exception("Noise group paste");
+                    Call("History",false);
+                    if (noiseEditor.Document.Text != noiseDoc.Text) throw new Exception("Noise group undo");
                     var project = Directory.CreateTempSubdirectory("MaiForge-Clips-");
                     try
                     {

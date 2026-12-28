@@ -261,6 +261,13 @@ public sealed partial class MainWindow
             e.Handled = true;
             return;
         }
+        if ((_noise != null || _gesture?.Mode == Drag.Noise) && e.Key is Key.Escape or Key.Enter)
+        {
+            e.Handled = true;
+            if (e.Key == Key.Escape) CancelGesture();
+            else if (_noise != null) Guard(() => CommitNoise(_noise));
+            return;
+        }
         if (_hold != null && e.Key is Key.Escape or Key.Enter)
         {
             e.Handled = true;

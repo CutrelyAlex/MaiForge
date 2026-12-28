@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         string time = DurationCode(_length, origin, false);
         if (_alphaTool == "Noise")
         {
-            if (!_locked.Contains(NoiseLane)) InsertAlphaCommand("X" + zone + time);
+            BeginNoise(p,e);
             return true;
         }
         string token = zone;

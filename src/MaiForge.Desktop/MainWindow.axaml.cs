@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
         _videoSelection = null;
         _clipSelection = null;
         _alphaSelection = null;
+        _noisePeers = []; _addingNoise = false;
         _cueSet.Clear();
         _clipSet.Clear();
         _selected.Clear();
@@ -238,7 +239,7 @@ public sealed partial class MainWindow : Window
     {
         _idleCleared = false;
         DeferPreRender();
-        if (_chain != null || _gesture != null || _hold != null || _alphaStart != null) CancelGesture();
+        if (_chain != null || _gesture != null || _hold != null || _noise != null || _alphaStart != null) CancelGesture();
         TempoPopup.IsVisible = false;
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;

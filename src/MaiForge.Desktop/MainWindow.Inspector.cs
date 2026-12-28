@@ -97,6 +97,7 @@ public sealed partial class MainWindow
         }
         if (_tab == 1) { BatchPanel(); return; }
         if (_tab == 2) { SongPanel(); return; }
+        if (NoiseSelection) { NoisePanel(_alphaSelection!); return; }
         if (CueCount > 1) { CueSelectionPanel(); return; }
         if (_clipSelection is { } clip) { ClipPanel(clip); return; }
         if (_alphaSelection is { } selectedEvent) { AlphaEventPanel(selectedEvent); return; }

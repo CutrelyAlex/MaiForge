@@ -163,6 +163,7 @@ public sealed partial class MainWindow
         var clips = Array.Empty<AlphaMediaClip>();
         if (!LaneProtected(lane))
         {
+            if (lane == NoiseLane && !right && BeginNoiseTail(p,e)) return true;
             if (lane >= FirstClipLane)
                 clips = _editor.Sheet?.Clips.Where(c => ClipLane(c) == lane && p.X >= X(c.TimelineStart) - 1 &&
                     p.X <= Math.Max(X(c.TimelineStart) + 4, X(c.End))).ToArray() ?? [];

@@ -116,6 +116,13 @@ public sealed partial class MainWindow
     private void DrawAlphaLanes(Ink d, float width, float height)
     {
         DrawClips(d, width, height);
+        if (_noise is { } noise && !_hidden.Contains(NoiseLane))
+        {
+            float start = X(At(noise.Start)), end = X(At(noise.End)), y = Y(_rows.IndexOf(NoiseLane) + 1);
+            d.Line(new(start,y),new(end,y),0xAAF6949F,7);
+            d.Box(end-2,y-8,4,16,0xFFD4DE);
+            d.Label("×" + noise.Zones.Length,new(start-10,y),11,0xFFD4DE);
+        }
         if (_preparingCue is { } cue && !_hidden.Contains(cue.Lane))
         {
             float cx = X(cue.Time), cy = Y(_rows.IndexOf(cue.Lane) + 1);
@@ -161,6 +168,7 @@ public sealed partial class MainWindow
                 d.Box(x - 2, y - h / 2, 4, h, tint, 1.5f);
             }
         }
+        DrawNoiseTails(d);
     }
 
     private AlphaStyle TrackStyle(SimaiNote n, string type, bool broken, double at, bool branchMine = false)

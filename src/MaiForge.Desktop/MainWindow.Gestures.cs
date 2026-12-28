@@ -11,10 +11,12 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { Clip, AlphaEvent, AlphaNode, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
+    private enum Drag { Noise, NoiseTail, Clip, AlphaEvent, AlphaNode, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
+        public Beat NoiseStart;
+        public int NoiseStream;
         public bool CueBox;
         public double CueAnchor;
         public VideoClip? Video;
@@ -93,7 +95,7 @@ public sealed partial class MainWindow
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
             var draft = CurrentHold();
             var handles = ActiveCodeHandles();
-            if (handles.Length > 0 || g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
+            if (NoiseOverlay || handles.Length > 0 || g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
@@ -105,7 +107,8 @@ public sealed partial class MainWindow
                 if (handles.Length > 0) DrawCodeHandles(d, handles, g);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
-                if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
+                if (NoiseOverlay) DrawNoiseSelection(d);
+                else if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
                 else if (g is { OnField: true, Mode: Drag.Place } && _tool == Tool.Touch)
                 {
                     foreach (var zone in TouchTargets(g))
@@ -131,6 +134,16 @@ public sealed partial class MainWindow
             surface.PointerPressed += (_, e) => Guard(() => Press(surface, field, e));
             surface.PointerMoved += (_, e) =>
             {
+                if (_noise is { } noise)
+                {
+                    var point = e.GetPosition(surface);
+                    if (field || point.X >= Gutter && point.Y >= Top)
+                    {
+                        var updated = NoiseAtPointer(noise,field,point);
+                        if (updated != noise) PreviewNoise(updated);
+                    }
+                    return;
+                }
                 if (_hold is { } draft)
                 {
                     var pointer = e.GetPosition(surface);
@@ -356,6 +369,17 @@ public sealed partial class MainWindow
             Redraw();
             return;
         }
+        if (_noise is { } noise)
+        {
+            if (right) CancelGesture();
+            else if (left && (field || p.X >= Gutter && p.Y >= Top)) CommitNoise(NoiseAtPointer(noise,field,p));
+            return;
+        }
+        if (_gesture?.Mode == Drag.Noise)
+        {
+            if (right) CancelGesture();
+            return;
+        }
         if (_hold is { } draft)
         {
             if (right) { CancelGesture(); Info(Tr("已取消长条")); return; }
@@ -383,6 +407,7 @@ public sealed partial class MainWindow
         {
             if (!field && _tool != Tool.Pan && PressAlphaLane(p, e, right)) return;
             if (field && _alphaTool != null && PressAlphaField(p, e, right)) return;
+            if (field && left && PickNoise(p, e.KeyModifiers.HasFlag(Primary))) return;
             if (field && left && BeginNodeMove(surface, p, e)) return;
         }
         if (!field && right && ShareMenu(p)) return;
@@ -558,6 +583,8 @@ public sealed partial class MainWindow
         var note = g.Hit?.Note;
         switch (g.Mode)
         {
+            case Drag.Noise: EndNoiseStroke(g); return;
+            case Drag.NoiseTail: if (drag) ResizeNoise(finish); return;
             case Drag.Clip:
                 if (drag && CueCount > 1) ChangeCueGroup(CueShift(g));
                 else if (drag && _clipSelection != null) CommitClip(_clipSelection, DragClip(_clipSelection, g));
@@ -796,7 +823,7 @@ public sealed partial class MainWindow
     {
         StopPressDelay();
         var active = _gesture;
-        _gesture = null; _star = null; _hold = null;
+        _gesture = null; _star = null; _hold = null; _noise = null;
         _alphaStart = null; _alphaNodes.Clear();
         if (_chain != null)
         {

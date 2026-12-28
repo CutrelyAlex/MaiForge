@@ -52,9 +52,10 @@ public sealed partial class MainWindow
     {
         var from = g.To;
         g.To = to;
-        if (g.Mode != Drag.Place) return;
+        if (g.Mode is not (Drag.Place or Drag.Noise)) return;
+        paint |= g.Mode == Drag.Noise && g.Paint;
         g.Paint = paint;
-        if (!g.OnField || _tool != Tool.Touch) return;
+        if (!g.OnField || _tool != Tool.Touch && g.Mode != Drag.Noise) return;
         if (!paint) { g.TouchZones.Clear(); return; }
         StopPressDelay();
         // Sample between pointer events so fast strokes still cross the inner sensors.
