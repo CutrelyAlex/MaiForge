@@ -160,9 +160,7 @@ public sealed partial class MainWindow
             foreach (var row in _batchRows.Where(r => r.Ready))
             {
                 var options = row.Options!;
-                var needArt = options.Still || options.Video ||
-                    row.Source is { NativeAlpha: not null, Composition.Track.CanCopy: false };
-                var snapshot = row.Source! with { Art = needArt ? _batchSkin.Snapshot() : null };
+                var snapshot = row.Source! with { Art = options.Still || options.Video ? _batchSkin.Snapshot() : null };
                 row.Source = null;
                 try
                 {

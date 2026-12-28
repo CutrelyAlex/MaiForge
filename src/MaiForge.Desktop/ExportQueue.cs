@@ -17,13 +17,13 @@ internal sealed class SharedAsset(Action release) : IDisposable
 internal enum ExportKind { Folder, Zip, Adx, Text, Mp4, Wav, Mp4AndWav, Gif, Media, Png, Jpeg }
 internal enum ExportEncoder { Automatic, Software }
 internal enum ExportState { Waiting, Running, Completed, Cancelled, Failed }
-internal enum ExportStep { Prepare, Package, Mix, Render, Publish, Record }
+internal enum ExportStep { Prepare, Package, Mix, Render, Publish }
 
 internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Height = 1080, int Fps = 60,
     SoundMix? Mix = null, ExportRange? Range = null, bool CopyGif = false, MediaEdit? Edit = null,
     ExportEncoder Encoder = ExportEncoder.Software, int Quality = 18, int AudioKbps = 192, double? TargetMegabytes = null, double FrameSeconds = 0, int? VideoKbps = null,
     CoverCard? Card = null, bool Overlay = false, double Intro = 0, bool Trailer = false, LeadIn Lead = default, bool CountBeats = false,
-    IntroSettings Opening = default, bool GpuComposition = false, bool Incremental = true, bool AlphaFootage = false)
+    IntroSettings Opening = default, bool GpuComposition = false, bool Incremental = true)
 {
     public bool Still => Kind is ExportKind.Png or ExportKind.Jpeg;
     public bool UsesVideo => Video || Still && (Card?.Layout.UsesFrame ?? true) && !(Kind == ExportKind.Png && Card?.Layout.Transparent == true);
@@ -87,8 +87,7 @@ internal sealed record ExportVideo(VideoTrack Track, ExportFile[] Files)
 
 internal sealed record ExportSnapshot(SimaiDocument Document, string Difficulty, Display Display, Artwork? Art,
     AudioTrack? Track, ExportFile? Audio, ExportFile? Image, ExportFile? Video, Ffmpeg? Tool, SharedAsset? Archive,
-    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null,
-    AlphaComponent? NativeAlpha = null, string? AlphaDraft = null) : IDisposable
+    ExportVideo? Composition, double PackageEnd, IReadOnlyDictionary<string, ExportFile>? ExtraFiles = null) : IDisposable
 {
     public void Dispose() { Art?.Dispose(); Archive?.Dispose(); }
 }

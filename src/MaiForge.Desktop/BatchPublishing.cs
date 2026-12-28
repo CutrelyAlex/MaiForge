@@ -152,8 +152,7 @@ public sealed partial class MainWindow
                             try { sound = audio.Value; }
                             catch (Exception ex) { problems.Add(ex.Message); }
                         }
-                        var native = AlphaComponent.ForExport(doc.MajdataAlpha, options);
-                        if (options.UsesVideo || native != null)
+                        if (options.UsesVideo)
                         {
                             try { pv = await video.Value; }
                             catch (OperationCanceledException) { throw; }
@@ -162,7 +161,7 @@ public sealed partial class MainWindow
                         }
                         bool hasJacket = (options.Still || options.Video && options.Intro > 0) && request.Layout.Layers.Any(l =>
                             l.Kind == CoverElement.Jacket && l.Visible && l.Opacity > 0);
-                        if (options.UsesVideo || native != null || hasJacket || options.Still && request.Layout.UsesCard)
+                        if (options.UsesVideo || hasJacket || options.Still && request.Layout.UsesCard)
                         {
                             try
                             {
@@ -174,8 +173,6 @@ public sealed partial class MainWindow
                         if (options.Still && !request.Layout.Layers.Any(l => l.Visible && l.Opacity > 0 &&
                             (l.Kind != CoverElement.Frame || options.UsesVideo))) problems.Add(Tr("请至少显示一个图层。"));
                         var needs = options.Needs(sound?.Path, sound != null, pv != null);
-                        if (native != null && (options.Video || pv != null)) needs |= MediaFeature.Video;
-                        if (native != null && pv is { Track.CanCopy: false }) needs |= MediaFeature.H264;
                         var missing = needs & ~(tool?.Features ?? MediaFeature.None);
                         row.NeedsTool |= missing != 0;
                         if (missing != 0) problems.Add(Tr("需要音视频组件") + "  " + Capabilities(missing));
@@ -185,8 +182,7 @@ public sealed partial class MainWindow
                             var display = options.Still && options.Card?.Layout.Brightness is int b ? request.Display with { Brightness = b } : request.Display;
                             row.Options = options;
                             row.Source = new(doc, chart.Id, display, null, null, sound, image, null,
-                                needs == MediaFeature.None ? null : tool, null, pv, 0,
-                                native == null ? null : CaptureAlphaFiles(doc, root, sound?.Path, image?.Path, pv?.Files.FirstOrDefault()?.Path), native);
+                                needs == MediaFeature.None ? null : tool, null, pv, 0);
                         }
                     }
                     catch (OperationCanceledException) { throw; }
@@ -203,7 +199,6 @@ public sealed partial class MainWindow
         {
             if (row.Source?.Audio is { } audio) sources.Add(audio.Path);
             if (row.Source?.Image is { } image) sources.Add(image.Path);
-            if (row.Source?.ExtraFiles is { } extra) sources.UnionWith(extra.Values.Select(f => f.Path));
             if (row.Source?.Composition is { } pv) sources.UnionWith(pv.Files.Select(file => file.Path));
         }
         foreach (var group in rows.Where(row => row.Path.Length != 0).GroupBy(row => row.Path, StringComparer.OrdinalIgnoreCase))

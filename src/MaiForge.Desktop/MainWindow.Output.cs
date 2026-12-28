@@ -114,20 +114,14 @@ public sealed partial class MainWindow
         bool valid = _band.HasValue;
         OutputPlay.IsEnabled = OutputHome.IsEnabled = OutputMain.IsEnabled = valid;
         OutputTimeline.IsEnabled = valid;
-        OutputTriangle.IsVisible = !_transport.Running && _alphaStop == null;
-        OutputPause.IsVisible = !OutputTriangle.IsVisible;
+        OutputTriangle.IsVisible = !_transport.Running;
+        OutputPause.IsVisible = _transport.Running;
         OutputMain.IsVisible = OutputIntro.Duration + OutputLead.Duration > 0;
         OutputClock.Text = _band is { } r ? Clock(_outputPosition - OutputStart) + "   /   " + Clock(r.End - OutputStart)
             : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : BatchVideo ? BatchPlaceholder : Tr("请检查导出区间");
         var (w, h) = OutputFrameSize;
         OutputFormat.Text = MovieView || IsGif ? $"{w} × {h}    ·    {OutputRate} fps"
             : _exportTab == 4 ? $"{w} × {h}" : _exportTab == 2 ? "WAV   ·   48 kHz" : "";
-        if (_alphaStop != null)
-        {
-            OutputTimeline.InvalidateVisual();
-            Field.InvalidateVisual();
-            return;
-        }
         if (Trimming)
         {
             if (_trim is { } trim && _outputPosition >= trim.Range.Start)
@@ -231,7 +225,7 @@ public sealed partial class MainWindow
             moved = false;
             edge = Handle(p);
             waveform = p.Y >= 56;
-            resume = (_transport.Running || _alphaStop != null) && edge == null;
+            resume = _transport.Running && edge == null;
             dragging = true;
             OutputTimeline.Focus();
             e.Pointer.Capture(OutputTimeline);

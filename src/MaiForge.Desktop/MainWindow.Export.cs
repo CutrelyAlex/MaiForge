@@ -453,10 +453,7 @@ public sealed partial class MainWindow
                 catch (InvalidOperationException e) { reason = e.Message; summary.Text = ""; }
             }
             var missing = _scene.Alpha?.Unrendered;
-            problem.Text = reason ?? _exportError ?? (Doc.MajdataAlpha && _exportTab is 1 or 3
-                ? AlphaComponent.Current == null ? Tr("请在 MaiForge 设置 → 组件中选择 MajdataViewAlpha。")
-                    : Tr("原版录制整曲后，由 MaiForge 裁切并合成片头。")
-                : (_exportTab == 4 || _exportTab == 2 && OutputMix != null && AlphaComponent.Current == null) && missing is { Length: > 0 }
+            problem.Text = reason ?? _exportError ?? (_exportTab is 1 or 2 or 3 or 4 && missing is { Length: > 0 }
                 ? "⚠  " + Tr("仅保留原文，暂未完整渲染") + " · " + string.Join(", ", missing)
                 : null);
             problem.IsVisible = problem.Text != null;

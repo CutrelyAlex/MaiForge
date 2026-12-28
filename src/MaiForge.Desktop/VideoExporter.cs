@@ -50,8 +50,8 @@ internal static partial class VideoExporter
         }
         string codec = gif || passes == 2 || options.Encoder == ExportEncoder.Software
             ? "libx264" : await Probe(tool, options, token);
-        var gpu = !options.AlphaFootage && codec == "h264_nvenc" && scene != null ? CudaComposition.Plan(video, options, timeline) : null;
-        if (!options.AlphaFootage && scene != null && VideoCache.Eligible(options))
+        var gpu = codec == "h264_nvenc" && scene != null ? CudaComposition.Plan(video, options, timeline) : null;
+        if (scene != null && VideoCache.Eligible(options))
         {
             try
             {
@@ -318,21 +318,16 @@ internal static partial class VideoExporter
         int introFrames = (int)Math.Ceiling(options.Intro * fps);
         var lead = options.Lead;
         double main = range.Start + options.Intro + lead.Duration;
-        bool native = options.AlphaFootage;
-        using var first = !native || introFrames == 0 && lead.Duration == 0 ? null :
-            new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var introPv = video == null || (lead.Duration == 0 && (!options.Trailer || introFrames == 0)) ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
-        if (first != null && !decoder!.Read(video!.Sample(Math.Max(0, main)), first, token))
-            throw new IOException(Tr("原版录制中断。"));
-        bool animatedBoard = !native && scene?.Alpha?.ChangesFrame == true;
+        bool animatedBoard = scene?.Alpha?.ChangesFrame == true;
         using var backdrop = decoder == null && !animatedBoard ? new Frame(width, height) : null;
         if (backdrop != null)
         {
             Playfield.DrawBase(backdrop.Ink, width, height, display, art.Background, frame: art.BoardFrame, effect: scene?.Alpha?.Frame(0));
             backdrop.Ink.C.Flush();
         }
-        using var board = !native && decoder != null && scene != null && !animatedBoard ? new Frame(width, height) : null;
+        using var board = decoder != null && scene != null && !animatedBoard ? new Frame(width, height) : null;
         if (board != null)
         {
             board.Ink.C.Clear(SKColors.Transparent);
@@ -354,7 +349,6 @@ internal static partial class VideoExporter
                 renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
                     showPv ? introPv : null, () =>
                     {
-                        if (native) { frame.Ink.C.DrawBitmap(first!, 0, 0); return; }
                         Playfield.DrawBase(frame.Ink, width, height, display, null, frame: art.BoardFrame, effect: scene?.Alpha?.Frame(range.Start + options.Intro));
                         Playfield.DrawNotes(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art);
                     });
@@ -362,34 +356,20 @@ internal static partial class VideoExporter
             else if (lead.Duration > 0 && time < main - .000001 && scene != null)
             {
                 double at = lead.Frozen ? main : time;
-                if (native)
-                {
-                    // Keep the same frame revealed by the wipe throughout the count-in.
-                    // The native video already includes the board; fading it hides the entire field.
-                    frame.Ink.C.DrawBitmap(first!, 0, 0);
-                }
-                else
-                {
-                    bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
-                    lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
-                }
+                bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
+                lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
                 if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true);
                 lead.DrawFreezeIndicator(frame.Ink, width, height);
             }
             else
             {
-                var sample = video?.Sample(native ? Math.Max(0, time) : time) ?? default;
+                var sample = video?.Sample(time) ?? default;
                 bool transparent = gpu != null && local >= gpu.First && local < gpu.Limit;
                 bool ready = !transparent && decoder != null && decoder.Read(sample, frame.Bitmap, token,
                     sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
                 queue.Send(local, frame, () =>
                 {
-                    if (native)
-                    {
-                        // The original frame already contains the entire playfield and effects.
-                        if (!ready) throw new IOException(Tr("原版录制中断。"));
-                    }
-                    else if (animatedBoard)
+                    if (animatedBoard)
                     {
                         if (transparent) frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
                         Playfield.DrawBase(frame.Ink, width, height, display, ready || transparent ? null : art.Background,
@@ -413,7 +393,7 @@ internal static partial class VideoExporter
                     else if (ready) frame.Ink.C.DrawBitmap(board!.Bitmap, 0, 0);
                     else Playfield.DrawBase(frame.Ink, width, height, display, art.Background, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time));
 
-                    if (!native && scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                    if (scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
                     // The cover renderer owns mutable font and paint objects.
                     if (options.Overlay && card != null)
                         lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);

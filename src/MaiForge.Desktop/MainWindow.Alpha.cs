@@ -74,27 +74,9 @@ public sealed partial class MainWindow
 
     private void OpenAlphaTools()
     {
-        FlushText();
-        if (_transport.Running) Pause();
+        BeforeEdit();
         if (!Doc.MajdataAlpha) return;
         var menu = new ContextMenu();
-        void ActionItem(string label, Action action)
-        {
-            var item = new MenuItem { Header = label };
-            item.Click += (_, _) => Guard(action);
-            menu.Items.Add(item);
-        }
-        ActionItem(_alphaStop != null ? Tr("取消校验") : Tr("原版校验"), () => StartAlpha(true, _seconds, Duration));
-        ActionItem(Tr("原版预览"), () =>
-        {
-            var start = _seconds;
-            SetPreview(true);
-            SeekOutput(start);
-            Run(Audition);
-        });
-        ActionItem(Tr("组件设置"), () => Run(() => ShowPreferences(3)));
-        if (Drafts.ContainsKey(_id)) { menu.Open(AlphaTools); return; }
-        menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = Tr("在播放头插入演出指令") + "   " + Clock(At(CursorBeat)), IsEnabled = false });
         void Add(string label, string command)
         {
@@ -137,14 +119,8 @@ public sealed partial class MainWindow
     private Dictionary<string, ExportFile> AlphaFiles()
     {
         var root = _session?.RootDirectory ?? _archiveRoot ?? Path.GetDirectoryName(_openedSource);
-        return CaptureAlphaFiles(Doc, root, AudioPath, _background, VideoPath);
-    }
-
-    internal static Dictionary<string, ExportFile> CaptureAlphaFiles(SimaiDocument doc, string? root,
-        string? audio, string? image, string? video)
-    {
-        var files = AlphaAssets.Collect(doc, root);
-        foreach (var (stem, source) in new[] { ("track", audio), ("bg", image), ("pv", video) })
+        var files = AlphaAssets.Collect(Doc, root);
+        foreach (var (stem, source) in new[] { ("track", AudioPath), ("bg", _background), ("pv", VideoPath) })
         {
             if (source == null) continue;
             var key = stem + Path.GetExtension(source);
