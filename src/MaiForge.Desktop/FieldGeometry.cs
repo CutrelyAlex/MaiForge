@@ -155,6 +155,17 @@ internal static class FieldGeometry
         return result.ToArray();
     }
 
+    internal static SKPoint[] AlphaPreview(string expression)
+    {
+        if (!SlidePathParser.TryParsePath(expression + "[4:1]", out var parsed)) return [];
+        try
+        {
+            var points = AlphaPathGeometry.Build(parsed).Select(point => new SKPoint(point.X * 100, -point.Y * 100)).ToList();
+            return points.Count > 1 ? Resample(points) : [];
+        }
+        catch (FormatException) { return []; }
+    }
+
     public static SKPoint[] AlphaRoute(SlideSegment segment, int fan, List<RoutePart> parts)
     {
         var points = new List<SKPoint>();

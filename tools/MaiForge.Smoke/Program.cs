@@ -363,6 +363,15 @@ internal partial class Program
                     await Task.Delay(130);
                     Snapshot("alpha-note",scale);
                     CheckLanes(true);
+                    var handles = (Array)Call("ActiveCodeHandles")!;
+                    if (handles.Length != 1) throw new Exception("Expected one Q8 orbit handle");
+                    Call("CommitCodeHandle", handles.GetValue(0), new SkiaSharp.SKPoint(0, 0));
+                    var edited = Get<SimaiDocumentEditor>("_editor");
+                    if (edited.Document.Text != sample.Replace("1Q8K5", "1Q0K5"))
+                        throw new Exception("Moving orbit changed an unrelated token: " + edited.Document.Text);
+                    Call("History", false);
+                    if (edited.Document.Text != sample) throw new Exception("SlideCode node undo");
+                    Call("ResetSong",new SimaiDocumentEditor(alphaDoc),null,"Alpha",null,null);
                     foreach (var item in alphaChart.Events.Where(e => !e.Name.StartsWith('@')).OrderBy(e => e.Name == "ROTATE"))
                         Call("SelectEvent",item);
                     Find<RangeBase>("LaneScroll").Value = Find<RangeBase>("LaneScroll").Maximum;

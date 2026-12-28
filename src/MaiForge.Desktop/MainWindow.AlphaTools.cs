@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using MaiForge.Core;
 using MaiForge.Simai;
+using MaiForge.Simai.Alpha;
 using SkiaSharp;
 using static MaiForge.Core.Messages;
 using static MaiForge.Desktop.FieldGeometry;
@@ -147,7 +148,8 @@ public sealed partial class MainWindow
             }
             if (_alphaTool == "SlideCode" && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
             {
-                _alphaNodes.Add(point.Length < 100 ? "C" : (point.Length > 330 ? "A" : "B") + KeyAt(point));
+                _alphaNodes.Add(NodeAt(point));
+                _alphaHover = point;
                 Redraw();
                 return true;
             }
@@ -166,20 +168,27 @@ public sealed partial class MainWindow
         return true;
     }
 
+    private string? _draftExpression;
+    private SKPoint[] _draftPoints = [];
+
     private void DrawAlphaDraft(Ink d)
     {
         if (_alphaStart == null) return;
-        SKPoint last = FieldGeometry.AlphaPosition(_alphaStart);
-        d.Ring(last, 42, Playfield.Ice, 6);
-        foreach (var node in _alphaNodes)
+        string zone = AlphaPosition(_alphaHover);
+        string expression = _alphaStart + (_alphaTool == "SlideCode" ? string.Concat(_alphaNodes) + "K" : "-") + zone;
+        if (expression != _draftExpression)
         {
-            var pos = node == "C" ? default : Key(node[1] - '0', node[0] == 'A' ? 480 : 230);
-            d.Line(last, pos, Playfield.Ice, 5);
-            d.Ring(pos, 18, 0xFFD28A, 6);
-            last = pos;
+            _draftExpression = expression;
+            _draftPoints = AlphaPreview(expression);
         }
-        var to = FieldGeometry.AlphaPosition(AlphaPosition(_alphaHover));
-        d.Line(last, to, 0xC086DAFE, 6);
-        Playfield.Star(d, to, 40, Playfield.Ice);
+        bool valid = _draftPoints.Length >= 2;
+        var from = valid ? _draftPoints[0] : FieldGeometry.AlphaPosition(_alphaStart);
+        var to = valid ? _draftPoints[^1] : FieldGeometry.AlphaPosition(zone);
+        if (valid) DrawAlphaPath(d, _draftPoints);
+        d.Ring(from, 42, Playfield.Ice, 6);
+        if (_alphaNodes.Count > 0 && SlideCodeParser.TryParse(expression, out var code, out _))
+            foreach (var instruction in code.instructions.Skip(1).SkipLast(1))
+                d.Ring(HandlePosition(instruction), 18, 0xFFD28A, 6);
+        Playfield.Star(d, to, 40, valid ? Playfield.Ice : 0xFF8084u);
     }
 }

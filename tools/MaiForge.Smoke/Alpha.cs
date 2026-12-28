@@ -107,6 +107,12 @@ internal partial class Program
 
     private static void CheckAlphaPairs()
     {
+        foreach (var path in new[] { "1Q8K5", "1B2CK5", "A1-B4", "5-7" })
+        {
+            var preview = FieldGeometry.AlphaPreview(path);
+            var drawn = AlphaScene(path + "[4:1]").Notes.Single().Routes.Single().Points;
+            if (preview.Length < 2 || !preview.SequenceEqual(drawn)) throw new Exception("Path preview mismatch " + path);
+        }
         var shared = AlphaScene("1-5[8:1]*-3[8:1]").Notes.Single();
         var pair = AlphaScene("1-5[8:1]/1-3[8:1]").Notes;
         if (shared.Each || !shared.SlideEach || !shared.DoubleStar || pair.Any(v => !v.Each || !v.SlideEach || !v.DoubleStar))

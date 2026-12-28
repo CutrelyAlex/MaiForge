@@ -286,6 +286,14 @@ internal static class SlideCodePathGeometry
         return true;
     }
 
+    // Editor handles must use the same radii and angles as the tangent construction.
+    internal static Vector2 Handle(SlideCodeInstruction instruction)
+    {
+        if (!instruction.IsOrbit) return Node(instruction);
+        var circle = Orbit(instruction.parameter);
+        return instruction.parameter is 0 or 9 ? Point(circle, 0) : circle.Center;
+    }
+
     private static Vector2 Node(SlideCodeInstruction instruction)
     {
         if (instruction.endpoint != null && (instruction.endpoint.IsTouch || instruction.endpoint.isDZone))

@@ -11,11 +11,12 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private enum Drag { Clip, AlphaEvent, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
+    private enum Drag { Clip, AlphaEvent, AlphaNode, VideoMove, VideoLeft, VideoRight, InPoint, OutPoint, Audio, Marker, Scrub, Pan, Box, Place, Draw, Move, Stretch, Delete }
     private sealed record Gesture(Drag Mode, bool OnField, Point From, KeyModifiers Mods, NoteFlags Flags, Hit? Hit,
         double Origin, long Revision, IPointer Pointer, bool Right)
     {
         public VideoClip? Video;
+        public CodeHandle? Handle;
         public Point To = From;
         public bool Paint = Mods.HasFlag(KeyModifiers.Shift);
         public List<string> TouchZones { get; } = [];
@@ -83,13 +84,14 @@ public sealed partial class MainWindow
             }
             int active = _chain?.LastKey ?? _star?.Key ?? 0;
             var g = _gesture;
-            if (g is { OnField: true } && _tool is not (Tool.Touch or Tool.TouchHold)) active = KeyAt(Local(g.To));
+            if (g is { OnField: true, Handle: null } && _tool is not (Tool.Touch or Tool.TouchHold)) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
                 _preview ? null : _selected, active, _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault());
             var draft = CurrentHold();
-            if (g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
+            var handles = ActiveCodeHandles();
+            if (handles.Length > 0 || g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
@@ -98,6 +100,7 @@ public sealed partial class MainWindow
                 if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (draft != null) DrawFieldHold(d, draft);
                 if (_alphaStart != null) DrawAlphaDraft(d);
+                if (handles.Length > 0) DrawCodeHandles(d, handles, g);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
                 if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
@@ -166,6 +169,11 @@ public sealed partial class MainWindow
                 }
                 TrackGesture(g, e.GetPosition(surface), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
                 if (_pressDelay != null && double.Hypot(g.To.X - g.From.X, g.To.Y - g.From.Y) > 5) StopPressDelay();
+                if (g.Mode == Drag.AlphaNode)
+                {
+                    Field.InvalidateVisual();
+                    return;
+                }
                 if (g.Mode == Drag.Draw)
                 {
                     AddStrokePoint(g, Local(g.To));
@@ -364,6 +372,7 @@ public sealed partial class MainWindow
         {
             if (!field && _tool != Tool.Pan && PressAlphaLane(p, e, right)) return;
             if (field && _alphaTool != null && PressAlphaField(p, e, right)) return;
+            if (field && left && BeginNodeMove(surface, p, e)) return;
         }
         if (!field && right && ShareMenu(p)) return;
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)
@@ -535,6 +544,9 @@ public sealed partial class MainWindow
         {
             case Drag.Clip:
                 if (drag && _clipSelection != null) CommitClip(_clipSelection, DragClip(_clipSelection, g));
+                return;
+            case Drag.AlphaNode:
+                if (drag && g.Handle != null) CommitCodeHandle(g.Handle, Local(b));
                 return;
             case Drag.AlphaEvent:
                 if (drag && _alphaSelection != null)
