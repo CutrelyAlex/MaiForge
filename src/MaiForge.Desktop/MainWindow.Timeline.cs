@@ -259,6 +259,7 @@ public sealed partial class MainWindow
                 y += ((slot.Order + .5f) / slot.Count - .5f) * rh;
                 r = Math.Min(r, rh * .4f / slot.Count);
             }
+            if (n.Branches.Count == 0 && (y + rh < Top || y - rh > height)) continue;
             uint col = Playfield.Tint(v);
             bool selected = _selected.Contains(n.Id);
             if (_touchGroups.TryGetValue(n.Id, out var touches))
@@ -266,15 +267,19 @@ public sealed partial class MainWindow
                 if (touches[0] != n) continue;
                 selected = touches.Any(t => _selected.Contains(t.Id));
             }
+            if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);
+            var headStyle = _scene.Alpha == null ? MaiForge.Simai.Alpha.AlphaStyle.Normal :
+                TrackStyle(n, AlphaArguments.Target(n), v.Flags.HasFlag(NoteFlags.Break), (double)n.TimeSeconds);
+            using var tint = new Playfield.AlphaLayer(d, default, headStyle, single:true);
+            col = headStyle.Rgb ?? col;
             if (n.HoldLength != null)
             {
                 if (n.Kind == SimaiNoteKind.TouchHold)
-                    DrawTouchHoldBar(d, x, end, y, r, false);
+                    DrawTouchHoldBar(d, x, end, y, r, false, headStyle.Rgb);
                 else Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
                 if (y >= Top && y < height) _holdBodies.Add(new(new(n, x, y, false), end));
                 _hits.Add(new(n, end, y, true));
             }
-            if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);
             var center = new SKPoint(x, y);
             if (selected) d.Ring(center, r + 4, 0xC0F6FF, 1.4f);
             if (n.HoldLength == null)
@@ -282,7 +287,7 @@ public sealed partial class MainWindow
                 bool star = !n.Carrier && v.Routes.Count > 0 && !n.Token.Contains('@') || v.Flags.HasFlag(NoteFlags.Star);
                 string kind = star ? v.DoubleStar ? "star_double" : "star" : "tap";
                 if (v.Flags.HasFlag(NoteFlags.Headless)) d.Label("×", center, font, col);
-                else if (Notation.Key(n) == 0)
+                else if (Notation.Key(n) == 0 && !star)
                     Playfield.TouchIcon(d, _art, center, false, v.Each, r * .012f, gap: r * .43f);
                 else
                 {

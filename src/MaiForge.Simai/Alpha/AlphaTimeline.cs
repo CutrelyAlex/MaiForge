@@ -160,9 +160,13 @@ public sealed partial class AlphaTimeline
         var size = Find("SIZE", "SIZEV", type != "slide");
         var angle = Find("ANGLE", "ANGLEV", type is not ("slide" or "slidestar"));
         var alpha = Find("ALPHA", "ALPHAV");
-        var color = Find("COLOR", "COLORV");
+        // A hazardous head carries its appearance through the entire path.
+        // A path-only hazard does not recolour the playable head.
+        var hazard = n.Mine || mine == true;
+        var color = hazard ? Lookup(n.Stream, "COLORV", "mine", now) ?? Lookup(n.Stream, "COLOR", "mine", hit)
+            : Find("COLOR", "COLORV");
         uint? rgb = color?.Color;
-        if (rgb == null && (mine ?? n.Mine)) rgb = 0x898989;
+        if (rgb == null && hazard) rgb = 0x898989;
         float strength = 1;
         if (color?.Curve is { } curve)
         {

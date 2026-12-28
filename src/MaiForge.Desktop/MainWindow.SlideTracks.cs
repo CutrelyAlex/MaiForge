@@ -17,7 +17,8 @@ public sealed partial class MainWindow
             float sx = X((double)branch.Segments[0].StartSeconds);
             float sy = Types && !PerformanceNote(n) ? Y(Lane(n) + branchIndex) : y;
             string variant = Playfield.PathVariant(v, v.Routes[routeIndex]);
-            uint color = branch.Mine ? 0x939CABu : variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice;
+            var style = TrackStyle(n, "slide", branch.Broken || v.Routes[routeIndex].IsBreak, (double)branch.Segments[0].StartSeconds, branch.Mine);
+            uint color = style.Rgb ?? (variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice);
             // Wait guides belong to their own paths, never to other simultaneous heads.
             // Use one guide for coincident branches on a key lane and one per row in type view.
             if (Types || branchIndex == 0)
@@ -37,6 +38,12 @@ public sealed partial class MainWindow
             foreach (var segment in branch.Segments)
             {
                 var route = v.Routes[routeIndex];
+                if (segment != branch.Segments[0])
+                {
+                    style = TrackStyle(n, "slide", branch.Broken || route.IsBreak, route.Start, branch.Mine);
+                    color = style.Rgb ?? (variant == "_break" ? Playfield.Coral : variant == "_each" ? 0xFFDD55u : Playfield.Ice);
+                }
+                using var tint = new Playfield.AlphaLayer(d, default, style, single:true);
                 routeIndex += route.Fan == 2 ? 1 : 3;
                 for (int i = 0; i < route.Parts.Count; i++, stepIndex++)
                 {

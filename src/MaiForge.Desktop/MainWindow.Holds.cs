@@ -97,7 +97,7 @@ public sealed partial class MainWindow
         else Playfield.DrawHold(ink, _art, flags, false, 0, new(x, y), new(end, y), 2.1f * radius, 1, false, .62f);
     }
 
-    private void DrawTouchHoldBar(Ink ink, float x, float end, float y, float radius, bool preview)
+    private void DrawTouchHoldBar(Ink ink, float x, float end, float y, float radius, bool preview, uint? tint = null)
     {
         float stripe = Math.Clamp(MathF.Round(radius * .3f), 1, 4);
         float start = x + radius * .44f;
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
             ReadOnlySpan<uint> colors = [0xF0490A, 0xFFF30A, 0x1CAA6A, 0x0F92F5];
             float top = MathF.Round(y - stripe * 2);
             for (int i = 0; i < colors.Length; i++)
-                ink.Box(start, top + stripe * i, end - start, stripe, alpha | colors[i]);
+                ink.Box(start, top + stripe * i, end - start, stripe, alpha | (tint ?? colors[i]));
         }
         Playfield.TouchIcon(ink, _art, new(x, y), true, false, radius * .016f, preview ? .68f : 1);
     }

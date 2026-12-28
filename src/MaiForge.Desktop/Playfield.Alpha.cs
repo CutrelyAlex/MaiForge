@@ -54,7 +54,7 @@ internal static partial class Playfield
         }
         """, out var error) ?? throw new InvalidOperationException(error));
 
-    private readonly struct AlphaLayer : IDisposable
+    internal readonly struct AlphaLayer : IDisposable
     {
         private readonly SKCanvas? _canvas;
         private readonly Ink? _ink;

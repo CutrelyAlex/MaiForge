@@ -56,7 +56,7 @@ internal static partial class Playfield
         if (name[0] == 'b' && art.BeatMasks.TryGetValue(name, out var mask)) c.ClipPath(mask);
         var paint = d.Color(0xffffff);
         paint.Color = paint.Color.WithAlpha((byte)Math.Clamp(255 * d.NoteOpacity * opacity, 0, 255));
-        paint.ColorFilter = tint ?? d.NoteTint;
+        paint.ColorFilter = d.NoteTint ?? tint;
         var pivot = custom ? new SKPoint(.5f,.5f) : name.StartsWith("star_double") ? new SKPoint(.5f, .487374f) :
             name.StartsWith("star") ? new SKPoint(.486226f, .501148f) : new SKPoint(.5f, .5f);
         c.DrawImage(bmp, -bmp.Width * pivot.X, -bmp.Height * pivot.Y, Linear, paint);
@@ -100,7 +100,7 @@ internal static partial class Playfield
         {
             var paint = d.Color(0xFFFFFF);
             paint.Color = paint.Color.WithAlpha((byte)(255 * d.NoteOpacity * opacity));
-            paint.ColorFilter = tint ?? d.NoteTint;
+            paint.ColorFilter = d.NoteTint ?? tint;
             // Unity's sliced Hold has a 61 px head and 56 px tail, centred 73 px above its origin.
             float unit = w / 122;
             c.Save();

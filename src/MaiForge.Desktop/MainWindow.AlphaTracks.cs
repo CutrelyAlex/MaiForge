@@ -183,17 +183,20 @@ public sealed partial class MainWindow
         }
     }
 
+    private AlphaStyle TrackStyle(SimaiNote n, string type, bool broken, double at, bool branchMine = false)
+    {
+        if (n.Mine || branchMine) return AlphaStyle.Normal with { Rgb = 0x939393, Strength = 1 };
+        if (_scene.Alpha is not { } alpha) return AlphaStyle.Normal;
+        double appearance = type == "slide"
+            ? alpha.SlideFade(n, at, _display.StarSeconds).Item1
+            : alpha.Motion(n, at, (float)_display.Speed, (float)_display.TouchSpeed).Appearance;
+        var value = alpha.Style(n, type, broken, at, appearance, false);
+        return AlphaStyle.Normal with { Rgb = value.Rgb, Strength = value.Strength };
+    }
+
     private static void DrawAlphaBadge(Ink d, SimaiNote note, float x, float end, float y, float r)
     {
         if (note.Carrier) d.Line(new(x, y), new(end, y), 0x94A6CE, 2.5f);
-        if (note.Mine)
-        {
-            d.Ring(new(x, y), r + 1.4f, 0x777C87);
-            d.Ring(new(x, y), r*.74f, 0x444853);
-            r *= .55f;
-            d.Line(new(x-r,y-r), new(x+r,y+r), 0xF7F8FB, 1.4f);
-            d.Line(new(x+r,y-r), new(x-r,y+r), 0xF7F8FB, 1.4f);
-        }
         if (note.IsDKey) d.Label("d", new(x + r + 5, y), 10, 0xF5C284);
         if (note.Decoration is { Skin.Length: > 0 }) d.Box(x-2, y-r-1, 4, 4, 0xA1E9DC, 1);
         if (note.IsFakeHead || note.IsFakeSlide)
