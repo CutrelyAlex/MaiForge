@@ -478,6 +478,21 @@ internal partial class Program
                         throw new Exception("Regular placement leaked to main: " + overlay.Document.Text);
                     Call("SetWriteStream",0);
                     if (Get<int>("_alphaStream") != 0) throw new Exception("Stream chooser");
+                    const string streams = "&inote_5=(120){4}@*{4}1,*@,@*{4}2,*@,@*{4}3,*@,E";
+                    var numbered = new SimaiDocumentEditor(SimaiDocument.Parse(streams, majdataAlpha:true));
+                    Call("ResetSong", numbered, null, "Streams", null, null);
+                    Call("SetWriteStream",2);
+                    void RemoveStream(string source)
+                    {
+                        numbered.Apply(SimaiDocument.Parse(streams.Replace(source, ""), majdataAlpha:true), [], "Remove stream");
+                        Call("Reload", false, true, null);
+                    }
+                    RemoveStream("@*{4}1,*@");
+                    if (Get<int>("_alphaStream") != 1) throw new Exception("Stream renumbering lost the selected target");
+                    Call("History",false);
+                    if (Get<int>("_alphaStream") != 2) throw new Exception("Undo lost stream identity");
+                    RemoveStream("@*{4}2,*@");
+                    if (Get<int>("_alphaStream") != 0) throw new Exception("Deleted stream redirected writes to its neighbour");
                     Call("ResetSong",new SimaiDocumentEditor(SimaiDocument.Parse(basic)),null,"Simai",null,null);
                     await Task.Delay(100);
                     CheckLanes(false);

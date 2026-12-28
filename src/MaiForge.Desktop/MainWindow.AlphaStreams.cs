@@ -17,6 +17,30 @@ public sealed partial class MainWindow
     private (int Suggestion, bool Blocked) _lastHint;
     private SimaiDocumentEditor? _streamEditor;
     private Flyout? _streamPicker;
+    private (SimaiDifficulty Chart, string Text)? _streamSource;
+
+    // Overlay numbers are positions in the source. Deleting @01 also renumbers
+    // every later stream, even when the selected number is still in range.
+    private int RemapStream(int stream)
+    {
+        if (_streamSource is not { } old || _draftAnalysis != null || stream > old.Chart.Layers.Count) return 0;
+        var source = old.Chart.Layer(stream);
+        var span = source.BodySpan;
+        var start = source.Tempo.SecondsAt(default);
+        bool Same(SimaiDifficulty layer, string text) =>
+            layer.BodySpan.Length == span.Length && layer.Tempo.SecondsAt(default) == start &&
+            old.Text.AsSpan(span.Start, span.Length).SequenceEqual(text.AsSpan(layer.BodySpan.Start, span.Length));
+        // A duplicate at the same time cannot be identified across a rewrite.
+        if (old.Chart.Layers.Any(l => !ReferenceEquals(l, source) && Same(l, old.Text))) return 0;
+        int match = 0;
+        for (int i = 0; i < Chart.Layers.Count; i++)
+        {
+            if (!Same(Chart.Layers[i], Doc.Text)) continue;
+            if (match != 0) return 0;
+            match = i + 1;
+        }
+        return match;
+    }
 
     private void IndexStreams()
     {
@@ -28,15 +52,23 @@ public sealed partial class MainWindow
             _streamPinned = false;
             _recentStreams.Clear();
         }
+        else if (Chart.Layers.Count + 1 != _streamStarts.Length)
+        {
+            _recentStreams.Clear();
+            if (_alphaStream != 0)
+            {
+                _alphaStream = RemapStream(_alphaStream);
+                if (_alphaStream == 0)
+                {
+                    _streamPinned = false;
+                    Info(LocalizedAlpha("写入流已移除或无法确认，已切换到主流。", "Stream removed or ambiguous. Writing to main.", "ストリームが削除されたか識別できないためメインに戻りました。"));
+                }
+                else _recentStreams.Add(_alphaStream);
+            }
+        }
+        _streamSource = Chart.MajdataAlpha && _draftAnalysis == null ? (Chart, Doc.Text) : null;
         _streamStarts = [Chart.Tempo.SecondsAt(default), .. Chart.Layers.Select(l => l.Tempo.SecondsAt(default))];
         _streamsByStart = Enumerable.Range(1, _streamStarts.Length - 1).OrderBy(i => _streamStarts[i]).ToArray();
-        _recentStreams.RemoveAll(i => i >= _streamStarts.Length);
-        if (_alphaStream >= _streamStarts.Length)
-        {
-            _alphaStream = 0;
-            _streamPinned = false;
-            Info(LocalizedAlpha("写入流已移除，已切换到主流。", "Stream removed. Writing to main.", "ストリームが削除されたためメインに戻りました。"));
-        }
     }
 
     private bool CanWrite(int stream, Beat beat) => stream == 0 || stream > 0 && stream < _streamStarts.Length &&
