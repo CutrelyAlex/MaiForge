@@ -66,6 +66,9 @@ public sealed partial class MainWindow
     private static string AlphaToolLabel(string name) => name switch
     {
         "Noise" => AlphaLaneName(NoiseLane), "Carrier" => LocalizedAlpha("轨迹继承", "Carrier", "軌跡継承"),
+        "Mine" => OptionName("mine"),
+        "Touch Slide" => LocalizedAlpha("触区星星","Touch slide","タッチスライド"),
+        "SlideCode" => LocalizedAlpha("自定义轨迹（SlideCode）","Custom path (SlideCode)","カスタム軌跡（SlideCode）"),
         "D" => LocalizedAlpha("D 键", "D key", "D キー"), _ => name
     };
     private void RefreshAlphaTools()

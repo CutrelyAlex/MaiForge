@@ -17,7 +17,7 @@ public sealed partial class MainWindow
             if (ReferenceEquals(item, _alphaSelection) && (value != item.Value || beat != null || stream != null))
                 UpdateAlphaEvent(item, value, beat, stream);
         }
-        Add(Pair(Label(name, 15, Palette.Text), Btn("AlphaSimai ↗", () => RevealAlpha(item.Span))));
+        Add(Pair(Label(CueName(name), 15, Palette.Text), Btn("AlphaSimai ↗", () => RevealAlpha(item.Span))));
         StreamChoice(item.Stream, i => Edit(item.Value, stream:i));
         AlphaInput(Tr("拍位"), Num(Chart.Tempo.BeatAtSeconds(item.Seconds)),
             s => Edit(item.Value, Notation.Beats(Number(s))), true);
@@ -32,21 +32,8 @@ public sealed partial class MainWindow
         else if (AlphaCommandGrammar.TryFind(name, out var desc) && desc != null)
         {
             var header = Heading(AlphaLaneName(AlphaLane(name)));
-            ToolTip.SetTip(header, AlphaCommandExamples.Header(name, Language.Split('-')[0]));
+            ToolTip.SetTip(header, CueHelp(name));
             Add(header);
-            string[] examples = AlphaCommandExamples.Examples(name).Split(" / ");
-            if (examples.Length > 1)
-            {
-                var template = Choice([LocalizedAlpha("套用示例…", "Use example…", "例を適用…"), ..examples.Select(s => s[(s.IndexOf('*')+1)..^1])], 0);
-                template.SelectionChanged += (_, _) =>
-                {
-                    int index = template.SelectedIndex - 1;
-                    if (index < 0 || _sync) return;
-                    string example = examples[index];
-                    Guard(() => Edit(example[(example.IndexOf('*')+1)..^1]));
-                };
-                Add(template);
-            }
             if (desc.SupportsTargets && item.Value.Contains('='))
             {
                 var parts = AlphaArguments.Split(item.Value);
@@ -62,7 +49,6 @@ public sealed partial class MainWindow
             }
             else AlphaParameters(item, desc, item.Value, v => Edit(v));
         }
-        AlphaInput("AlphaSimai", item.Value, v => Edit(v));
         Add(Pair(Btn(Tr("复制"), () => Copy(false)), Btn(Tr("删除选区"), () => Edit(null))));
     }
 
@@ -82,7 +68,7 @@ public sealed partial class MainWindow
             duration, LocalizedAlpha("缓动","Easing","イージング"), LocalizedAlpha("幂次","Power","指数")] : name switch
         {
             "TEXT" => [LocalizedAlpha("内容","Text","内容"),duration,"X","Y",LocalizedAlpha("字号","Size","サイズ"),
-                LocalizedAlpha("字体","Font","フォント"),"Index",mode,LocalizedAlpha("过渡","Transition","遷移"),color,
+                LocalizedAlpha("字体","Font","フォント"),LocalizedAlpha("通道","Channel","チャンネル"),mode,LocalizedAlpha("过渡","Transition","遷移"),color,
                 LocalizedAlpha("锚点","Origin","原点")],
             "MOVE" when !off => [mode,"X","Y",duration,"PV"],
             "ROTATE" when !off => [mode,angle,duration,"PV"],
@@ -147,6 +133,45 @@ public sealed partial class MainWindow
                     label = name is "ROTATE" or "MOVE" ? "PV" : name == "FLIP"
                         ? LocalizedAlpha("仅音符","Notes only","音符のみ") : param + " " + (i+1);
             }
+            bool time = spec?.kind == AlphaValueKind.Duration || curve && i == 2 ||
+                name == "TEXT" && field is 1 or 8 || i == 1 && args[0] == "Default" && desc.SupportsDefaultReset;
+            bool envelope = form?.kind == AlphaArgumentFormKind.Plain && desc.kind == AlphaCommandKind.Effect;
+            if (time)
+            {
+                label = envelope && args.Length >= 4 ? i switch
+                {
+                    0 => LocalizedAlpha("渐入","Attack","フェードイン"), 1 => LocalizedAlpha("保持","Hold","維持"),
+                    _ => LocalizedAlpha("渐出","Release","フェードアウト")
+                } : name == "TEXT" && field == 8 || curve || !envelope && form?.kind is AlphaArgumentFormKind.StateOn or AlphaArgumentFormKind.StateOff && name != "FLIP"
+                    ? LocalizedAlpha("过渡","Transition","遷移") : duration;
+                if (AlphaCommandGrammar.TryParseDuration(arg, bpm, out float seconds) && seconds >= 0)
+                {
+                    Add(RowOf(label, TimeField((decimal)seconds, item.Bpm, (s, unit) => Replace(MusicalTime(s, item.Bpm, unit)))));
+                    continue;
+                }
+            }
+            else if (!curve && spec?.kind != AlphaValueKind.Boolean && spec?.kind != AlphaValueKind.Color)
+            {
+                int slot = envelope ? i - (args.Length < 4 ? 1 : 3) : i - 1;
+                label = name switch
+                {
+                    "BRIGHTNESS" => LocalizedAlpha("亮度增量","Gain","明るさ増分"),
+                    "MOVE" => slot == 0 ? "X →" : "Y ↑",
+                    "ZOOM" => envelope ? LocalizedAlpha("缩放增量","Zoom gain","ズーム増分") : LocalizedAlpha("倍率","Zoom","倍率"),
+                    "ROTATE" or "HUE" or "KALEIDOSCOPE" or "ANGLE" or "ANGLEV" => angle + " °",
+                    "SHAKE" when slot == 1 => LocalizedAlpha("频率","Frequency","周波数") + " Hz",
+                    "SHAKE" when slot == 2 => angle + " °",
+                    "SV" or "HS" => LocalizedAlpha("倍率","Rate","倍率"),
+                    "ALPHA" or "ALPHAV" => LocalizedAlpha("不透明度","Opacity","不透明度"),
+                    "INNERBRIGHTNESS" or "OUTERBRIGHTNESS" => LocalizedAlpha("遮暗程度","Dim","暗さ"),
+                    "SPAWNMODE" or "COMBODISPLAY" or "JUDGELINE" => mode,
+                    _ when AlphaLane(name) == FilterLane => amount,
+                    _ => label
+                };
+            }
+            else if (name == "VIGNETTE" && i > 0) label = LocalizedAlpha("柔边","Soft edge","ぼかし");
+            if (name == "BRIGHTNESS" && !time && decimal.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var gain))
+                label = LocalizedAlpha("增亮", "Gain", "明るさ") + " ×" + Num(1 + Math.Max(0, gain));
             string[] choices = curve && i == 3 ? NoteValueTransition.Functions :
                 name == "TEXT" && label == mode ? ["Fade","Typewriter"] :
                 name == "TEXT" && field == 10 ? ["TopLeft","Center"] :
@@ -155,8 +180,15 @@ public sealed partial class MainWindow
                 spec?.keywords.Length > 0 ? spec.keywords :
                 !quoted && bool.TryParse(arg, out _) && !(i == 0 && form != null && form.kind != AlphaArgumentFormKind.Plain)
                     ? ["True","False"] : [];
-            if (choices.Length > 0) Add(RowOf(label, AlphaChoice(choices, arg, Replace)));
-            else AlphaInput(label, arg, Replace);
+            if (name == "JUDGELINE" && i == 0 && arg is "0" or "1" or "2" or "3" or "Default")
+                Add(RowOf(label, SelectOption([OptionName("False"),LocalizedAlpha("常规","Normal","通常"),Tr("判定区"),"Magical",OptionName("Default")],
+                    arg == "Default" ? 4 : int.Parse(arg), n => Replace(n == 4 ? "Default" : n.ToString()))));
+            else if (choices.Length > 0) Add(RowOf(label, AlphaChoice(choices, arg, Replace)));
+            else
+            {
+                var input = AlphaInput(label, arg, Replace);
+                ToolTip.SetTip(input, CueHelp(name));
+            }
             if (name == "TEXT" && field == 5) AlphaFile(arg, [".ttf", ".otf", ".ttc"], Replace);
             if (label == color || curve && i < 2 && name.StartsWith("COLOR"))
                 ColorButtons(Replace);

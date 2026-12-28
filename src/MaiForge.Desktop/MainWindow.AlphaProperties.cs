@@ -41,7 +41,7 @@ public sealed partial class MainWindow
     private ComboBox AlphaChoice(string[] choices, string current, Action<string> apply)
     {
         if (!choices.Contains(current)) choices = [current, ..choices];
-        var box = Choice(choices, Array.IndexOf(choices, current));
+        var box = Choice(choices.Select(OptionName).ToArray(), Array.IndexOf(choices, current));
         long revision = _editor.Revision;
         box.SelectionChanged += (_, _) =>
         {
@@ -103,7 +103,7 @@ public sealed partial class MainWindow
             Btn("AlphaSimai ↗", () => RevealAlpha(n.Span))));
         Add(MarkerButtons(n));
         Button Flag(string name, char flag, bool on) => Btn(name, () => Edit(AlphaNotation.ToggleHead(token, flag)), on);
-        Add(Pair(Flag("Mine", 'm', n.Mine), n.Kind == SimaiNoteKind.Tap
+        Add(Pair(Flag(OptionName("mine"), 'm', n.Mine), n.Kind == SimaiNoteKind.Tap
             ? Flag("★ " + Tr("星星"), '$', flags.HasFlag(NoteFlags.Star))
             : Notation.IsSlide(n) ? Btn(LocalizedAlpha("无头", "Headless", "始点なし"), () => Flags(NoteFlags.Headless), flags.HasFlag(NoteFlags.Headless))
             : Btn(Tr("定位到正文"), () => RevealAlpha(n.Span))));
@@ -135,13 +135,12 @@ public sealed partial class MainWindow
         string type = AlphaArguments.Target(n);
         string Target(string command, string value) => $"<{command}*{type}={value}>";
         void Style(string name, string value) => InsertAlphaCommand(Target(name, value), n.SlotBeat, n.Stream);
-        Add(Label(LocalizedAlpha("从本拍起", "From this beat", "この拍から") + "  ·  " + type, 12, Palette.Muted));
+        Add(Label(LocalizedAlpha("从本拍起", "From this beat", "この拍から") + "  ·  " + OptionName(type), 12, Palette.Muted));
         ColorButtons(color => Style("COLOR", color));
-        Add(Pair(Btn("ALPHA", () => Style("ALPHA", "0.5")), Btn("SIZE", () => Style("SIZE", "1.2"))),
-            Pair(Btn("FAKE", () => Style("FAKE", n.IsFakeHead ? "False" : "True"), n.IsFakeHead),
-                Btn("COLOR ↺", () => Style("COLOR", "NULL"))));
+        Add(Pair(Btn(CueName("ALPHA"), () => Style("ALPHA", "0.5")), Btn(CueName("SIZE"), () => Style("SIZE", "1.2"))),
+            Pair(Btn(CueName("FAKE"), () => Style("FAKE", n.IsFakeHead ? "False" : "True"), n.IsFakeHead),
+                Btn(CueName("COLOR") + " ↺", () => Style("COLOR", "NULL"))));
         Add(Btn(Tr("插入演出指令"), () => OpenAlphaTools(null, n.SlotBeat, Inspector, n.Stream)));
-        AlphaInput("AlphaSimai", token, Edit);
     }
 
     private void AlphaPathPanel(SimaiNote note, Action<string> edit)

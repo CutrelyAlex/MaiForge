@@ -121,6 +121,7 @@ public sealed partial class MainWindow
             _alphaEvents[group.Key] = group.OrderBy(e => e.Seconds).ToArray();
     }
 
+    private static int LabelWidth(string label) => label.Sum(ch => ch > 127 ? 12 : 7);
     private static int EventIndex(AlphaEvent[] items, double time)
     {
         int lo = 0, hi = items.Length;
@@ -165,12 +166,12 @@ public sealed partial class MainWindow
                     x = target;
                 }
                 float room = i == items.Length ? width - x : X((double)items[i].Seconds) - x - 4;
-                string label = item.Name switch { "@OVERLAY" => "@", "@DIRECTIVE" => "#", "NOISE" => item.Value.Split('[')[0], _ => item.Name };
+                string label = item.Name switch { "@OVERLAY" => "@", "@DIRECTIVE" => "#", "NOISE" => item.Value.Split('[')[0], _ => CueName(item.Name) };
                 if (i - first > 1) label += " ×" + (i - first);
                 float h = Math.Min(21, RowHeight - 3);
                 if (room >= 25)
                 {
-                    float w = Math.Min(room, label.Length * 7 + 17);
+                    float w = Math.Min(room, LabelWidth(label) + 17);
                     d.Box(x - 3, y - h / 2, w, h, selected ? tint : 0x65000000 | tint, 4);
                     d.C.Save();
                     d.C.ClipRect(new(x + 2, y - h / 2, x + w - 4, y + h / 2));
@@ -215,7 +216,7 @@ public sealed partial class MainWindow
             {
                 var item = items[i];
                 float dist = (float)p.X - X((double)item.Seconds);
-                if (dist < Math.Max(10, item.Name.Length * 7 + 14))
+                if (dist < Math.Max(10, LabelWidth(CueName(item.Name)) + 14))
                 {
                     int start = EventIndex(items, (double)item.Seconds);
                     if (_alphaSelection is { } current && current.Seconds == item.Seconds && AlphaLane(current.Name) == lane)
@@ -384,8 +385,8 @@ public sealed partial class MainWindow
             void AddCommand(string label, string command, int? stream = null)
             {
                 stream ??= preferredStream;
-                var button = new MenuItem { Header = label, IsEnabled = !_locked.Contains(AlphaLaneNameOf(command)) };
-                ToolTip.SetTip(button, command);
+                var button = new MenuItem { Header = CueName(label), IsEnabled = !_locked.Contains(AlphaLaneNameOf(command)) };
+                ToolTip.SetTip(button, command.StartsWith('<') ? CueHelp(label) + "\n" + command : command);
                 if (label is "AUDIO" or "PVOVERLAY")
                     button.Click += (_, _) => Run(async () =>
                     {
