@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -10,12 +11,13 @@ using Avalonia.VisualTree;
 using MaiForge.Desktop;
 using MaiForge.Core;
 using MaiForge.Simai;
+using SkiaSharp;
 
 internal partial class Program
 {
-    // Opt in separately from the regression suite. Use isolated chart-only copies
+    // Opt in separately from the regression suite. Use isolated chart copies
     // and the existing injected picker so human selection time is not included.
-    private static async Task MeasureInteractions(MainWindow w, string input, Action<string?> pick)
+    private static async Task MeasureInteractions(MainWindow w, string? input, Action<string?> pick, bool mediaOnly)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, flags)!.Invoke(w, args);
@@ -40,6 +42,8 @@ internal partial class Program
             await Task.Delay(70);
             double start = last = clock.Elapsed.TotalMilliseconds;
             gap = 0;
+            var jit = JitInfo.GetCompilationTime(true);
+            var pause = GC.GetTotalPauseDuration();
             long alloc = GC.GetAllocatedBytesForCurrentThread();
             int gc = GC.CollectionCount(2);
             Task pending = action();
@@ -50,9 +54,11 @@ internal partial class Program
             await Dispatcher.UIThread.InvokeAsync(() => {},DispatcherPriority.Background);
             Tick();
             double idle = last - start;
+            double jitMs = (JitInfo.GetCompilationTime(true) - jit).TotalMilliseconds;
+            double pauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds;
             await Task.Delay(100);
             Tick();
-            Console.WriteLine($"{name,-17} sync={returned,7:F1} done={done,7:F1} idle={idle,7:F1} maxGap={gap,7:F1}ms uiKB={(GC.GetAllocatedBytesForCurrentThread()-alloc)/1024,7} gc2={GC.CollectionCount(2)-gc}");
+            Console.WriteLine($"{name,-17} sync={returned,7:F1} done={done,7:F1} idle={idle,7:F1} maxGap={gap,7:F1}ms uiKB={(GC.GetAllocatedBytesForCurrentThread()-alloc)/1024,7} gc2={GC.CollectionCount(2)-gc} jit={jitMs:F1} pause={pauseMs:F1}");
         }
         async Task Repeat(string name, Action show, Action hide)
         {
@@ -64,6 +70,44 @@ internal partial class Program
         }
         try
         {
+            async Task Open(string path)
+            {
+                pick(path);
+                await (Task)Call("Open")!;
+                if (!Find<Control>("Layout").IsEnabled) throw new Exception("Open left editor disabled");
+            }
+            var txt = Path.Combine(data.FullName,"maidata.txt");
+            var zip = Path.Combine(data.FullName,"package.zip");
+            if (mediaOnly)
+            {
+                // Isolate decoding from large-chart parsing. Compare both orders.
+                string image = Path.Combine(data.FullName, "bg.png");
+                File.WriteAllText(txt, "&inote_5=(150){4}1,2,3,E");
+                await Task.Run(() =>
+                {
+                    using var pixels = new SKBitmap(3840, 2160);
+                    pixels.Erase(SKColors.SteelBlue);
+                    using var png = pixels.Encode(SKEncodedImageFormat.Png, 100);
+                    File.WriteAllBytes(image, png.ToArray());
+                    using var package = ZipFile.Open(zip, ZipArchiveMode.Create);
+                    package.CreateEntryFromFile(txt, "maidata.txt");
+                    package.CreateEntryFromFile(image, "bg.png");
+                });
+                var art = Field<Artwork>("_art");
+                foreach (var path in new[] { txt, zip, zip, txt })
+                {
+                    var old = Field<SimaiDocumentEditor>("_editor");
+                    await Sample("open" + Path.GetExtension(path) + "+4k", () => Open(path));
+                    if (old == Field<SimaiDocumentEditor>("_editor") ||
+                        art.Background is not { Width: 3840, Height: 2160, IsImmutable: true } bg ||
+                        bg.GetPixel(0,0) != SKColors.SteelBlue)
+                        throw new Exception("Background not loaded for " + path);
+                }
+                await File.WriteAllTextAsync(image, "broken");
+                await Open(txt);
+                if (art.Background != null) throw new Exception("Stale background after decode failure");
+                return;
+            }
             var menu = Find<Menu>("Commands").Items.OfType<MenuItem>().First();
             await Repeat("file", () => menu.IsSubMenuOpen = true, () => menu.IsSubMenuOpen = false);
             await Sample("picker(cancel)", () => (Task)Call("Open")!);
@@ -89,18 +133,11 @@ internal partial class Program
             await Sample("noise(select)", () => { Call("SelectEvent",noise); return Task.CompletedTask; });
             void Toggle() => Click(panel.GetVisualDescendants().OfType<Button>().Single(b => b.Content?.ToString() == "＋ 位置"));
             await Repeat("noise(+)", Toggle, Toggle);
+            if (input == null) return;
 
-            var txt = Path.Combine(data.FullName,"maidata.txt");
-            var zip = Path.Combine(data.FullName,"package.zip");
             File.Copy(input,txt);
             using (var package = ZipFile.Open(zip,ZipArchiveMode.Create))
                 package.CreateEntryFromFile(txt,"maidata.txt");
-            async Task Open(string path)
-            {
-                pick(path);
-                await (Task)Call("Open")!;
-                if (!Find<Control>("Layout").IsEnabled) throw new Exception("Open left editor disabled");
-            }
             bool CheckOpen()
             {
                 var editor = Field<SimaiDocumentEditor>("_editor");

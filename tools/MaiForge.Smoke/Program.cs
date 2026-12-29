@@ -240,7 +240,9 @@ internal partial class Program
         if (args is ["--alpha-audit", var snapshot]) { CheckAlphaAudit(snapshot); return; }
         if (args is ["--alpha-community", .. var inputs]) { CheckCommunity(inputs); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
-        bool editorPerf = args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
+        bool coldPerf = args is ["--cold-perf"];
+        bool mediaPerf = args is ["--open-perf"];
+        bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
         if (!alphaUi)
@@ -307,6 +309,12 @@ internal partial class Program
                     ShowInTaskbar = false, ShowActivated = false
                 };
                 w.Show();
+                if (coldPerf)
+                {
+                    var shown = DateTime.Now;
+                    using var process = System.Diagnostics.Process.GetCurrentProcess();
+                    Console.WriteLine($"startup={(shown - process.StartTime).TotalMilliseconds:F1}ms workingSet={process.WorkingSet64 / 1048576.0:F1}MiB");
+                }
                 double scale = alphaUi ? 1 : w.RenderScaling;
                 w.Width = 1920 / scale; w.Height = 1080 / scale;
                 Console.WriteLine("DPI " + scale);
@@ -332,7 +340,8 @@ internal partial class Program
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
                 if (editorPerf)
                 {
-                    if (args[0] == "--interaction-perf") await MeasureInteractions(w, args[1], path => nextPath = path);
+                    if (coldPerf || mediaPerf || args[0] == "--interaction-perf")
+                        await MeasureInteractions(w, args.ElementAtOrDefault(1), path => nextPath = path, mediaPerf);
                     else await MeasureAlphaEditor(w, args[1], args[0] == "--alpha-playback-perf");
                     w.Close(); Environment.ExitCode = 0; return;
                 }
