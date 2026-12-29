@@ -73,6 +73,7 @@ test -s "$installed/Contents/Resources/AvaloniaEdit.LICENSE.txt"
 test -f "$installed/Contents/Resources/Example/maidata.txt"
 test -s "$installed/Contents/Resources/Example/无理谱/maidata.txt"
 test -s "$installed/Contents/Resources/Assets/Audio/answer.wav"
+test -s "$installed/Contents/Resources/Assets/BeatThis/beat-this-small0.onnx"
 MAIFORGE_SETTINGS="$work/profile" "$installed/Contents/MacOS/MaiForge.Desktop" &
 pid=$!
 sleep 7

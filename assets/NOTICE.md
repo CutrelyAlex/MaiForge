@@ -4,6 +4,10 @@
 
 这些素材不在 MaiForge 原创代码的 GPL-3.0-only 授权范围内。项目不主张对素材的所有权，也不代表权利人授予再分发许可。使用、改编或再分发时，请自行确认适用的权利和条件。若能提供署名、出处、授权信息或需要移除素材，请通过项目仓库联系维护者。
 
+## 节拍检测
+
+[Beat This!](https://github.com/CPJKU/beat_this/tree/b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c) 的代码和公开权重采用 [MIT 许可](BeatThis/LICENSE.txt)，版权归 JKU Linz 的 Institute of Computational Perception 所有。MaiForge 参考其频谱预处理和节拍推理方法。发行包包含 [vttts 转换的 small0](https://huggingface.co/vttts/beat-this-onnx/tree/81269b44e88973fed0a1a03df4e742a6b84edbca)，可选的 [shiwano 转换的 final0](https://github.com/shiwano/beat-this-onnx/releases/tag/final0) 单独下载。推理使用 [ONNX Runtime](https://github.com/microsoft/onnxruntime)，其许可和第三方声明随应用放在 `Assets/BeatThis/`。
+
 ## 封面难度卡
 
 `Cover/trackstart` 的底板、肩标与模式图标和 `Cover/lv_atlas` 的等级图集来自 [Team-MiaCode/MiaCode 的封面素材](https://github.com/Team-MiaCode/MiaCode/tree/5af1192c49b4db2b51239516a131e06e45023850/src/intro/assets)。静态排版参考同版本的 `maimai_banner.json` 与 `MaimaiBannerCard.qml`。其中 EASY 和 UTAGE 包含社区配色。

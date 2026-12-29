@@ -41,7 +41,7 @@ internal sealed class ComponentInstaller(HttpClient client, ComponentPackage pac
         Timeout = TimeSpan.FromSeconds(30)
     }, ComponentPackage.Current);
 
-    private async Task Download(string file, IProgress<InstallProgress> progress, CancellationToken token)
+    internal async Task Download(string file, IProgress<InstallProgress> progress, CancellationToken token)
     {
         await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true);
         int retries = 0;

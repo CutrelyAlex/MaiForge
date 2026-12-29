@@ -8,10 +8,16 @@
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' == 'win-x64' and '$(SelfContained)' == 'true' and '$(PublishReadyToRun)' == ''">true</PublishReadyToRun>
     <ApplicationIcon>Brand/MaiForge.ico</ApplicationIcon>
     <Product>MaiForge</Product>
+    <BeatModelDir>$(MSBuildProjectDirectory)/../../models</BeatModelDir>
+    <BeatModelFile>$(BeatModelDir)/beat-this-small0.onnx</BeatModelFile>
     <AssemblyTitle>MaiForge</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MaiForge.Smoke" />
+    <EmbeddedResource Include="BeatThis.xml" LogicalName="MaiForge.BeatThis.xml" />
+    <Content Include="$(BeatModelFile)" Condition="Exists('$(BeatModelFile)')" Link="Assets/BeatThis/beat-this-small0.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime/$(OnnxRuntimeVersion)/LICENSE" Link="Assets/BeatThis/OnnxRuntime.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime/$(OnnxRuntimeVersion)/ThirdPartyNotices.txt" Link="Assets/BeatThis/OnnxRuntime.ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Locales/*.json" WithCulture="false" LogicalName="MaiForge.Locales.%(Filename).json" />
     <EmbeddedResource Include="Alpha/Screen.sksl" LogicalName="MaiForge.Alpha.Screen" />
     <EmbeddedResource Include="Brand/App.png" LogicalName="MaiForge.CoverPlaceholder.png" />
@@ -21,6 +27,7 @@
     <Content Include="../../assets/**/*" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../examples/simai/工作区示例/maidata.txt" Link="Example/maidata.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../examples/simai/无理谱/maidata.txt" Link="Example/无理谱/maidata.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <ProjectReference Include="../MaiForge.Simai/MaiForge.Simai.csproj" />
     <PackageReference Include="Avalonia" />
     <None Update="AvaloniaEdit.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -30,4 +37,27 @@
     <PackageReference Include="NAudio.WinMM" />
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
+  <!-- Development builds stay offline. Publish includes a verified small0 even on a clean CI runner. -->
+  <Target Name="PrepareBeatThis" BeforeTargets="ComputeFilesToPublish">
+    <MakeDir Directories="$(BeatModelDir)" />
+    <XmlPeek XmlInputPath="BeatThis.xml" Query="/models/model[@id='small0']/@url">
+      <Output TaskParameter="Result" PropertyName="BeatUrl" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="BeatThis.xml" Query="/models/model[@id='small0']/@sha256">
+      <Output TaskParameter="Result" PropertyName="BeatDigest" />
+    </XmlPeek>
+    <DownloadFile Condition="!Exists('$(BeatModelFile)')" SourceUrl="$(BeatUrl)" DestinationFolder="$(BeatModelDir)" DestinationFileName="beat-this-small0.part" Retries="2" />
+    <PropertyGroup>
+      <BeatInput>$(BeatModelFile)</BeatInput>
+      <BeatInput Condition="!Exists('$(BeatModelFile)')">$(BeatModelDir)/beat-this-small0.part</BeatInput>
+    </PropertyGroup>
+    <GetFileHash Files="$(BeatInput)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="BeatActual" />
+    </GetFileHash>
+    <Error Condition="'$(BeatActual)' != '$(BeatDigest)'" Text="Beat This! checksum mismatch. Remove $(BeatInput) and retry." />
+    <Move Condition="!Exists('$(BeatModelFile)')" SourceFiles="$(BeatInput)" DestinationFiles="$(BeatModelFile)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(BeatModelFile)" RelativePath="Assets/BeatThis/beat-this-small0.onnx" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 </Project>
