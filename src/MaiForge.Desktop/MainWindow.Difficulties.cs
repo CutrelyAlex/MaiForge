@@ -35,8 +35,16 @@ public sealed partial class MainWindow
         };
     }
 
+    private (string Id, string Language, Appearance Theme) _levelStyle;
+    private (string Id, string? Level)[] _levelValues = [];
+
     private void RefreshDifficulties()
     {
+        var style = (_id, InterfaceLanguage.Current, _settings.Appearance);
+        var levels = Doc.Difficulties.Select(d => (d.Id, d.Level)).ToArray();
+        if (_levelStyle == style && levels.AsSpan().SequenceEqual(_levelValues)) return;
+        _levelStyle = style;
+        _levelValues = levels;
         Levels.Children.Clear();
         foreach (var chart in Doc.Difficulties.OrderBy(d => d.Id.Length).ThenBy(d => d.Id, StringComparer.Ordinal))
         {

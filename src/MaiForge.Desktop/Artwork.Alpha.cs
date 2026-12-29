@@ -111,7 +111,7 @@ public sealed partial class MainWindow
 
     private void PrepareAlphaImages()
     {
-        var paths = Artwork.AlphaPaths(Chart);
+        var paths = IndexFor(Chart).Paths;
         string? root = paths.Length == 0 ? null : AlphaRoot;
         if (_alphaDirectory == root && paths.SequenceEqual(_alphaPaths)) return;
         _alphaDecode?.Cancel();

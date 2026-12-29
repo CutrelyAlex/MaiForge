@@ -20,67 +20,25 @@ public sealed partial class MainWindow
     private readonly List<HoldBody> _holdBodies = [];
     private bool Types => ByType.IsChecked == true;
     private readonly List<int> _rows = [];
-    private readonly Dictionary<string, int> _assigned = [];
-    private readonly Dictionary<string, (int Order, int Count)> _stack = [];
+    private Dictionary<string, int> _assigned = [];
+    private Dictionary<string, (int Order, int Count)> _stack = [];
     // Each simultaneous touch family has one visible head. The source notes remain independent.
-    private readonly Dictionary<string, SimaiNote[]> _touchGroups = [];
+    private Dictionary<string, SimaiNote[]> _touchGroups = [];
     private int Rows => _rows.Count;
     private static readonly string[] LaneNames = ["原曲", "1","2","3","4","5","6","7","8","Touch","TouchHold",
         "Tap", "Hold", "Slide", "Touch", "TouchHold"];
 
     private void ArrangeLanes()
     {
-        _rows.Clear(); _assigned.Clear(); _stack.Clear(); _touchGroups.Clear();
-        for (int lane = Types ? 11 : 1; lane <= (Types ? 15 : 10); lane++)
-        {
-            int first = _rows.Count + 1;
-            _rows.Add(lane);
-            var notes = Chart.Notes.Where(n => !PerformanceNote(n) && (Types ? TypeLane(n) : KeyLane(n)) == lane);
-            if (lane == 13)
-            {
-                // A type lane has no key axis. Reserve a row per concurrent path so branches remain readable.
-                var freeAt = new List<decimal>();
-                foreach (var n in notes.OrderBy(n => n.TimeSeconds))
-                {
-                    int row = 0;
-                    // Both endpoints are hit targets, including a tail exactly on the next head.
-                    for (int i = 0; i < freeAt.Count && i < row + n.Branches.Count; i++)
-                        if (freeAt[i] >= n.TimeSeconds) row = i + 1;
-                    _assigned[n.Id] = first + row;
-                    foreach (var branch in n.Branches)
-                    {
-                        if (row == freeAt.Count) freeAt.Add(0);
-                        freeAt[row++] = branch.Segments[^1].EndSeconds;
-                    }
-                }
-                while (_rows.Count < first + freeAt.Count - 1) _rows.Add(lane);
-                continue;
-            }
-            var groups = notes.GroupBy(n => n.TimeSeconds);
-            foreach (var group in groups)
-            {
-                int i = 0, total = group.Count();
-                if (lane is 9 or 10 or 14 or 15)
-                {
-                    // Draw the longest hold so that shorter tails never obscure the common attack.
-                    var touches = group.OrderByDescending(n => n.EndSeconds).ToArray();
-                    foreach (var n in touches)
-                    {
-                        _assigned[n.Id] = first;
-                        if (total > 1) _touchGroups[n.Id] = touches;
-                    }
-                    continue;
-                }
-                foreach (var n in group)
-                {
-                    if (Types && first + i > _rows.Count) _rows.Add(lane);
-                    _assigned[n.Id] = first + (Types ? i : 0);
-                    if (!Types && total > 1) _stack[n.Id] = (i, total);
-                    i++;
-                }
-            }
-        }
-        ArrangeAlphaLanes();
+        var timeline = IndexFor(Chart);
+        var layout = timeline.Layout(Types);
+        _rows.Clear();
+        _rows.AddRange(layout.Rows);
+        _stack = layout.Stack;
+        _assigned = layout.Assigned;
+        _touchGroups = layout.TouchGroups;
+        _alphaEvents = timeline.Events;
+        ArrangeAlphaLanes(timeline);
         UpdateLaneScroll();
     }
     private static readonly SKPath Speaker = SKPath.ParseSvgPathData("M-8 -3H-5L0 -7V7L-5 3H-8Z");

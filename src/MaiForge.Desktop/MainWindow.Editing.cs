@@ -237,9 +237,32 @@ public sealed partial class MainWindow
         if (_transport.Running) { Pause(); CompleteEdit(); }
         if (!(redo && _editor.CanRedoDraft) && Drafts.Any(pair => pair.Value != _editor.RepairBody(pair.Key)))
             throw new InvalidOperationException(Tr("请先修复其他难度的草稿。"));
+        if (LargeEdit && Drafts.Count == 0 && _editor.HistorySource(redo) is { } source)
+        {
+            var previous = _previousScene;
+            var current = _scene;
+            var display = _display;
+            bool types = Types;
+            string id = source.Difficulty ?? _id;
+            PrepareEdit(() =>
+            {
+                var doc = source.Load();
+                var chart = doc.Difficulties.FirstOrDefault(c => c.Id == id) ?? doc.Difficulties[0];
+                var scene = ReferenceEquals(current.Chart, chart) ? current :
+                    ReferenceEquals(previous?.Chart, chart) ? previous : PrepareScene(chart, display, types);
+                var body = doc.Text[chart.BodySpan.Start..chart.BodySpan.End];
+                return () => RestoreHistory(redo, doc, scene, body);
+            });
+            return;
+        }
+        RestoreHistory(redo);
+    }
+
+    private void RestoreHistory(bool redo, SimaiDocument? document = null, Scene? scene = null, string? body = null)
+    {
         var previousTrack = _editor.Video;
         var oldFirst = Doc.Metadata.FirstBeatSeconds ?? 0;
-        if (!(redo ? _editor.Redo() : _editor.Undo())) return;
+        if (!(redo ? _editor.Redo(document) : _editor.Undo(document))) return;
         _draftRedo = null;
         if (previousTrack != _editor.Video)
         {
@@ -256,7 +279,7 @@ public sealed partial class MainWindow
         double shift = (double)((Doc.Metadata.FirstBeatSeconds ?? 0) - oldFirst);
         _origin += shift;
         if (cursor.HasValue) _seconds = Math.Max(StartTime, cursor.Value);
-        Reload(followCursor: shift == 0);
+        Reload(followCursor: shift == 0, prepared: scene, body: body);
         Info(redo ? Tr("已重做") : Tr("已撤销"));
     }
     private void ReplaceDocument(string text, string description, string? difficulty = null)
@@ -288,6 +311,7 @@ public sealed partial class MainWindow
         var doc = Doc;
         string id = _id;
         var display = _display;
+        bool types = Types;
         bool changed = false;
         PrepareEdit(() =>
         {
@@ -297,7 +321,7 @@ public sealed partial class MainWindow
             var next = isolated.Document;
             var selected = isolated.Selected;
             var target = next.Difficulties.Single(c => c.Id == id);
-            var scene = PrepareScene(target, display);
+            var scene = PrepareScene(target, display, types);
             var body = next.Text[target.BodySpan.Start..target.BodySpan.End];
             return () =>
             {

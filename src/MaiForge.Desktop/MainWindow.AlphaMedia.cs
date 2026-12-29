@@ -32,8 +32,7 @@ public sealed partial class MainWindow
         var tool = _components.Active;
         var track = _track;
         var chart = Chart;
-        var cues = chart.MajdataAlpha ? chart.Events.Where(e => e.Name is "PVOVERLAY" or "AUDIO")
-            .Select(e => (e.Seconds, e.Bpm, e.Name, e.Value)).ToArray() : [];
+        var cues = IndexFor(chart).Media;
         AlphaMediaSheet? sheet;
         try { sheet = chart.MajdataAlpha ? _editor.LoadSheet(root) : null; }
         catch (Exception ex)

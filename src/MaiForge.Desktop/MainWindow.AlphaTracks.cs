@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 {
     private const int PerformanceLane = 16, EventLane = 17, MotionLane = 18, StyleLane = 19,
         CameraLane = 20, TextLane = 21, FilterLane = 22, NoiseLane = 23, MediaLane = 24;
-    private readonly Dictionary<int, AlphaEvent[]> _alphaEvents = [];
+    private Dictionary<int, AlphaEvent[]> _alphaEvents = [];
     private AlphaEvent? _alphaSelection;
 
     private int _alphaStream;
@@ -81,10 +81,9 @@ public sealed partial class MainWindow
         TextLane => 0xF5CE84, FilterLane => 0xC69DEB, NoiseLane => 0xF6949F, _ => 0x8ACEA5
     };
     private static bool PerformanceNote(SimaiNote n) => n.Decoration != null && (n.Carrier || n.IsFake);
-    private void ArrangeAlphaLanes()
+    private void ArrangeAlphaLanes(TimelineIndex index)
     {
-        _alphaEvents.Clear();
-        IndexStreams();
+        IndexStreams(index);
         if (!Chart.MajdataAlpha)
         {
             _clipSelection = null;
@@ -93,13 +92,8 @@ public sealed partial class MainWindow
             _alphaTool = null;
             return;
         }
-        _rows.Add(PerformanceLane);
-        foreach (var note in Chart.Notes.Where(PerformanceNote)) _assigned[note.Id] = _rows.Count;
-        for (int lane = EventLane; lane <= MediaLane; lane++) _rows.Add(lane);
         if (_editor.Sheet is { } sheet)
             foreach (var lane in sheet.Clips.Select(ClipLane).Distinct().Order()) _rows.Add(lane);
-        foreach (var group in Chart.Events.GroupBy(e => AlphaLane(e.Name)))
-            _alphaEvents[group.Key] = group.OrderBy(e => e.Seconds).ToArray();
     }
 
     private static int LabelWidth(string label) => label.Sum(ch => ch > 127 ? 12 : 7);
@@ -246,6 +240,7 @@ public sealed partial class MainWindow
         var editor = _editor;
         var revision = editor.Revision;
         var display = _display;
+        bool types = Types;
         _cueReady = Prepare();
 
         async Task Prepare()
@@ -281,12 +276,7 @@ public sealed partial class MainWindow
                     return;
                 }
 
-                var scene = await Task.Run(() =>
-                {
-                    var next = new Scene(target);
-                    next.Visible(time, display);
-                    return next;
-                });
+                var scene = await Task.Run(() => PrepareScene(target, display, types));
                 if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
                     _pendingText || Drafts.ContainsKey(_id) || LaneProtected(lane) || lanes?.Any(LaneProtected) == true ||
                     _closeAllowed || _gesture != null && !BrowsingTimeline)

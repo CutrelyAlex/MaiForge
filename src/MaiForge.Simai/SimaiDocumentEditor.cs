@@ -16,6 +16,9 @@ public sealed class SimaiDocumentEditor
     private readonly LinkedList<Snapshot> _undo = [];
     private readonly Stack<Snapshot> _redo = [];
     private readonly int _undoLimit;
+    // Keep only the neighbouring document strongly referenced. Deeper history
+    // still stores text, with no reference chain into parsed charts or scenes.
+    private SimaiDocument? _neighbour;
     private string _saved;
     private bool _savedAlpha;
     private Dictionary<string, string> _savedDrafts = [];
@@ -192,7 +195,29 @@ public sealed class SimaiDocumentEditor
 
     private Snapshot Capture(string action) => new(Document.Text, Document.MajdataAlpha, Selected.ToArray(), action, ActiveDifficulty, CursorSeconds);
 
-    public bool Undo()
+    private static bool Matches(SimaiDocument? doc, Snapshot entry, bool bom) =>
+        doc != null && ReferenceEquals(doc.Text, entry.Text) && doc.HasUtf8Bom == bom && doc.MajdataAlpha == entry.MajdataAlpha;
+
+    private static SimaiDocument Restore(Snapshot entry, SimaiDocument current, SimaiDocument? cached)
+    {
+        if (Matches(cached, entry, current.HasUtf8Bom)) return cached!;
+        return current.MajdataAlpha == entry.MajdataAlpha
+            ? current.Reparse(entry.Text)
+            : SimaiDocument.Parse(entry.Text, current.HasUtf8Bom, entry.MajdataAlpha);
+    }
+
+    // Capturing does not move either history stack. A worker may parse the
+    // target while the UI retains the current document, including its drafts.
+    public (string? Difficulty, Func<SimaiDocument> Load)? HistorySource(bool redo)
+    {
+        var entry = redo ? (_redo.TryPeek(out var item) ? item : null) : _undo.Last?.Value;
+        if (entry == null || entry.Video != null || entry.Sheet != null && !entry.Joint || entry.Draft != null) return null;
+        var current = Document;
+        var cached = _neighbour;
+        return (entry.Difficulty, () => Restore(entry, current, cached));
+    }
+
+    public bool Undo(SimaiDocument? prepared = null)
     {
         if (_undo.Last is not { Value: var old }) return false;
         if (old.Video != null || old.Sheet != null && !old.Joint)
@@ -204,7 +229,7 @@ public sealed class SimaiDocumentEditor
             Revision++;
             return true;
         }
-        var next = SimaiDocument.Parse(old.Text, Document.HasUtf8Bom, old.MajdataAlpha);
+        var next = Restore(old, Document, prepared ?? _neighbour);
         _redo.Push(Capture(old.Description) with { Draft = old.Draft, Sheet = old.Joint ? Sheet : null, Joint = old.Joint });
         _undo.RemoveLast();
         if (old.Draft is { } draft)
@@ -218,7 +243,7 @@ public sealed class SimaiDocumentEditor
         return true;
     }
 
-    public bool Redo()
+    public bool Redo(SimaiDocument? prepared = null)
     {
         if (!_redo.TryPeek(out var old)) return false;
         if (old.Video != null || old.Sheet != null && !old.Joint)
@@ -230,7 +255,7 @@ public sealed class SimaiDocumentEditor
             Revision++;
             return true;
         }
-        var next = SimaiDocument.Parse(old.Text, Document.HasUtf8Bom, old.MajdataAlpha);
+        var next = Restore(old, Document, prepared ?? _neighbour);
         if (old.Draft != null && !CanRedoDraft) return false;
         _undo.AddLast(Capture(old.Description) with { Draft = old.Draft, Sheet = old.Joint ? Sheet : null, Joint = old.Joint });
         _redo.Pop();
@@ -255,12 +280,14 @@ public sealed class SimaiDocumentEditor
     private void Commit(SimaiDocument document, IEnumerable<string> selection, string description)
     {
         string before = Document.Text, after = document.Text;
-        int start = 0, tail = 0, common = Math.Min(before.Length, after.Length);
-        while (start < common && before[start] == after[start]) start++;
-        while (tail < common - start && before[^(tail + 1)] == after[^(tail + 1)]) tail++;
+        _neighbour = Document;
         Document = document;
         SelectMany(selection);
         Revision++;
-        Changed?.Invoke(new SimaiEditResult(description, Selection ?? "", new SourceSpan(start, after.Length - start - tail), Revision));
+        if (Changed is not { } notify) return;
+        int start = 0, tail = 0, common = Math.Min(before.Length, after.Length);
+        while (start < common && before[start] == after[start]) start++;
+        while (tail < common - start && before[^(tail + 1)] == after[^(tail + 1)]) tail++;
+        notify(new SimaiEditResult(description, Selection ?? "", new SourceSpan(start, after.Length - start - tail), Revision));
     }
 }

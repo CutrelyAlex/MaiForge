@@ -95,6 +95,7 @@ public sealed partial class MainWindow
         var doc = Doc;
         var chart = SourceChart;
         var display = _display;
+        bool types = Types;
         PrepareEdit(() =>
         {
             string body = snapshot.Text;
@@ -114,7 +115,7 @@ public sealed partial class MainWindow
             }
             var preview = next?.Difficulties.Single(c => c.Id == chart.Id) ??
                 (analysis is { Errors.Count: > 0 } ? analysis.Preview : chart);
-            var scene = PrepareScene(preview, display);
+            var scene = PrepareScene(preview, display, types);
             return () =>
             {
                 using var update = new InspectorUpdate(this);
@@ -136,10 +137,11 @@ public sealed partial class MainWindow
         }, text: true);
     }
 
-    private static Scene PrepareScene(SimaiDifficulty chart, Display display)
+    private static Scene PrepareScene(SimaiDifficulty chart, Display display, bool types)
     {
         var result = new Scene(chart);
         result.Visible(0, display);
+        IndexFor(chart).Layout(types);
         return result;
     }
 
@@ -149,12 +151,13 @@ public sealed partial class MainWindow
         var doc = Doc;
         var previous = _scene;
         var display = _display;
+        bool types = Types;
         string id = _id;
         PrepareEdit(() =>
         {
             var next = doc.Reparse(ChartEdit.Field(doc.Text, key, value));
             var chart = next.Difficulties.Single(c => c.Id == id);
-            var scene = ReferenceEquals(previous.Chart, chart) ? previous : PrepareScene(chart, display);
+            var scene = ReferenceEquals(previous.Chart, chart) ? previous : PrepareScene(chart, display, types);
             return () =>
             {
                 if (!_editor.Apply(next, _selected.ToArray(), Tr("修改工程信息"))) return;

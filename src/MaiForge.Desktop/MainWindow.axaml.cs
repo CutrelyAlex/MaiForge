@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     private MaiForgeProjectSession? _session;
     private string _id = "5", _source = "新工程";
     private Scene _scene = null!;
+    private Scene? _previousScene;
     private readonly Transport _transport = new();
     private AudioTrack? _track;
     private string? _background;
@@ -260,7 +261,16 @@ public sealed partial class MainWindow : Window
         }
         AnalyzeDraft(draft, !keepCode, opened?.Analysis ?? analysis);
         _filterPreview = null;
-        _scene = opened?.Scene ?? prepared ?? new Scene(Chart);
+        var ready = opened?.Scene ?? prepared;
+        bool sameProject = _streamEditor == _editor;
+        if (!sameProject) _previousScene = null;
+        if (!ReferenceEquals(_scene.Chart, Chart))
+        {
+            var nextScene = ReferenceEquals(ready?.Chart, Chart) ? ready :
+                ReferenceEquals(_previousScene?.Chart, Chart) ? _previousScene : new Scene(Chart);
+            if (sameProject) _previousScene = _scene;
+            _scene = nextScene;
+        }
         PrepareAlphaImages();
         PrepareAlphaMedia();
         AnalyzeOn(CheckTiming.Edit);

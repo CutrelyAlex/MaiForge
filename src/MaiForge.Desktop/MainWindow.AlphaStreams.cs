@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         return match;
     }
 
-    private void IndexStreams()
+    private void IndexStreams(TimelineIndex index)
     {
         if (!Chart.MajdataAlpha || _streamDifficulty != _id || _streamEditor != _editor)
         {
@@ -68,8 +68,8 @@ public sealed partial class MainWindow
             }
         }
         _streamSource = Chart.MajdataAlpha && _draftAnalysis == null ? (Chart, Doc.Text) : null;
-        _streamStarts = [Chart.Tempo.SecondsAt(default), .. Chart.Layers.Select(l => l.Tempo.SecondsAt(default))];
-        _streamsByStart = Enumerable.Range(1, _streamStarts.Length - 1).OrderBy(i => _streamStarts[i]).ToArray();
+        _streamStarts = index.Starts;
+        _streamsByStart = index.Streams;
     }
 
     private bool CanWrite(int stream, Beat beat) => stream == 0 || stream > 0 && stream < _streamStarts.Length &&

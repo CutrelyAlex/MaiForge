@@ -356,12 +356,8 @@ public sealed partial class MainWindow
         var source = doc.Difficulties.FirstOrDefault(c => c.Id == preferred) ?? doc.Difficulties[0];
         var body = editor.TextDrafts.GetValueOrDefault(source.Id) ?? doc.Text[source.BodySpan.Start..source.BodySpan.End];
         var display = _display;
-        var scene = Task.Run(() =>
-        {
-            var result = new Scene(analysis is { Errors.Count: > 0 } ? analysis.Preview : source);
-            result.Visible(0, display);
-            return result;
-        });
+        bool types = Types;
+        var scene = Task.Run(() => PrepareScene(analysis is { Errors.Count: > 0 } ? analysis.Preview : source, display, types));
 
         if (!loadMedia) warning = Tr("仅打开了谱面。素材绑定已保留，可从文件菜单重新载入音视频。");
         else if (audio != null)

@@ -81,4 +81,26 @@ public sealed class IncrementalParsingTests
         Compare(doc.Reparse("&title=ab\n\n"+body));
         Compare(doc.Reparse("&title=ab\n"+body.Replace("inote_1=","inote_1= ")));
     }
+
+    [Fact]
+    public void HistoryReusesAdjacentDocumentsAndRejectsStalePreparation()
+    {
+        var first = SimaiDocument.Parse(Source, true, true);
+        var editor = new SimaiDocumentEditor(first) { ActiveDifficulty = "5" };
+        var second = first.Reparse(Source.Replace("title=A", "title=ABC"));
+        editor.Apply(second, [], "Title");
+        var stale = editor.HistorySource(false)!.Value;
+        Assert.Same(first, stale.Load());
+        var third = second.Reparse(second.Text.Replace("lv_5=14", "lv_5=13"));
+        editor.Apply(third, [], "Level");
+        Assert.True(editor.Undo(stale.Load()));
+        Assert.Equal(second.Text, editor.Document.Text);
+        Assert.True(editor.Redo());
+        Assert.Same(third, editor.Document);
+        Assert.True(editor.Undo());
+        Assert.True(editor.Undo());
+        Assert.Equal(Source, editor.Document.Text);
+        Assert.True(editor.Document.HasUtf8Bom && editor.Document.MajdataAlpha);
+        Compare(editor.Document);
+    }
 }
