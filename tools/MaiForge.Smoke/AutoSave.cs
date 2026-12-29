@@ -70,7 +70,7 @@ internal partial class Program
             Check(!Setting<TextBox>("auto-save-minutes").IsEffectivelyEnabled, "disabled fields");
             Apply();
             await preferences;
-            var code = Find<TextBox>("Code");
+            var code = Find<AvaloniaEdit.TextEditor>("Code");
             code.Text = "(150){4}2,E\n";
             window.GetType().GetMethod("FlushText", flags)!.Invoke(window, null);
             await Call("AutoSaveProject");

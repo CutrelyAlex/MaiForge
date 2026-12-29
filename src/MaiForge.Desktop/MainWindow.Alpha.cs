@@ -85,7 +85,7 @@ public sealed partial class MainWindow
 
     private void HighlightAlpha(SourceSpan span, bool focus = false)
     {
-        int size = Code.Text?.Length ?? 0;
+        int size = Code.Document.TextLength;
         int at = Math.Clamp(span.Start - SourceChart.BodySpan.Start, 0, size);
         if (!focus && MarkLargeSpan(at, Math.Min(size - at, span.Length))) return;
         _presenter?.Mark();
@@ -93,15 +93,14 @@ public sealed partial class MainWindow
         _sync = true;
         try
         {
-            Code.CaretIndex = Code.SelectionStart = at;
-            Code.SelectionEnd = Math.Min(size, at + span.Length);
+            SelectSource(at, span.Length);
         }
         finally { _sync = syncing; }
         var doc = Doc;
         Dispatcher.UIThread.Post(() =>
         {
             if (doc != Doc || Code.SelectionStart != at) return;
-            if (focus) Code.Focus();
+            if (focus) Code.TextArea.Focus();
             _presenter?.Reveal(at);
         }, DispatcherPriority.Loaded);
     }

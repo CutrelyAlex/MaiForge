@@ -348,16 +348,11 @@ public sealed partial class MainWindow
             | (video != null ? MediaFeature.Video : MediaFeature.None);
         bool loadMedia = await RequireMedia(required, chartOnly: true);
         Layout.IsEnabled = false;
-        // Shape the visible text and build the preview index while audio is
-        // decoding. The workers only see the incoming chart and layout snapshot.
+        // Prepare preview indices while decoding the media.
         var doc = editor.Document;
         string? preferred = broken ?? session?.ProjectFile.SelectedDifficulty;
         var source = doc.Difficulties.FirstOrDefault(c => c.Id == preferred) ?? doc.Difficulties[0];
         var body = editor.TextDrafts.GetValueOrDefault(source.Id) ?? doc.Text[source.BodySpan.Start..source.BodySpan.End];
-        var presenter = _presenter;
-        var style = body.Length > SimaiPresenter.LargeText && body != Code.Text
-            ? presenter?.CaptureStyle(forOpen: true) : null;
-        var typeset = style == null ? null : Task.Run(() => style.Shape(body));
         var display = _display;
         var scene = Task.Run(() =>
         {
@@ -378,18 +373,8 @@ public sealed partial class MainWindow
             catch (Exception ex) { warning = ex.Message; }
         }
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
-        var layout = typeset == null ? null : await typeset;
-        try
-        {
-            var opened = new OpenedChart(file, await scene, body, analysis);
-            if (layout != null && presenter != null && presenter == _presenter && style == presenter.CaptureStyle(forOpen: true))
-            {
-                presenter.OfferLayout(style!, body, layout);
-                layout = null;
-            }
-            LoadSong(editor, session, Path.GetFileName(file), decoded, background, opened);
-        }
-        finally { layout?.Dispose(); }
+        var opened = new OpenedChart(file, await scene, body, analysis);
+        LoadSong(editor, session, Path.GetFileName(file), decoded, background, opened);
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);

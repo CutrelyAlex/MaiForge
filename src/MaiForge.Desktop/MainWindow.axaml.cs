@@ -249,9 +249,13 @@ public sealed partial class MainWindow : Window
         _sync = true;
         if (!Doc.Difficulties.Any(d => d.Id == _id)) _id = Doc.Difficulties[0].Id;
         var draft = Drafts.GetValueOrDefault(_id);
-        _presenter?.Mark();
-        if (prepared == null && _deferredCode != null) FlushDeferredCode(false);
-        if (!keepCode && prepared == null) Code.Text = opened?.Body ?? draft ?? Body;
+        _presenter.Mark();
+        if (!keepCode)
+        {
+            bool newBody = opened != null || _scene.Chart.Id != _id || _streamEditor != _editor;
+            _presenter.Sync(opened?.Body ?? draft ?? Body);
+            if (newBody) { Code.Select(0, 0); Code.ScrollToHome(); }
+        }
         AnalyzeDraft(draft, !keepCode, opened?.Analysis);
         _filterPreview = null;
         _scene = opened?.Scene ?? prepared ?? new Scene(Chart);

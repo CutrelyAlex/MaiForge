@@ -20,6 +20,8 @@
     <Content Include="../../examples/simai/无理谱/maidata.txt" Link="Example/无理谱/maidata.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../MaiForge.Simai/MaiForge.Simai.csproj" />
     <PackageReference Include="Avalonia" />
+    <None Update="AvaloniaEdit.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="NAudio.WinMM" />

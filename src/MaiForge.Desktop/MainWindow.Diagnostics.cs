@@ -52,13 +52,13 @@ public sealed partial class MainWindow
             }
             if (_draftAnalysis == null || _draftAnalysis.Errors.Count == 0)
             {
-                int at = Math.Clamp(Code.CaretIndex, 0, body.Length);
+                int at = Math.Clamp(Code.CaretOffset, 0, body.Length);
                 _draftAnalysis = new(SourceChart, [new(new(at, 0), SimaiDocument.LocateInBody(body, at), _draftFailure)]);
             }
             else if (!first)
             {
                 var issues = _draftAnalysis.Errors;
-                _issueIndex = Enumerable.Range(0, issues.Count).MinBy(i => Math.Abs(issues[i].Span.Start - Code.CaretIndex));
+                _issueIndex = Enumerable.Range(0, issues.Count).MinBy(i => Math.Abs(issues[i].Span.Start - Code.CaretOffset));
             }
         }
         ShowError();
@@ -66,7 +66,6 @@ public sealed partial class MainWindow
 
     private void ShowError()
     {
-        _presenter ??= Code.GetVisualDescendants().OfType<SimaiPresenter>().FirstOrDefault();
         ErrorPanel.IsVisible = _draftAnalysis != null;
         _presenter?.SetErrors(_draftAnalysis?.Errors ?? [], _issueIndex);
         if (_draftAnalysis == null) { ToolTip.SetTip(Syntax, null); return; }
@@ -90,9 +89,8 @@ public sealed partial class MainWindow
         _issueIndex = (_issueIndex + delta + draft.Errors.Count) % draft.Errors.Count;
         ShowError();
         var span = draft.Errors[_issueIndex].Span;
-        if (!_busy) Code.Focus();
-        Code.CaretIndex = Code.SelectionStart = span.Start;
-        Code.SelectionEnd = span.End;
+        if (!_busy) Code.TextArea.Focus();
+        SelectSource(span.Start, span.Length);
         UpdateCaret();
         Dispatcher.UIThread.Post(() =>
         {

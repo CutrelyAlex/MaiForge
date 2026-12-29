@@ -219,7 +219,8 @@ public sealed partial class MainWindow
         (_held.Contains(Key.LeftAlt) || _held.Contains(Key.RightAlt) ? KeyModifiers.Alt : 0);
 
     private static bool InTextBox(object? focus) =>
-        focus is TextBox || focus is Visual visual && visual.FindAncestorOfType<TextBox>() != null;
+        focus is TextBox or AvaloniaEdit.TextEditor || focus is Visual visual &&
+        (visual.FindAncestorOfType<TextBox>() != null || visual.FindAncestorOfType<AvaloniaEdit.TextEditor>() != null);
 
     private void RefreshModifierLights()
     {
@@ -344,7 +345,7 @@ public sealed partial class MainWindow
             return;
         }
         if (e.Key == Key.Escape && focused is TextBox tb && tb.Classes.Contains("noteInput")) return;
-        if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsFocused && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;
+        if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsKeyboardFocusWithin && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;
         if (Record.IsChecked == true && _transport.Running)
         {
             if (e.Key == Key.Escape)

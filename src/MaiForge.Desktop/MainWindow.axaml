@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:edit="using:AvaloniaEdit"
         xmlns:local="using:MaiForge.Desktop"
         x:Class="MaiForge.Desktop.MainWindow"
         Icon="/Brand/MaiForge.ico"
@@ -157,28 +158,12 @@
               </Button>
             </StackPanel>
           </Border>
-          <TextBox x:Name="Code" Grid.Row="2" Foreground="{DynamicResource Studio.Text}" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
-                   FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" LineHeight="20" IsInactiveSelectionHighlightEnabled="True"
-                   VerticalAlignment="Stretch" VerticalContentAlignment="Top" TextWrapping="Wrap"
-                   Padding="12,8" BorderThickness="0,1" CornerRadius="0" Background="{DynamicResource Studio.Panel}"
-                   ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{DynamicResource 'ui.Simai 谱面正文'}">
-            <TextBox.Template>
-              <ControlTemplate>
-                <Border BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,1" Background="{DynamicResource Studio.Panel}">
-                  <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <Grid>
-                    <local:SimaiPresenter Name="PART_TextPresenter" Margin="36,8,11,8" Text="{TemplateBinding Text}"
-                      TextWrapping="{TemplateBinding TextWrapping}" LineHeight="{TemplateBinding LineHeight}"
-                      SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}"
-                      SelectionBrush="{TemplateBinding SelectionBrush}" CaretBrush="{TemplateBinding CaretBrush}"
-                      CaretIndex="{TemplateBinding CaretIndex}"/>
-                    <local:LineNumbers IsHitTestVisible="False" Margin="0,8,0,8"/>
-                    </Grid>
-                  </ScrollViewer>
-                </Border>
-              </ControlTemplate>
-            </TextBox.Template>
-          </TextBox>
+          <edit:TextEditor x:Name="Code" Grid.Row="2"
+                           FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" WordWrap="True"
+                           Padding="6,8,11,8" BorderThickness="0,1" BorderBrush="{DynamicResource Studio.Line}"
+                           Foreground="{DynamicResource Studio.Text}" Background="{DynamicResource Studio.Panel}"
+                           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                           AutomationProperties.Name="{DynamicResource 'ui.Simai 谱面正文'}"/>
           <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="10,0" ColumnSpacing="6">
             <TextBlock x:Name="Syntax" Classes="mint" FontSize="12"/>
             <TextBlock x:Name="Caret" Grid.Column="1" Classes="dim" FontSize="12"/>

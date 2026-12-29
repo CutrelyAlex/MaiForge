@@ -25,16 +25,16 @@ internal partial class Program
             gesture(grip, new(5, 5), grip.PointToClient(w.PointToScreen(target)), 1);
         }
         void Double(string name) => gesture(Find<Border>(name), new(4, 5), new(4, 5), 2);
-        var code = Find<TextBox>("Code");
+        var code = Find<AvaloniaEdit.TextEditor>("Code");
         var inspector = Find<Border>("InspectorPane");
         var board = Find<Border>("PlayfieldPane");
         var timeline = Find<Control>("Timeline");
         var rail = Find<StackPanel>("Rail");
         Require(inspector.Bounds.X < board.Bounds.X && board.Bounds.X < Find<Border>("CodePane").Bounds.X, "default pane order");
-        Require(rail.Orientation == Avalonia.Layout.Orientation.Horizontal && rail.Children.Count == 9, "tool row");
+        Require(rail.Orientation == Avalonia.Layout.Orientation.Horizontal && rail.Children.Count(c => c.IsVisible) == 9, "tool row");
         void CheckTools()
         {
-            foreach (var tool in rail.Children.Append(Find<Control>("BreakLock")).Append(Find<Control>("ExLock")))
+            foreach (var tool in rail.Children.Where(c => c.IsVisible).Append(Find<Control>("BreakLock")).Append(Find<Control>("ExLock")))
             {
                 var center = tool.TranslatePoint(new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2), w)!.Value;
                 Require(w.InputHitTest(center) is Visual hit && (hit == tool || hit.GetVisualAncestors().Contains(tool)), "tool hit target " + tool.Name);
@@ -121,10 +121,10 @@ internal partial class Program
         CheckTools();
         snapshot("workspace-rearranged", scale);
         var text = code.Text;
-        code.CaretIndex = 3;
+        code.CaretOffset = 3;
         Drag("CodeGrip", new(-40, 230));
         await Task.Delay(120);
-        Require(TopLevel.GetTopLevel(code) is Window && TopLevel.GetTopLevel(code) != w && code.CaretIndex == 3 && code.Text == text, "pop out Simai");
+        Require(TopLevel.GetTopLevel(code) is Window && TopLevel.GetTopLevel(code) != w && code.CaretOffset == 3 && code.Text == text, "pop out Simai");
         var floating = (Window)TopLevel.GetTopLevel(code)!;
         code.Text = text + " ";
         Require(code.Text == text + " " && (bool)typeof(MainWindow).GetField("_pendingText", flags)!.GetValue(w)!, "detached editor accepts changes");

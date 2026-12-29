@@ -224,16 +224,7 @@ public sealed partial class MainWindow
         Redraw();
     }
     private (SimaiDifficulty Source, int Lane, double Time, string Label)? _preparingCue;
-    private Action? _deferredCode;
     private AlphaTimeline? _filterPreview;
-
-    private void FlushDeferredCode(bool apply = true)
-    {
-        if (_deferredCode is not { } sync) return;
-        _deferredCode = null;
-        Code.IsReadOnly = false;
-        if (apply) sync();
-    }
 
     private void EditCue(Func<SimaiDocument, SimaiDifficulty, (SimaiDocument Document, int Index)> edit,
         string description, int lane, double time, AlphaMediaSheet? sheet = null, int[]? lanes = null, string? label = null,
@@ -254,8 +245,6 @@ public sealed partial class MainWindow
         var editor = _editor;
         var revision = editor.Revision;
         var display = _display;
-        var presenter = _presenter;
-        var style = presenter?.CaptureStyle();
         _ = Prepare();
 
         async Task Prepare()
@@ -291,51 +280,21 @@ public sealed partial class MainWindow
                     return;
                 }
 
-                // Shape and index independently. Neither worker reads UI controls.
-                Task<TextLayout?>? typeset = style != null && text.Length > SimaiPresenter.LargeText
-                    ? Task.Run(() => style.Shape(text)) : null;
-                Action? callback = null;
-                try
+                var scene = await Task.Run(() =>
                 {
-                    var scene = await Task.Run(() =>
-                    {
-                        var next = new Scene(target);
-                        next.Visible(time, display);
-                        return next;
-                    });
-                    if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
-                        _pendingText || Drafts.ContainsKey(_id) || LaneProtected(lane) || lanes?.Any(LaneProtected) == true ||
-                        _closeAllowed || _busy || _gesture != null && !BrowsingTimeline)
-                    {
-                        if (editor == _editor) Error(LocalizedAlpha("工程已变化，请重新放置。", "Project changed. Place again.", "譜面が変更されました。再配置してください。"));
-                        return;
-                    }
-                    // Navigation while parsing must not cancel the edit or pull the
-                    // playhead back from a later point in a transition.
-                    ApplyEvent(result, description, scene, text, sheet,
-                        seek: _seconds == cursor && !BrowsingTimeline && !_transport.Running && !OutputView);
-                    callback = _deferredCode;
-                }
-                finally
+                    var next = new Scene(target);
+                    next.Visible(time, display);
+                    return next;
+                });
+                if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
+                    _pendingText || Drafts.ContainsKey(_id) || LaneProtected(lane) || lanes?.Any(LaneProtected) == true ||
+                    _closeAllowed || _busy || _gesture != null && !BrowsingTimeline)
                 {
-                    TextLayout? layout = null;
-                    try
-                    {
-                        if (typeset != null) layout = await typeset;
-                        else if (callback != null) await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-                        if (layout != null && callback != null && callback == _deferredCode && presenter == _presenter &&
-                            ReferenceEquals(result.Document, Doc) && style == presenter!.CaptureStyle())
-                        {
-                            presenter.OfferLayout(style!, text, layout);
-                            layout = null;
-                        }
-                    }
-                    finally
-                    {
-                        layout?.Dispose();
-                        if (callback != null && callback == _deferredCode) FlushDeferredCode();
-                    }
+                    if (editor == _editor) Error(LocalizedAlpha("工程已变化，请重新放置。", "Project changed. Place again.", "譜面が変更されました。再配置してください。"));
+                    return;
                 }
+                ApplyEvent(result, description, scene, text, sheet,
+                    seek: _seconds == cursor && !BrowsingTimeline && !_transport.Running && !OutputView);
             }
             catch (Exception ex) { if (editor == _editor) Error(ex.Message); }
             finally
@@ -352,27 +311,18 @@ public sealed partial class MainWindow
         using var update = new InspectorUpdate(this);
         if (!_editor.ApplyCues(result.Document, sheet, description)) return;
         _draftRedo = null;
-        Reload(followCursor:false, prepared:prepared);
+        if (text != null)
+        {
+            _sync = true;
+            try { _presenter.Sync(text); }
+            finally { _sync = false; }
+        }
+        Reload(keepCode:text != null, followCursor:false, prepared:prepared);
         var item = Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index);
         if (item != null)
         {
             if (item.Name == "@OVERLAY") SetWriteStream(OverlayIndex(item));
-            else if (!item.Name.StartsWith('@')) FocusEvent(item, prepared == null, seek);
-        }
-        if (prepared != null)
-        {
-            // Let the new scene and cue paint before Avalonia reflows the text editor.
-            Code.IsReadOnly = true;
-            _deferredCode = () =>
-            {
-                if (!ReferenceEquals(Doc, result.Document) || SourceChart != prepared.Chart) return;
-                _sync = true;
-                try { Code.Text = text; }
-                finally { _sync = false; }
-                if (item != null && _alphaSelection == item && _showCode) HighlightAlpha(item.Span);
-                else Highlight();
-                UpdateCaret();
-            };
+            else if (!item.Name.StartsWith('@')) FocusEvent(item, true, seek);
         }
         Info(description);
     }

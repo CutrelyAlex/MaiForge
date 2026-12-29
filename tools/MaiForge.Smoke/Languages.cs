@@ -31,7 +31,7 @@ internal partial class Program
         void ActionField(string field) => ((Action)window.GetType().GetField(field, flags)!.GetValue(window)!)();
         T Find<T>(string id) where T : Control => window.FindControl<T>(id)!;
         var modal = Find<Grid>("ModalLayer");
-        var code = Find<TextBox>("Code");
+        var code = Find<AvaloniaEdit.TextEditor>("Code");
         var layout = Find<Menu>("Commands").Items.OfType<MenuItem>().Single(m => m.Header as string == "视图")
             .Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");
         var panes = new[] { "CodePane", "InspectorPane", "Timeline" };

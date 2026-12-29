@@ -22,7 +22,7 @@ internal partial class Program
         var editor = new SimaiDocumentEditor(doc);
         var chart = doc.Difficulties.MaxBy(d => d.BodySpan.Length)!;
         var body = doc.Text[chart.BodySpan.Start..chart.BodySpan.End];
-        var code = window.FindControl<TextBox>("Code")!;
+        var code = window.FindControl<AvaloniaEdit.TextEditor>("Code")!;
         code.Width = 360;
         code.Height = 505;
         Call("ResetSong",editor,null,"Editor performance",null,null);
@@ -94,19 +94,18 @@ internal partial class Program
             }
             return;
         }
-        var text = code.GetVisualDescendants().OfType<SimaiPresenter>().Single();
-        var line = code.GetVisualDescendants().OfType<LineNumbers>().Single();
-        var rows = text.Rows;
-        var scroll = text.FindAncestorOfType<ScrollViewer>()!;
-        Console.WriteLine($"source={body.Length}, rows={rows.Length}, logical={rows[^1].Number}, width={text.Bounds.Width}, viewport={scroll.Viewport}, cues={chart.Events.Count}");
+        var text = (SimaiPresenter)Field("_presenter")!;
+        var line = code.TextArea.LeftMargins.OfType<AvaloniaEdit.Editing.LineNumberMargin>().Single();
+        var view = code.TextArea.TextView;
+        Console.WriteLine($"source={body.Length}, visible={view.VisualLines.Count}, logical={code.LineCount}, width={view.Bounds.Width}, viewport={view.Bounds.Height}, cues={chart.Events.Count}");
         using var bitmap = new RenderTargetBitmap(new PixelSize(360,505),new Vector(96,96));
         double[] times = new double[24];
         long bytes = 0;
         var timer = new Stopwatch();
         for (int i = -3; i < times.Length; ++i)
         {
-            var row = rows[(4 + (i + 3) % 15) % rows.Length];
-            text.Track(row.Line.FirstTextSourceIndex, 3);
+            text.Track(code.Document.GetLineByNumber(Math.Min(4 + (i + 3) % 15, code.LineCount)).Offset, 3);
+            view.EnsureVisualLines();
             long allocated = GC.GetAllocatedBytesForCurrentThread();
             timer.Restart();
             using (var dc = bitmap.CreateDrawingContext()) line.Render(dc);
@@ -153,7 +152,7 @@ internal partial class Program
                 scrubbed = (double)Field("_seconds")!;
             }
             if (editor.Revision != 0 && applied < 0) applied = now;
-            if (ready < 0 && Field("_preparingCue") == null && Field("_deferredCode") == null) ready = now;
+            if (ready < 0 && Field("_preparingCue") == null) ready = now;
             if (ready >= 0 && now - ready >= 400) break;
         }
         canvas.Draw = render;
@@ -164,7 +163,7 @@ internal partial class Program
         var edited = editor.Document.Difficulties.Single(d => d.Id == chart.Id);
         if (applied < 0 || ready < 0 || code.IsReadOnly || edited.Events.Count != chart.Events.Count + 1 ||
             !editor.Document.Text.Contains("<BRIGHTNESS*(True,2)>") ||
-            code.Text != editor.Document.Text[edited.BodySpan.Start..edited.BodySpan.End] || text.Rows.Length == 0)
+            code.Text != editor.Document.Text[edited.BodySpan.Start..edited.BodySpan.End] || code.LineCount == 0)
             throw new Exception("Effect insert failed: " + window.FindControl<TextBlock>("Status")!.Text);
         Console.WriteLine($"insert handler={returned:F2}ms pending={pending} marker draw={marker:F1}ms filter draw={preview:F1}ms apply observed={applied:F1}ms text ready={ready:F1}ms max UI sampling interval={worst:F1}ms ticks={ticks}");
     }

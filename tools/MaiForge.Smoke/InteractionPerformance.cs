@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MaiForge.Desktop;
+using MaiForge.Core;
 using MaiForge.Simai;
 
 internal partial class Program
@@ -104,14 +105,13 @@ internal partial class Program
                 var editor = Field<SimaiDocumentEditor>("_editor");
                 var doc = editor.Document;
                 var chart = doc.Difficulties.Single(c => c.Id == editor.ActiveDifficulty);
-                var code = Find<TextBox>("Code");
+                var code = Find<AvaloniaEdit.TextEditor>("Code");
                 var text = code.Text ?? "";
                 if (!doc.Text.AsSpan(chart.BodySpan.Start, chart.BodySpan.Length).SequenceEqual(text) ||
                     Field<Scene>("_scene").Chart != chart)
                     throw new Exception("Loaded chart, preview and source do not match");
-                var rows = code.GetVisualDescendants().OfType<SimaiPresenter>().Single().Rows;
                 int end = Math.Max(0, text.Length - 1);
-                if (rows.Length == 0 || rows[SimaiPresenter.FindRow(rows, end)].Number != SimaiDocument.LocateInBody(text, end).Line)
+                if (code.Document.GetLocation(end).Line != SimaiDocument.LocateInBody(text, end).Line)
                     throw new Exception("Wrapped line index at the end of the chart is wrong");
                 Console.WriteLine($"loaded {text.Length} chars, {chart.Events.Count} events, {chart.Layers.Count} streams");
                 return chart.MajdataAlpha && chart.Layers.Count > 0;
@@ -124,6 +124,39 @@ internal partial class Program
             await Sample("open(zip)", () => Open(zip));
             await Task.Delay(300);
             CheckOpen();
+            var code = Find<AvaloniaEdit.TextEditor>("Code");
+            var board = Find<StudioCanvas>("Field");
+            var editor = Field<SimaiDocumentEditor>("_editor");
+            SimaiDifficulty Chart() => Field<Scene>("_scene").Chart;
+            SimaiNote Tap() => Chart().Notes.First(n => n.Token.Length == 1 && n.Token[0] is >= '1' and <= '8');
+            Task Run(Action action) { action(); return Task.CompletedTask; }
+            if (Chart().Notes.Any(n => n.Token.Length == 1 && n.Token[0] is >= '1' and <= '8'))
+            {
+                var tap = Tap();
+                await Sample("locate", () => Run(() => Call("RevealAlpha", tap.Span)));
+                if (code.SelectedText != tap.Token || !code.IsKeyboardFocusWithin) throw new Exception("Locate missed the source");
+                await Sample("caret", () => Run(() => { code.TextArea.ClearSelection(); code.CaretOffset++; }));
+                board.Focus();
+                await Sample("resize", () => Run(() => code.Width = code.Bounds.Width - 8));
+                var view = code.TextArea.TextView;
+                Console.WriteLine($"visible={view.VisualLines.Count}/{code.LineCount}, width={view.Bounds.Width:F1}");
+                if (view.VisualLines.Count == 0 || code.LineCount > 500 && view.VisualLines.Count >= code.LineCount)
+                    throw new Exception("Editor did not virtualize the chart");
+                await Sample("tap", () => Run(() => Call("SelectNotes",new[] { tap },true)));
+                await Sample("same tap", () => Run(() => Call("SelectNotes",new[] { tap },true)));
+                Call("SelectTab",2);
+                var inputs = Field<object>("_projectInputs");
+                var title = ((TextBox[])inputs.GetType().GetProperty("Fields")!.GetValue(inputs)!)[0];
+                title.Focus();
+                title.Text = "MaiForge perf";
+                await Sample("title blur", () => Run(() => board.Focus()));
+                if (editor.Document.Metadata.Title != title.Text) throw new Exception("Metadata edit failed");
+                var before = editor.Document.Text;
+                tap = Tap();
+                await Sample("edit tap", () => Run(() => Call("Change",new[]{tap},new[]{tap.At(tap.Token=="1"?"2":"1")},"test")));
+                await Sample("undo", () => Run(() => Call("History",false)));
+                if (before != editor.Document.Text) throw new Exception("Undo did not restore source");
+            }
             Call("ResetSong",new SimaiDocumentEditor(basic),null,"Simai",null,null);
         }
         finally

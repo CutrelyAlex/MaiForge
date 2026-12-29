@@ -324,7 +324,7 @@ internal partial class Program
                 object? Call(string m, params object?[] args) => w.GetType().GetMethod(m, flags)!.Invoke(w, args);
                 T Get<T>(string name) => (T)w.GetType().GetField(name, flags)!.GetValue(w)!;
                 T Find<T>(string name) where T : Control => w.FindControl<T>(name)!;
-                var field = Find<Control>("Field"); var timeline = Find<Control>("Timeline"); var code = Find<TextBox>("Code");
+                var field = Find<Control>("Field"); var timeline = Find<Control>("Timeline"); var code = Find<AvaloniaEdit.TextEditor>("Code");
                 var status = Find<TextBlock>("Status");
                 if (w.Title?.EndsWith(" · MaiForge", StringComparison.Ordinal) != true ||
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
@@ -1281,7 +1281,7 @@ internal partial class Program
                 Snapshot("temporary-modifiers", scale);
                 KeyUp(Key.RightCtrl);
                 CheckLights(false, true);
-                code.Focus();
+                code.TextArea.Focus();
                 CheckLights(false, false);
                 field.Focus();
                 CheckLights(false, true);
@@ -1428,17 +1428,17 @@ internal partial class Program
                 var analysis = Get<DraftAnalysis>("_draftAnalysis");
                 var firstError = analysis.Errors.First();
                 Assert(analysis.Errors.Count >= 2 && analysis.Preview.Notes.Count > 0 &&
-                    code.CaretIndex == firstError.Span.Start && Find<Border>("ErrorPanel").IsVisible, "first error focus");
+                    code.CaretOffset == firstError.Span.Start && Find<Border>("ErrorPanel").IsVisible, "first error focus");
                 Console.WriteLine($"Repair preview {analysis.Preview.Notes.Count} notes, {analysis.Errors.Count} errors, first {firstError.Location}");
                 Assert(Find<TextBlock>("Caret").Text == $"行 {firstError.Location.Line}   列 {firstError.Location.Column}", "body coordinates");
                 Snapshot("errors", scale);
                 double expandedCodeHeight = code.Bounds.Height;
                 var foldError = Find<Button>("FoldError");
-                int caretBeforeFold = code.CaretIndex;
+                int caretBeforeFold = code.CaretOffset;
                 Click(foldError);
                 await Task.Delay(100);
                 Assert(!Find<Button>("ErrorJump").IsVisible && Find<Button>("NextError").IsEffectivelyVisible &&
-                    code.Bounds.Height > expandedCodeHeight + 15 && code.CaretIndex == caretBeforeFold && code.IsFocused,
+                    code.Bounds.Height > expandedCodeHeight + 15 && code.CaretOffset == caretBeforeFold && code.IsKeyboardFocusWithin,
                     "fold error details keeps caret and editor focus");
                 Snapshot("errors-folded", scale);
                 await Flip(0);
@@ -1446,7 +1446,7 @@ internal partial class Program
                 Send(Key.F8);
                 Assert(codePane.IsVisible && SwitchOn(switches[0]), "F8 reopens code and restores toggle");
                 await Task.Delay(110);
-                Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[1].Span.Start, "jump to next issue");
+                Assert(Math.Min(code.SelectionStart, (code.SelectionStart + code.SelectionLength)) == analysis.Errors[1].Span.Start, "jump to next issue");
                 Assert(!Find<Button>("ErrorJump").IsVisible && Find<TextBlock>("ErrorCount").Text!.Contains("2/"),
                     "F8 navigation keeps fold and updates count");
                 Click(foldError);
@@ -1454,10 +1454,10 @@ internal partial class Program
                 Assert(Find<Button>("ErrorJump").IsEffectivelyVisible, "can reopen error details");
                 Snapshot("errors-next", scale);
                 Send(Key.F8, KeyModifiers.Shift);
-                Assert(code.CaretIndex == firstError.Span.Start, "back to first issue");
+                Assert(code.CaretOffset == firstError.Span.Start, "back to first issue");
                 Find<Button>("PrevError").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(120);
-                Assert(Math.Min(code.SelectionStart, code.SelectionEnd) == analysis.Errors[^1].Span.Start, "previous error wraps");
+                Assert(Math.Min(code.SelectionStart, (code.SelectionStart + code.SelectionLength)) == analysis.Errors[^1].Span.Start, "previous error wraps");
                 Snapshot("errors-last", scale);
                 Assert(repairEditor.Document == repaired && repairEditor.Revision == 0, "repair preview must not change source");
                 field.Focus();
@@ -1881,7 +1881,7 @@ internal partial class Program
                 Assert(editor.Document.FindNote(editor.Selection!).Token == "2bx-6[4:1]", "slide");
                 Send(Key.Z, KeyModifiers.Control);
                 Send(Key.V);
-                code.Focus();
+                code.TextArea.Focus();
                 Send(Key.D);
                 Assert(!Get<HashSet<Key>>("_held").Contains(Key.D), "typing D must not arm drawing");
                 field.Focus();
@@ -2113,9 +2113,9 @@ internal partial class Program
                 Send(Key.Z, KeyModifiers.Control);
                 Assert(doc.Document.Text == beforeShift, "undo audio again");
                 Assert(Find<StackPanel>("Levels").Children.Count == 2, "levels");
-                code.Focus();
+                code.TextArea.Focus();
                 code.SelectAll();
-                code.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "(150){16}1h[" });
+                code.TextArea.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "(150){16}1h[" });
                 await Task.Delay(490);
                 Assert(doc.Document.Difficulties[0].Notes.Count == 0 && Find<TextBlock>("Syntax").Text!.Contains("草稿"), "protect invalid draft");
                 var levels = Find<StackPanel>("Levels");
@@ -2124,9 +2124,9 @@ internal partial class Program
                 Click((Button)levels.Children[0]); await Task.Delay(140);
                 Assert(code.Text!.EndsWith("1h["), "draft lost");
                 string text = "|| 八键\n(150){16}\n1,2,3,4,5,6,7,8,\n4h[4:1],,,A2,,7,2,8,\n\n|| 星星与触区\n2-6[8:3],,E8,,7,4,,,\n1/5,,2,,3,,4,,\nCh[4:1],,8,,A2,,5,,\n\n|| 绝赞和保护套\n1bx,,2x,,3b,,4,,\n5,,6,,7,,8,,\n1w5[4:1],,,,,,,,\nE\n";
-                code.Focus();
+                code.TextArea.Focus();
                 code.SelectAll();
-                code.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
+                code.TextArea.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
                 await Task.Delay(440);
                 Assert(doc.Document.Difficulties[0].Notes.Count > 25 && !Find<Border>("ErrorPanel").IsVisible, "code sync and clear errors");
                 field.Focus(); Send(Key.A); Call("Seek", 3.2, true);
@@ -2482,12 +2482,12 @@ internal partial class Program
                 Set("_loopA", 0d); Set("_loopB", 0d);
                 Console.WriteLine($"Internal dialogs, tap tempo {tempo}, loop position {loopTime} OK");
                 Assert(PlayingStart() == -1, "stop tracking");
-                var selectionBefore = (code.CaretIndex, code.SelectionStart, code.SelectionEnd, code.Text);
+                var selectionBefore = (code.CaretOffset, code.SelectionStart, (code.SelectionStart + code.SelectionLength), code.Text);
                 Call("Seek", 2.41, true);
                 Call("TogglePlay");
                 await Task.Delay(60);
                 Snapshot("tracking", scale);
-                Assert(PlayingStart() >= 0 && selectionBefore == (code.CaretIndex, code.SelectionStart, code.SelectionEnd, code.Text), "follow preserves caret and text");
+                Assert(PlayingStart() >= 0 && selectionBefore == (code.CaretOffset, code.SelectionStart, (code.SelectionStart + code.SelectionLength), code.Text), "follow preserves caret and text");
                 Call("TogglePlay");
                 Call("Seek", .2, true); Call("TogglePlay"); await Task.Delay(475);
                 var transport = Get<object>("_transport");

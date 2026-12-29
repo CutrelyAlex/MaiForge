@@ -21,11 +21,9 @@ public sealed partial class MainWindow
     }
 
     private object? _caretFollow;
-    private string? _lineSource;
-    private readonly List<int> _lineStarts = [0];
-
     private void WireCode()
     {
+        _presenter = new SimaiPresenter(Code);
         WireDiagnosticFolds();
         AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
         WriteStream.Click += (_, _) => Guard(() => OpenWriteStreams(CursorBeat));
@@ -44,8 +42,9 @@ public sealed partial class MainWindow
             if (_transport.Running && _take.Count > 0) Pause();
         };
         _debounce.Tick += (_, _) => FlushText();
-        Code.TextChanging += (_, _) =>
+        Code.TextChanged += (_, _) =>
         {
+            _presenter.TextEdited();
             if (_sync) return;
             if (Drafts.TryGetValue(_id, out var draft) ? (Code.Text ?? "") == draft : MatchesBody(Code.Text))
             {
@@ -73,9 +72,9 @@ public sealed partial class MainWindow
             _caretFollow = null;
             if (_pendingText) FlushText();
         };
-        Code.PropertyChanged += (_, e) =>
+        Code.TextArea.Caret.PositionChanged += (_, _) =>
         {
-            if (_sync || e.Property != TextBox.CaretIndexProperty || !Code.IsFocused || _caretFollow != null) return;
+            if (_sync || !Code.IsKeyboardFocusWithin || _caretFollow != null) return;
             var follow = _caretFollow = new object();
             Dispatcher.UIThread.Post(Follow, DispatcherPriority.Background);
 
@@ -83,20 +82,19 @@ public sealed partial class MainWindow
             {
                 if (!ReferenceEquals(_caretFollow, follow)) return;
                 _caretFollow = null;
-                if (_sync || !Code.IsFocused) return;
-                if (!_pendingText && !Drafts.ContainsKey(_id) && _deferredCode == null) FollowText();
+                if (_sync || !Code.IsKeyboardFocusWithin) return;
+                if (!_pendingText && !Drafts.ContainsKey(_id)) FollowText();
                 UpdateCaret();
             }
         };
     }
 
-    private SimaiPresenter? _presenter;
+    private SimaiPresenter _presenter = null!;
     private void TrackPlayback()
     {
         if (!Code.IsEffectivelyVisible) return;
-        _presenter ??= Code.GetVisualDescendants().OfType<SimaiPresenter>().FirstOrDefault();
         if (_presenter == null) return;
-        if (!_transport.Running || !_display.Layers.Follow || _deferredCode != null || _pendingText || Drafts.ContainsKey(_id))
+        if (!_transport.Running || !_display.Layers.Follow || _pendingText || Drafts.ContainsKey(_id))
         {
             _presenter.Track();
             return;
@@ -121,28 +119,25 @@ public sealed partial class MainWindow
 
     private void UpdateCaret()
     {
-        var text = Code.Text ?? "";
-        int cursor = Math.Min(text.Length, Code.CaretIndex);
-        if (!ReferenceEquals(_lineSource, text))
-        {
-            _lineSource = text;
-            _lineStarts.Clear();
-            _lineStarts.Add(0);
-            for (int i = 0; i < text.Length; ++i)
-            {
-                if (text[i] is not ('\r' or '\n')) continue;
-                if (text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
-                _lineStarts.Add(i + 1);
-            }
-        }
-        int row = _lineStarts.BinarySearch(cursor);
-        if (row < 0) row = ~row - 1;
-        Caret.Text = Fmt($"行 {row + 1}   列 {cursor - _lineStarts[row] + 1}");
+        var loc = Code.Document.GetLocation(Code.CaretOffset);
+        Caret.Text = Fmt($"行 {loc.Line}   列 {loc.Column}");
     }
+
+    private void SelectSource(int start, int length)
+    {
+        int size = Code.Document.TextLength;
+        start = Math.Clamp(start, 0, size);
+        length = Math.Clamp(length, 0, size - start);
+        if (Code.CaretOffset == start && Code.SelectionStart == start && Code.SelectionLength == length) return;
+        Code.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(Code.TextArea, start + length, start);
+        Code.CaretOffset = start;
+        if (Code.IsEffectivelyVisible && !Code.IsKeyboardFocusWithin && length > 0) _presenter.Reveal(start);
+    }
+
     private void FollowText()
     {
-        int start = Chart.BodySpan.Start + Math.Min(Code.SelectionStart, Code.SelectionEnd);
-        int end = Chart.BodySpan.Start + Math.Max(Code.SelectionStart, Code.SelectionEnd);
+        int start = Chart.BodySpan.Start + Code.SelectionStart;
+        int end = start + Code.SelectionLength;
         if (Chart.MajdataAlpha && Chart.Events.FirstOrDefault(e => !e.Name.StartsWith('@') &&
             e.Span.Start <= start && e.Span.End > start && end <= e.Span.End) is { } item)
         {
@@ -161,19 +156,17 @@ public sealed partial class MainWindow
             Seek((double)entry.Seconds);
         else if (Chart.Slots.FirstOrDefault(s => s.End >= start) is { Division: not null } slot) Seek(At(slot.Beat));
     }
-    // Selecting text in a large unfocused editor forces Avalonia to reflow the
-    // whole chart. Paint our own marker until the user explicitly edits text.
+    // Browsing a large chart should not move an existing editing selection.
     private bool MarkLargeSpan(int offset, int length)
     {
-        if (Code.Text is not { Length: > SimaiPresenter.LargeText } || Code.IsFocused || _presenter is not { } presenter)
+        if (Code.Document.TextLength <= SimaiPresenter.LargeText || Code.IsKeyboardFocusWithin || _presenter is not { } presenter)
             return false;
         presenter.Mark(offset, length);
-        if (offset >= 0 && presenter.IsEffectivelyVisible)
+        if (offset >= 0 && Code.IsEffectivelyVisible)
         {
-            // Accessing the layout before Measure would cause a second full reflow.
             Dispatcher.UIThread.Post(() =>
             {
-                if (presenter.MarkStart == offset && presenter.IsEffectivelyVisible && !_transport.Running)
+                if (presenter.MarkStart == offset && Code.IsEffectivelyVisible && !_transport.Running)
                     presenter.Reveal(offset);
             }, DispatcherPriority.Loaded);
         }
@@ -194,18 +187,12 @@ public sealed partial class MainWindow
         _sync = true;
         try
         {
-            if (start < 0) Code.SelectionStart = Code.SelectionEnd = Code.CaretIndex;
-            else
-            {
-                Code.CaretIndex = Code.SelectionStart = start;
-                Code.SelectionEnd = start + length;
-            }
+            SelectSource(start < 0 ? Code.CaretOffset : start, length);
         }
         finally { _sync = syncing; }
     }
     private void FlushText()
     {
-        FlushDeferredCode();
         _debounce.Stop();
         if (!_pendingText) return;
         _pendingText = false;
@@ -216,7 +203,7 @@ public sealed partial class MainWindow
             _editor.Apply(next, [], Tr("Simai 文本"), _editor.RepairBody(_id) == null ? null : _id);
             Drafts.Remove(_id);
             Reload(true);
-            if (Code.IsFocused) FollowText();
+            if (Code.IsKeyboardFocusWithin) FollowText();
             Info(Tr("文本已同步到圆盘和时间轴"));
         }
         catch (Exception ex)
