@@ -224,7 +224,7 @@ public sealed partial class MainWindow
             var back = Btn(Tr("返回设置"), ResetBatch);
             var add = Btn(Tr("导出"), () => Run(QueueBatch), true);
             var retry = Btn(Tr("仅重试失败"), () => _ = CheckBatch(true), true);
-            var components = Btn(Tr("组件"), () => Run(() => ShowPreferences(3)));
+            var components = Btn(Tr("组件"), () => Run(() => OpenPreferences(3, ComponentCategory.Media)));
             components.IsVisible = _batchRows.Any(row => row.NeedsTool);
             var stop = Btn(Tr("取消批量"), () =>
             {

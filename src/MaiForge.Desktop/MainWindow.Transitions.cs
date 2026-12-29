@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using static MaiForge.Core.Messages;
@@ -94,7 +95,7 @@ public sealed partial class MainWindow
         }, onOpen: action => finish = action, primaryFirst: false) == 2;
     }
 
-    private Control TransitionPanel()
+    private Control TransitionPanel(TextBlock summary)
     {
         var state = Label("", 13, Palette.Accent);
         state.TextWrapping = TextWrapping.NoWrap;
@@ -104,6 +105,7 @@ public sealed partial class MainWindow
         void Refresh()
         {
             bool installed = File.Exists(TransitionPack.Target);
+            summary.Text = installed ? Tr("已安装") : Tr("未安装");
             state.Text = installed ? _transitionPack?.Name ?? Tr("已安装") : Tr("未安装");
             state.Foreground = installed ? Palette.Accent : Palette.Muted;
             ToolTip.SetTip(state, installed ? TransitionPack.Target : null);
@@ -129,6 +131,16 @@ public sealed partial class MainWindow
             });
         };
         Refresh();
-        return Pair(Pair(SettingTitle(Tr("外置转场")), state, "Auto,*"), Pair(choose, remove, "Auto,Auto"), "*,Auto");
+        var actions = new WrapPanel { Children = { choose, remove } };
+        choose.Margin = new Thickness(0, 0, 8, 0);
+        var title = SettingTitle(Tr("外置转场"));
+        title.FontSize = 18;
+        var pack = Section(state, Label(Tr("转场包需包含 transition.json 和 PNG 帧序列。仅安装有权使用的素材。"), 12, Palette.Muted));
+        var content = Section(title, Rule(), new Border
+        {
+            Child = pack, Padding = new Thickness(14), CornerRadius = new(8), Background = Palette.Input
+        }, actions);
+        content.Spacing = 14;
+        return content;
     }
 }

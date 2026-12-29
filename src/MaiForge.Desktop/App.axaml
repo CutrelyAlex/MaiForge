@@ -130,6 +130,13 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Studio.Line}"/>
       <Setter Property="Foreground" Value="{DynamicResource Studio.Disabled}"/>
     </Style>
+    <Style Selector="Button.engine /template/ ContentPresenter, Button.engine:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.engine:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Studio.Raised}"/>
+    </Style>
     <Style Selector="TabControl.preferences TabItem">
       <Setter Property="Foreground" Value="{DynamicResource Studio.Secondary}"/>
       <Setter Property="Background" Value="Transparent"/>

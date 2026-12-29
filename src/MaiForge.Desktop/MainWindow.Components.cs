@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -12,15 +13,74 @@ public sealed partial class MainWindow
 {
     private readonly MediaComponents _components;
 
+    private enum ComponentCategory { Beats, Media, Transition }
+
+    private Control ComponentSettings(ComponentCategory initial, BeatEngine engine,
+        out Func<BeatEngine> current, out Action reset, out Action unsubscribe)
+    {
+        var index = new StackPanel { Spacing = 7 };
+        var content = new Border();
+        var entries = new Dictionary<ComponentCategory, (Button Button, Control Page)>();
+        void Select(ComponentCategory key)
+        {
+            if (content.Child == entries[key].Page) return;
+            foreach (var (category, entry) in entries)
+                entry.Button.Background = category == key ? Palette.Raised : Brushes.Transparent;
+            content.Child = entries[key].Page;
+        }
+        void AddPage(ComponentCategory key, string id, string name, TextBlock summary, string icon,
+            IBrush foreground, IBrush background, Control page)
+        {
+            var button = Btn("", () => Select(key));
+            button.Classes.Add("flat");
+            button.Tag = "component-" + id;
+            button.Padding = new Thickness(7, 12);
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            var symbol = new Border
+            {
+                Child = LineIcon(icon, foreground), Background = background,
+                Height = 32, CornerRadius = new(8), VerticalAlignment = VerticalAlignment.Center
+            };
+            var title = Label(name, 13, Palette.Text);
+            title.FontWeight = FontWeight.SemiBold;
+            title.TextWrapping = TextWrapping.NoWrap;
+            var labels = Section(new Viewbox
+            {
+                Child = title, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left
+            }, summary);
+            labels.Spacing = 3;
+            button.Content = Pair(symbol, labels, "32,*");
+            AutomationProperties.SetName(button, name);
+            entries.Add(key, (button, page));
+            index.Children.Add(button);
+        }
+        var model = Label("", 12, Palette.Muted);
+        var beats = BeatModelPanel(engine, model, out current, out reset, out unsubscribe);
+        AddPage(ComponentCategory.Beats, "beats", Tr("节拍检测"), model, RhythmIcon, Palette.Accent, Palette.Tint, beats);
+        AddPage(ComponentCategory.Media, "media", Tr("音视频"), Label("FFmpeg", 12, Palette.Muted),
+            FilmIcon, Palette.Info, Palette.InfoTint, ComponentPanel(manage: true));
+        var transition = Label("", 12, Palette.Muted);
+        AddPage(ComponentCategory.Transition, "transition", Tr("外置转场"), transition,
+            "M5 4H12L7 20H1Z M16 4H23L17 20H11Z", Palette.Violet, Palette.Raised, TransitionPanel(transition));
+        Select(initial);
+        var sidebar = new Border { Background = Palette.Input, Child = index, CornerRadius = new(10), Padding = new Thickness(8) };
+        var layout = Pair(sidebar, content, "184,*");
+        layout.MinHeight = 388;
+        layout.ColumnSpacing = 18;
+        return layout;
+    }
+
     private void WireComponentStatus()
     {
-        ComponentStatus.Click += (_, _) => Run(() => ShowPreferences(3));
+        ComponentStatus.Click += (_, _) => Run(() => OpenPreferences(3, ShowingBeatStatus ? ComponentCategory.Beats : ComponentCategory.Media));
         _components.Changed += RefreshComponentStatus;
     }
 
+    private bool ShowingBeatStatus => _installingBeat != null || _beatError != null && _components.Progress == null;
+
     private void RefreshComponentStatus()
     {
-        if (_installingBeat != null || _beatError != null && _components.Progress == null)
+        if (ShowingBeatStatus)
         {
             ComponentStatus.IsVisible = true;
             ComponentStatus.Content = "Beat This!  ·  " + (_beatError != null ? Tr("查看问题") : _beatPercent + "%");

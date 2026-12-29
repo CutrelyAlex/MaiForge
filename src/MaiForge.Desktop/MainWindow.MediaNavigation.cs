@@ -50,12 +50,14 @@ public sealed partial class MainWindow
         {
             var color = active ? Palette.Accent : Palette.Secondary;
             var caption = Label(text, 11, color);
+            caption.TextWrapping = TextWrapping.NoWrap;
             caption.TextAlignment = TextAlignment.Center;
             caption.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
             var button = Btn("", click);
             button.Tag = "media-" + id;
             button.Classes.Add("flat");
-            button.Content = Section(LineIcon(path, color, 18), caption);
+            button.Content = Section(LineIcon(path, color, 18),
+                new Viewbox { Child = caption, StretchDirection = StretchDirection.DownOnly });
             button.Padding = new Thickness(1, 7);
             button.MinHeight = 58;
             if (active) button.Background = Palette.Tint;
@@ -75,7 +77,8 @@ public sealed partial class MainWindow
                 ShowOutputHint();
             }));
         }
-        var settings = Item("components", Tr("组件"), Tr("组件"), PackageIcon, false, () => Run(() => ShowPreferences(3)));
+        var settings = Item("components", Tr("组件"), Tr("组件"), PackageIcon, false,
+            () => Run(() => OpenPreferences(3, RhythmView ? ComponentCategory.Beats : ComponentCategory.Media)));
         var rail = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(5, 8) };
         rail.Children.Add(new ScrollViewer { Content = items, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Grid.SetRow(settings, 1);

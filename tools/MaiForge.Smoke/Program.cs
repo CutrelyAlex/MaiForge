@@ -787,6 +787,20 @@ internal partial class Program
                     Snapshot("beat-models", scale);
                     Assert(!Tagged<Button>("beat-final0").IsEnabled && Get<StudioSettings>("_settings").RhythmEngine == BeatEngine.Small, "opt-in");
                     Click(Tagged<Button>("beat-signal"));
+                    Click(Tagged<Button>("component-media"));
+                    await Task.Delay(120);
+                    Assert(Find<Grid>("ModalLayer").GetVisualDescendants().OfType<TextBlock>()
+                        .Any(t => t.Text == "FFmpeg 音视频组件"), "media component details");
+                    Snapshot("component-media", scale);
+                    Click(Tagged<Button>("component-transition"));
+                    await Task.Delay(80);
+                    Assert(Find<Grid>("ModalLayer").GetVisualDescendants().OfType<Button>()
+                        .Any(b => b.Content as string == "安装转场"), "transition component details");
+                    Snapshot("component-transition", scale);
+                    Click(Tagged<Button>("component-beats"));
+                    await Task.Delay(80);
+                    Assert(Avalonia.Automation.AutomationProperties.GetName(Tagged<Button>("beat-signal"))!.Contains("待应用")
+                        && Get<StudioSettings>("_settings").RhythmEngine == BeatEngine.Small, "retain pending selection");
                     Get<Action>("_acceptSheet")();
                     await sheet;
                     await Ready();
@@ -795,6 +809,29 @@ internal partial class Program
                     var mix = Get<SoundMix>("_mix");
                     Assert(w.GetType().GetProperty("FinalMix", flags)!.GetValue(w) is SoundMix audition
                         && audition == (mix with { Answer = 0, Notes = 0 }), "audition volume");
+                    Click(Tagged<Button>("rhythm-engine"));
+                    await Task.Delay(100);
+                    Click(Tagged<Button>("beat-small0"));
+                    Get<Action>("_dismiss")();
+                    await Task.Delay(100);
+                    Assert(StudioSettings.Load().RhythmEngine == BeatEngine.Signal, "cancel leaves applied engine unchanged");
+                    w.Width = 920;
+                    w.Height = 580;
+                    foreach (string locale in new[] { "en-US", "ja-JP" })
+                    {
+                        Call("ChangeLanguage", locale);
+                        Call("BuildMediaPanel");
+                        await Ready();
+                        Snapshot("rhythm-" + locale, 1);
+                        sheet = (Task)Call("ShowPreferences", 3)!;
+                        await Task.Delay(100);
+                        Assert(!Find<Grid>("ModalLayer").GetVisualDescendants().OfType<TextBlock>()
+                            .Where(t => t.IsEffectivelyVisible).Any(t => t.TextLayout.TextLines.Any(line => line.HasCollapsed)),
+                            "component labels fit " + locale);
+                        Snapshot("beat-models-" + locale, 1);
+                        Get<Action>("_dismiss")();
+                        await sheet;
+                    }
                     Click(Tagged<Button>("media-compress"));
                     await Task.Delay(80);
                     Assert(Get<int>("_mediaMode") == 2 && Find<Border>("RhythmHeader").Child == null && Find<Button>("OutputHome").IsVisible, "leave beat player");

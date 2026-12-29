@@ -1,4 +1,13 @@
 {
+  "音视频": "Audio & video",
+  "默认引擎": "Default engine",
+  "使用中": "In use",
+  "待应用": "Pending",
+  "分析音频起音": "Audio onset detection",
+  "轻量模型": "Lightweight model",
+  "完整模型": "Full model",
+  "下载": "Download",
+  "下载后可离线使用，音频仅在本机处理。": "Models work offline once downloaded. Audio stays on this device.",
   "小节线": "Bar lines",
   "波形": "Waveform",
   "播放头": "Playhead",

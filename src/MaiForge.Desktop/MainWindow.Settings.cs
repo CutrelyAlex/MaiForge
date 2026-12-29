@@ -121,7 +121,9 @@ public sealed partial class MainWindow
         return check;
     }
 
-    private async Task ShowPreferences(int page)
+    private Task ShowPreferences(int page) => OpenPreferences(page, ComponentCategory.Beats);
+
+    private async Task OpenPreferences(int page, ComponentCategory category)
     {
         var original = _settings;
         string language = _settings.Language;
@@ -321,11 +323,11 @@ public sealed partial class MainWindow
             Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
             Pair(SettingTitle(Tr("视频导出")), clearCache, "*,Auto"), gpu, incremental, idle);
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
-        var rhythm = BeatModelPanel(original.RhythmEngine, out var readEngine, out var resetEngine, out var unsubscribeBeats);
+        var components = ComponentSettings(category, original.RhythmEngine, out var readEngine, out var resetEngine, out var unsubscribeBeats);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", rhythm, Rule(), ComponentPanel(manage: true), Rule(), TransitionPanel()), reach }, SelectedIndex = page,
+                SettingPage(Tr("组件"), PackageIcon, components), reach }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
@@ -357,7 +359,7 @@ public sealed partial class MainWindow
         var content = Section(Rule(), tabs, Rule());
         content.Spacing = 16;
         StudioSettings? saved = null;
-        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 940, result =>
+        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 1072, result =>
         {
             if (result != 1) { unsubscribeBeats(); return true; }
             if (!ValidateSaving())
@@ -397,7 +399,7 @@ public sealed partial class MainWindow
             saved = next;
             unsubscribeBeats();
             return true;
-        }, footer: defaults);
+        }, footer: defaults, reverseButtons: true);
         if (saved == null) return;
         if (saved.RhythmEngine != original.RhythmEngine) ForgetRhythm(keepTempoLock: true);
         if (saved.IdlePreRender != original.IdlePreRender || saved.IncrementalRendering != original.IncrementalRendering)
