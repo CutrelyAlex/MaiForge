@@ -205,19 +205,28 @@ public sealed partial class MainWindow
             Add(RowOf(Tr("时长"),box));
         }
         else Add(RowOf(Tr("时长"),TimeField(NoiseSeconds(first), first.Bpm,Retime)));
-        Add(Pair(SmallButton(LocalizedAlpha("全选同拍", "All here", "同時刻すべて"), () => SelectCues(all,[])),
-            SmallButton("＋ " + Tr("位置"), () => { _addingNoise = !_addingNoise; RefreshInspector(); },_addingNoise)));
-        if (_addingNoise)
+        var available = new UniformGrid { Columns = 8 };
+        Button add = null!;
+        add = SmallButton("＋ " + Tr("位置"), () =>
         {
-            var available = new UniformGrid { Columns = 8 };
+            _addingNoise = !_addingNoise;
+            ShowPositions();
+        });
+        void ShowPositions()
+        {
+            add.Classes.Set("primary", _addingNoise);
+            available.IsVisible = _addingNoise;
+            if (!_addingNoise || available.Children.Count > 0) return;
+            var occupied = all.Where(e => e.Stream == first.Stream).Select(NoiseZone).ToHashSet();
             foreach (var zone in Zones)
             {
                 var b = SmallButton(zone, () => AddNoiseZone(first,zone));
-                b.IsEnabled = !all.Any(e => e.Stream == first.Stream && NoiseZone(e) == zone);
+                b.IsEnabled = !occupied.Contains(zone);
                 available.Children.Add(b);
             }
-            Add(available);
         }
+        ShowPositions();
+        Add(Pair(SmallButton(LocalizedAlpha("全选同拍", "All here", "同時刻すべて"), () => SelectCues(all,[])), add), available);
         foreach (var stream in all.GroupBy(e => e.Stream).OrderBy(g => g.Key))
         {
             Add(Pair(Label(StreamCaption(stream.Key),12),SmallButton(LocalizedAlpha("选中此流","Select stream","この列を選択"),

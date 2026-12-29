@@ -233,6 +233,7 @@ public sealed partial class MainWindow
             if (e.Key == Key.Escape) { _dismiss(); e.Handled = true; }
             return;
         }
+        if (_streamPicker?.IsOpen == true) return;
         if (TempoPopup.IsVisible && e.Key is Key.Enter or Key.Escape)
         {
             e.Handled = true;

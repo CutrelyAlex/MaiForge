@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using MaiForge.Core;
 using MaiForge.Simai;
@@ -87,7 +88,8 @@ public sealed partial class MainWindow
         return lo == 0 ? 0 : _streamsByStart[lo - 1];
     }
 
-    private string StreamCaption(int i) => i == 0 ? MainStreamLabel : $"@{i:00}  ·  {Clock((double)_streamStarts[i])}";
+    private static string OverlayCaption(int id, decimal start) => $"@{id:00}  ·  {Clock((double)start)}";
+    private string StreamCaption(int i) => i == 0 ? MainStreamLabel : OverlayCaption(i, _streamStarts[i]);
     private void UpdateStreamHint(bool force = false)
     {
         if (!Doc.MajdataAlpha || _streamNames.Length != _streamStarts.Length) return;
@@ -139,6 +141,9 @@ public sealed partial class MainWindow
         var chart = Chart;
         var box = new StackPanel { Width = 285, Spacing = 5 };
         var popup = _streamPicker = new Flyout { Content = box, Placement = PlacementMode.BottomEdgeAlignedRight };
+        // A small floating inspector may need a native popup beyond the window.
+        if (TopLevel.GetTopLevel(anchor) is { Bounds: { Width: >= 360, Height: >= 530 } })
+            popup.Popup.ShouldUseOverlayLayer = true;
         void Pick(int id)
         {
             popup.Hide();
@@ -152,42 +157,61 @@ public sealed partial class MainWindow
         if (recommended > 0)
             box.Children.Add(Pair(main,Btn(LocalizedAlpha("最近", "Nearest", "直近") + $"  @{recommended:00}", () => Pick(recommended))));
         else box.Children.Add(main);
-        var results = new StackPanel { Spacing = 2 };
-        box.Children.Add(new ScrollViewer { Content = results, MaxHeight = 220 });
-        int? first = null;
+        // Only the visible entries need controls, time labels and local beats.
+        var layers = _streamsByStart;
+        var starts = _streamStarts;
+        string Caption(int id) => OverlayCaption(id, starts[id]);
+        bool Available(int id) => chart == Chart && document == Doc && CanWrite(id, at);
+        var results = new ItemsControl
+        {
+            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()),
+            ItemTemplate = new FuncDataTemplate<int>((id, _) =>
+            {
+                var b = Btn(Caption(id), () => Pick(id), current == id);
+                b.Tag = id;
+                bool available = Available(id);
+                b.IsEnabled = writing || available;
+                if (!available) ToolTip.SetTip(b, Tr("目标位置早于叠加流起点。"));
+                else if (!writing) ToolTip.SetTip(b, Clock(At(at)) + "  ·  " + ChartEdit.LocalBeat(chart, id, at));
+                return b;
+            })
+        };
+        var scroll = new ScrollViewer { Content = results, MaxHeight = 220, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        box.Children.Add(scroll);
+        var order = _recentStreams.Count == 0 ? layers : _recentStreams.Concat(layers).Distinct().ToArray();
+        var matches = order;
+        string? previous = null;
+        string?[]? captions = null;
         void Filter()
         {
-            results.Children.Clear();
             var input = search.Text?.Trim().TrimStart('@') ?? "";
-            bool numbered = int.TryParse(input, out int number);
-            var order = _recentStreams.Concat(_streamsByStart).Distinct();
-            if (numbered && number > 0 && number < _streamStarts.Length) order = order.Prepend(number).Distinct();
-            first = null;
-            foreach (var id in order)
+            if (input == previous || chart != Chart || document != Doc) return;
+            previous = input;
+            matches = order;
+            if (input.Length > 0)
             {
-                string caption = StreamCaption(id);
-                if (input.Length > 0 && number != id && !caption.Contains(input, StringComparison.OrdinalIgnoreCase)) continue;
-                bool available = CanWrite(id,at);
-                var b = Btn(caption, () => Pick(id), current == id);
-                b.IsEnabled = writing || available;
-                if (!available) ToolTip.SetTip(b,Tr("目标位置早于叠加流起点。"));
-                else if (!writing) ToolTip.SetTip(b,Clock(At(at)) + "  ·  " + ChartEdit.LocalBeat(chart,id,at));
-                if (b.IsEnabled) first ??= id;
-                results.Children.Add(b);
-                if (results.Children.Count == 32 && _streamStarts.Length > 32)
+                captions ??= new string?[starts.Length];
+                var found = new List<int>();
+                bool exact = int.TryParse(input, out int n) && n > 0 && n < starts.Length;
+                if (exact) found.Add(n);
+                foreach (var id in order)
                 {
-                    results.Children.Add(Label(LocalizedAlpha("输入编号查找其他流", "Enter a number to find more", "番号で他のストリームを検索"), 12));
-                    break;
+                    if (exact && n == id) continue;
+                    if ((captions[id] ??= Caption(id)).Contains(input, StringComparison.OrdinalIgnoreCase)) found.Add(id);
                 }
+                matches = found.ToArray();
             }
+            scroll.Offset = default;
+            results.ItemsSource = matches;
         }
-        search.TextChanged += (_,_) => { if (chart == Chart) Filter(); };
+        search.TextChanged += (_,_) => Filter();
         search.KeyDown += (_,e) =>
         {
             if (e.Key != Key.Enter) return;
             e.Handled = true;
-            if (search.Text?.Trim().TrimStart('@') == "0") Pick(0);
-            else if (first is { } id) Guard(() => Pick(id));
+            Filter();
+            if (previous == "0") Pick(0);
+            else if (matches.FirstOrDefault(id => writing || Available(id)) is > 0 and var id) Guard(() => Pick(id));
         };
         Filter();
         if (writing)
@@ -209,6 +233,7 @@ public sealed partial class MainWindow
             box.Children.Add(create);
         }
         popup.Opened += (_,_) => search.Focus();
+        popup.Closed += (_,_) => { if (_streamPicker == popup) _streamPicker = null; };
         popup.ShowAt(anchor);
     }
 }
