@@ -23,6 +23,10 @@ icons="$work/MaiForge.iconset"
 mkdir -p "$resources" "$icons"
 dotnet publish src/MaiForge.Desktop -c Release -r "osx-$arch" --self-contained true \
   -p:DebugSymbols=false -p:DebugType=None -p:PublishTrimmed=false -p:PublishSingleFile=true -o "$bin"
+# ONNX Runtime's NuGet props also copy Windows DLLs for x64 and arm64.
+# The macOS runtime is supplied separately by the selected RID.
+test -s "$bin/libonnxruntime.dylib"
+rm -f "$bin/onnxruntime.dll" "$bin/onnxruntime_providers_shared.dll"
 mv "$bin/Assets" "$bin/Example" "$bin/AvaloniaEdit.LICENSE.txt" "$resources/"
 cp LICENSE README*.md "$resources/"
 for size in 16 32 128 256 512; do
