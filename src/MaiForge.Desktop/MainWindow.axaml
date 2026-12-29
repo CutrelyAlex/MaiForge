@@ -6,6 +6,11 @@
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="36"
         Title="MaiForge" Width="1280" Height="760" MinWidth="920" MinHeight="580"
         Background="{DynamicResource Studio.Canvas}" Foreground="{DynamicResource Studio.Text}" FontSize="13" WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="Menu#Commands > MenuItem /template/ Popup, StackPanel#Inspector ComboBox /template/ Popup">
+      <Setter Property="ShouldUseOverlayLayer" Value="True"/>
+    </Style>
+  </Window.Styles>
   <Window.WindowDecorationsTheme>
     <ControlTheme TargetType="WindowDrawnDecorations">
       <Setter Property="Template">

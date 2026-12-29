@@ -85,9 +85,13 @@ public sealed partial class MainWindow
             option.GotFocus += (_, _) => Show();
             option.PointerExited += (_, _) => ClearShapePreview();
         }
+        (int Start, int End, int Turn)? validated = null;
         box.DropDownOpened += (_, _) =>
         {
-            var (start, end, turn) = read();
+            var value = read();
+            if (validated == value) return;
+            validated = value;
+            var (start, end, turn) = value;
             for (int i = 0; i < choices.Length; ++i)
             {
                 try
