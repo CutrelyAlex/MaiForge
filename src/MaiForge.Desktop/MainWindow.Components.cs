@@ -20,6 +20,14 @@ public sealed partial class MainWindow
 
     private void RefreshComponentStatus()
     {
+        if (_installingBeat != null || _beatError != null && _components.Progress == null)
+        {
+            ComponentStatus.IsVisible = true;
+            ComponentStatus.Content = "Beat This!  ·  " + (_beatError != null ? Tr("查看问题") : _beatPercent + "%");
+            ComponentStatus.Foreground = _beatError != null ? Palette.Danger : Palette.Accent;
+            ToolTip.SetTip(ComponentStatus, _beatError ?? Tr("组件"));
+            return;
+        }
         var progress = _components.Progress;
         ComponentStatus.IsVisible = progress != null || _components.Failed;
         if (!ComponentStatus.IsVisible) return;
@@ -238,6 +246,8 @@ public sealed partial class MainWindow
         {
             _track = await AudioTrack.Load(_pendingAudio, _components.Tool);
             _pendingAudio = null;
+            ForgetRhythm();
+            if (RhythmView) BuildMediaPanel();
         }
         if (_pendingVideo != null) await SetVideo(_pendingVideo);
         RefreshHeader();

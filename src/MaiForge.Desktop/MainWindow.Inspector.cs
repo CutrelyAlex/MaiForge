@@ -455,6 +455,7 @@ public sealed partial class MainWindow
         var song = Section(RowOf(Tr("曲名"), title), RowOf(Tr("曲师"), artist), RowOf(Tr("等级"), level), RowOf(Tr("谱师"), designer));
         var timing = Section(RowOf(Tr("首拍 / 秒"), first), RowOf(Tr("起始 BPM"), bpm), signature,
             Pair(Btn(Tr("此处设首拍"), () => first.Text = Num(Math.Round((decimal)_seconds, 6))), Btn(Tr("敲击测速"), () => Run(() => TapTempo(bpm)))),
+            Btn(Tr("智能对拍"), OpenRhythm),
             Btn(Tr("插入或变化变速点"), EditTempoAtCursor));
         ToolTip.SetTip(first, Tr("Shift 拖动原曲可校准所有难度的首拍。"));
         var remove = Btn(Tr("删除当前难度"), () => Run(RemoveDifficulty));

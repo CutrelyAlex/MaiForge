@@ -38,6 +38,8 @@ dotnet run --project src/MaiForge.Desktop
 
 Windows 也可双击 [MaiForge.cmd](MaiForge.cmd)。编辑谱面可以跳过 FFmpeg。需要验证音视频功能时，可在「配置 → MaiForge 设置 → 组件」选择本地 FFmpeg。
 
+智能对拍可直接使用常规检测。开发时可在组件页下载 Beat This! 模型，或运行 `dotnet msbuild src/MaiForge.Desktop -target:PrepareBeatThis` 准备默认的 `small0`，再运行项目。发布时自动校验并仅随包分发 `small0`，`final0` 由用户在组件页选择下载。模型地址和 SHA-256 记录在 [BeatThis.xml](src/MaiForge.Desktop/BeatThis.xml)。
+
 | 想修改的内容 | 从这里开始 |
 | --- | --- |
 | 拍位、变速、音符与视频轨道 | [MaiForge.Core](src/MaiForge.Core) |
@@ -60,6 +62,8 @@ Windows 也可双击 [MaiForge.cmd](MaiForge.cmd)。编辑谱面可以跳过 FFm
 | 快捷键和连续粘贴 | `dotnet run --project tools/MaiForge.Smoke -- --platform` |
 | 三语界面与设置 | `dotnet run --project tools/MaiForge.Smoke -- --languages` |
 | 音视频预处理与对齐 | `dotnet run --project tools/MaiForge.Smoke -- --media-tools` |
+| 对拍算法与模拟下载 | `dotnet run --project tools/MaiForge.Smoke -- --rhythm`。在仓库 `models/` 有对应文件时，可追加 `small0` 或 `final0` 验证本地推理。 |
+| 对拍界面、应用与撤销 | `dotnet run --project tools/MaiForge.Smoke -- --rhythm-ui` |
 
 界面测试需要图形桌面。音视频测试请优先使用本地生成的短素材。仅修改文档时，检查链接和示例即可。
 

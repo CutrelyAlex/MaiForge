@@ -90,6 +90,12 @@ public sealed partial class MainWindow
 
     private void SyncOutputRange()
     {
+        if (RhythmView)
+        {
+            _band = _track is { Duration: > 0 } audio ? new ExportRange(0, audio.Duration) : null;
+            UpdateOutput();
+            return;
+        }
         if (Trimming) { _band = _trim?.Range; UpdateOutput(); return; }
         if (BatchVideo && _batchPreview == null) { _band = null; UpdateOutput(); return; }
         ExportRange? next;
@@ -118,7 +124,7 @@ public sealed partial class MainWindow
         OutputPause.IsVisible = _transport.Running;
         OutputMain.IsVisible = OutputIntro.Duration + OutputLead.Duration > 0;
         OutputClock.Text = _band is { } r ? Clock(_outputPosition - OutputStart) + "   /   " + Clock(r.End - OutputStart)
-            : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : BatchVideo ? BatchPlaceholder : Tr("请检查导出区间");
+            : RhythmView ? Tr("未载入音频") : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : BatchVideo ? BatchPlaceholder : Tr("请检查导出区间");
         var (w, h) = OutputFrameSize;
         OutputFormat.Text = MovieView || IsGif ? $"{w} × {h}    ·    {OutputRate} fps"
             : _exportTab == 4 ? $"{w} × {h}" : _exportTab == 2 ? "WAV   ·   48 kHz" : "";
@@ -131,7 +137,7 @@ public sealed partial class MainWindow
         {
             if (_batchPreview is { } preview) preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running);
         }
-        else _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running);
+        else if (!RhythmView) _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running);
         OutputTimeline.InvalidateVisual();
         Field.InvalidateVisual();
     }
@@ -159,7 +165,7 @@ public sealed partial class MainWindow
 
     private const int OutputLeft = 104, OutputRight = 20;
     private double SourceLeft => Math.Min(0, _band?.Start ?? 0);
-    private double SourceSpan => Trimming ? _trimDuration : Math.Max(OutputDuration, _band?.End ?? 0) - SourceLeft;
+    private double SourceSpan => RhythmView ? _track?.Duration ?? 0 : Trimming ? _trimDuration : Math.Max(OutputDuration, _band?.End ?? 0) - SourceLeft;
     private double SourceX(double t) => OutputLeft + (t - SourceLeft) / SourceSpan *
         (OutputTimeline.Bounds.Width - OutputLeft - OutputRight);
 
@@ -263,7 +269,7 @@ public sealed partial class MainWindow
         float split = (float)(span * intro.Duration / total);
         float lead = (float)(span * OutputLead.Duration / total);
         float x = OutputLeft + (float)(span * (_outputPosition - OutputStart) / total);
-        d.Label(Tr("输出"), new(18, 37), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
+        d.Label(RhythmView ? Tr("节拍") : Tr("输出"), new(18, 37), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
         d.Label(Trimming ? Tr("素材") : Tr("原曲"), new(18, 77), 12, Palette.Rgb(Palette.Secondary), SKTextAlign.Left);
         int divisions = Math.Max(2, (int)(span / 130));
         for (int i = 0; i <= divisions; i++)
@@ -288,7 +294,8 @@ public sealed partial class MainWindow
             if (fi > 0) d.Line(new(OutputLeft + split, 49), new(OutputLeft + split + fi, 25), Palette.Rgb(Palette.Accent), 2);
             if (fo > 0) d.Line(new(width - OutputRight - fo, 25), new(width - OutputRight, 49), Palette.Rgb(Palette.Accent), 2);
         }
-        if (span - split > 60) d.Label(MovieView ? Tr("正片") : Tr("选段"), new(OutputLeft + (split + span) / 2, 37), 12, Palette.Rgb(Palette.Accent));
+        if (RhythmView) DrawRhythmGrid(d, 0, total, OutputLeft, span, 24, 50, false);
+        else if (span - split > 60) d.Label(MovieView ? Tr("正片") : Tr("选段"), new(OutputLeft + (split + span) / 2, 37), 12, Palette.Rgb(Palette.Accent));
         d.Box(x - 1, 19, 2, 35, Palette.Rgb(Palette.Text));
         d.Box(x - 4, 19, 8, 5, Palette.Rgb(Palette.Text), 1);
         float left = (float)SourceX(r.Start), right = (float)SourceX(r.End);

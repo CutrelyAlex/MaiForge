@@ -71,6 +71,7 @@ public sealed partial class MainWindow
         _streamDifficulty = null;
         _segmentOwner = null;
         _id = opened?.Scene.Chart.Id ?? session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
+        ForgetRhythm();
         _track = track; _background = background;
         _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
@@ -133,7 +134,9 @@ public sealed partial class MainWindow
             ResetSong(new(SimaiDocument.Parse(text, majdataAlpha: alpha)), null, "新工程", audio, null);
         }
         _previousAudio = null;
+        ForgetRhythm();
         _track = audio; _pendingAudio = null; _mediaDirty = true;
+        if (RhythmView) BuildMediaPanel();
         SelectTab(2);
         RefreshHeader(); Redraw();
         Info(Tr("音频已载入   ·   设置 BPM 和首拍后点击“应用节奏变化”"));

@@ -26,7 +26,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
     int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
     bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false,
-    bool IncrementalRendering = true, bool IdlePreRender = true)
+    bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -50,7 +50,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoMergeSlideHeads, Enum.IsDefined(value.Appearance) ? value.Appearance : Appearance.Forge,
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
-            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender);
+            value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender,
+            Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small);
     }
 
     internal void Save()
@@ -320,10 +321,11 @@ public sealed partial class MainWindow
             Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
             Pair(SettingTitle(Tr("视频导出")), clearCache, "*,Auto"), gpu, incremental, idle);
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
+        var rhythm = BeatModelPanel(original.RhythmEngine, out var readEngine, out var resetEngine, out var unsubscribeBeats);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", ComponentPanel(manage: true), Rule(), TransitionPanel()), reach }, SelectedIndex = page,
+                SettingPage(Tr("组件"), "M2 6L10 2 18 6 10 10Z M2 6V14L10 18 18 14V6 M10 10V18", rhythm, Rule(), ComponentPanel(manage: true), Rule(), TransitionPanel()), reach }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
@@ -347,6 +349,7 @@ public sealed partial class MainWindow
             appearance = initial.Appearance;
             SelectOption(themes, (int)appearance);
             resetReach();
+            resetEngine();
         });
         defaults.Classes.Add("flat");
         defaults.HorizontalAlignment = HorizontalAlignment.Left;
@@ -356,7 +359,7 @@ public sealed partial class MainWindow
         StudioSettings? saved = null;
         await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 940, result =>
         {
-            if (result != 1) return true;
+            if (result != 1) { unsubscribeBeats(); return true; }
             if (!ValidateSaving())
             {
                 tabs.SelectedIndex = 0;
@@ -376,6 +379,7 @@ public sealed partial class MainWindow
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 GpuComposition = gpu.IsChecked == true, IncrementalRendering = incremental.IsChecked == true,
                 IdlePreRender = idle.IsChecked == true,
+                RhythmEngine = readEngine(),
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
@@ -391,9 +395,11 @@ public sealed partial class MainWindow
                 return false;
             }
             saved = next;
+            unsubscribeBeats();
             return true;
         }, footer: defaults);
         if (saved == null) return;
+        if (saved.RhythmEngine != original.RhythmEngine) ForgetRhythm(keepTempoLock: true);
         if (saved.IdlePreRender != original.IdlePreRender || saved.IncrementalRendering != original.IncrementalRendering)
         {
             _idleCleared = false;
@@ -410,6 +416,7 @@ public sealed partial class MainWindow
             OutputTimeline.InvalidateVisual();
         }
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
+        if (RhythmView && (saved.RhythmEngine != original.RhythmEngine || saved.Language != original.Language)) BuildMediaPanel();
         if (saved.Reach != original.Reach) RefreshAnalysisLimits();
         Info(Tr("MaiForge 设置已应用"));
     }

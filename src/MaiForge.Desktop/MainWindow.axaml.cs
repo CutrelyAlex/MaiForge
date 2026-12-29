@@ -188,6 +188,8 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             ClearAnalysis();
+            ForgetRhythm();
+            _beatTransfer?.Cancel();
             StopPressDelay();
             _timer.Stop(); _debounce.Stop(); _autosave.Stop(); _recovery.Stop();
             _audioCursor.Dispose();
@@ -283,6 +285,7 @@ public sealed partial class MainWindow : Window
         RefreshHeader();
         RefreshInspector();
         UpdateCursor(followCursor);
+        if (RhythmView) _refreshRhythm?.Invoke();
         if (!keepCode && draft != null) JumpError(0);
     }
 

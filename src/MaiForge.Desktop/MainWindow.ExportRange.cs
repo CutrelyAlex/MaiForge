@@ -143,6 +143,7 @@ public sealed partial class MainWindow
     {
         DeferPreRender();
         if (_auditionEnd != null) { Pause(); return; }
+        if (RhythmView) { AuditionRhythm(); return; }
         if (Trimming)
         {
             if (_trim is not { } cut) return;
@@ -191,12 +192,13 @@ public sealed partial class MainWindow
     private bool IsGif => ExportPane.IsVisible && _exportTab == 3;
     private bool HasExportFrame => OutputView;
     private (int Width, int Height) OutputFrameSize => MovieView ? Resolutions[_videoSize] : OutputSize;
-    private SoundMix FinalMix => IsGif || !MovieView && _exportTab != 2 ? ExportRange.Original : OutputMix ?? ExportRange.Original;
+    private SoundMix FinalMix => RhythmView ? _mix with { Answer = 0, Notes = 0 } :
+        IsGif || !MovieView && _exportTab != 2 ? ExportRange.Original : OutputMix ?? ExportRange.Original;
 
     // Draw, hit testing and clean preview all use the same centered crop.
     private SKRect FieldFrame(float w, float h)
     {
-        if (!HasExportFrame) return SKRect.Create(w, h);
+        if (!HasExportFrame || RhythmView) return SKRect.Create(w, h);
         var (width, height) = OutputFrameSize;
         float scale = Math.Min(w / width, h / height);
         return SKRect.Create((w - width * scale) / 2, (h - height * scale) / 2, width * scale, height * scale);

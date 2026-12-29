@@ -34,6 +34,7 @@ public sealed partial class MainWindow
     {
         Pause();
         _previousAudio = _track;
+        ForgetRhythm();
         _track = track;
         _pendingAudio = null;
         _mediaDirty = true;
@@ -133,7 +134,7 @@ public sealed partial class MainWindow
                 _applyingMedia = false;
                 if (ExportPane.IsVisible && _exportTab == -1)
                 {
-                    if (applied && owner == _editor && (_mediaMode == 3 || mode == _mediaMode && _activeApply == apply))
+                    if (applied && owner == _editor && (_mediaMode == 3 || RhythmView || mode == _mediaMode && _activeApply == apply))
                         BuildMediaPanel();
                     else if (_activeApply != null) _activeApply.IsEnabled = _mediaMode == 0 || !_videoLocked;
                 }
@@ -159,16 +160,19 @@ public sealed partial class MainWindow
         var panel = new StackPanel { Margin = new Thickness(16, 12), Spacing = 9 };
         panel.Children.Add(Heading(Tr("预处理")));
         Field.InvalidateVisual();
-        panel.Children.Add(Options([Tr("处理原曲"), Tr("处理视频"), Tr("批量压缩 PV"), Tr("音画对齐")], _mediaMode, i =>
+        var tools = Options([Tr("处理原曲"), Tr("处理视频"), Tr("批量压缩 PV"), Tr("音画对齐"), Tr("智能对拍")], _mediaMode, i =>
         {
             _mediaMode = i;
             BuildMediaPanel();
-        }, 2));
+        }, 2);
+        Grid.SetColumnSpan(tools.Children[RhythmMode], 2);
+        panel.Children.Add(tools);
         var scroll = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         grid.Children.Add(scroll);
         ExportPane.Child = grid;
         panel.DetachedFromVisualTree += (_, _) => _activeApply = null;
+        if (RhythmView) { BuildRhythmPanel(panel, grid); return; }
         bool video = _mediaMode > 0, batch = _mediaMode == 2;
         var clip = _videoSelection ?? _editor.Video.Clips.FirstOrDefault(c =>
             c.StartMs <= _outputPosition * 1000 && c.EndMs > _outputPosition * 1000) ?? _editor.Video.Clips.FirstOrDefault();

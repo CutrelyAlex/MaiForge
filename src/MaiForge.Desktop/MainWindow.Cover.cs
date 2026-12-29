@@ -109,6 +109,7 @@ public sealed partial class MainWindow
             DrawTrimPreview(ink, width, height);
             return;
         }
+        if (RhythmView) { DrawRhythm(ink, width, height); return; }
         if (ExportPane.IsVisible && _exportTab == -1 && _mediaMode > 0)
         {
             Playfield.DrawBackdrop(ink.C, width, height, _art.Video?.Current ?? _art.Background);

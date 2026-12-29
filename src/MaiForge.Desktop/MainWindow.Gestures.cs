@@ -363,6 +363,13 @@ public sealed partial class MainWindow
         surface.Focus();
         CompleteEdit();
         e.Handled = true;
+        if (RhythmView && field && left)
+        {
+            var frame = FieldFrame((float)Field.Bounds.Width, (float)Field.Bounds.Height);
+            if (frame.Width > 0 && frame.Contains((float)p.X, (float)p.Y))
+                SeekOutput(RhythmLeft + RhythmSpan * (p.X - frame.Left) / frame.Width);
+            return;
+        }
         if (OutputView) { if (left && (OutputBar.IsVisible || _full)) TogglePlay(); return; }
         if (_pickPath is { } pick && field && (left || right))
         {

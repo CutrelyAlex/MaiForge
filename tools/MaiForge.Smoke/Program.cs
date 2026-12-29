@@ -234,6 +234,12 @@ internal partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--rhythm", .. var models]) { CheckRhythm(models); return; }
+        if (args is ["--rhythm-sample", var ffmpeg, var sample, .. var engines])
+        {
+            MeasureRhythm(ffmpeg, sample, engines).GetAwaiter().GetResult();
+            return;
+        }
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
         if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
         if (args is ["--alpha-frames", var reference, var songs]) { CompareAlphaFrames(reference, songs); return; }
@@ -245,7 +251,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi)
+        if (!alphaUi && !args.Contains("--rhythm-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -734,6 +740,53 @@ internal partial class Program
                     w.Close();
                     Environment.ExitCode = 0;
                     return;
+                }
+                if (args.Contains("--rhythm-ui"))
+                {
+                    const string original = "&first=0\n&inote_5=(120){4}1,2,(180)3,E\n&inote_6=(130){4}1,E\n";
+                    var rhythmEditor = new SimaiDocumentEditor(SimaiDocument.Parse(original));
+                    Call("ResetSong", rhythmEditor, null, "Simai", Pulses(150, .235), null);
+                    Call("OpenRhythm");
+                    async Task Ready()
+                    {
+                        for (int j = 0; j < 300 && Get<CancellationTokenSource?>("_analyzingRhythm") != null; j++) await Task.Delay(50);
+                        Assert(Get<CancellationTokenSource?>("_analyzingRhythm") == null, "timed out");
+                        await Task.Delay(80);
+                    }
+                    await Ready();
+                    T Tagged<T>(string tag) where T : Control => w.GetVisualDescendants().OfType<T>().Single(b => b.Tag as string == tag);
+                    var first = Tagged<TextBox>("rhythm-first");
+                    var bpm = Tagged<TextBox>("rhythm-bpm");
+                    var submit = Tagged<Button>("rhythm-apply");
+                    Assert(bpm.Text == "150" && first.Text == "0.235" && submit.IsEnabled && rhythmEditor.Document.Text == original, "suggestions only");
+                    Snapshot("rhythm", scale);
+                    Tagged<CheckBox>("rhythm-lock").IsChecked = true;
+                    first.Text = "2";
+                    Click(Tagged<Button>("rhythm-analyze"));
+                    await Ready();
+                    Assert(bpm.Text == "150" && first.Text == "0.235", "lock BPM");
+                    Click(submit);
+                    var chart = rhythmEditor.Document.Difficulties;
+                    Assert(rhythmEditor.Document.Metadata.FirstBeatSeconds == .235m && chart[0].Tempo.Changes.Select(t => t.Bpm).SequenceEqual([150m, 180m])
+                        && chart[1].Tempo.BpmAt(default) == 130, "preserve later changes and other difficulties");
+                    Call("History", false);
+                    Assert(rhythmEditor.Document.Text == original, "single undo");
+                    bpm.Text = "75";
+                    var sheet = (Task)Call("ShowPreferences", 3)!;
+                    await Task.Delay(160);
+                    Snapshot("beat-models", scale);
+                    Assert(!Tagged<Button>("beat-final0").IsEnabled && Get<StudioSettings>("_settings").RhythmEngine == BeatEngine.Small, "opt-in");
+                    Click(Tagged<Button>("beat-signal"));
+                    Get<Action>("_acceptSheet")();
+                    await sheet;
+                    await Ready();
+                    Assert(StudioSettings.Load().RhythmEngine == BeatEngine.Signal && Tagged<TextBox>("rhythm-bpm").Text == "75"
+                        && Tagged<CheckBox>("rhythm-lock").IsChecked == true, "switch engine without losing locked tempo");
+                    var mix = Get<SoundMix>("_mix");
+                    Assert(w.GetType().GetProperty("FinalMix", flags)!.GetValue(w) is SoundMix audition
+                        && audition == (mix with { Answer = 0, Notes = 0 }), "audition volume");
+                    Console.WriteLine("Rhythm preview, lock, apply, undo and component preference OK");
+                    w.Close(); Environment.ExitCode = 0; return;
                 }
                 if (args.Contains("--media-tools"))
                 {
