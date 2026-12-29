@@ -3,12 +3,63 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Threading;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MaiForge.Desktop;
 
 internal partial class Program
 {
+    private static void CheckNoisePositions(MainWindow window)
+    {
+        var inspector = window.FindControl<StackPanel>("Inspector")!;
+        Button Find(string text) => inspector.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text);
+        var toggle = Find("＋ 位置");
+        void Toggle()
+        {
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+        }
+        Toggle();
+        var free = Find("A1");
+        if (Find("E1").IsEnabled || Find("C").IsEnabled || !free.IsEnabled || !free.IsEffectivelyVisible)
+            throw new Exception("Occupied noise zones were not excluded");
+        Toggle();
+        if (free.IsEffectivelyVisible) throw new Exception("Noise positions did not collapse");
+        Toggle();
+        if (Find("A1") != free || !free.IsEffectivelyVisible) throw new Exception("Noise positions rebuilt during toggle");
+        Toggle();
+        Console.WriteLine("Noise position availability and reuse OK");
+    }
+
+    private static async Task CheckStreamPicker(Button write, Func<Flyout> flyout, Func<int> current)
+    {
+        async Task<StackPanel> Show()
+        {
+            write.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(80);
+            return (StackPanel)flyout().Content!;
+        }
+        var box = await Show();
+        var list = box.GetVisualDescendants().OfType<ItemsControl>().First();
+        var scroll = list.FindAncestorOfType<ScrollViewer>()!;
+        var count = list.GetVisualDescendants().OfType<Button>().Count();
+        if (list.ItemCount != 64 || count is 0 or >= 64) throw new Exception($"Expected a virtualized list, got {count}/{list.ItemCount}");
+        scroll.Offset = new Vector(0, scroll.Extent.Height);
+        await Task.Delay(80);
+        var last = list.GetVisualDescendants().OfType<Button>().Single(b => b.Tag is 64);
+        if (!last.IsEffectivelyEnabled) throw new Exception("Cannot select a future write stream");
+        last.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (current() != 64) throw new Exception("Last stream not selectable");
+        foreach (int id in new[] { 37, 0 })
+        {
+            var search = (await Show()).Children.OfType<TextBox>().Single();
+            search.Text = "@" + id;
+            search.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            if (current() != id) throw new Exception("Stream search failed for " + id);
+        }
+        Console.WriteLine($"Stream list, last entry, exact number and main OK ({count}/64 realized)");
+    }
+
     private static async Task CheckInspectorScroll(MainWindow window)
     {
         var view = window.FindControl<ScrollViewer>("InspectorScroll")!;
@@ -17,7 +68,8 @@ internal partial class Program
         view.Offset = default;
         try
         {
-            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+            await Task.Delay(110);
+            window.UpdateLayout();
             var bar = view.GetVisualDescendants().OfType<ScrollBar>().Single(b =>
                 b.Orientation == Avalonia.Layout.Orientation.Vertical && b.FindAncestorOfType<ScrollViewer>() == view);
             if (view.Extent.Height <= view.Viewport.Height || !bar.IsEffectivelyVisible || bar.AllowAutoHide)
@@ -25,7 +77,7 @@ internal partial class Program
             var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
             var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), window)!.Value;
             if (window.InputHitTest(start) is not Control target || target != thumb && !target.GetVisualAncestors().Contains(thumb))
-                throw new Exception("Inspector thumb cannot be dragged");
+                throw new Exception($"Inspector thumb cannot be dragged at {start} ({window.InputHitTest(start)}, bar={bar.Bounds}, thumb={thumb.Bounds}, view={view.Bounds})");
             var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
             var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
             var end = start + new Vector(0, bar.Bounds.Height);

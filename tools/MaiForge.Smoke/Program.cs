@@ -240,7 +240,7 @@ internal partial class Program
         if (args is ["--alpha-audit", var snapshot]) { CheckAlphaAudit(snapshot); return; }
         if (args is ["--alpha-community", .. var inputs]) { CheckCommunity(inputs); return; }
         if (args is ["--alpha"]) { CheckAlpha(); return; }
-        bool editorPerf = args is ["--alpha-editor-perf" or "--alpha-playback-perf", _];
+        bool editorPerf = args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
         if (!alphaUi)
@@ -332,7 +332,8 @@ internal partial class Program
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
                 if (editorPerf)
                 {
-                    await MeasureAlphaEditor(w, args[1], args[0] == "--alpha-playback-perf");
+                    if (args[0] == "--interaction-perf") await MeasureInteractions(w, args[1], path => nextPath = path);
+                    else await MeasureAlphaEditor(w, args[1], args[0] == "--alpha-playback-perf");
                     w.Close(); Environment.ExitCode = 0; return;
                 }
                 if (alphaUi)
@@ -434,6 +435,7 @@ internal partial class Program
                     Call("SelectCues",noiseList,Array.Empty<MaiForge.Simai.Alpha.AlphaMediaClip>());
                     await Task.Delay(80);
                     Snapshot("alpha-noise",scale);
+                    CheckNoisePositions(w);
                     Call("Copy",false);
                     Call("Seek",.5,false);
                     Call("Paste");
@@ -479,6 +481,19 @@ internal partial class Program
                         throw new Exception("Regular placement leaked to main: " + overlay.Document.Text);
                     Call("SetWriteStream",0);
                     if (Get<int>("_alphaStream") != 0) throw new Exception("Stream chooser");
+                    var manyStreams = SimaiDocument.Parse("&inote_5=(120){4}XC[4:1]/1," +
+                        string.Concat(Enumerable.Repeat("@*{4}2,*@,", 64)) + "E", majdataAlpha:true);
+                    Call("ResetSong", new SimaiDocumentEditor(manyStreams), null, "Streams", null, null);
+                    await CheckStreamPicker(chooser, () => Get<Flyout>("_streamPicker"), () => Get<int>("_alphaStream"));
+                    Call("SelectEvent", manyStreams.Difficulties[0].Events.First(e => e.Name == "NOISE"));
+                    await Task.Delay(70);
+                    Click(pathPanel.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "主流  ▾"));
+                    await Task.Delay(80);
+                    var transfer = Get<Flyout>("_streamPicker");
+                    var future = ((StackPanel)transfer.Content!).GetVisualDescendants().OfType<Button>().Single(b => b.Tag is 1);
+                    if (future.IsEnabled) throw new Exception("Moving an event before the target stream starts was allowed");
+                    transfer.Hide();
+
                     const string streams = "&inote_5=(120){4}@*{4}1,*@,@*{4}2,*@,@*{4}3,*@,E";
                     var numbered = new SimaiDocumentEditor(SimaiDocument.Parse(streams, majdataAlpha:true));
                     Call("ResetSong", numbered, null, "Streams", null, null);
@@ -501,6 +516,44 @@ internal partial class Program
                         Find<StackPanel>("Inspector").GetVisualDescendants().OfType<Button>().Any(b => b.Content?.ToString()?.Contains("AlphaSimai") == true))
                         throw new Exception("Alpha state leaked into standard Simai");
                     Console.WriteLine("Alpha rail and timeline, note and event inspectors, return to standard Simai OK");
+
+                    var repairDir = Directory.CreateTempSubdirectory("MaiForge-Repair-");
+                    try
+                    {
+                        var previous = Get<SimaiDocumentEditor>("_editor");
+                        string brokenChart = Path.Combine(repairDir.FullName, "maidata.txt");
+                        const string repairText = "&inote_5=(150)1,E\r\n&inote_7=(150)2h[,E\r\n";
+                        await File.WriteAllTextAsync(brokenChart, repairText);
+                        var invalid = Path.Combine(repairDir.FullName, "invalid.zip");
+                        await File.WriteAllTextAsync(invalid, "not a zip");
+                        try { await (Task)Call("ImportProject", invalid)!; throw new Exception("Accepted an invalid archive"); }
+                        catch (InvalidDataException) { }
+                        void Unchanged()
+                        {
+                            if (!Find<Control>("Layout").IsEnabled || previous != Get<SimaiDocumentEditor>("_editor"))
+                                throw new Exception("A cancelled or failed open changed the editor");
+                        }
+                        Unchanged();
+                        foreach (bool confirm in new[] { false, true })
+                        {
+                            nextPath = repairDir.FullName;
+                            var loading = (Task)Call("OpenFolder")!;
+                            for (int i = 0; i < 100 && !loading.IsCompleted && Get<Action?>("_dismiss") == null; ++i)
+                                await Task.Delay(15);
+                            Get<Action>(confirm ? "_acceptSheet" : "_dismiss")();
+                            await loading.WaitAsync(TimeSpan.FromSeconds(3));
+                            if (!confirm) Unchanged();
+                        }
+                        var repair = Get<MaiForgeProjectSession>("_session");
+                        if (!Find<Control>("Layout").IsEnabled || repair.RootDirectory != repairDir.FullName ||
+                            repair.Editor.ActiveDifficulty != "7" || code.Text != repair.TextDrafts["7"] ||
+                            Get<DraftAnalysis>("_draftAnalysis").Preview != Get<Scene>("_scene").Chart ||
+                            await File.ReadAllTextAsync(brokenChart) != repairText)
+                            throw new Exception("Opening a repair draft lost text, preview or folder binding");
+                        Call("ResetSong", previous, null, "Simai", null, null);
+                        Console.WriteLine("Invalid ZIP, cancel and repair in original folder OK");
+                    }
+                    finally { repairDir.Delete(true); }
                     w.Close(); Environment.ExitCode = 0; return;
                 }
                 void CheckModeBar()

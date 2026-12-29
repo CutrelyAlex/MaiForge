@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using MaiForge.Desktop;
+using MaiForge.Simai;
+
+internal partial class Program
+{
+    // Opt in separately from the regression suite. Use isolated chart-only copies
+    // and the existing injected picker so human selection time is not included.
+    private static async Task MeasureInteractions(MainWindow w, string input, Action<string?> pick)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, flags)!.Invoke(w, args);
+        T Field<T>(string name) => (T)typeof(MainWindow).GetField(name,flags)!.GetValue(w)!;
+        T Find<T>(string name) where T : Control => w.FindControl<T>(name)!;
+        var panel = Find<StackPanel>("Inspector");
+        void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var data = Directory.CreateTempSubdirectory("MaiForge-UI-");
+        var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(8) };
+        var clock = Stopwatch.StartNew();
+        double last = 0, gap = 0;
+        void Tick()
+        {
+            double at = clock.Elapsed.TotalMilliseconds;
+            gap = Math.Max(gap, at - last);
+            last = at;
+        }
+        timer.Tick += (_,_) => Tick();
+        timer.Start();
+        async Task Sample(string name, Func<Task> action)
+        {
+            await Task.Delay(70);
+            double start = last = clock.Elapsed.TotalMilliseconds;
+            gap = 0;
+            long alloc = GC.GetAllocatedBytesForCurrentThread();
+            int gc = GC.CollectionCount(2);
+            Task pending = action();
+            double returned = clock.Elapsed.TotalMilliseconds - start;
+            await pending;
+            double done = clock.Elapsed.TotalMilliseconds - start;
+            await Dispatcher.UIThread.InvokeAsync(() => {},DispatcherPriority.Background);
+            Tick();
+            double idle = last - start;
+            await Task.Delay(100);
+            Tick();
+            Console.WriteLine($"{name,-17} sync={returned,7:F1} done={done,7:F1} idle={idle,7:F1} maxGap={gap,7:F1}ms uiKB={(GC.GetAllocatedBytesForCurrentThread()-alloc)/1024,7} gc2={GC.CollectionCount(2)-gc}");
+        }
+        async Task Repeat(string name, Action show, Action hide)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                await Sample(name + (i+1), () => { show(); return Task.CompletedTask; });
+                hide();
+            }
+        }
+        try
+        {
+            var menu = Find<Menu>("Commands").Items.OfType<MenuItem>().First();
+            await Repeat("file", () => menu.IsSubMenuOpen = true, () => menu.IsSubMenuOpen = false);
+            await Sample("picker(cancel)", () => (Task)Call("Open")!);
+            var basic = SimaiDocument.Parse("&inote_5=(150){4}6>6[4:1]V42[4:1]*-1[4:1]-3[4:1],E");
+            Call("ResetSong",new SimaiDocumentEditor(basic),null,"Simai",null,null);
+            Call("SelectNotes",new[]{basic.Difficulties[0].Notes.Single()},true);
+            await Task.Delay(120);
+            var box = panel.GetVisualDescendants().OfType<ComboBox>().First(b => b.ItemCount >= 13);
+            await Repeat("shape", () => box.IsDropDownOpen = true, () => box.IsDropDownOpen = false);
+            var alpha = SimaiDocument.Parse("&inote_5=(120){4}XC[4:1]/XA2[4:1]/1," +
+                string.Concat(Enumerable.Repeat("@*{4}2,*@,", 64)) + "E",majdataAlpha:true);
+            Call("ResetSong",new SimaiDocumentEditor(alpha),null,"Streams",null,null);
+            var write = Find<Button>("WriteStream");
+            void ClosePicker()
+            {
+                var flyout = Field<Flyout>("_streamPicker");
+                var list = ((StackPanel)flyout.Content!).GetVisualDescendants().OfType<ItemsControl>().First();
+                Console.WriteLine($"entries={list.ItemCount} realized={list.GetVisualDescendants().OfType<Button>().Count()} bounds={list.Bounds}");
+                flyout.Hide();
+            }
+            await Repeat("streams", () => Click(write), ClosePicker);
+            var noise = alpha.Difficulties[0].Events.First(e => e.Name == "NOISE");
+            await Sample("noise(select)", () => { Call("SelectEvent",noise); return Task.CompletedTask; });
+            void Toggle() => Click(panel.GetVisualDescendants().OfType<Button>().Single(b => b.Content?.ToString() == "＋ 位置"));
+            await Repeat("noise(+)", Toggle, Toggle);
+
+            var txt = Path.Combine(data.FullName,"maidata.txt");
+            var zip = Path.Combine(data.FullName,"package.zip");
+            File.Copy(input,txt);
+            using (var package = ZipFile.Open(zip,ZipArchiveMode.Create))
+                package.CreateEntryFromFile(txt,"maidata.txt");
+            async Task Open(string path)
+            {
+                pick(path);
+                await (Task)Call("Open")!;
+                if (!Find<Control>("Layout").IsEnabled) throw new Exception("Open left editor disabled");
+            }
+            bool CheckOpen()
+            {
+                var editor = Field<SimaiDocumentEditor>("_editor");
+                var doc = editor.Document;
+                var chart = doc.Difficulties.Single(c => c.Id == editor.ActiveDifficulty);
+                var code = Find<TextBox>("Code");
+                var text = code.Text ?? "";
+                if (!doc.Text.AsSpan(chart.BodySpan.Start, chart.BodySpan.Length).SequenceEqual(text) ||
+                    Field<Scene>("_scene").Chart != chart)
+                    throw new Exception("Loaded chart, preview and source do not match");
+                var rows = code.GetVisualDescendants().OfType<SimaiPresenter>().Single().Rows;
+                int end = Math.Max(0, text.Length - 1);
+                if (rows.Length == 0 || rows[SimaiPresenter.FindRow(rows, end)].Number != SimaiDocument.LocateInBody(text, end).Line)
+                    throw new Exception("Wrapped line index at the end of the chart is wrong");
+                Console.WriteLine($"loaded {text.Length} chars, {chart.Events.Count} events, {chart.Layers.Count} streams");
+                return chart.MajdataAlpha && chart.Layers.Count > 0;
+            }
+            await Sample("open(txt)", () => Open(txt));
+            await Task.Delay(300);
+            if (CheckOpen()) await Repeat("big-streams", () => Click(write), ClosePicker);
+            Call("ResetSong",new SimaiDocumentEditor(basic),null,"Simai",null,null);
+            await Task.Delay(180);
+            await Sample("open(zip)", () => Open(zip));
+            await Task.Delay(300);
+            CheckOpen();
+            Call("ResetSong",new SimaiDocumentEditor(basic),null,"Simai",null,null);
+        }
+        finally
+        {
+            timer.Stop();
+            data.Delete(true);
+        }
+    }
+}
