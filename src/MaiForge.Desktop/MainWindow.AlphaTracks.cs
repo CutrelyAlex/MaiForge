@@ -349,6 +349,7 @@ public sealed partial class MainWindow
 
     private void ApplyEvent((SimaiDocument Document, int Index) result, string description, Scene? prepared = null, string? text = null, AlphaMediaSheet? sheet = null, bool seek = true)
     {
+        using var update = new InspectorUpdate(this);
         if (!_editor.ApplyCues(result.Document, sheet, description)) return;
         _draftRedo = null;
         Reload(followCursor:false, prepared:prepared);

@@ -52,6 +52,7 @@ public sealed partial class MainWindow
             button.Click += (_, _) => Guard(() =>
             {
                 if (!Doc.MajdataAlpha) return;
+                using var update = new InspectorUpdate(this);
                 bool active = _alphaTool == name;
                 SetTool(Tool.Select);
                 if (active) return;

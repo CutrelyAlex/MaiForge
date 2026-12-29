@@ -20,6 +20,10 @@ public sealed partial class MainWindow
         return text.AsSpan().SequenceEqual(Doc.Text.AsSpan(span.Start, span.Length));
     }
 
+    private object? _caretFollow;
+    private string? _lineSource;
+    private readonly List<int> _lineStarts = [0];
+
     private void WireCode()
     {
         WireDiagnosticFolds();
@@ -64,15 +68,25 @@ public sealed partial class MainWindow
             _debounce.Stop(); _debounce.Start();
             RefreshHeader();
         };
-        Code.LostFocus += (_, _) => { if (_pendingText) FlushText(); };
+        Code.LostFocus += (_, _) =>
+        {
+            _caretFollow = null;
+            if (_pendingText) FlushText();
+        };
         Code.PropertyChanged += (_, e) =>
         {
-            if (!_sync && e.Property == TextBox.CaretIndexProperty && Code.IsFocused)
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (!_sync && Code.IsFocused && !_pendingText && MatchesBody(Code.Text)) FollowText();
-                    UpdateCaret();
-                }, DispatcherPriority.Background);
+            if (_sync || e.Property != TextBox.CaretIndexProperty || !Code.IsFocused || _caretFollow != null) return;
+            var follow = _caretFollow = new object();
+            Dispatcher.UIThread.Post(Follow, DispatcherPriority.Background);
+
+            void Follow()
+            {
+                if (!ReferenceEquals(_caretFollow, follow)) return;
+                _caretFollow = null;
+                if (_sync || !Code.IsFocused) return;
+                if (!_pendingText && !Drafts.ContainsKey(_id) && _deferredCode == null) FollowText();
+                UpdateCaret();
+            }
         };
     }
 
@@ -109,15 +123,21 @@ public sealed partial class MainWindow
     {
         var text = Code.Text ?? "";
         int cursor = Math.Min(text.Length, Code.CaretIndex);
-        int line = 1, start = 0;
-        for (int i = 0; i < cursor; i++)
+        if (!ReferenceEquals(_lineSource, text))
         {
-            if (text[i] is not ('\r' or '\n')) continue;
-            if (text[i] == '\r' && i + 1 < cursor && text[i + 1] == '\n') i++;
-            line++;
-            start = i + 1;
+            _lineSource = text;
+            _lineStarts.Clear();
+            _lineStarts.Add(0);
+            for (int i = 0; i < text.Length; ++i)
+            {
+                if (text[i] is not ('\r' or '\n')) continue;
+                if (text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+                _lineStarts.Add(i + 1);
+            }
         }
-        Caret.Text = Fmt($"行 {line}   列 {cursor - start + 1}");
+        int row = _lineStarts.BinarySearch(cursor);
+        if (row < 0) row = ~row - 1;
+        Caret.Text = Fmt($"行 {row + 1}   列 {cursor - _lineStarts[row] + 1}");
     }
     private void FollowText()
     {

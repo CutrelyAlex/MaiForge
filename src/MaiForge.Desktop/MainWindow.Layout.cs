@@ -109,6 +109,7 @@ public sealed partial class MainWindow
         Overlay.IsVisible = EditSettings.IsVisible = editing && !_full;
         CodePane.IsVisible = editing && _showCode;
         InspectorPane.IsVisible = editing && _showInspector;
+        FlushInspector();
         ExportHost.IsVisible = ExportPane.IsVisible;
         ToolsPane.IsVisible = editing;
         TimelineHost.IsVisible = editing && !_full;

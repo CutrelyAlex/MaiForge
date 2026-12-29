@@ -73,10 +73,39 @@ public sealed partial class MainWindow
         Add(RowOf(label, stepper ? WithSteps(box, label, duration) : box));
         return box;
     }
+    private int _inspectorDepth;
+    private bool _inspectorPending, _batchRequested;
+
+    // Commit the last tab and selection in the same input turn. Nested tool
+    // changes and document loads must not build intermediate control trees.
+    private readonly struct InspectorUpdate : IDisposable
+    {
+        private readonly MainWindow _owner;
+        internal InspectorUpdate(MainWindow owner)
+        {
+            _owner = owner;
+            owner._inspectorDepth++;
+        }
+
+        public void Dispose()
+        {
+            if (--_owner._inspectorDepth == 0) _owner.FlushInspector();
+        }
+    }
+
+    private void FlushInspector()
+    {
+        if (_inspectorPending && _inspectorDepth == 0 && InspectorPane.IsVisible)
+            RefreshInspector(_batchRequested);
+    }
+
     private void RefreshInspector(bool explicitBatch = false)
     {
         // Keep the live drawing controls and their pending text when the active tab is reselected.
         if (_applyingProperty || _chain?.Preview.Parent != null) return;
+        _batchRequested = explicitBatch;
+        _inspectorPending = _inspectorDepth != 0 || !InspectorPane.IsVisible;
+        if (_inspectorPending) return;
         _pickPath = null;
         ClearShapePreview();
         _projectInputs = null;

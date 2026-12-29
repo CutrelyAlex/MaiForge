@@ -240,6 +240,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshChart(bool keepCode, bool followCursor, Scene? prepared, OpenedChart? opened)
     {
+        _caretFollow = null;
         _idleCleared = false;
         DeferPreRender();
         if (_chain != null || _hold != null || _noise != null || _alphaStart != null ||
@@ -304,7 +305,16 @@ public sealed partial class MainWindow : Window
 
     private void SelectNotes(IEnumerable<SimaiNote> selection, bool reveal = true)
     {
-        var notes = selection.ToArray();
+        using var update = new InspectorUpdate(this);
+        var notes = selection as SimaiNote[] ?? selection.ToArray();
+        if (_alphaTool == null && _alphaSelection == null && _videoSelection == null && _clipSelection == null &&
+            _cueSet.Count == 0 && _clipSet.Count == 0 && _pickPath == null && _chain == null &&
+            (notes.Length == 0 || _tab != 2) && notes.Length == Selection.Length &&
+            notes.AsSpan().SequenceEqual(Selection))
+        {
+            if (reveal) Highlight();
+            return;
+        }
         if (notes.Length > 0 && _alphaTool != null) SetTool(Tool.Select);
         if (notes.Length > 0 && _tab == 2)
         {

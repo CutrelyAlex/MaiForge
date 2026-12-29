@@ -56,6 +56,7 @@ public sealed partial class MainWindow
     private void LoadSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background,
         OpenedChart? opened)
     {
+        using var update = new InspectorUpdate(this);
         DeferPreRender();
         _idleCompleted = null;
         CloseExport();

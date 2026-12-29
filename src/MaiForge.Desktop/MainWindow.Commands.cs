@@ -134,6 +134,7 @@ public sealed partial class MainWindow
 
     private void SetTool(Tool tool)
     {
+        using var update = new InspectorUpdate(this);
         CancelGesture();
         _videoSelection = null;
         _clipSelection = null;
@@ -146,7 +147,13 @@ public sealed partial class MainWindow
         for (int i = 0; i < _buttons.Count; i++) _buttons[i].IsChecked = (int)tool == i;
         ActiveToolIcon.Child = ToolIcons.Create(tool);
         ToolLabel.Text = _names[(int)tool];
-        if (tool != Tool.Select) SelectNotes([]);
+        if (tool != Tool.Select)
+        {
+            _editor.SelectMany([]);
+            SyncSelection();
+            Highlight();
+        }
+        RefreshHeader();
         SelectTab(0);
         Field.Focus();
         RefreshModifierLights();
