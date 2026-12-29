@@ -244,7 +244,7 @@
       "maiforge.simai": {
         "type": "Project",
         "dependencies": {
-          "MaiForge.Core": "[0.4.1, )"
+          "MaiForge.Core": "[0.5.0, )"
         }
       }
     },

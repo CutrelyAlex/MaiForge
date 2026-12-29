@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.4.1">What’s new in v0.4.1</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.0">What’s new in v0.5.0</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
 </p>
 
 ![Selecting the slide from key 2 to key 6 in the timeline highlights the same note on the playfield, in Simai, and in Properties](.github/images/workspace-en.png)
@@ -30,7 +30,7 @@ Open the practice chart and press <kbd>Space</kbd> to hear the notes. You can ed
 | Step | Action |
 | --- | --- |
 | **Start** | Press `Ctrl + N`, then choose **File → Import audio**. Use `Ctrl + O` for `maidata.txt`, ZIP or ADX, or choose **File → Open project folder**. |
-| **Sync** | Set the BPM and meter in **Project**, then click **Apply timing changes**. Hold `Shift` and drag the waveform horizontally to align the first beat. |
+| **Sync** | In **Prepare → Beats**, click **Detect BPM and first beat**. Listen with the metronome, then click **Apply timing changes**. If you know the BPM, lock it to detect just the first beat. |
 | **Edit** | Choose `A` for Tap, `H` for Hold or `Q` for Slide. Place notes on the playfield or timeline, press `V` to select, or edit Simai directly. Hold `Ctrl` for BREAK or `Alt` for EX. |
 | **Check** | Press `Space` to play or pause, `F11` for full-screen preview and `F8` to jump to the next syntax error or playability issue. |
 | **Save** | `Ctrl + S` saves all difficulties. For a new project or an opened archive, choose a folder on the first save. Future saves go to that folder. |
@@ -59,6 +59,8 @@ Open the [playability example](examples/simai/无理谱/maidata.txt), select **P
 See **Help → Controls and shortcuts** for more keys. Playability checks are estimates. Try the pattern yourself before changing it.
 
 ## Prepare and export
+
+Beat alignment runs locally with the bundled Beat This! `small0` model. Open **Settings → MaiForge settings → Components → Beat detection** to switch to signal analysis or download `final0`. For songs with tempo changes, check each section by ear. Applying the result preserves later BPM changes.
 
 In **Prepare**, drag the trim handles, audition fades and apply the result to your project. Edit background video clips on the editor timeline.
 

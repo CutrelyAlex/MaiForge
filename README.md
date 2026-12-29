@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.4.1">v0.4.1 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.0">v0.5.0 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
 ![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和左侧属性同步定位](.github/images/workspace.png)
@@ -30,7 +30,7 @@
 | 步骤 | 操作 |
 | --- | --- |
 | **开始** | `Ctrl + N` 新建空谱，选「文件 → 导入音频」。已有谱面可用 `Ctrl + O` 打开 `maidata.txt`、ZIP 或 ADX，也可选「文件 → 打开工程文件夹」。 |
-| **对拍** | 在「工程」里填写 BPM 和拍号，点「应用节奏变化」。按住 `Shift` 左右拖动原曲波形，对齐第一拍。 |
+| **对拍** | 在「预处理 → 对拍」点「推算 BPM 和首拍」，跟着节拍器试听，确认后点「应用节奏变化」。已知速度时可锁定 BPM，只推算首拍。 |
 | **写谱** | `A` 选 Tap，`H` 选 Hold，`Q` 选星星。点击圆盘或时间轴放置，按 `V` 切回选择工具，也可直接编辑 Simai。按住 `Ctrl` 放绝赞，`Alt` 放保护套。 |
 | **检查** | `空格` 播放或暂停，`F11` 全屏预览，`F8` 跳到下一处语法错误或无理提示。 |
 | **保存** | `Ctrl + S` 保存全部难度。新建或从压缩包打开的工程首次保存时选择目录，之后直接保存到该目录。 |
@@ -59,6 +59,8 @@ Mac 上用 `⌘` 代替 `Ctrl`，用 `⌥` 代替 `Alt`，全屏预览用 `⌃�
 更多按键见「帮助 → 操作与快捷键」。无理检测结果供参考，请结合实际手法判断。
 
 ## 预处理与导出
+
+智能对拍默认使用随包附带的 Beat This! `small0`，音频只在本机处理。在「配置 → MaiForge 设置 → 组件 → 节拍检测」可切换到常规检测或下载 `final0`。变速曲请分段核对，应用对拍结果会保留后续变速点。
 
 在「预处理」拖动裁切区间，试听淡入淡出，再将结果应用到工程。背景视频片段可在制谱时间轴上编辑。
 

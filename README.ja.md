@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.4.1">v0.4.1 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.0">v0.5.0 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
 </p>
 
 ![タイムラインで 2 番から 6 番へのスライドを選ぶと、盤面、Simai、プロパティに同じノーツが表示される](.github/images/workspace-ja.png)
@@ -30,7 +30,7 @@
 | 手順 | 操作 |
 | --- | --- |
 | **作成** | `Ctrl + N` で新規譜面を作り、「ファイル → 楽曲を読み込む」を選びます。`maidata.txt`、ZIP、ADX は `Ctrl + O` で開けます。フォルダーの場合は「ファイル → プロジェクトフォルダーを開く」を選びます。 |
-| **調整** | 「譜面情報」で BPM と拍子を設定し、「リズム変更を適用」を押します。`Shift` を押しながら波形を左右にドラッグして、最初の拍を合わせます。 |
+| **拍合わせ** | 「前処理 → 拍合わせ」で「BPM と先頭拍を検出」を押し、メトロノームで確認してから「リズム変更を適用」を押します。BPM が分かっている場合は、BPM を固定して先頭拍だけを検出できます。 |
 | **編集** | `A` で TAP、`H` で HOLD、`Q` でスライドを選び、盤面やタイムラインに配置します。`Ctrl` を押しながら配置すると BREAK、`Alt` なら EX になります。`V` で選択ツールに戻ります。Simai の直接編集もできます。 |
 | **確認** | `スペース` で再生・一時停止、`F11` で全画面プレビュー。`F8` で次の構文エラーや無理押しの指摘に移動します。 |
 | **保存** | `Ctrl + S` で全難易度を保存します。新規作成した場合や圧縮ファイルから開いた場合は、初回保存時にフォルダーを選びます。次回から同じ場所に保存されます。 |
@@ -59,6 +59,8 @@ Mac では `Ctrl` の代わりに `⌘`、`Alt` の代わりに `⌥` を使い�
 キー操作は「ヘルプ → 操作とショートカット」で確認できます。無理押しの判定は目安です。実際の運指でも確認してください。
 
 ## 前処理と書き出し
+
+自動拍合わせには同梱の Beat This! `small0` を使用し、音声は端末内で処理します。「設定 → MaiForge 設定 → コンポーネント → ビート検出」で波形解析への切り替えや `final0` のダウンロードができます。変速曲は区間ごとに試聴してください。結果を適用しても曲中の BPM 変更は残ります。
 
 「前処理」で切り出す範囲をドラッグして調整し、フェードイン・フェードアウトを試聴してからプロジェクトに適用できます。背景動画のクリップは譜面編集画面のタイムラインで編集できます。
 
