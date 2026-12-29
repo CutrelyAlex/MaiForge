@@ -14,10 +14,10 @@ public sealed partial class MainWindow
 {
     private Placement[] _clipboard = [];
     private (string Id, string Body)? _draftRedo;
-    private bool MatchesBody(string? text)
+    private bool MatchesBody()
     {
         var span = SourceChart.BodySpan;
-        return text.AsSpan().SequenceEqual(Doc.Text.AsSpan(span.Start, span.Length));
+        return _presenter.Matches(Doc.Text.AsSpan(span.Start, span.Length));
     }
 
     private object? _caretFollow;
@@ -53,9 +53,7 @@ public sealed partial class MainWindow
                 _editJob = null;
                 Volatile.Write(ref _textTicket, new object());
             }
-            if (Drafts.TryGetValue(_id, out var draft)
-                ? Code.Document.TextLength == draft.Length && Code.Text == draft
-                : Code.Document.TextLength == SourceChart.BodySpan.Length && MatchesBody(Code.Text))
+            if (Drafts.TryGetValue(_id, out var draft) ? _presenter.Matches(draft) : MatchesBody())
             {
                 _pendingText = false;
                 Redraw();

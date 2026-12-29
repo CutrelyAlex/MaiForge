@@ -37,6 +37,7 @@ internal sealed partial class SimaiPresenter : DocumentColorizingTransformer, IB
     public SimaiPresenter(TextEditor editor)
     {
         _editor = editor;
+        editor.Document.Changed += DocumentEdited;
         editor.Document.UndoStack.SizeLimit = 0; // MaiForge owns the shared text/visual history.
         editor.Options.EnableEmailHyperlinks = editor.Options.EnableHyperlinks = false;
         editor.Options.EnableRectangularSelection = false;
@@ -52,7 +53,41 @@ internal sealed partial class SimaiPresenter : DocumentColorizingTransformer, IB
     // viewport, anchors and cached lines outside the changed range.
     private string? _mirror;
     private readonly List<(int Start, int End)> _multiline = [];
-    private bool _indexed;
+    private bool _indexed, _hasBlockOpener;
+
+    private void DocumentEdited(object? sender, DocumentChangeEventArgs change)
+    {
+        _mirror = null;
+        if (!_indexed) return;
+        // On a document without any block openers, the only way to add one
+        // is inside the edit or across either join (including a deletion).
+        if (!_hasBlockOpener && change.InsertionLength <= 4096)
+        {
+            var doc = _editor.Document;
+            int start = Math.Max(0, change.Offset - 1);
+            int end = Math.Min(doc.TextLength, change.Offset + change.InsertionLength + 1);
+            if (!doc.GetText(start, end - start).Contains("|*", StringComparison.Ordinal)) return;
+        }
+        _indexed = false;
+    }
+
+    public void AcceptSnapshot(string body) => _mirror = body;
+
+    public bool Matches(ReadOnlySpan<char> expected)
+    {
+        if (_editor.Document.TextLength != expected.Length) return false;
+        if (expected.Length <= 4096) return expected.SequenceEqual(_editor.Text);
+        // A same-length replacement or backspace should not flatten the rope.
+        using var reader = _editor.Document.CreateReader();
+        var buffer = new char[1024];
+        while (!expected.IsEmpty)
+        {
+            int n = reader.Read(buffer, 0, buffer.Length);
+            if (n == 0 || !expected[..n].SequenceEqual(buffer.AsSpan(0, n))) return false;
+            expected = expected[n..];
+        }
+        return true;
+    }
 
     public void Sync(string body)
     {
@@ -67,9 +102,7 @@ internal sealed partial class SimaiPresenter : DocumentColorizingTransformer, IB
 
     public void TextEdited()
     {
-        _mirror = null;
-        _indexed = false;
-        if (_multiline.Count != 0) View.Redraw();
+        if (!_indexed) View.Redraw();
     }
 
     private void IndexBlocks()
@@ -79,7 +112,8 @@ internal sealed partial class SimaiPresenter : DocumentColorizingTransformer, IB
         // Ordinary edits only colorize the affected lines. Keep cross-line
         // comment boundaries for Alpha without tokenizing other lines on scroll.
         string text = _mirror ?? _editor.Text;
-        if (!text.Contains("|*", StringComparison.Ordinal)) return;
+        _hasBlockOpener = text.Contains("|*", StringComparison.Ordinal);
+        if (!_hasBlockOpener) return;
         foreach (var match in Tokens().EnumerateMatches(text))
             if (text[match.Index] == '|' && text[match.Index + 1] == '*' &&
                 text.AsSpan(match.Index, match.Length).ContainsAny('\r', '\n'))

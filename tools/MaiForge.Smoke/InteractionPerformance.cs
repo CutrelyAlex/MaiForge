@@ -37,7 +37,7 @@ internal partial class Program
         }
         timer.Tick += (_,_) => Tick();
         timer.Start();
-        async Task Sample(string name, Func<Task> action)
+        async Task Sample(string name, Func<Task> action, bool waitForEdits = true)
         {
             await Task.Delay(70);
             double start = last = clock.Elapsed.TotalMilliseconds;
@@ -49,7 +49,7 @@ internal partial class Program
             Task pending = action();
             double returned = clock.Elapsed.TotalMilliseconds - start;
             await pending;
-            await (Task)Call("AwaitEdits")!;
+            if (waitForEdits) await (Task)Call("AwaitEdits")!;
             double done = clock.Elapsed.TotalMilliseconds - start;
             await Dispatcher.UIThread.InvokeAsync(() => {},DispatcherPriority.Background);
             Tick();
@@ -201,6 +201,17 @@ internal partial class Program
                     throw new Exception("Tap edit did not reach the scene");
                 await Sample("undo", () => Run(() => Call("History",false)));
                 if (before != editor.Document.Text) throw new Exception("Undo did not restore source");
+                // Exercise the typing path before debounce, separately from parsing.
+                code.TextArea.Focus();
+                int pos = Tap().Span.Start - Chart().BodySpan.Start;
+                var debounce = Field<DispatcherTimer>("_debounce");
+                await Sample("type", () => Run(() =>
+                {
+                    code.Document.Insert(pos, " ");
+                    debounce.Stop(); // A delayed test runner must not start a background parse before erase.
+                }), waitForEdits: false);
+                await Sample("erase", () => Run(() => code.Document.Remove(pos, 1)));
+                if (before != editor.Document.Text) throw new Exception("Temporary input changed the chart");
             }
             Call("ResetSong",new SimaiDocumentEditor(basic),null,"Simai",null,null);
         }

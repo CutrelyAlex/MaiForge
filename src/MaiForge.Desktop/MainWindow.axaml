@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:edit="using:AvaloniaEdit"
+        xmlns:editing="using:AvaloniaEdit.Editing"
         xmlns:local="using:MaiForge.Desktop"
         x:Class="MaiForge.Desktop.MainWindow"
         Icon="/Brand/MaiForge.ico"
@@ -163,7 +164,26 @@
                            Padding="6,8,11,8" BorderThickness="0,1" BorderBrush="{DynamicResource Studio.Line}"
                            Foreground="{DynamicResource Studio.Text}" Background="{DynamicResource Studio.Panel}"
                            HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                           AutomationProperties.Name="{DynamicResource 'ui.Simai 谱面正文'}"/>
+                           AutomationProperties.Name="{DynamicResource 'ui.Simai 谱面正文'}">
+            <!-- The default watermark binds Document.Text even when empty.
+                 Keep AvaloniaEdit's margin and text presenter without that full-document read. -->
+            <edit:TextEditor.Styles>
+              <Style Selector="editing|TextArea">
+                <Setter Property="Template">
+                  <ControlTemplate>
+                    <DockPanel Background="{TemplateBinding Background}">
+                      <ItemsControl DockPanel.Dock="Left" Focusable="False" ItemsSource="{TemplateBinding LeftMargins}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                      </ItemsControl>
+                      <ContentPresenter Name="PART_CP" Cursor="IBeam" Focusable="False" Background="{TemplateBinding Background}"/>
+                    </DockPanel>
+                  </ControlTemplate>
+                </Setter>
+              </Style>
+            </edit:TextEditor.Styles>
+          </edit:TextEditor>
           <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="10,0" ColumnSpacing="6">
             <TextBlock x:Name="Syntax" Classes="mint" FontSize="12"/>
             <TextBlock x:Name="Caret" Grid.Column="1" Classes="dim" FontSize="12"/>

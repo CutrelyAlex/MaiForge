@@ -63,6 +63,25 @@ internal partial class Program
             if (Chart().Notes.Count != 4 || Chart().Notes[2].TimeSeconds >= Chart().Notes[3].TimeSeconds)
                 throw new Exception("Consecutive pastes lost the updated selection");
             Console.WriteLine("Prepared edits, immediate save, undo/redo, text supersession, switch and paste OK");
+
+            var presenter = (SimaiPresenter)typeof(MainWindow).GetField("_presenter",flags)!.GetValue(w)!;
+            int CommentCount()
+            {
+                w.UpdateLayout();
+                code.TextArea.TextView.EnsureVisualLines();
+                return ((System.Collections.ICollection)typeof(SimaiPresenter).GetField("_multiline",flags)!
+                    .GetValue(presenter)!).Count;
+            }
+            string original = code.Text;
+            code.Document.Insert(0, "|x*\r\n1,2,\n*|");
+            if (CommentCount() != 0) throw new Exception("Unexpected block comment");
+            code.Document.Remove(1, 1);
+            if (CommentCount() != 1) throw new Exception("Missed a comment opener formed by deletion");
+            code.Document.Insert(1, "x");
+            if (CommentCount() != 0) throw new Exception("Stale comment after insertion");
+            code.Text = original;
+            await Wait();
+            Console.WriteLine("Incremental comment boundaries OK");
         }
         finally { data.Delete(true); }
     }

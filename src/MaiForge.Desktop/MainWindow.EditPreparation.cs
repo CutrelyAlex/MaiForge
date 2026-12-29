@@ -120,6 +120,7 @@ public sealed partial class MainWindow
             {
                 using var update = new InspectorUpdate(this);
                 _pendingText = false;
+                _presenter.AcceptSnapshot(body);
                 if (next == null)
                 {
                     Drafts[_id] = body;
