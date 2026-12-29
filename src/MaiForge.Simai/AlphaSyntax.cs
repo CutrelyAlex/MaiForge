@@ -63,7 +63,7 @@ internal static partial class AlphaSyntax
 
     // Mask only syntax that can span physical lines. This prevents a subtitle
     // that looks like a header from becoming a new difficulty or metadata field.
-    internal static string HeaderView(string text, bool body = false)
+    internal static string HeaderView(string text, bool body = false, bool headersOnly = false)
     {
         if (!text.Contains('<') && !text.Contains("|*")) return text;
         char[]? masked = null;
@@ -85,6 +85,14 @@ internal static partial class AlphaSyntax
             else if (text[i] == '|' && text[i + 1] == '*') stop = BlockEnd(text, i, text.Length);
             else continue;
             if (stop <= i) continue;
+            // Only a multi-line command or comment can hide a line-leading
+            // header. The beat/grid editors still need a fully masked view.
+            if (headersOnly && (!text.AsSpan(i, stop - i).Contains('&') ||
+                !text.AsSpan(i, stop - i).ContainsAny('\r', '\n')))
+            {
+                i = stop - 1;
+                continue;
+            }
             masked ??= text.ToCharArray();
             for (int k = i; k < stop; k++)
                 if (text[k] is not ('\r' or '\n')) masked[k] = '_';

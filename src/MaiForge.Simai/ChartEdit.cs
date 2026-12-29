@@ -229,19 +229,19 @@ public static partial class ChartEdit
     }
 
     public static bool HasField(string text, string name) =>
-        Regex.IsMatch(AlphaSyntax.HeaderView(text), @"(?im)^[ \t]*&" + Regex.Escape(name) + @"[ \t]*=");
+        Regex.IsMatch(AlphaSyntax.HeaderView(text, headersOnly: true), @"(?im)^[ \t]*&" + Regex.Escape(name) + @"[ \t]*=");
 
     public static string Field(string text, string name, string value)
     {
         if (value.IndexOfAny(['\r', '\n']) >= 0) throw new ArgumentException(Tr("元信息不能换行。"));
         var pattern = new Regex(@"(?im)^([ \t]*&" + Regex.Escape(name) + @"[ \t]*=[ \t]*)[^\r\n]*");
-        var matches = pattern.Matches(AlphaSyntax.HeaderView(text));
+        var matches = pattern.Matches(AlphaSyntax.HeaderView(text, headersOnly: true));
         if (matches.Count > 0)
         {
             foreach (Match m in matches.Reverse())
             {
                 int at = m.Index + m.Groups[1].Length;
-                text = text[..at] + value + text[(m.Index + m.Length)..];
+                text = string.Concat(text.AsSpan(0, at), value, text.AsSpan(m.Index + m.Length));
             }
             return text;
         }
@@ -324,8 +324,8 @@ public static partial class ChartEdit
     public static string ReplaceBody(SimaiDocument doc, SimaiDifficulty chart, string body)
     {
         var span = chart.BodySpan;
-        if (Regex.IsMatch(doc.MajdataAlpha ? AlphaSyntax.HeaderView(body, body: true) : body, @"(?m)^\s*&")) throw new FormatException(Tr("谱面正文中不能插入 & 字段，请在工程信息中修改。"));
+        if (Regex.IsMatch(doc.MajdataAlpha ? AlphaSyntax.HeaderView(body, body: true, headersOnly: true) : body, @"(?m)^\s*&")) throw new FormatException(Tr("谱面正文中不能插入 & 字段，请在工程信息中修改。"));
         if (span.End < doc.Text.Length && !body.EndsWith('\n')) body += "\n";
-        return doc.Text[..span.Start] + body + doc.Text[span.End..];
+        return string.Concat(doc.Text.AsSpan(0, span.Start), body, doc.Text.AsSpan(span.End));
     }
 }

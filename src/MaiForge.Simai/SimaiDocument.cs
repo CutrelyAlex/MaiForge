@@ -69,7 +69,7 @@ public sealed class SimaiDocument
         var partial = FromBytes(bytes, (id, _) => invalid.Add(id), majdataAlpha);
         var drafts = new Dictionary<string, string>();
         if (invalid.Count == 0) return (partial, drafts);
-        var fields = System.Text.RegularExpressions.Regex.Matches(partial.MajdataAlpha ? AlphaSyntax.HeaderView(partial.Text) : partial.Text, @"(?im)^[ \t]*&([^=\r\n]+)=[ \t]*");
+        var fields = System.Text.RegularExpressions.Regex.Matches(partial.MajdataAlpha ? AlphaSyntax.HeaderView(partial.Text, headersOnly: true) : partial.Text, @"(?im)^[ \t]*&([^=\r\n]+)=[ \t]*");
         var builder = new StringBuilder(partial.Text);
         for (int i = fields.Count - 1; i >= 0; --i)
         {
@@ -90,7 +90,7 @@ public sealed class SimaiDocument
         var source = new SourceText(text);
         var headers = new List<Header>();
         var fields = new Dictionary<string, Header>(StringComparer.OrdinalIgnoreCase);
-        string headersOnly = majdataAlpha ? AlphaSyntax.HeaderView(text) : text;
+        string headersOnly = majdataAlpha ? AlphaSyntax.HeaderView(text, headersOnly: true) : text;
         foreach (var (start, line) in source.Headers())
         {
             if (!line.TrimStart().StartsWith('&') || headersOnly[start + line.Length - line.TrimStart().Length] != '&')

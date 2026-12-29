@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         }
         var item = _locatedWarning ?? _warnings[0];
         int offset = Chart.BodySpan.Start;
-        var loc = SimaiDocument.LocateInBody(Code.Text ?? "", item.Target.Span.Start - offset);
+        var loc = Code.Document.GetLocation(Math.Clamp(item.Target.Span.Start - offset, 0, Code.Document.TextLength));
         OpenWarnings.Foreground = _warnings.Any(w => !w.Caution && !w.Informational) ? RiskBrush :
             _warnings.Any(w => w.Caution) ? CautionBrush : InformationBrush;
         WarningPanel.Background = item.Informational ? Palette.InfoTint : item.Caution ? Palette.WarningTint : Palette.DangerTint;
