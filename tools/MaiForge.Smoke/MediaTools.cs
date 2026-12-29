@@ -67,6 +67,8 @@ internal partial class Program
             w.FindControl<Button>("PrepareMode")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(120);
             var pane = w.FindControl<Border>("ExportPane")!;
+            void SelectTool(string id) => w.FindControl<Border>("MediaRail")!.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Tag as string == "media-" + id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             void Click(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name)
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             async Task Apply()
@@ -90,8 +92,9 @@ internal partial class Program
                 cut.Level(cut.Range.Start - .1) == 0 && Math.Abs(cut.Level(cut.Range.Start + .5) - .5) < .001 &&
                 Math.Abs(cut.Level(cut.Range.End - .25) - .5) < .001, "silence and fade preview");
             edits[5].Text = "-250";
-            Click("处理视频");
-            Click("处理原曲");
+            SelectTool("video");
+            await Task.Delay(80);
+            SelectTool("audio");
             await Task.Delay(80);
             edits = pane.GetVisualDescendants().OfType<TextBox>().Where(t => !t.IsReadOnly).ToArray();
             Check(edits[2].Text == "1" && edits[4].Text == ".5" && edits[5].Text == "-250" &&
@@ -111,10 +114,7 @@ internal partial class Program
             Click("恢复上一版原曲");
             Check(Get<AudioTrack>("_track") == original, "restore audio");
             await Task.Delay(80);
-            var videoMode = pane.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
-                .Single(b => b.Content as string == "处理视频");
-            videoMode.IsChecked = true;
-            Click("处理视频");
+            SelectTool("video");
             await Task.Delay(110);
             snapshot("media-video", scale);
             Call("SeekOutput", 4d);
@@ -153,10 +153,7 @@ internal partial class Program
             Check(copied == edited with { Source = copied.Source } &&
                 Directory.GetFiles(At("copy"), "*.mp4").Length == 1, "save as keeps one original");
 
-            var sync = pane.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
-                .Single(b => b.Content as string == "音画对齐");
-            sync.IsChecked = true;
-            Click("音画对齐");
+            SelectTool("sync");
             await Task.Delay(100);
             Button ActionButton(string name) => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
             TextBox Correction() => pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Tag as string == "alignment-offset");
@@ -219,6 +216,15 @@ internal partial class Program
             Call("CloseExport");
             Console.WriteLine("Media processing, original audio, alignment after trimming, relinking and undo OK");
         }
-        finally { root.Delete(true); }
+        finally
+        {
+            // Release the test clip even if a UI assertion fails before the last song reset.
+            Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4}1,E")), null, "sync", null, null);
+            for (int attempt = 0; ; attempt++)
+            {
+                try { root.Delete(true); break; }
+                catch (IOException) when (attempt < 8) { await Task.Delay(100); }
+            }
+        }
     }
 }

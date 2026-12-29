@@ -155,18 +155,13 @@ public sealed partial class MainWindow
     private void BuildMediaPanel()
     {
         StopAudition();
+        ClearRhythmPanel();
         ClearTrim();
         if (!Trimming) ResetOutput();
-        var panel = new StackPanel { Margin = new Thickness(16, 12), Spacing = 9 };
-        panel.Children.Add(Heading(Tr("预处理")));
+        var panel = new StackPanel { Margin = new Thickness(2, 10, 14, 10), Spacing = 9 };
+        MediaRail.Child = MediaNavigation(out var title);
+        panel.Children.Add(title);
         Field.InvalidateVisual();
-        var tools = Options([Tr("处理原曲"), Tr("处理视频"), Tr("批量压缩 PV"), Tr("音画对齐"), Tr("智能对拍")], _mediaMode, i =>
-        {
-            _mediaMode = i;
-            BuildMediaPanel();
-        }, 2);
-        Grid.SetColumnSpan(tools.Children[RhythmMode], 2);
-        panel.Children.Add(tools);
         var scroll = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         grid.Children.Add(scroll);
@@ -398,7 +393,7 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) { Report(ex.Message); }
         }
-        var actions = new StackPanel { Margin = new Thickness(15, 9, 15, 12), Spacing = 7 };
+        var actions = new StackPanel { Margin = new Thickness(2, 9, 14, 12), Spacing = 7 };
         actions.Children.Add(problem);
         actions.Children.Add(result);
         if (!video && _previousAudio is { } previous)

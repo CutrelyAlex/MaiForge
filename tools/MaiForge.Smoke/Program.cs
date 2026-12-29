@@ -760,6 +760,16 @@ internal partial class Program
                     var submit = Tagged<Button>("rhythm-apply");
                     Assert(bpm.Text == "150" && first.Text == "0.235" && submit.IsEnabled && rhythmEditor.Document.Text == original, "suggestions only");
                     Snapshot("rhythm", scale);
+                    var span = w.GetType().GetProperty("RhythmSpan", flags)!;
+                    double initialSpan = (double)span.GetValue(w)!;
+                    Click(Tagged<Button>("rhythm-zoom-in"));
+                    Assert((double)span.GetValue(w)! == initialSpan / 2, "waveform zoom");
+                    Click(Tagged<Button>("rhythm-zoom-out"));
+                    Click(Tagged<Button>("rhythm-next"));
+                    Click(Tagged<Button>("rhythm-next"));
+                    Assert(Math.Abs(Get<double>("_outputPosition") - .635) < .00001, "next grid beat");
+                    Click(Tagged<Button>("rhythm-previous"));
+                    Assert(Math.Abs(Get<double>("_outputPosition") - .235) < .00001, "previous grid beat");
                     Tagged<CheckBox>("rhythm-lock").IsChecked = true;
                     first.Text = "2";
                     Click(Tagged<Button>("rhythm-analyze"));
@@ -785,7 +795,15 @@ internal partial class Program
                     var mix = Get<SoundMix>("_mix");
                     Assert(w.GetType().GetProperty("FinalMix", flags)!.GetValue(w) is SoundMix audition
                         && audition == (mix with { Answer = 0, Notes = 0 }), "audition volume");
-                    Console.WriteLine("Rhythm preview, lock, apply, undo and component preference OK");
+                    Click(Tagged<Button>("media-compress"));
+                    await Task.Delay(80);
+                    Assert(Get<int>("_mediaMode") == 2 && Find<Border>("RhythmHeader").Child == null && Find<Button>("OutputHome").IsVisible, "leave beat player");
+                    Click(Tagged<Button>("media-rhythm"));
+                    await Ready();
+                    Assert(Tagged<TextBox>("rhythm-bpm").Text == "75", "restore tempo on tool switch");
+                    Call("CloseExport");
+                    Assert(!Find<Border>("MediaRail").IsVisible && Grid.GetRowSpan(Find<Grid>("Workspace")) == 1, "restore editor layout");
+                    Console.WriteLine("Rhythm preview, zoom, stepping, lock, apply, undo, component preference and tool navigation OK");
                     w.Close(); Environment.ExitCode = 0; return;
                 }
                 if (args.Contains("--media-tools"))

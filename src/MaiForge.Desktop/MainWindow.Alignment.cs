@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         }
         panel.Children.Add(RowOf(Tr("视频片段"), target));
 
-        var footer = new StackPanel { Margin = new Thickness(15, 9, 15, 12), Spacing = 7 };
+        var footer = new StackPanel { Margin = new Thickness(2, 9, 14, 12), Spacing = 7 };
         Grid.SetRow(footer, 1);
         grid.Children.Add(footer);
         var result = Label("", 12, Palette.Accent);

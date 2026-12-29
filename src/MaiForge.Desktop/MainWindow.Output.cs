@@ -294,7 +294,13 @@ public sealed partial class MainWindow
             if (fi > 0) d.Line(new(OutputLeft + split, 49), new(OutputLeft + split + fi, 25), Palette.Rgb(Palette.Accent), 2);
             if (fo > 0) d.Line(new(width - OutputRight - fo, 25), new(width - OutputRight, 49), Palette.Rgb(Palette.Accent), 2);
         }
-        if (RhythmView) DrawRhythmGrid(d, 0, total, OutputLeft, span, 24, 50, false);
+        if (RhythmView)
+        {
+            DrawRhythmGrid(d, 0, total, OutputLeft, span, 24, 50, false);
+            float start = (float)SourceX(RhythmLeft), end = (float)SourceX(RhythmLeft + RhythmSpan);
+            d.Box(start, 23, end - start, 74, 0x1FFFFFFF);
+            d.Box(start, 23, end - start, 2, Palette.Rgb(Palette.Info));
+        }
         else if (span - split > 60) d.Label(MovieView ? Tr("正片") : Tr("选段"), new(OutputLeft + (split + span) / 2, 37), 12, Palette.Rgb(Palette.Accent));
         d.Box(x - 1, 19, 2, 35, Palette.Rgb(Palette.Text));
         d.Box(x - 4, 19, 8, 5, Palette.Rgb(Palette.Text), 1);

@@ -294,14 +294,14 @@ public sealed partial class MainWindow
         _dockAll.IsVisible = slots[1] == null;
         double Minimum(Pane? pane) => pane switch
         {
-            Pane.Output => 336, Pane.Inspector => 236, Pane.Board => 230, Pane.Simai => 182, _ => 0
+            Pane.Output => MediaRail.IsVisible ? 406 : 336, Pane.Inspector => 236, Pane.Board => 230, Pane.Simai => 182, _ => 0
         };
         double Size(int slot, double desired) => slots[slot] == null ? 0 :
             Math.Max(Minimum(slots[slot]), OutputView ? _exportWidth : desired);
         double left = Size(0, _leftWidth), right = Size(2, _rightWidth);
         double rail = dockTools && VerticalTools ? 54 : 0;
         double available = Math.Max(0, Bounds.Width - 18 - rail - (left > 0 ? 8 : 0) - (right > 0 ? 8 : 0)
-            - Math.Max(Minimum(slots[1]), 280));
+            - Math.Max(Minimum(slots[1]), MediaRail.IsVisible ? 444 : 280));
         if (left + right > available)
         {
             double minLeft = Minimum(slots[0]), minRight = Minimum(slots[2]);
@@ -322,6 +322,13 @@ public sealed partial class MainWindow
         LeftSplit.HorizontalAlignment = HorizontalAlignment.Left;
         RightSplit.HorizontalAlignment = HorizontalAlignment.Right;
         columns[5].Width = new GridLength(right);
+        // The preparation tools run the full height next to the player and its overview.
+        bool besidePlayer = MediaRail.IsVisible && strip && !_floating.ContainsKey(Pane.Output);
+        Grid.SetRowSpan(Workspace, besidePlayer ? 4 : 1);
+        PlayfieldPane.Margin = besidePlayer ? new Thickness(0, 0, 0, trackSize + rows[3].Height.Value + rows[4].MaxHeight) : default;
+        OutputBar.Margin = OutputTimeline.Margin = besidePlayer
+            ? new Thickness(9 + left + columns[2].Width.Value, 0, 9 + right + columns[4].Width.Value, 0) : default;
+        if (_floating.TryGetValue(Pane.Output, out var output)) output.MinWidth = Math.Max(360, Minimum(Pane.Output));
         LeftSplit.IsVisible = left > 0;
         RightSplit.IsVisible = right > 0;
         PlayfieldPane.CornerRadius = _full ? default : new CornerRadius(12);

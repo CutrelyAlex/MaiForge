@@ -416,7 +416,8 @@ public sealed partial class MainWindow
             OutputTimeline.InvalidateVisual();
         }
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
-        if (RhythmView && (saved.RhythmEngine != original.RhythmEngine || saved.Language != original.Language)) BuildMediaPanel();
+        if (MediaRail.IsVisible && (RhythmView && saved.RhythmEngine != original.RhythmEngine || saved.Language != original.Language))
+            BuildMediaPanel();
         if (saved.Reach != original.Reach) RefreshAnalysisLimits();
         Info(Tr("MaiForge 设置已应用"));
     }
