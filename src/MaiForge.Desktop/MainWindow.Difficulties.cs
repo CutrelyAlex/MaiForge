@@ -72,8 +72,8 @@ public sealed partial class MainWindow
     private void SelectDifficulty(string id)
     {
         if (_sync || id == _id) return;
-        FlushText();
         Pause();
+        FlushText();
         _id = id;
         _session?.SelectDifficulty(id);
         _editor.Select(null);

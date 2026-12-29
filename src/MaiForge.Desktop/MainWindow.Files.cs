@@ -14,8 +14,8 @@ public sealed partial class MainWindow
     private async Task<bool> CanLeave()
     {
         await _autoWrite;
-        FlushText();
         if (_take.Count > 0) Pause();
+        await AwaitEdits();
         if (!Dirty) return true;
         int choice = await Dialog(Tr("有未保存的修改"), [Label(Tr("继续前是否保存当前工程？放弃会同时删除本次恢复草稿。"))], Tr("保存"), Tr("放弃修改"), Tr("取消"));
         if (choice == 1) return await SaveProject(false);
@@ -30,9 +30,8 @@ public sealed partial class MainWindow
         DeferPreRender();
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
         if (_take.Count > 0) Pause();
-        FlushText();
-        if (_preparingCue != null) { e.Cancel = true; Info(Tr("正在解析…")); return; }
-        if (!_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
+        if (_pendingText) Guard(BeginTextEdit);
+        if (_preparingCue == null && !_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
         e.Cancel = true;
         if (_busy) return;
         Run(async () =>
@@ -57,6 +56,9 @@ public sealed partial class MainWindow
         OpenedChart? opened)
     {
         using var update = new InspectorUpdate(this);
+        _debounce.Stop();
+        _editJob = null;
+        _pendingText = false;
         DeferPreRender();
         _idleCompleted = null;
         CloseExport();
@@ -408,7 +410,7 @@ public sealed partial class MainWindow
     private async Task AutoSaveProject()
     {
         if (!_settings.AutoSaveEnabled || _session is not { HasPendingRecovery: false } session) return;
-        if (_busy || _preparingCue != null || _pendingText || _applyingMedia || _gesture != null || _take.Count != 0 || _dismiss != null)
+        if (_busy || _editJob != null || _preparingCue != null || _pendingText || _applyingMedia || _gesture != null || _take.Count != 0 || _dismiss != null)
         {
             // Retry soon instead of missing an entire interval while the user finishes an edit.
             _autosave.Interval = TimeSpan.FromSeconds(5);
@@ -437,8 +439,9 @@ public sealed partial class MainWindow
     private async Task<bool> SaveProject(bool copy)
     {
         await _autoWrite;
-        CheckDrafts();
         Pause();
+        await AwaitEdits();
+        CheckDrafts();
         string? target = null;
         if (_session == null || copy)
         {

@@ -225,6 +225,7 @@ public sealed partial class MainWindow
     }
     private (SimaiDifficulty Source, int Lane, double Time, string Label)? _preparingCue;
     private AlphaTimeline? _filterPreview;
+    private Task _cueReady = Task.CompletedTask;
 
     private void EditCue(Func<SimaiDocument, SimaiDifficulty, (SimaiDocument Document, int Index)> edit,
         string description, int lane, double time, AlphaMediaSheet? sheet = null, int[]? lanes = null, string? label = null,
@@ -233,7 +234,7 @@ public sealed partial class MainWindow
         if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         var doc = Doc;
         var chart = SourceChart;
-        if (doc.Text.Length < 80000 && chart.Notes.Count < 2000 && chart.Events.Count < 500)
+        if (!LargeEdit)
         {
             ApplyEvent(edit(doc, chart), description, sheet:sheet);
             return;
@@ -245,7 +246,7 @@ public sealed partial class MainWindow
         var editor = _editor;
         var revision = editor.Revision;
         var display = _display;
-        _ = Prepare();
+        _cueReady = Prepare();
 
         async Task Prepare()
         {
@@ -288,7 +289,7 @@ public sealed partial class MainWindow
                 });
                 if (editor != _editor || _id != chart.Id || !ReferenceEquals(doc, Doc) || editor.Revision != revision ||
                     _pendingText || Drafts.ContainsKey(_id) || LaneProtected(lane) || lanes?.Any(LaneProtected) == true ||
-                    _closeAllowed || _busy || _gesture != null && !BrowsingTimeline)
+                    _closeAllowed || _gesture != null && !BrowsingTimeline)
                 {
                     if (editor == _editor) Error(LocalizedAlpha("工程已变化，请重新放置。", "Project changed. Place again.", "譜面が変更されました。再配置してください。"));
                     return;

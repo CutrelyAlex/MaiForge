@@ -361,6 +361,7 @@ public sealed partial class MainWindow
             buttons.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control));
         bool left = buttons.IsLeftButtonPressed && !right;
         surface.Focus();
+        CompleteEdit();
         e.Handled = true;
         if (OutputView) { if (left && (OutputBar.IsVisible || _full)) TogglePlay(); return; }
         if (_pickPath is { } pick && field && (left || right))

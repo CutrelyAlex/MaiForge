@@ -496,17 +496,13 @@ public sealed partial class MainWindow
                 if (_sync || _changingLanguage || _applyingProperty || _projectInputs?.Fields.Contains(box) != true) return;
                 string value = box.Text?.Trim() ?? "";
                 box.Text = value;
+                CompleteEdit();
                 if (value == (current() ?? "")) return;
-                BeforeEdit();
-                string text = ChartEdit.Field(Doc.Text, key, value);
-                var next = Doc.Reparse(text);
-                if (!_editor.Apply(next, _selected.ToArray(), Tr("修改工程信息"))) return;
-                _draftRedo = null;
-                _applyingProperty = true;
-                try { Reload(keepCode: true, followCursor: false); }
-                finally { _applyingProperty = false; }
-                titleCaption.Text = Doc.Metadata.Title ?? Tr("未命名");
-                artistCaption.Text = Doc.Metadata.Artist ?? "";
+                EditMetadata(key, value, () =>
+                {
+                    titleCaption.Text = Doc.Metadata.Title ?? Tr("未命名");
+                    artistCaption.Text = Doc.Metadata.Artist ?? "";
+                });
             }
             box.LostFocus += (_, _) => Guard(Commit);
             box.KeyDown += (_, e) =>

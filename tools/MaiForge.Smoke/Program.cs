@@ -338,6 +338,7 @@ internal partial class Program
                 }
                 if (alphaUi)
                 {
+                    await CheckPreparedEdits(w);
                     const string basic = "&title=Simai\n&inote_5=(120){4}1,2,3,E";
                     const string sample = "&title=MajdataAlpha\n&inote_5=(120){4}1,2h[4:1],<COLOR*AA22FF>1d,2m,1Q8K5[8:1],1~[5-7[8:1]]," +
                         "<TEXT*(\"Test\",2)><ROTATE*(True,45,4:1)>XC[4:1]/1,<INVERT*(True,1)>2,E";
@@ -501,7 +502,7 @@ internal partial class Program
                     void RemoveStream(string source)
                     {
                         numbered.Apply(SimaiDocument.Parse(streams.Replace(source, ""), majdataAlpha:true), [], "Remove stream");
-                        Call("Reload", false, true, null);
+                        Call("Reload", false, true, null, null, null);
                     }
                     RemoveStream("@*{4}1,*@");
                     if (Get<int>("_alphaStream") != 1) throw new Exception("Stream renumbering lost the selected target");
@@ -1423,7 +1424,7 @@ internal partial class Program
                 Call("ResetSong", repairEditor, null, "诊断测试", null, null);
                 foreach (var pair in drafts) repairEditor.TextDrafts[pair.Key] = pair.Value;
                 Set("_id", drafts.Keys.First());
-                Call("Reload", false, true, null);
+                Call("Reload", false, true, null, null, null);
                 await Task.Delay(200);
                 var analysis = Get<DraftAnalysis>("_draftAnalysis");
                 var firstError = analysis.Errors.First();

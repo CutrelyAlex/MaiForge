@@ -37,16 +37,25 @@ public sealed partial class MainWindow
         ErrorJump.Click += (_, _) => JumpError(0);
         Code.GotFocus += (_, _) =>
         {
+            if (_editJob is { Text: false }) Guard(CompleteEdit);
             _presenter?.Mark();
             if (_chain != null || _hold != null || _noise != null || _alphaStart != null) CancelGesture();
             if (_transport.Running && _take.Count > 0) Pause();
         };
-        _debounce.Tick += (_, _) => FlushText();
+        _debounce.Tick += (_, _) => Guard(BeginTextEdit);
         Code.TextChanged += (_, _) =>
         {
             _presenter.TextEdited();
             if (_sync) return;
-            if (Drafts.TryGetValue(_id, out var draft) ? (Code.Text ?? "") == draft : MatchesBody(Code.Text))
+            // A new keystroke supersedes only speculative text parsing, never a visual edit.
+            if (_editJob is { Text: true })
+            {
+                _editJob = null;
+                Volatile.Write(ref _textTicket, new object());
+            }
+            if (Drafts.TryGetValue(_id, out var draft)
+                ? Code.Document.TextLength == draft.Length && Code.Text == draft
+                : Code.Document.TextLength == SourceChart.BodySpan.Length && MatchesBody(Code.Text))
             {
                 _pendingText = false;
                 Redraw();
@@ -70,7 +79,7 @@ public sealed partial class MainWindow
         Code.LostFocus += (_, _) =>
         {
             _caretFollow = null;
-            if (_pendingText) FlushText();
+            if (_pendingText) Guard(BeginTextEdit);
         };
         Code.TextArea.Caret.PositionChanged += (_, _) =>
         {
@@ -193,33 +202,17 @@ public sealed partial class MainWindow
     }
     private void FlushText()
     {
-        _debounce.Stop();
+        CompleteEdit();
         if (!_pendingText) return;
-        _pendingText = false;
-        string body = Code.Text ?? "";
-        try
-        {
-            var next = Doc.Reparse(ChartEdit.ReplaceBody(Doc, SourceChart, body));
-            _editor.Apply(next, [], Tr("Simai 文本"), _editor.RepairBody(_id) == null ? null : _id);
-            Drafts.Remove(_id);
-            Reload(true);
-            if (Code.IsKeyboardFocusWithin) FollowText();
-            Info(Tr("文本已同步到圆盘和时间轴"));
-        }
-        catch (Exception ex)
-        {
-            Drafts[_id] = body;
-            _draftFailure = ex is SimaiParseException parse ? parse.Reason : ex.Message;
-            Reload(true);
-            Error(ErrorDetail.Text ?? _draftFailure);
-        }
+        BeginTextEdit();
+        CompleteEdit();
     }
     private void BeforeEdit()
     {
         if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         FlushText();
         if (Drafts.ContainsKey(_id)) throw new InvalidOperationException(Tr("请先修正本难度的文本，或撤销草稿。"));
-        if (_transport.Running) Pause();
+        if (_transport.Running) { Pause(); CompleteEdit(); }
     }
     private void History(bool redo)
     {
@@ -241,7 +234,7 @@ public sealed partial class MainWindow
             Info(Tr("已撤销"));
             return;
         }
-        if (_transport.Running) Pause();
+        if (_transport.Running) { Pause(); CompleteEdit(); }
         if (!(redo && _editor.CanRedoDraft) && Drafts.Any(pair => pair.Value != _editor.RepairBody(pair.Key)))
             throw new InvalidOperationException(Tr("请先修复其他难度的草稿。"));
         var previousTrack = _editor.Video;
@@ -278,7 +271,10 @@ public sealed partial class MainWindow
             Info(description);
         }
     }
-    private bool Change(IEnumerable<SimaiNote> remove, IEnumerable<Placement> insert, string message)
+    private bool Change(IEnumerable<SimaiNote> remove, IEnumerable<Placement> insert, string message) =>
+        ChangeNotes(remove, insert, message, null);
+
+    private bool ChangeNotes(IEnumerable<SimaiNote> remove, IEnumerable<Placement> insert, string message, Action? committed)
     {
         BeforeEdit();
         var old = remove.ToArray();
@@ -289,12 +285,31 @@ public sealed partial class MainWindow
         if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         bool replace = Doc.MajdataAlpha && old.Length == 1 && additions.Length == 1 &&
             old[0].At(additions[0].Token) == additions[0];
-        if (!(replace ? _editor.Retoken(old[0], additions[0].Token, message)
-            : _editor.Change(_id, old, additions, message))) return false;
-        _draftRedo = null;
-        Reload();
-        Info(message + Tr("   ·   Ctrl+Z 撤销"));
-        return true;
+        var doc = Doc;
+        string id = _id;
+        var display = _display;
+        bool changed = false;
+        PrepareEdit(() =>
+        {
+            var isolated = new SimaiDocumentEditor(doc, 1);
+            if (!(replace ? isolated.Retoken(old[0], additions[0].Token, message)
+                : isolated.Change(id, old, additions, message))) return () => Info(message);
+            var next = isolated.Document;
+            var selected = isolated.Selected;
+            var target = next.Difficulties.Single(c => c.Id == id);
+            var scene = PrepareScene(target, display);
+            var body = next.Text[target.BodySpan.Start..target.BodySpan.End];
+            return () =>
+            {
+                if (!_editor.Apply(next, selected, message)) return;
+                changed = true;
+                _draftRedo = null;
+                Reload(prepared: scene, body: body);
+                committed?.Invoke();
+                Info(message + Tr("   ·   Ctrl+Z 撤销"));
+            };
+        });
+        return changed || _editJob != null;
     }
     private SimaiNote[] RequireNotes()
     {
@@ -362,12 +377,17 @@ public sealed partial class MainWindow
         if (_cueClipboard != null && Doc.MajdataAlpha) { PasteCueGroup(); return; }
         if (_videoCopy != null) { PasteVideo(); return; }
         if (_clipboard.Length == 0) throw new ArgumentException(Tr("请先复制要粘贴的音符。"));
+        BeforeEdit();
         var origin = CursorBeat;
         int source = _clipboard[0].Stream;
         bool singleStream = _clipboard.All(p => p.Stream == source);
-        if (!Change([], _clipboard.Select(p => p with { Beat = p.Beat + origin,
-                Stream = singleStream ? WriteLayer : p.Stream }), Tr("粘贴选区")) ||
-            !_settings.AutoAdvanceAfterPaste) return;
+        ChangeNotes([], _clipboard.Select(p => p with { Beat = p.Beat + origin,
+                Stream = singleStream ? WriteLayer : p.Stream }), Tr("粘贴选区"),
+            _settings.AutoAdvanceAfterPaste ? AdvanceAfterPaste : null);
+    }
+
+    private void AdvanceAfterPaste()
+    {
 
         // A hold or slide can outlast later taps, including across tempo changes.
         var anchor = _settings.PasteFromEnd ? Selection.Max(n => n.EndSeconds) : Selection.Max(n => n.TimeSeconds);

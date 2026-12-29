@@ -96,7 +96,7 @@ public sealed partial class MainWindow : Window
         if (!clear) _selected.UnionWith(_editor.Selected);
         Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
     }
-    private bool Dirty => (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText;
+    private bool Dirty => _editJob != null || (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText;
     private double Duration => ExportRange.WholeEnd(_scene.End, _art.Media?.Mix ?? _track, _art.Media?.End ?? 0);
     private double StartTime => Math.Min(0, (double)Chart.Tempo.SecondsAt(default));
     private Beat CursorBeat => SnapAt(_seconds);
@@ -155,7 +155,7 @@ public sealed partial class MainWindow : Window
         _timer.Tick += (_, _) => PlaybackTick();
         _recovery.Tick += async (_, _) =>
         {
-            if (!_busy && !_pendingText && _autoWrite.IsCompleted && _session is { HasPendingRecovery: false } s)
+            if (!_busy && _editJob == null && !_pendingText && _autoWrite.IsCompleted && _session is { HasPendingRecovery: false } s)
                 try { await s.SaveDraftAsync(); }
                 catch (Exception ex) { if (_session == s) Error(ex.Message); }
         };
@@ -235,10 +235,12 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(Status, text);
     }
     private void Error(string message) => Info(message, true);
-    private void Reload(bool keepCode = false, bool followCursor = true, Scene? prepared = null) =>
-        RefreshChart(keepCode, followCursor, prepared, null);
+    private void Reload(bool keepCode = false, bool followCursor = true, Scene? prepared = null,
+        string? body = null, DraftAnalysis? analysis = null) =>
+        RefreshChart(keepCode, followCursor, prepared, null, body, analysis);
 
-    private void RefreshChart(bool keepCode, bool followCursor, Scene? prepared, OpenedChart? opened)
+    private void RefreshChart(bool keepCode, bool followCursor, Scene? prepared, OpenedChart? opened,
+        string? body = null, DraftAnalysis? analysis = null)
     {
         _caretFollow = null;
         _idleCleared = false;
@@ -253,10 +255,10 @@ public sealed partial class MainWindow : Window
         if (!keepCode)
         {
             bool newBody = opened != null || _scene.Chart.Id != _id || _streamEditor != _editor;
-            _presenter.Sync(opened?.Body ?? draft ?? Body);
+            _presenter.Sync(opened?.Body ?? draft ?? body ?? Body);
             if (newBody) { Code.Select(0, 0); Code.ScrollToHome(); }
         }
-        AnalyzeDraft(draft, !keepCode, opened?.Analysis);
+        AnalyzeDraft(draft, !keepCode, opened?.Analysis ?? analysis);
         _filterPreview = null;
         _scene = opened?.Scene ?? prepared ?? new Scene(Chart);
         PrepareAlphaImages();
@@ -267,7 +269,7 @@ public sealed partial class MainWindow : Window
         RefreshDifficulties();
         _sync = false;
         SyncSelection(draft != null);
-        if (!keepCode && draft == null && prepared == null) Highlight();
+        if (!keepCode && draft == null) Highlight();
         RefreshHeader();
         RefreshInspector();
         UpdateCursor(followCursor);

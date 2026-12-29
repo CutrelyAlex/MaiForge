@@ -45,6 +45,7 @@ internal partial class Program
             Task pending = action();
             double returned = clock.Elapsed.TotalMilliseconds - start;
             await pending;
+            await (Task)Call("AwaitEdits")!;
             double done = clock.Elapsed.TotalMilliseconds - start;
             await Dispatcher.UIThread.InvokeAsync(() => {},DispatcherPriority.Background);
             Tick();
@@ -154,6 +155,8 @@ internal partial class Program
                 var before = editor.Document.Text;
                 tap = Tap();
                 await Sample("edit tap", () => Run(() => Call("Change",new[]{tap},new[]{tap.At(tap.Token=="1"?"2":"1")},"test")));
+                if (before == editor.Document.Text || !ReferenceEquals(Chart(), editor.Document.Difficulties.Single(c => c.Id == editor.ActiveDifficulty)))
+                    throw new Exception("Tap edit did not reach the scene");
                 await Sample("undo", () => Run(() => Call("History",false)));
                 if (before != editor.Document.Text) throw new Exception("Undo did not restore source");
             }
