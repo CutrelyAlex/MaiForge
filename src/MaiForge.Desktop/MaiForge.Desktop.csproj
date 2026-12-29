@@ -3,6 +3,9 @@
     <OutputType>WinExe</OutputType>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Precompile the Windows distribution, including the Avalonia controls
+         used by the first menu, shape list and stream picker. -->
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' == 'win-x64' and '$(SelfContained)' == 'true' and '$(PublishReadyToRun)' == ''">true</PublishReadyToRun>
     <ApplicationIcon>Brand/MaiForge.ico</ApplicationIcon>
     <Product>MaiForge</Product>
     <AssemblyTitle>MaiForge</AssemblyTitle>
