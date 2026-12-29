@@ -120,6 +120,11 @@ internal partial class Program
             await Sample("open(txt)", () => Open(txt));
             await Task.Delay(300);
             if (CheckOpen()) await Repeat("big-streams", () => Click(write), ClosePicker);
+            var session = Field<MaiForgeProjectSession>("_session");
+            session.SetTimeline([.1], 0, 1);
+            await Sample("recovery first", () => session.SaveDraftAsync());
+            await Sample("recovery repeat", () => session.SaveDraftAsync());
+            await session.DiscardDraftAsync();
             Call("ResetSong",new SimaiDocumentEditor(basic),null,"Simai",null,null);
             await Task.Delay(180);
             await Sample("open(zip)", () => Open(zip));

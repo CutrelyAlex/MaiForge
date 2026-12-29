@@ -13,6 +13,21 @@ public sealed class MaiForgeProjectSession
         MaiForgeProjectFile Project, Dictionary<string, string>? TextDrafts = null, string[]? RepairIds = null,
         byte[]? PreviousTimeline = null, byte[]? Timeline = null);
 
+    // TextDrafts can change without an editor revision. Markers and unknown
+    // project fields also have mutable containers, so compare their saved values.
+    private sealed record RecoveryState(long Revision, MaiForgeProjectFile Project, double[] Markers,
+        Dictionary<string, JsonElement>? Extra, Dictionary<string, string> Drafts, AlphaMediaSheet? Sheet,
+        DateTime Written)
+    {
+        public bool Matches(SimaiDocumentEditor editor, MaiForgeProjectFile project, AlphaMediaSheet? sheet) =>
+            Revision == editor.Revision && Project == project && Sheet == sheet &&
+            Markers.AsSpan().SequenceEqual(project.Markers) &&
+            (Extra == null || Extra.Count == project.Extra?.Count &&
+                Extra.All(p => project.Extra.TryGetValue(p.Key, out var value) && value.Equals(p.Value))) &&
+            Drafts.Count == editor.TextDrafts.Count && Drafts.All(p => editor.TextDrafts.GetValueOrDefault(p.Key) == p.Value);
+    }
+
+    private RecoveryState? _recoveryState;
     private readonly SemaphoreSlim _writes = new(1, 1);
     private readonly MaiForgeUserSettings _settings;
     private byte[] _original;
@@ -138,6 +153,7 @@ public sealed class MaiForgeProjectSession
                 throw new InvalidOperationException(Tr("另存时谱面已发生变化。"));
             editor.MarkSheetSaved(editor.Sheet, saved.Original);
         }
+        _recoveryState = null;
         Editor = editor;
         Editor.MarkSaved(editor.Document);
     }
@@ -215,30 +231,58 @@ public sealed class MaiForgeProjectSession
                 return;
             }
             var document = Editor.Document;
+            var revision = Editor.Revision;
             var project = ProjectFile with { MajdataAlpha = document.MajdataAlpha };
-            var bytes = document.GetEncodedBytes();
-            bool changed = !_original.AsSpan().SequenceEqual(bytes);
             var sheet = Editor.SheetDirty ? Editor.Sheet : null;
-            var timeline = sheet?.Encode();
             var previousTimeline = Editor.SavedTimeline;
             var timelinePath = sheet == null ? null : AlphaAssets.LocalPath(RootDirectory, AlphaAssets.Timeline);
             if (!draftOnly && TextDrafts.Count > 0)
                 throw new InvalidOperationException(Tr("请先修复未完成的文本草稿。"));
-            if (Editor.IsDirty || project != _savedProject)
+
+            if (_draft != null)
             {
-                var repairIds = TextDrafts.Keys.Where(id => Editor.RepairBody(id) != null).ToArray();
-                var draft = JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, bytes, _sidecar, project, TextDrafts, repairIds,
-                    sheet == null ? null : previousTimeline, timeline), VerifiedFile.Json);
+                var file = new FileInfo(DraftPath);
+                if (!file.Exists) _draft = null;
+                else if (draftOnly && _recoveryState is { } state && state.Matches(Editor, project, sheet))
+                {
+                    if (file.Length != _draft.Length || file.LastWriteTimeUtc != state.Written)
+                        await VerifiedFile.CheckAsync(DraftPath, _draft, token);
+                    return;
+                }
+            }
+            _recoveryState = null;
+            var drafts = new Dictionary<string, string>(TextDrafts);
+            var repairIds = drafts.Keys.Where(id => Editor.RepairBody(id) != null).ToArray();
+            var frozen = project with { Markers = [.. project.Markers], Extra = project.Extra == null ? null : new(project.Extra) };
+            bool recover = Editor.IsDirty || project != _savedProject;
+            (byte[] Chart, byte[]? Timeline, byte[]? Draft) Encode()
+            {
+                var chart = document.GetEncodedBytes();
+                var cues = sheet?.Encode();
+                var data = recover ? JsonSerializer.SerializeToUtf8Bytes(new Draft(1, _original, chart, _sidecar,
+                    frozen, drafts, repairIds, sheet == null ? null : previousTimeline, cues), VerifiedFile.Json) : null;
+                return (chart, cues, data);
+            }
+
+            var (bytes, timeline, draft) = draftOnly || document.Text.Length >= 80000 || sheet != null
+                ? await Task.Run(Encode, token) : Encode();
+            if (draft != null)
+            {
                 if (!draft.AsSpan().SequenceEqual(_draft))
                 {
                     await VerifiedFile.WriteAsync(DraftPath, draft, _draft, token);
                     _draft = draft;
                 }
+                else
+                    await VerifiedFile.CheckAsync(DraftPath, _draft, token);
+                if (draftOnly)
+                    _recoveryState = new(revision, project, frozen.Markers, frozen.Extra, drafts, sheet, File.GetLastWriteTimeUtc(DraftPath));
             }
             else
                 await ClearDraftAsync(token);
-            if (draftOnly || historyLimit.HasValue && !changed && sheet == null && project == _savedProject)
-                return;
+            if (draftOnly) return;
+            bool changed = !_original.AsSpan().SequenceEqual(bytes);
+            if (historyLimit.HasValue && !changed && sheet == null && project == _savedProject) return;
 
             await VerifiedFile.CheckAsync(ChartPath, _original, token);
             await VerifiedFile.CheckAsync(ProjectPath, _sidecar, token);
@@ -250,7 +294,7 @@ public sealed class MaiForgeProjectSession
                     document.MajdataAlpha ? previousTimeline : null) : null;
             if (_sidecar is null || project != _savedProject)
             {
-                var metadata = JsonSerializer.SerializeToUtf8Bytes(project, VerifiedFile.Json);
+                var metadata = JsonSerializer.SerializeToUtf8Bytes(frozen, VerifiedFile.Json);
                 await VerifiedFile.WriteAsync(ProjectPath, metadata, _sidecar, token, backup: true);
                 _sidecar = metadata;
                 _savedProject = project;
@@ -283,10 +327,14 @@ public sealed class MaiForgeProjectSession
 
     private async Task ClearDraftAsync(CancellationToken token)
     {
+        _recoveryState = null;
         if (_draft is null)
             return;
-        await VerifiedFile.CheckAsync(DraftPath, _draft, token);
-        File.Delete(DraftPath);
+        if (File.Exists(DraftPath))
+        {
+            await VerifiedFile.CheckAsync(DraftPath, _draft, token);
+            File.Delete(DraftPath);
+        }
         _draft = null;
     }
 

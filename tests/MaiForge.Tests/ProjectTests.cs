@@ -370,4 +370,66 @@ public sealed class ProjectTests : IDisposable
         await File.WriteAllTextAsync(Sidecar, """{"schemaVersion":99}""", _token);
         await Assert.ThrowsAsync<NotSupportedException>(Open);
     }
+
+    [Fact]
+    public async Task UnchangedRecoverySkipsWritesButTracksDraftsMediaAndMissingFiles()
+    {
+        var session = await Open();
+        session.SetTimeline([1], 0, 2);
+        await session.SaveDraftAsync(_token);
+        var original = await File.ReadAllBytesAsync(Recovery, _token);
+        await session.SaveDraftAsync(_token);
+        File.Delete(Recovery);
+        await session.SaveDraftAsync(_token);
+        Assert.Equal(original, await File.ReadAllBytesAsync(Recovery, _token));
+        session.ProjectFile.Markers[0] = 1.25;
+        await session.SaveDraftAsync(_token);
+        session.SetMedia("track.wav", "image.png");
+        await session.SaveDraftAsync(_token);
+        session.TextDrafts["5"] = "(110)1h[";
+        await session.SaveDraftAsync(_token);
+        session.TextDrafts["5"] = "(150)1h[";
+        await session.SaveDraftAsync(_token);
+        var reopened = await Open();
+        reopened.RestoreDraft();
+        Assert.Equal(1.25, Assert.Single(reopened.ProjectFile.Markers));
+        Assert.Equal("track.wav", reopened.ProjectFile.AudioFile);
+        Assert.Equal("(150)1h[", reopened.TextDrafts["5"]);
+        session.TextDrafts.Clear();
+        await session.SaveAsync(_token);
+        Assert.False(File.Exists(Recovery));
+        session.SelectDifficulty("5");
+        await session.SaveDraftAsync(_token);
+        await session.DiscardDraftAsync(_token);
+        await session.SaveDraftAsync(_token);
+        Assert.True(File.Exists(Recovery));
+    }
+
+    [Fact]
+    public async Task MissingRecoveryCanBeRecreatedDuringSave()
+    {
+        var session = await Open();
+        session.Editor.MoveTap("5:0", 4);
+        await session.SaveDraftAsync(_token);
+        File.Delete(Recovery);
+        await session.SaveAsync(_token);
+        Assert.False(session.IsDirty);
+        Assert.Equal(session.Editor.Document.Text, (await Open()).Editor.Document.Text);
+        Assert.False(File.Exists(Recovery));
+    }
+
+    [Fact]
+    public async Task RepeatedRecoveryNeverReplacesAnExternalChange()
+    {
+        var session = await Open();
+        session.Editor.MoveTap("5:0", 4);
+        await session.SaveDraftAsync(_token);
+        await File.WriteAllTextAsync(Recovery, "external", _token);
+        await Assert.ThrowsAsync<IOException>(() => session.SaveDraftAsync(_token));
+        await Assert.ThrowsAsync<IOException>(() => session.SaveAsync(_token));
+        Assert.NotEqual(session.Editor.Document.Text, (await Open()).Editor.Document.Text);
+        session.Editor.MoveTap("5:0", 5);
+        await Assert.ThrowsAsync<IOException>(() => session.SaveDraftAsync(_token));
+        Assert.Equal("external", await File.ReadAllTextAsync(Recovery, _token));
+    }
 }
