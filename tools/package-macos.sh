@@ -74,6 +74,11 @@ test -f "$installed/Contents/Resources/Example/maidata.txt"
 test -s "$installed/Contents/Resources/Example/无理谱/maidata.txt"
 test -s "$installed/Contents/Resources/Assets/Audio/answer.wav"
 test -s "$installed/Contents/Resources/Assets/BeatThis/beat-this-small0.onnx"
+test ! -e "$installed/Contents/Resources/Assets/BeatThis/beat-this-final0.onnx"
+test -s "$installed/Contents/Resources/Assets/BeatThis/LICENSE.txt"
+test -s "$installed/Contents/Resources/Assets/BeatThis/OnnxRuntime.LICENSE.txt"
+test -s "$installed/Contents/Resources/Assets/BeatThis/OnnxRuntime.ThirdPartyNotices.txt"
+test -s "$installed/Contents/MacOS/libonnxruntime.dylib"
 MAIFORGE_SETTINGS="$work/profile" "$installed/Contents/MacOS/MaiForge.Desktop" &
 pid=$!
 sleep 7
@@ -81,4 +86,5 @@ kill -0 "$pid"
 kill -TERM "$pid"
 wait "$pid" || test "$?" = 143
 dotnet run --project tools/MaiForge.Smoke -- --platform
+dotnet run --project tools/MaiForge.Smoke --no-build -- --rhythm small0
 shasum -a 256 "$archive"
