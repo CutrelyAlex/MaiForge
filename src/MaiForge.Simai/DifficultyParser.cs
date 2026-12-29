@@ -6,7 +6,7 @@ using static MaiForge.Core.Messages;
 namespace MaiForge.Simai;
 
 internal sealed partial class DifficultyParser(SourceText source, SourceSpan span, string id, decimal offset, decimal? initialBpm,
-    List<SimaiDiagnostic>? issues = null, bool alpha = false, int stream = 0)
+    List<SimaiDiagnostic>? issues = null, bool alpha = false, int stream = 0, ParseReuse? reuse = null)
 {
     private readonly List<TempoChange> _changes = [];
     private readonly List<(Beat Beat, SourceSpan Span, int Stagger)> _tokens = [];
@@ -163,7 +163,7 @@ internal sealed partial class DifficultyParser(SourceText source, SourceSpan spa
         var events = alpha ? ResolveAlpha(tempo, notes) : [];
         return new SimaiDifficulty(id, level, designer, span, tempo, notes.AsReadOnly())
         {
-            Layers = _layers.AsReadOnly(), Slots = _slots.AsReadOnly(), Events = events, MajdataAlpha = alpha
+            InheritedBpm = initialBpm, Layers = _layers.AsReadOnly(), Slots = _slots.AsReadOnly(), Events = events, MajdataAlpha = alpha
         };
     }
 

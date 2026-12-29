@@ -12,6 +12,9 @@ public sealed record SimaiDifficulty(
     // Local grids are indexed by stream - 1. Their spans refer to the complete document.
     public IReadOnlyList<SimaiDifficulty> Layers { get; init; } = [];
     public SimaiDifficulty Layer(int stream) => stream == 0 ? this : Layers[stream - 1];
+    // An initial (BPM) may override this before the first note. Overlay reuse
+    // must still check the BPM inherited at the source boundary.
+    public decimal? InheritedBpm { get; init; }
     public bool MajdataAlpha { get; init; }
     public IReadOnlyList<AlphaEvent> Events { get; init; } = [];
     public IReadOnlyList<BeatSlot> Slots { get; init; } = [];

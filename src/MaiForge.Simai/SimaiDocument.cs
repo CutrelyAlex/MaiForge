@@ -15,7 +15,8 @@ public sealed record DraftAnalysis(SimaiDifficulty Preview, IReadOnlyList<SimaiD
 public sealed class SimaiDocument
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    public string Text { get; }
+    internal SourceText Source { get; }
+    public string Text => Source.Text;
     public bool HasUtf8Bom { get; }
     public ChartMetadata Metadata { get; }
     public IReadOnlyList<SimaiDifficulty> Difficulties { get; }
@@ -25,10 +26,10 @@ public sealed class SimaiDocument
     public int ClockCount { get; private init; }
     private sealed record Header(string Name, int Start, int ValueStart, string Value);
 
-    private SimaiDocument(string text, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties, decimal? wholeBpm)
+    private SimaiDocument(SourceText source, bool hasBom, ChartMetadata metadata, List<SimaiDifficulty> difficulties, decimal? wholeBpm)
     {
         WholeBpm = wholeBpm;
-        Text = text;
+        Source = source;
         HasUtf8Bom = hasBom;
         Metadata = metadata;
         Difficulties = difficulties.AsReadOnly();
@@ -50,7 +51,8 @@ public sealed class SimaiDocument
     public static SimaiDocument Parse(string text, bool hasUtf8Bom = false, bool majdataAlpha = false) =>
         Read(text, hasUtf8Bom, null, majdataAlpha);
 
-    public SimaiDocument Reparse(string text) => Parse(text, HasUtf8Bom, MajdataAlpha);
+    public SimaiDocument Reparse(string text) => text == Text ? this :
+        Read(text, HasUtf8Bom, null, MajdataAlpha, this);
 
     public SimaiDocument ConvertMode(bool majdataAlpha)
     {
@@ -82,14 +84,14 @@ public sealed class SimaiDocument
         return (partial.Reparse(builder.ToString()), drafts);
     }
 
-    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError, bool majdataAlpha)
+    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError, bool majdataAlpha, SimaiDocument? previous = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         var source = new SourceText(text);
         var headers = new List<Header>();
         var fields = new Dictionary<string, Header>(StringComparer.OrdinalIgnoreCase);
         string headersOnly = majdataAlpha ? AlphaSyntax.HeaderView(text) : text;
-        foreach (var (start, line) in source.Lines())
+        foreach (var (start, line) in source.Headers())
         {
             if (!line.TrimStart().StartsWith('&') || headersOnly[start + line.Length - line.TrimStart().Length] != '&')
                 continue;
@@ -121,6 +123,8 @@ public sealed class SimaiDocument
 
         var metadata = new ChartMetadata(Read("title"), Read("artist"), Number("first"));
         var bpm = Number("wholebpm");
+        if (previous != null && (previous.WholeBpm != bpm ||
+            previous.Metadata.FirstBeatSeconds != metadata.FirstBeatSeconds)) previous = null;
         var difficulties = new List<SimaiDifficulty>();
         var seen = new HashSet<string>();
         for (int i = 0; i < headers.Count; i++)
@@ -136,10 +140,20 @@ public sealed class SimaiDocument
 
             int end = i + 1 == headers.Count ? text.Length : headers[i + 1].Start;
             var span = new SourceSpan(header.ValueStart, end - header.ValueStart);
-            var parser = new DifficultyParser(source, span, id, metadata.FirstBeatSeconds ?? 0m, bpm, alpha: majdataAlpha);
+            string? level = Read($"lv_{id}"), designer = Read($"des_{id}") ?? Read("des");
+            var prior = previous?.Difficulties.FirstOrDefault(d => d.Id == id);
+            var reuse = prior == null ? null : new ParseReuse(previous!.Source, prior, source);
+            if (reuse?.TryReuse(prior!, span) is { } chart)
+            {
+                difficulties.Add(chart.Level == level && chart.Designer == designer
+                    ? chart : chart with { Level = level, Designer = designer });
+                continue;
+            }
+            var parser = new DifficultyParser(source, span, id, metadata.FirstBeatSeconds ?? 0m, bpm,
+                alpha: majdataAlpha, reuse: reuse);
             try
             {
-                difficulties.Add(parser.Parse(Read($"lv_{id}"), Read($"des_{id}") ?? Read("des")));
+                difficulties.Add(parser.Parse(level, designer));
             }
             catch (SimaiParseException error) when (onError is not null)
             {
@@ -149,7 +163,7 @@ public sealed class SimaiDocument
         if (seen.Count == 0)
             throw source.Error(0, Tr("未找到 &inote_ 难度字段，请选择完整的 maidata.txt。"));
 
-        return new SimaiDocument(text, hasUtf8Bom, metadata, difficulties, bpm)
+        return new SimaiDocument(source, hasUtf8Bom, metadata, difficulties, bpm)
         {
             MajdataAlpha = majdataAlpha,
             ClockCount = int.TryParse(Read("clock_count"), out int ticks) && ticks is > 0 and <= 256 ? ticks : 0

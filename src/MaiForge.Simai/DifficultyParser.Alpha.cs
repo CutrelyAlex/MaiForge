@@ -146,8 +146,9 @@ internal sealed partial class DifficultyParser
         for (int i = 0; i < _overlays.Count; i++)
         {
             var item = _overlays[i];
-            var layer = new DifficultyParser(source, item.Content, id, tempo.SecondsAt(item.Beat),
-                item.Bpm, issues, true, i + 1).Parse(null, null);
+            decimal start = tempo.SecondsAt(item.Beat);
+            var layer = reuse?.TryLayer(i, item.Content, start, item.Bpm) ??
+                new DifficultyParser(source, item.Content, id, start, item.Bpm, issues, true, i + 1).Parse(null, null);
             _layers.Add(layer);
             events.AddRange(layer.Events);
             foreach (var note in layer.Notes)

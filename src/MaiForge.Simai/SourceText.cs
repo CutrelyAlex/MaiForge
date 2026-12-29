@@ -31,12 +31,15 @@ internal sealed class SourceText
 
     public SimaiParseException Error(int offset, string reason) => new(reason, Locate(offset), offset);
 
-    public IEnumerable<(int Start, string Content)> Lines()
+    public IEnumerable<(int Start, string Content)> Headers()
     {
         for (var i = 0; i < _lines.Count; ++i)
         {
             int end = i + 1 == _lines.Count ? Text.Length : _lines[i + 1];
-            yield return (_lines[i], Text[_lines[i]..end].TrimEnd('\r', '\n'));
+            int first = _lines[i];
+            while (first < end && char.IsWhiteSpace(Text[first])) first++;
+            if (first < end && Text[first] == '&')
+                yield return (_lines[i], Text[_lines[i]..end].TrimEnd('\r', '\n'));
         }
     }
 }
