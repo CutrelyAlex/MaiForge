@@ -23,7 +23,7 @@ icons="$work/MaiForge.iconset"
 mkdir -p "$resources" "$icons"
 dotnet publish src/MaiForge.Desktop -c Release -r "osx-$arch" --self-contained true \
   -p:DebugSymbols=false -p:DebugType=None -p:PublishTrimmed=false -p:PublishSingleFile=true -o "$bin"
-mv "$bin/Assets" "$bin/Example" "$resources/"
+mv "$bin/Assets" "$bin/Example" "$bin/AvaloniaEdit.LICENSE.txt" "$resources/"
 cp LICENSE README*.md "$resources/"
 for size in 16 32 128 256 512; do
   for scale in 1 2; do
@@ -69,6 +69,7 @@ ditto -c -k --keepParent --norsrc "$app" "$archive"
 ditto -x -k "$archive" "$work/verify"
 installed="$work/verify/MaiForge.app"
 codesign --verify --deep --strict "$installed"
+test -s "$installed/Contents/Resources/AvaloniaEdit.LICENSE.txt"
 test -f "$installed/Contents/Resources/Example/maidata.txt"
 test -s "$installed/Contents/Resources/Example/无理谱/maidata.txt"
 test -s "$installed/Contents/Resources/Assets/Audio/answer.wav"
