@@ -18,6 +18,9 @@ public sealed partial class MainWindow
     private (int Suggestion, bool Blocked) _lastHint;
     private SimaiDocumentEditor? _streamEditor;
     private Flyout? _streamPicker;
+    private readonly record struct PickerState(Beat At, int Current, bool Pinned, bool CanCreate,
+        string Language, Appearance Theme, TopLevel? Window);
+    private (PickerState State, Flyout Popup, ScrollViewer Scroll)? _writePicker;
     private (SimaiDifficulty Chart, string Text)? _streamSource;
 
     // Overlay numbers are positions in the source. Deleting @01 also renumbers
@@ -45,6 +48,7 @@ public sealed partial class MainWindow
 
     private void IndexStreams(TimelineIndex index)
     {
+        _writePicker = null;
         if (!Chart.MajdataAlpha || _streamDifficulty != _id || _streamEditor != _editor)
         {
             _streamDifficulty = _id;
@@ -119,6 +123,7 @@ public sealed partial class MainWindow
     private void SetWriteStream(int stream)
     {
         if (!Doc.MajdataAlpha || stream < 0 || stream >= _streamStarts.Length) return;
+        _writePicker = null;
         _alphaStream = stream;
         if (stream != 0)
         {
@@ -137,13 +142,26 @@ public sealed partial class MainWindow
     private void OpenStreamPicker(Control anchor, Beat at, int current, Action<int> choose, bool writing)
     {
         _streamPicker?.Hide();
+        var owner = TopLevel.GetTopLevel(anchor);
+        bool overlay = owner is { Bounds: { Width: >= 360, Height: >= 530 } };
+        bool reusable = overlay && anchor == WriteStream;
+        var state = new PickerState(at, current, _streamPinned, !LaneProtected(EventLane) && _alphaStart == null,
+            InterfaceLanguage.Current, _settings.Appearance, owner);
+        // Only the fixed toolbar has a stable target. Inspector callbacks
+        // refer to a particular selection and must not outlive that selection.
+        if (reusable && _writePicker is { } cached && cached.State == state)
+        {
+            _streamPicker = cached.Popup;
+            cached.Scroll.Offset = default;
+            cached.Popup.ShowAt(anchor);
+            return;
+        }
         var document = Doc;
         var chart = Chart;
         var box = new StackPanel { Width = 285, Spacing = 5 };
         var popup = _streamPicker = new Flyout { Content = box, Placement = PlacementMode.BottomEdgeAlignedRight };
         // A small floating inspector may need a native popup beyond the window.
-        if (TopLevel.GetTopLevel(anchor) is { Bounds: { Width: >= 360, Height: >= 530 } })
-            popup.Popup.ShouldUseOverlayLayer = true;
+        if (overlay) popup.Popup.ShouldUseOverlayLayer = true;
         void Pick(int id)
         {
             popup.Hide();
@@ -229,10 +247,16 @@ public sealed partial class MainWindow
                 popup.Hide();
                 if (chart == Chart) InsertAlphaCommand("@*{8},*@",at,0);
             });
-            create.IsEnabled = !LaneProtected(EventLane) && _alphaStart == null;
+            create.IsEnabled = state.CanCreate;
             box.Children.Add(create);
         }
         popup.Opened += (_,_) => search.Focus();
+        if (reusable)
+        {
+            _writePicker = (state, popup, scroll);
+            // Even a cleared search can still have an undo history.
+            search.TextChanging += (_,_) => { if (_writePicker?.Popup == popup) _writePicker = null; };
+        }
         popup.Closed += (_,_) => { if (_streamPicker == popup) _streamPicker = null; };
         popup.ShowAt(anchor);
     }

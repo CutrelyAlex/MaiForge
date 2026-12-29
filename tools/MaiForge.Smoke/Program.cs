@@ -497,6 +497,10 @@ internal partial class Program
                     await CheckStreamPicker(chooser, () => Get<Flyout>("_streamPicker"), () => Get<int>("_alphaStream"));
                     Call("SelectEvent", manyStreams.Difficulties[0].Events.First(e => e.Name == "NOISE"));
                     await Task.Delay(70);
+                    Click(pathPanel.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "＋ 位置"));
+                    var zones = pathPanel.GetVisualDescendants().OfType<Button>().ToArray();
+                    if (!zones.Single(b => b.Content as string == "E1").IsEnabled || zones.Single(b => b.Content as string == "C").IsEnabled)
+                        throw new Exception("Noise positions retained a previous chart's occupancy");
                     Click(pathPanel.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "主流  ▾"));
                     await Task.Delay(80);
                     var transfer = Get<Flyout>("_streamPicker");

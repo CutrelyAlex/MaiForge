@@ -40,6 +40,20 @@ internal partial class Program
             return (StackPanel)flyout().Content!;
         }
         var box = await Show();
+        flyout().Hide();
+        if (await Show() != box) throw new Exception("Unchanged write picker rebuilt");
+        box.Children.OfType<TextBox>().Single().Text = "@29";
+        flyout().Hide();
+        box = await Show();
+        if (!string.IsNullOrEmpty(box.Children.OfType<TextBox>().Single().Text))
+            throw new Exception("Write picker retained a search");
+        var cleared = box.Children.OfType<TextBox>().Single();
+        cleared.Text = "@37";
+        cleared.Text = "";
+        flyout().Hide();
+        box = await Show();
+        if (box.Children.OfType<TextBox>().Single() == cleared)
+            throw new Exception("Write picker retained the cleared search's undo history");
         var list = box.GetVisualDescendants().OfType<ItemsControl>().First();
         var scroll = list.FindAncestorOfType<ScrollViewer>()!;
         var count = list.GetVisualDescendants().OfType<Button>().Count();

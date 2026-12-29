@@ -170,6 +170,19 @@ public sealed partial class MainWindow
         InsertAlphaCommand("X" + zone + (suffix >= 0 ? first.Value[suffix..] : ""),BeatForCue((double)first.Seconds),first.Stream);
     }
 
+    private UniformGrid? _noisePositions;
+
+    private UniformGrid BuildNoisePositions()
+    {
+        var grid = new UniformGrid { Columns = 8 };
+        foreach (var zone in Zones)
+            grid.Children.Add(SmallButton(zone, () =>
+            {
+                if (NoiseSelection && _addingNoise) AddNoiseZone(_alphaSelection!, zone);
+            }));
+        return grid;
+    }
+
     private void NoisePanel(AlphaEvent first)
     {
         var all = _noisePeers = NoiseAt(first.Seconds);
@@ -205,7 +218,7 @@ public sealed partial class MainWindow
             Add(RowOf(Tr("时长"),box));
         }
         else Add(RowOf(Tr("时长"),TimeField(NoiseSeconds(first), first.Bpm,Retime)));
-        var available = new UniformGrid { Columns = 8 };
+        var positions = new Border();
         Button add = null!;
         add = SmallButton("＋ " + Tr("位置"), () =>
         {
@@ -215,18 +228,19 @@ public sealed partial class MainWindow
         void ShowPositions()
         {
             add.Classes.Set("primary", _addingNoise);
-            available.IsVisible = _addingNoise;
-            if (!_addingNoise || available.Children.Count > 0) return;
+            positions.IsVisible = _addingNoise;
+            if (!_addingNoise || positions.Child != null) return;
+            // Reuse the zone buttons, but always bind availability to this
+            // selection. A collapsed inspector never attaches the whole grid.
+            var grid = _noisePositions ??= BuildNoisePositions();
+            if (grid.Parent is Border previous) previous.Child = null;
             var occupied = all.Where(e => e.Stream == first.Stream).Select(NoiseZone).ToHashSet();
-            foreach (var zone in Zones)
-            {
-                var b = SmallButton(zone, () => AddNoiseZone(first,zone));
-                b.IsEnabled = !occupied.Contains(zone);
-                available.Children.Add(b);
-            }
+            for (int i = 0; i < grid.Children.Count; i++)
+                grid.Children[i].IsEnabled = !occupied.Contains(Zones[i]);
+            positions.Child = grid;
         }
         ShowPositions();
-        Add(Pair(SmallButton(LocalizedAlpha("全选同拍", "All here", "同時刻すべて"), () => SelectCues(all,[])), add), available);
+        Add(Pair(SmallButton(LocalizedAlpha("全选同拍", "All here", "同時刻すべて"), () => SelectCues(all,[])), add), positions);
         foreach (var stream in all.GroupBy(e => e.Stream).OrderBy(g => g.Key))
         {
             Add(Pair(Label(StreamCaption(stream.Key),12),SmallButton(LocalizedAlpha("选中此流","Select stream","この列を選択"),
