@@ -68,6 +68,14 @@ internal sealed partial class Artwork : IDisposable
         _backdrop = next == null ? null : new SharedAsset(next.Dispose);
         Background = next;
     }
+    public void ShareBackground(Artwork? source)
+    {
+        if (Background == source?.Background) return;
+        var next = source?._backdrop?.Retain();
+        _backdrop?.Dispose();
+        _backdrop = next;
+        Background = source?.Background;
+    }
     public string? SkinFolder { get; private set; }
     public Dictionary<string, SKPath> BeatMasks { get; private set; } = [];
 

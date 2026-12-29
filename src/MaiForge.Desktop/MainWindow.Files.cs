@@ -50,7 +50,7 @@ public sealed partial class MainWindow
     private void ResetSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background) =>
         LoadSong(editor, session, source, track, background, null);
 
-    private sealed record OpenedChart(string File, Scene Scene, string Body, DraftAnalysis? Analysis);
+    private sealed record OpenedChart(string File, Scene Scene, string Body, DraftAnalysis? Analysis, Artwork Backdrop);
 
     private void LoadSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background,
         OpenedChart? opened)
@@ -80,7 +80,8 @@ public sealed partial class MainWindow
         _videoSelection = _videoCopy = null;
         _videoCollapsed = _videoLocked = false;
         ClearThumbnails();
-        _art.LoadBackground(null);
+        if (opened != null) _art.ShareBackground(opened.Backdrop);
+        else _art.LoadBackground(background);
         _art.SetVideo(null);
         ReleaseArchive();
         _hidden.Clear(); _locked.Clear(); _marks.Clear();
@@ -94,7 +95,6 @@ public sealed partial class MainWindow
         BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
         RefreshChart(false, true, null, opened);
         SetTool(Tool.Select);
-        if (_background != null) Guard(() => _art.LoadBackground(_background));
         RefreshJacket();
         Redraw();
     }
@@ -158,7 +158,8 @@ public sealed partial class MainWindow
     {
         var file = await ChooseFile(Tr("导入背景图"), ImageExtensions);
         if (file == null) return;
-        _art.LoadBackground(file); _background = file; _mediaDirty = true;
+        await ReplaceBackground(file);
+        _background = file; _mediaDirty = true;
         RefreshJacket();
         Redraw(); RefreshHeader();
     }
@@ -178,10 +179,17 @@ public sealed partial class MainWindow
         if (_art.Video is { } video && video.Width != PreviewWidth && _components.Active is not null) RefreshVideo(true);
     }
 
+    private async Task ReplaceBackground(string? path)
+    {
+        using var next = new Artwork();
+        if (path != null) await Task.Run(() => next.LoadBackground(path));
+        _art.ShareBackground(next);
+    }
+
     private async Task ReloadBackground()
     {
         if (VideoPath != null) await RequireMedia(MediaFeature.Video);
-        _art.LoadBackground(_background);
+        await ReplaceBackground(_background);
         RefreshJacket();
         await SetVideo(VideoPath);
         Redraw();
@@ -359,6 +367,10 @@ public sealed partial class MainWindow
         bool types = Types;
         var scene = Task.Run(() => PrepareScene(analysis is { Errors.Count: > 0 } ? analysis.Preview : source, display, types));
 
+        // Decode into a separate lease. The displayed project and exports
+        // keep their current images until this open is ready to commit.
+        using var backdrop = new Artwork();
+        var image = background == null ? Task.CompletedTask : Task.Run(() => backdrop.LoadBackground(background));
         if (!loadMedia) warning = Tr("仅打开了谱面。素材绑定已保留，可从文件菜单重新载入音视频。");
         else if (audio != null)
         {
@@ -371,7 +383,9 @@ public sealed partial class MainWindow
             catch (Exception ex) { warning = ex.Message; }
         }
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
-        var opened = new OpenedChart(file, await scene, body, analysis);
+        try { await image; }
+        catch (Exception ex) { warning = warning == null ? ex.Message : warning + "  ·  " + ex.Message; }
+        var opened = new OpenedChart(file, await scene, body, analysis, backdrop);
         LoadSong(editor, session, Path.GetFileName(file), decoded, background, opened);
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
