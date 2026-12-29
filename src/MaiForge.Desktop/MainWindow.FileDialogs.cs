@@ -28,8 +28,10 @@ public sealed partial class MainWindow
 
     private async Task<string?> PickPath(PickerOptions options, string? preferred = null)
     {
-        var start = Directory.Exists(preferred) ? preferred : Directory.Exists(_lastDirectory) ? _lastDirectory : _session?.RootDirectory;
-        using var folder = Directory.Exists(start) ? await StorageProvider.TryGetFolderFromPathAsync(start) : null;
+        // An old network or removable drive can take a long time to respond.
+        string?[] candidates = [preferred, _lastDirectory, _session?.RootDirectory];
+        var start = await Task.Run(() => candidates.Distinct().FirstOrDefault(Directory.Exists));
+        using var folder = start == null ? null : await StorageProvider.TryGetFolderFromPathAsync(start);
         options.SuggestedStartLocation = folder;
         var path = await _showPicker(options);
         if (path != null)

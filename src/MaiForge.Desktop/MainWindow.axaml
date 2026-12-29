@@ -152,7 +152,7 @@
               </Button>
             </StackPanel>
           </Border>
-          <TextBox x:Name="Code" Grid.Row="2" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
+          <TextBox x:Name="Code" Grid.Row="2" Foreground="{DynamicResource Studio.Text}" AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
                    FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" LineHeight="20" IsInactiveSelectionHighlightEnabled="True"
                    VerticalAlignment="Stretch" VerticalContentAlignment="Top" TextWrapping="Wrap"
                    Padding="12,8" BorderThickness="0,1" CornerRadius="0" Background="{DynamicResource Studio.Panel}"

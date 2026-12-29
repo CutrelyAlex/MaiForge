@@ -48,7 +48,13 @@ public sealed partial class MainWindow
             Close();
         });
     }
-    private void ResetSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background)
+    private void ResetSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background) =>
+        LoadSong(editor, session, source, track, background, null);
+
+    private sealed record OpenedChart(string File, Scene Scene, string Body, DraftAnalysis? Analysis);
+
+    private void LoadSong(SimaiDocumentEditor editor, MaiForgeProjectSession? session, string source, AudioTrack? track, string? background,
+        OpenedChart? opened)
     {
         DeferPreRender();
         _idleCompleted = null;
@@ -56,12 +62,12 @@ public sealed partial class MainWindow
         if (_preview) SetPreview(false);
         Pause(); CancelGesture();
         _draftRedo = null;
-        _openedSource = null;
+        _openedSource = opened?.File;
         _editor = editor; _session = session; _source = source;
         ConfigureAutoSave();
         _streamDifficulty = null;
         _segmentOwner = null;
-        _id = session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
+        _id = opened?.Scene.Chart.Id ?? session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
         _track = track; _background = background;
         _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
@@ -83,7 +89,7 @@ public sealed partial class MainWindow
         _mediaInputs.Clear();
         ResetExportSong();
         BreakLock.IsChecked = ExLock.IsChecked = Repeat.IsChecked = Record.IsChecked = false;
-        Reload();
+        RefreshChart(false, true, null, opened);
         SetTool(Tool.Select);
         if (_background != null) Guard(() => _art.LoadBackground(_background));
         RefreshJacket();
@@ -227,22 +233,22 @@ public sealed partial class MainWindow
     {
         var folder = await ChooseFolder(Tr("打开包含 maidata.txt 的工程文件夹"));
         if (folder == null) return;
-        if (!File.Exists(Path.Combine(folder, "maidata.txt")))
+        var file = Path.Combine(folder, "maidata.txt");
+        if (!await Task.Run(() => File.Exists(file)))
             throw new IOException(Tr("所选目录中找不到 maidata.txt。"));
-        if (!await CanLeave()) return;
-        await ImportProject(folder);
+        if (await CanLeave()) await OpenFile(file);
     }
     private async Task ImportProject(string path)
     {
-        if (Directory.Exists(path)) path = Path.Combine(path, "maidata.txt");
         if (Path.GetExtension(path).ToLowerInvariant() is ".adx" or ".zip")
         {
             var temp = Directory.CreateTempSubdirectory("MaiForge-Import-");
+            bool enabled = Layout.IsEnabled;
             try
             {
                 Layout.IsEnabled = false;
                 Info(Tr("正在读取 ") + Path.GetFileName(path));
-                var source = await ChartPackage.ExtractAsync(path, temp.FullName);
+                var source = await Task.Run(() => ChartPackage.ExtractAsync(path, temp.FullName));
                 var previous = _editor;
                 await ReadSong(source, true);
                 if (previous == _editor) return;
@@ -255,8 +261,8 @@ public sealed partial class MainWindow
             }
             finally
             {
-                if (_archiveRoot != temp.FullName) temp.Delete(true);
-                Layout.IsEnabled = true;
+                Layout.IsEnabled = enabled;
+                if (_archiveRoot != temp.FullName) await Task.Run(() => CleanupArchive(temp.FullName));
             }
         }
         else await OpenFile(path);
@@ -279,61 +285,110 @@ public sealed partial class MainWindow
     private async Task ReadSong(string file, bool detached)
     {
         Pause();
+        bool enabled = Layout.IsEnabled;
+        Layout.IsEnabled = false;
+        if (!detached) Info(Tr("正在读取 ") + Path.GetFileName(file));
+        try { await LoadProjectFile(file, detached); }
+        finally { Layout.IsEnabled = enabled; }
+    }
+
+    private async Task LoadProjectFile(string file, bool detached)
+    {
         var root = Path.GetDirectoryName(file)!;
         bool bound = !detached && Path.GetFileName(file).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase);
-        var session = bound ? await MaiForgeProjectSession.OpenAsync(root, allowRepair: true) : null;
+        var session = bound ? await Task.Run(() => MaiForgeProjectSession.OpenAsync(root, allowRepair: true)) : null;
         if (session?.HasPendingRecovery == true)
         {
             int action = await Dialog(Tr("发现恢复草稿"), [Label(file)], Tr("恢复"), Tr("丢弃草稿"), Tr("取消"));
-            if (action == 1) session.RestoreDraft();
+            Layout.IsEnabled = false;
+            if (action == 1) await Task.Run(session.RestoreDraft);
             else if (action == 2) await session.DiscardDraftAsync();
             else return;
         }
-        var editor = session?.Editor ?? SimaiDocumentEditor.OpenForEditing(await File.ReadAllBytesAsync(file),
-            majdataAlpha: detached && File.Exists(Path.Combine(root, AlphaAssets.Timeline)) ? true : null);
+        var editor = session?.Editor ?? await Task.Run(async () => SimaiDocumentEditor.OpenForEditing(
+            await File.ReadAllBytesAsync(file),
+            majdataAlpha: detached && File.Exists(Path.Combine(root, AlphaAssets.Timeline)) ? true : null));
         string? broken = editor.Document.Difficulties.FirstOrDefault(d => editor.TextDrafts.ContainsKey(d.Id))?.Id;
+        DraftAnalysis? analysis = null;
         if (broken != null)
         {
-            var issue = editor.Document.AnalyzeBody(broken, editor.TextDrafts[broken]).Errors.FirstOrDefault();
+            analysis = await Task.Run(() => editor.Document.AnalyzeBody(broken, editor.TextDrafts[broken]));
+            var issue = analysis.Errors.FirstOrDefault();
             string detail = issue == null ? Difficulty(broken) : Fmt($"{Difficulty(broken)} 正文第 {issue.Location.Line} 行第 {issue.Location.Column} 列　{issue.Message}");
             string message = bound ? Tr("问题难度保留原文，修复或删除后可直接保存到原工程。")
                 : Tr("问题难度以原文草稿打开。预览会跳过错误音符并估算缺失的分隔，修复后请另存新工程。");
             if (await Dialog(Tr("部分难度需要修正"), [Label(detail), Label(message)],
                 bound ? Tr("打开工程") : Tr("打开修复副本"), Tr("取消")) != 1) return;
         }
-        var audio = ResolveMedia(root, session?.ProjectFile.AudioFile, AudioExtensions, "track", "music");
-        if (audio == null && session?.ProjectFile.AudioFile == null)
-        {
-            var choices = SongAudioCandidates(root, editor.Document).OrderBy(f => f).ToArray();
-            if (choices.Length == 1) audio = choices[0];
-            else if (choices.Length > 1)
-            {
-                var box = Choice(choices.Select(f => Path.GetFileName(f)).ToArray());
-                if (await Dialog(Tr("选择工程音频"), [box], Tr("导入"), Tr("取消")) != 1) return;
-                audio = choices[box.SelectedIndex];
-            }
-        }
-        var background = ResolveMedia(root, session?.ProjectFile.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
-        var clips = ReadVideoTrack(root, session?.ProjectFile);
-        var video = clips == null ? ResolveMedia(root, session?.ProjectFile.VideoFile, VideoExtensions, "pv", "bg", "bga")
-            : clips.Clips.FirstOrDefault()?.Source;
         Layout.IsEnabled = false;
+        var (audio, choices, background, clips, video) = await Task.Run(() =>
+        {
+            var project = session?.ProjectFile;
+            var audio = ResolveMedia(root, project?.AudioFile, AudioExtensions, "track", "music");
+            var choices = audio == null && project?.AudioFile == null
+                ? SongAudioCandidates(root, editor.Document).OrderBy(f => f).ToArray() : [];
+            var background = ResolveMedia(root, project?.BackgroundFile, ImageExtensions, "bg", "background", "jacket");
+            var clips = ReadVideoTrack(root, project);
+            var video = clips == null ? ResolveMedia(root, project?.VideoFile, VideoExtensions, "pv", "bg", "bga")
+                : clips.Clips.FirstOrDefault()?.Source;
+            return (audio, choices, background, clips, video);
+        });
+        if (choices.Length == 1) audio = choices[0];
+        else if (choices.Length > 1)
+        {
+            var box = Choice(choices.Select(f => Path.GetFileName(f)).ToArray());
+            if (await Dialog(Tr("选择工程音频"), [box], Tr("导入"), Tr("取消")) != 1) return;
+            audio = choices[box.SelectedIndex];
+            Layout.IsEnabled = false;
+        }
         AudioTrack? decoded = null;
         string? warning = null;
         var required = (audio != null ? MediaFeature.Audio : MediaFeature.None)
             | (video != null ? MediaFeature.Video : MediaFeature.None);
         bool loadMedia = await RequireMedia(required, chartOnly: true);
+        Layout.IsEnabled = false;
+        // Shape the visible text and build the preview index while audio is
+        // decoding. The workers only see the incoming chart and layout snapshot.
+        var doc = editor.Document;
+        string? preferred = broken ?? session?.ProjectFile.SelectedDifficulty;
+        var source = doc.Difficulties.FirstOrDefault(c => c.Id == preferred) ?? doc.Difficulties[0];
+        var body = editor.TextDrafts.GetValueOrDefault(source.Id) ?? doc.Text[source.BodySpan.Start..source.BodySpan.End];
+        var presenter = _presenter;
+        var style = body.Length > SimaiPresenter.LargeText && body != Code.Text
+            ? presenter?.CaptureStyle(forOpen: true) : null;
+        var typeset = style == null ? null : Task.Run(() => style.Shape(body));
+        var display = _display;
+        var scene = Task.Run(() =>
+        {
+            var result = new Scene(analysis is { Errors.Count: > 0 } ? analysis.Preview : source);
+            result.Visible(0, display);
+            return result;
+        });
+
         if (!loadMedia) warning = Tr("仅打开了谱面。素材绑定已保留，可从文件菜单重新载入音视频。");
         else if (audio != null)
         {
             Info(Tr("正在载入音频…"));
-            try { decoded = await AudioTrack.Load(audio, _components.Tool); }
+            try
+            {
+                var tool = _components.Tool;
+                decoded = await Task.Run(() => AudioTrack.Load(audio, tool));
+            }
             catch (Exception ex) { warning = ex.Message; }
         }
         else if (session?.ProjectFile.AudioFile != null) warning = Tr("找不到工程音频，请重新导入。");
-        ResetSong(editor, session, Path.GetFileName(file), decoded, background);
-        _openedSource = file;
-        if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); ArrangeLanes(); }
+        var layout = typeset == null ? null : await typeset;
+        try
+        {
+            var opened = new OpenedChart(file, await scene, body, analysis);
+            if (layout != null && presenter != null && presenter == _presenter && style == presenter.CaptureStyle(forOpen: true))
+            {
+                presenter.OfferLayout(style!, body, layout);
+                layout = null;
+            }
+            LoadSong(editor, session, Path.GetFileName(file), decoded, background, opened);
+        }
+        finally { layout?.Dispose(); }
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
@@ -350,7 +405,6 @@ public sealed partial class MainWindow
         RefreshHeader();
         if (broken != null)
         {
-            if (_id != broken) { _id = broken; Reload(); }
             Error(Tr("待修正难度 ") + string.Join("、", Drafts.Keys.Select(Difficulty)));
             return;
         }

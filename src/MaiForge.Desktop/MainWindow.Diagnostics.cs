@@ -39,13 +39,13 @@ public sealed partial class MainWindow
         Wire(FoldWarning, WarningChevron, WarningJump, "无理详情");
     }
 
-    private void AnalyzeDraft(string? body, bool first)
+    private void AnalyzeDraft(string? body, bool first, DraftAnalysis? analyzed = null)
     {
         _draftAnalysis = null;
         _issueIndex = 0;
         if (body != null)
         {
-            try { _draftAnalysis = Doc.AnalyzeBody(_id, Code.Text ?? body); }
+            try { _draftAnalysis = analyzed ?? Doc.AnalyzeBody(_id, Code.Text ?? body); }
             catch (Exception ex) when (ex is FormatException or ArithmeticException or ArgumentException)
             {
                 _draftFailure = ex.Message;

@@ -4,6 +4,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Avalonia.Media;
+using Avalonia.Layout;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
 using System.Text.RegularExpressions;
@@ -154,12 +155,24 @@ internal sealed partial class SimaiPresenter : TextPresenter
     }
 
     private (LayoutStyle Style, string Text, TextLayout Layout)? _prepared;
-    internal LayoutStyle? CaptureStyle()
+    // At fractional DPI the measure pass may initially see e.g. 193.87 DIP,
+    // then arrange at 194. Use the final pixel grid for both layout passes.
+    protected override Size MeasureOverride(Size availableSize)
     {
-        if (!IsEffectivelyVisible || !string.IsNullOrEmpty(PreeditText) || Text is not { Length: > LargeText } ||
+        if (UseLayoutRounding && double.IsFinite(availableSize.Width))
+            availableSize = availableSize.WithWidth(LayoutHelper.RoundLayoutValue(availableSize.Width, LayoutHelper.GetLayoutScale(this)));
+        return base.MeasureOverride(availableSize);
+    }
+
+    internal LayoutStyle? CaptureStyle(bool forOpen = false)
+    {
+        if (!IsEffectivelyVisible || !string.IsNullOrEmpty(PreeditText) || (!forOpen && Text is not { Length: > LargeText }) ||
             Foreground is not ISolidColorBrush ink || FontFeatures is { Count: > 0 } || Bounds.Width <= 0) return null;
+        // The editor wraps to the arranged width inside a vertical ScrollViewer.
+        // Asking for TextLayout during an open could typeset the outgoing song.
         return new(new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), FontSize, ink.Color, TextAlignment,
-            TextWrapping, FlowDirection, TextLayout.MaxWidth, TextLayout.MaxHeight, LineHeight, LetterSpacing);
+            TextWrapping, FlowDirection, forOpen ? Bounds.Width : TextLayout.MaxWidth,
+            forOpen ? double.PositiveInfinity : TextLayout.MaxHeight, LineHeight, LetterSpacing);
     }
 
     internal void OfferLayout(LayoutStyle style, string text, TextLayout layout)

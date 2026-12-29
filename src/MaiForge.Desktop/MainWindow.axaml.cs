@@ -235,7 +235,10 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(Status, text);
     }
     private void Error(string message) => Info(message, true);
-    private void Reload(bool keepCode = false, bool followCursor = true, Scene? prepared = null)
+    private void Reload(bool keepCode = false, bool followCursor = true, Scene? prepared = null) =>
+        RefreshChart(keepCode, followCursor, prepared, null);
+
+    private void RefreshChart(bool keepCode, bool followCursor, Scene? prepared, OpenedChart? opened)
     {
         _idleCleared = false;
         DeferPreRender();
@@ -247,10 +250,10 @@ public sealed partial class MainWindow : Window
         var draft = Drafts.GetValueOrDefault(_id);
         _presenter?.Mark();
         if (prepared == null && _deferredCode != null) FlushDeferredCode(false);
-        if (!keepCode && prepared == null) Code.Text = draft ?? Body;
-        AnalyzeDraft(draft, !keepCode);
+        if (!keepCode && prepared == null) Code.Text = opened?.Body ?? draft ?? Body;
+        AnalyzeDraft(draft, !keepCode, opened?.Analysis);
         _filterPreview = null;
-        _scene = prepared ?? new Scene(Chart);
+        _scene = opened?.Scene ?? prepared ?? new Scene(Chart);
         PrepareAlphaImages();
         PrepareAlphaMedia();
         AnalyzeOn(CheckTiming.Edit);

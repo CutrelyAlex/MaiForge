@@ -14,6 +14,12 @@ public sealed partial class MainWindow
 {
     private Placement[] _clipboard = [];
     private (string Id, string Body)? _draftRedo;
+    private bool MatchesBody(string? text)
+    {
+        var span = SourceChart.BodySpan;
+        return text.AsSpan().SequenceEqual(Doc.Text.AsSpan(span.Start, span.Length));
+    }
+
     private void WireCode()
     {
         WireDiagnosticFolds();
@@ -37,7 +43,7 @@ public sealed partial class MainWindow
         Code.TextChanging += (_, _) =>
         {
             if (_sync) return;
-            if ((Code.Text ?? "") == Drafts.GetValueOrDefault(_id, Body))
+            if (Drafts.TryGetValue(_id, out var draft) ? (Code.Text ?? "") == draft : MatchesBody(Code.Text))
             {
                 _pendingText = false;
                 Redraw();
@@ -64,7 +70,7 @@ public sealed partial class MainWindow
             if (!_sync && e.Property == TextBox.CaretIndexProperty && Code.IsFocused)
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (!_sync && Code.IsFocused && !_pendingText && Code.Text == Body) FollowText();
+                    if (!_sync && Code.IsFocused && !_pendingText && MatchesBody(Code.Text)) FollowText();
                     UpdateCaret();
                 }, DispatcherPriority.Background);
         };
