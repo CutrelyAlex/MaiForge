@@ -570,6 +570,9 @@ internal partial class Program
                     if (Get<int>("_alphaStream") != 2) throw new Exception("Undo lost stream identity");
                     RemoveStream("@*{4}2,*@");
                     if (Get<int>("_alphaStream") != 0) throw new Exception("Deleted stream redirected writes to its neighbour");
+                    var carrierEditor = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4},,,,E", majdataAlpha:true));
+                    Call("ResetSong",carrierEditor,null,"Carrier",null,null);
+                    await CheckCarrierEditor(w,rail,carrierEditor,p => (SkiaSharp.SKPoint)Call("Local",p)!,s => Snapshot(s,scale));
                     Call("ResetSong",new SimaiDocumentEditor(SimaiDocument.Parse(basic)),null,"Simai",null,null);
                     await Task.Delay(100);
                     CheckLanes(false);

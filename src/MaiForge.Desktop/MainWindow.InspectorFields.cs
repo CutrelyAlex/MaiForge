@@ -151,6 +151,11 @@ public sealed partial class MainWindow
     {
         return TimeField(hold,LengthTempo(token,bpm),value =>
         {
+            if (n.Carrier)
+            {
+                edit(CarrierEditing.BodyDuration(n,value.LengthToken(token)));
+                return;
+            }
             int idx = token.Length == 0 ? n.Token.Length : n.Token.IndexOf(token,StringComparison.Ordinal);
             edit(n.Token.Remove(idx,token.Length).Insert(idx,value.LengthToken(token)));
         });

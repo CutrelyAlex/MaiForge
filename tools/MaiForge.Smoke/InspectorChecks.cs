@@ -6,9 +6,68 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MaiForge.Desktop;
+using MaiForge.Core;
+using MaiForge.Simai;
+using SkiaSharp;
 
 internal partial class Program
 {
+    private static async Task CheckCarrierEditor(MainWindow window, StackPanel rail, SimaiDocumentEditor editor,
+        Func<Point,SKPoint> local, Action<string> snapshot)
+    {
+        var field = window.FindControl<Control>("Field")!;
+        var panel = window.FindControl<StackPanel>("Inspector")!;
+        void Press(Button button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+        }
+        void Type(string kind) => Press(panel.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Tag as string == "Carrier." + kind));
+        var origin = new Point(field.Bounds.Width/2,field.Bounds.Height/2);
+        var scale = 100 / (local(origin + new Vector(100,0)) - local(origin)).Length;
+        void PointAt(SKPoint point, KeyModifiers mods = 0, bool right = false)
+        {
+            var p = field.TranslatePoint(origin + new Vector(point.X*scale,point.Y*scale),window)!.Value;
+            var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(),PointerType.Mouse,true);
+            var down = new PointerPointProperties(right ? RawInputModifiers.RightMouseButton : RawInputModifiers.LeftMouseButton,
+                right ? PointerUpdateKind.RightButtonPressed : PointerUpdateKind.LeftButtonPressed);
+            field.RaiseEvent(new PointerPressedEventArgs(field,pointer,window,p,0,down,mods,1));
+            field.RaiseEvent(new PointerReleasedEventArgs(field,pointer,window,p,1,new PointerPointProperties(0,
+                right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased),mods,right ? MouseButton.Right : MouseButton.Left));
+        }
+        Press(rail.Children.OfType<ToggleButton>().Single(b => b.Tag as string == "Carrier"));
+        Type("Hold");
+        PointAt(FieldGeometry.Key(2));
+        PointAt(FieldGeometry.Key(3)); // Adjacent keys cannot be joined by a straight path.
+        if (editor.Document.Difficulties.Single().Notes.Count != 0) throw new Exception("Invalid carrier path committed");
+        PointAt(FieldGeometry.Key(4,230),KeyModifiers.Shift);
+        PointAt(default,right:true);
+        PointAt(default,KeyModifiers.Shift);
+        if (editor.Document.Difficulties.Single().Notes.Count != 0) throw new Exception("Shift committed a carrier too early");
+        PointAt(FieldGeometry.Key(6));
+        await Task.Delay(80);
+        SimaiNote Current() => editor.Document.Difficulties.Single().Notes.Single();
+        if (Current().Token != "2h[4:1]~[2CK6[4:1]]") throw new Exception("Carrier gesture: " + editor.Document.Text);
+        Type("TouchHold");
+        if (Current().Kind != SimaiNoteKind.TouchHold) throw new Exception("Carrier type switch");
+        var fields = panel.GetVisualDescendants().OfType<TextBox>().Where(t => t.Tag as string == "Time.Value").ToArray();
+        if (fields.Length != 2) throw new Exception("Carrier needs separate body and path times");
+        fields[0].Text = "16:3";
+        fields[0].RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent,Key = Key.Enter });
+        await Task.Delay(80);
+        if (Current().Token != "A2h[16:3]~[2CK6[4:1]]") throw new Exception("Carrier duration: " + Current().Token);
+        snapshot("alpha-carrier");
+        PointAt(FieldGeometry.Key(1));
+        PointAt(default,KeyModifiers.Shift);
+        window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent,Key = Key.Escape });
+        PointAt(FieldGeometry.Key(3));
+        PointAt(FieldGeometry.Key(7));
+        if (!editor.Document.Difficulties.Single().Notes.Any(n => n.Token == "A3h[4:1]~[3-7[4:1]]"))
+            throw new Exception("Carrier cancellation, remembered tool or direct path: " + editor.Document.Text);
+        Console.WriteLine("Carrier placement, Shift node, right-click, properties, Esc and next path OK");
+    }
+
     private static void CheckNoisePositions(MainWindow window)
     {
         var inspector = window.FindControl<StackPanel>("Inspector")!;

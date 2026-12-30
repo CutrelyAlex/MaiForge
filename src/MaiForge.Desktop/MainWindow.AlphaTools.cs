@@ -109,10 +109,12 @@ public sealed partial class MainWindow
         StreamChoice(_alphaStream, SetWriteStream);
         if (_alphaTool is "Touch Slide" or "SlideCode" or "Carrier" or "Noise")
         {
-            decimal bpm = WriteBpm(CursorBeat);
-            Add(RowOf(Tr("时长"),TimeField(BeatLength(_length,bpm),bpm,t => _length = t.Beats,false)));
+            decimal bpm = WriteBpm(_alphaStart == null ? CursorBeat : _alphaOrigin);
+            if (_alphaTool == "Carrier") CarrierTool(bpm);
+            Add(RowOf(_alphaTool == "Carrier" ? PathTimeLabel : Tr("时长"),
+                TimeField(BeatLength(_length,bpm),bpm,t => _length = t.Beats,false)));
         }
-        if (_alphaTool == "SlideCode")
+        if (_alphaTool is "SlideCode" or "Carrier")
             Add(Label(LocalizedAlpha("点击起点，按 Shift 添加节点，再点击终点。", "Pick a start, Shift-click nodes, then pick an end.",
                 "始点を選択し、Shift でノードを追加してから終点を選択。"), 12));
     }
@@ -123,6 +125,14 @@ public sealed partial class MainWindow
         "D" => DKeyAt(point) + "d", "Noise" or "Touch Slide" => ZoneAt(point),
         _ => point.Length >= 392 ? KeyAt(point).ToString() : ZoneAt(point)
     };
+
+    private string DraftPath(string end) =>
+        _alphaStart + (_alphaTool == "SlideCode" || _alphaTool == "Carrier" && _alphaNodes.Count > 0
+            ? string.Concat(_alphaNodes) + "K" : "-") + end;
+
+    private static bool ValidCarrierPath(string path) =>
+        SlidePathParser.TryParsePath(path + "[4:1]",out var parsed) && SlideSyntaxValidator.TryValidate(parsed,out _);
+
     private bool PressAlphaField(Point p, PointerPressedEventArgs e, bool right)
     {
         if (right)
@@ -150,7 +160,9 @@ public sealed partial class MainWindow
         {
             if (_alphaStart == null)
             {
+                if (_alphaTool == "Carrier" && Selection.Length > 0) SelectNotes([],false);
                 _alphaStart = zone;
+                _draftExpression = null;
                 _alphaOrigin = origin;
                 _alphaDraftRevision = _editor.Revision;
                 Info(LocalizedAlpha("点击终点 · 右键退一步 · Esc 取消", "Click end · Right click to step back · Esc to cancel", "終点を選択 · 右クリックで戻る · Esc で取消"));
@@ -159,33 +171,32 @@ public sealed partial class MainWindow
                 Redraw();
                 return true;
             }
-            if (_alphaTool == "SlideCode" && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            if (_alphaDraftRevision != _editor.Revision)
+            {
+                CancelGesture();
+                throw new InvalidOperationException(LocalizedAlpha("谱面已改变，请重选起点。", "Chart changed. Pick a new start.", "譜面が変更されました。始点を選び直してください。"));
+            }
+            if (_alphaTool is "SlideCode" or "Carrier" && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
             {
                 _alphaNodes.Add(NodeAt(point));
                 _alphaHover = point;
                 Redraw();
                 return true;
             }
-            if (_alphaDraftRevision != _editor.Revision)
-            {
-                CancelGesture();
-                throw new InvalidOperationException(LocalizedAlpha("谱面已改变，请重选起点。", "Chart changed. Pick a new start.", "譜面が変更されました。始点を選び直してください。"));
-            }
             _alphaHover = point;
             Redraw();
             CheckStream(_alphaStream, origin);
-            if (_alphaTool == "SlideCode" && AlphaPreview(_alphaStart + string.Concat(_alphaNodes) + "K" + zone).Length < 2)
+            var path = DraftPath(zone);
+            if (_alphaTool == "Carrier" && !ValidCarrierPath(path) ||
+                _alphaTool is "SlideCode" or "Carrier" && AlphaPreview(path).Length < 2)
                 throw new ArgumentException(LocalizedAlpha("无法连接终点，请换一个位置或右键撤回上一节点。",
                     "Cannot reach the end. Pick another position or right-click to undo a node.",
                     "終点に接続できません。別の位置を選ぶか右クリックで戻ってください。"));
-            token = _alphaTool switch
-            {
-                "Carrier" => "1~[" + _alphaStart + "-" + zone + time + "]",
-                "SlideCode" => _alphaStart + string.Concat(_alphaNodes) + "K" + zone + time,
-                _ => _alphaStart + "-" + zone + time
-            };
+            token = _alphaTool == "Carrier"
+                ? CarrierEditing.Create(_carrierKind,path + time,_carrierBody,Modifiers(e.KeyModifiers))
+                : path + time;
         }
-        if (_alphaTool != "Mine") token = Notation.SetFlags(token, Modifiers(e.KeyModifiers));
+        if (_alphaTool is not ("Mine" or "Carrier")) token = Notation.SetFlags(token, Modifiers(e.KeyModifiers));
         if (_alphaTool == "SlideCode" && (!NoteExpressionParser.TryParse(token, out var parsed, out var error) ||
             parsed.kind != NoteExpressionKind.Slide)) throw new ArgumentException(error ?? Tr("该路径不能连接这两个键位。"));
         if (!Change([], [new(origin, token, Stream: _alphaStream)], Tr("放置 ") + token)) return true;
@@ -202,23 +213,31 @@ public sealed partial class MainWindow
     {
         if (_alphaStart == null) return;
         string zone = AlphaPosition(_alphaHover);
-        string expression = _alphaStart + (_alphaTool == "SlideCode" ? string.Concat(_alphaNodes) + "K" : "-") + zone;
+        string expression = DraftPath(zone);
         if (expression != _draftExpression)
         {
             _draftExpression = expression;
-            _draftPoints = AlphaPreview(expression);
+            _draftPoints = _alphaTool == "Carrier" && !ValidCarrierPath(expression) ? [] : AlphaPreview(expression);
         }
         bool valid = _draftPoints.Length >= 2;
         var from = valid ? _draftPoints[0] : FieldGeometry.AlphaPosition(_alphaStart);
         var to = valid ? _draftPoints[^1] : FieldGeometry.AlphaPosition(zone);
         if (valid) DrawAlphaPath(d, _draftPoints);
-        d.Ring(from, 42, Playfield.Ice, 6);
-        d.Label(_alphaTool == "SlideCode"
-            ? LocalizedAlpha("单击终点  ·  Shift 加节点", "Click end  ·  Shift adds a node", "終点を選択  ·  Shift で点を追加")
-            : LocalizedAlpha("单击终点", "Click end", "終点を選択"), new(0, 502), 21, Playfield.Ice);
+        if (_alphaTool == "Carrier") DrawCarrierDraft(d,from,to,valid);
+        else d.Ring(from, 42, Playfield.Ice, 6);
+        if (_alphaTool == "Carrier" && !valid && zone != _alphaStart)
+        {
+            var reason = _alphaNodes.Count == 0
+                ? LocalizedAlpha("直线无法连接  ·  换个终点或 Shift 加节点", "No straight path  ·  Pick another end or Shift-click a node", "直線で接続できません  ·  終点を変更するか Shift で点を追加")
+                : LocalizedAlpha("节点无法连接终点  ·  右键退一步", "Unreachable end  ·  Right-click to step back", "終点に接続できません  ·  右クリックで戻る");
+            d.Label(reason,new(0,502),21,0xFF8084u);
+        }
+        else d.Label(_alphaTool is "SlideCode" or "Carrier"
+                ? LocalizedAlpha("单击终点  ·  Shift 加节点", "Click end  ·  Shift adds a node", "終点を選択  ·  Shift で点を追加")
+                : LocalizedAlpha("单击终点", "Click end", "終点を選択"), new(0, 502), 21, Playfield.Ice);
         if (_alphaNodes.Count > 0 && SlideCodeParser.TryParse(expression, out var code, out _))
             foreach (var instruction in code.instructions.Skip(1).SkipLast(1))
                 d.Ring(HandlePosition(instruction), 18, 0xFFD28A, 6);
-        Playfield.Star(d, to, 40, valid ? Playfield.Ice : 0xFF8084u);
+        if (_alphaTool != "Carrier") Playfield.Star(d, to, 40, valid ? Playfield.Ice : 0xFF8084u);
     }
 }

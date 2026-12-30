@@ -97,6 +97,7 @@ public sealed partial class MainWindow
         var source = LocateSource(n.Span);
         Add(Pair(Pair(ToolIcons.Create(NoteTool(n.Kind)), Label(title + "    " + Clock((double)n.TimeSeconds), 14, Palette.Text), "22,*"), source, "*,98"),
             MarkerButtons(n));
+        if (n.Carrier) CarrierProperties(n,v => Edit(v));
         var beat = CommitBox(Num(n.SlotBeat.ToDecimal()), raw =>
             MoveNotes([n], [n.Position() with { Beat = Notation.Beats(Number(raw)) }], Tr("移动选区")));
         var position = Inline(Tr("拍位"), WithSteps(beat,Tr("拍位")), 32);
@@ -198,7 +199,10 @@ public sealed partial class MainWindow
         var tempo = LengthTempo(model.Parts[model.Owner(index)].Data.Duration,bpm);
         var length = TimeField(model.Timing(index).Duration,tempo,
             t => Edit(model.Retime(index,bpm,duration:t.Seconds,seconds:t.AsSeconds,exactBeats:t.Beats)), false);
-        InspectorPair(Inline(Tr("形状"),pathBox,28), Inline(model.Shared(index) ? LocalizedAlpha("总长","Total","合計") : Tr("时长"),length,28),"4*,5*");
+        if (n.Carrier)
+            Add(RowOf(Tr("形状"),pathBox),RowOf(model.Shared(index)
+                ? LocalizedAlpha("路径总长","Total time","軌跡合計") : PathTimeLabel,length));
+        else InspectorPair(Inline(Tr("形状"),pathBox,28), Inline(model.Shared(index) ? LocalizedAlpha("总长","Total","合計") : Tr("时长"),length,28),"4*,5*");
         if (!n.Carrier) SegmentLinks(model,index,(next,i) => Edit(next,i));
         bool turnable = data.Shape is "V" or "P" or "Q";
         if (!turnable && _target == 1) _target = 2;

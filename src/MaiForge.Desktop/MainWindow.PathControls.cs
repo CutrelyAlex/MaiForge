@@ -86,7 +86,8 @@ public sealed partial class MainWindow
         return button;
     }
 
-    private Control PositionGrid(string value, bool extended, Action<string> apply, bool pivot = false, Func<string,bool>? allowed = null)
+    private Control PositionGrid(string value, bool extended, Action<string> apply, bool pivot = false, Func<string,bool>? allowed = null,
+        bool? touchOnly = null)
     {
         string group = value.EndsWith('d') ? "d" : char.IsAsciiLetter(value[0]) ? value[..1] : "";
         int current = int.TryParse(value.TrimEnd('d').TrimStart('A','B','C','D','E'),out var num) ? num : 0;
@@ -104,6 +105,7 @@ public sealed partial class MainWindow
         {
             foreach (var area in new[] { "", "d", "A", "B", "C", "D", "E" })
             {
+                if (touchOnly.HasValue && touchOnly.Value != (area is not ("" or "d"))) continue;
                 string caption = area switch { "" => "1–8", "d" => "1d", "D" => "D1", _ => area };
                 modes.Children.Add(SmallButton(caption, () =>
                 {
@@ -137,8 +139,7 @@ public sealed partial class MainWindow
         {
             string zone = Notation.Zone(n);
             Add(Heading(LocalizedAlpha("载体位置","Carrier","キャリア位置")));
-            Add(PositionGrid(zone,true,key => edit(key + n.Token[zone.Length..])));
-            AlphaHoldLength(n, edit);
+            Add(PositionGrid(zone,true,key => edit(key + n.Token[zone.Length..]),touchOnly:CarrierEditing.IsTouch(n.Kind)));
         }
         AlphaAppearance(n,edit);
     }
