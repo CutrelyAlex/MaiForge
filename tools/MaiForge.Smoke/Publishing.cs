@@ -49,7 +49,16 @@ internal partial class Program
             await Task.Delay(60);
             if (!ExportTool(w, id).IsEffectivelyVisible || !pane.IsVisible) throw new Exception(id);
         }
-        Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "经典片头"));
+        Button Tab(string title)
+        {
+            w.UpdateLayout();
+            return pane.GetVisualDescendants().OfType<ToggleButton>()
+                .Single(b => b.Content as string == title && b.IsEffectivelyVisible);
+        }
+        Click(Tab("片头"));
+        await Task.Delay(80);
+        snapshot("export-opening", scale);
+        Click(Tab("经典片头"));
         await Task.Delay(90);
         var box = ExportWipes(pane);
         if (!box.IsEffectivelyVisible) throw new Exception("Hidden transition picker");
@@ -64,6 +73,36 @@ internal partial class Program
             await Task.Delay(100);
             snapshot("export-preset-" + name, scale);
         }
+        var header = w.FindControl<Border>("VideoHeader")!;
+        Click(header.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "video-mix"));
+        if (box.IsEffectivelyVisible) throw new Exception("Mixer navigation");
+        Click(Tab("编码"));
+        Click(Tab("kbps"));
+        var bitrate = pane.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "40 – 80000 kbps");
+        bitrate.Text = "6800";
+        Click(Tab("画面"));
+        Click(Tab("编码"));
+        if (bitrate.Text != "6800" || !bitrate.IsEffectivelyVisible) throw new Exception("Lost encoder draft");
+        Click(Tab("画质"));
+        Click(Tab("画面"));
+        Click(Tab("当前选区"));
+        Click(Tab("片头"));
+        if (box.IsEffectivelyVisible) throw new Exception("Excerpt shows intro");
+        Click(Tab("画面"));
+        Click(Tab("整曲"));
+        Click(Tab("片头"));
+        if (!box.IsEffectivelyVisible || box != ExportWipes(pane)) throw new Exception("Lost mounted intro");
+        var card = pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == "wipe-ForgeCircle");
+        Click(card);
+        if (!card.IsChecked.GetValueOrDefault() || box.SelectedItem as string != "MaiForge CiRCLE") throw new Exception("Card selection");
+        foreach (var theme in new[] { Appearance.Mist, Appearance.Black, Appearance.Forge })
+        {
+            Palette.Apply(theme);
+            box.IsDropDownOpen = true;
+            await Task.Delay(180);
+            snapshot("export-menu-" + theme, scale);
+            box.IsDropDownOpen = false;
+        }
         Click(ExportTool(w, "audio"));
         await Task.Delay(90);
         Click(ExportTool(w, "video"));
@@ -73,7 +112,27 @@ internal partial class Program
         ExportWipes(pane).SelectedItem = "MaiForge MAGiCAL";
         await Task.Delay(90);
         snapshot("export-rail", scale);
+        Button BatchEntry() => pane.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "export-batch");
+        Click(BatchEntry());
+        await Task.Delay(100);
+        Click(Tab("来源"));
+        snapshot("export-batch-sources", scale);
+        Click(Tab("片头"));
+        w.UpdateLayout();
+        if (ExportWipes(pane).SelectedItem as string != "MaiForge MAGiCAL") throw new Exception("Batch intro mismatch");
+        Click(BatchEntry());
+        await Task.Delay(100);
+        if (!ExportWipes(pane).IsEffectivelyVisible) throw new Exception("Did not restore single video group");
+        w.Width = 920;
+        w.Height = 580;
+        foreach (var locale in new[] { "en-US", "ja-JP" })
+        {
+            typeof(MainWindow).GetMethod("ChangeLanguage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, [locale]);
+            await Task.Delay(95);
+            snapshot("export-compact-" + locale, scale);
+        }
         Click(w.FindControl<Button>("Export")!);
+        if (header.Child != null) throw new Exception("Video header leaked into editor");
         Console.WriteLine("Export rail, local archive loading and preset selection OK");
     }
 
@@ -161,12 +220,14 @@ internal partial class Program
             await Task.Delay(90);
             void Choose(string name)
             {
+                w.UpdateLayout();
                 if (name is "MiaCode" or "MaiForge CiRCLE" or "MaiForge MAGiCAL")
                     ExportWipes(pane).SelectedItem = name;
                 else Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == name));
             }
             Click(ExportTool(w, "video"));
             await Task.Delay(90);
+            Choose("片头");
             Choose("经典片头");
             foreach (var (name, at) in new[] { ("card", 1.2), ("transition", 4.7), ("countdown", IntroSequence.Classic + 1.6), ("main", IntroSequence.Classic + 2.25) })
             {
@@ -344,11 +405,14 @@ internal partial class Program
             Set("_videoFps", 1);
             Call("SetCoverLayout", design with { Font = "" }, true, false);
             Check(!pane.GetVisualDescendants().OfType<ToggleButton>().Any(b => b.Content as string == "批量"), "no separate batch tab");
-            Click(pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
-                Avalonia.Automation.AutomationProperties.GetName(b) == "批量模式"));
+            Click(pane.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "export-batch"));
             await Task.Delay(100);
-            Check(Get<bool>("_batchMode") && pane.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "60 fps"),
+            Choose("画面");
+            w.UpdateLayout();
+            Check(Get<bool>("_batchMode") && pane.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "60 fps" && b.IsEffectivelyVisible),
                 "batch video settings inline");
+            Choose("来源");
+            w.UpdateLayout();
             async Task WaitPreview()
             {
                 for (int i = 0; i < 160 && (Get<object?>("_previewStop") != null || Get<object?>("_indexStop") != null); i++)
@@ -389,6 +453,7 @@ internal partial class Program
             Click(Format("MP4"));
             await Task.Delay(75);
             snapshot("publish-sources", scale);
+            Choose("片头");
             Choose("经典片头");
             Choose("MaiForge MAGiCAL");
             Choose("无");
@@ -399,6 +464,8 @@ internal partial class Program
             Choose("MiaCode");
             Choose("关闭");
             snapshot("publish-batch", scale);
+            Choose("来源");
+            w.UpdateLayout();
             var template = pane.GetVisualDescendants().OfType<TextBox>().Single(b => b.Text == "{folder}-{difficulty}");
             template.Text = "{title}";
             await Task.Delay(70);

@@ -9,7 +9,7 @@
         Title="MaiForge" Width="1280" Height="760" MinWidth="920" MinHeight="580"
         Background="{DynamicResource Studio.Canvas}" Foreground="{DynamicResource Studio.Text}" FontSize="13" WindowStartupLocation="CenterScreen">
   <Window.Styles>
-    <Style Selector="Menu#Commands > MenuItem /template/ Popup, StackPanel#Inspector ComboBox /template/ Popup">
+    <Style Selector="Menu#Commands > MenuItem /template/ Popup, StackPanel#Inspector ComboBox /template/ Popup, Border#ExportPane ComboBox /template/ Popup">
       <Setter Property="ShouldUseOverlayLayer" Value="True"/>
     </Style>
   </Window.Styles>
@@ -195,6 +195,7 @@
         <Grid x:Name="BoardGrid" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*">
           <Border x:Name="RhythmHeader" Background="{DynamicResource Studio.Panel}"/>
+          <Border x:Name="VideoHeader" Background="{DynamicResource Studio.Panel}"/>
           <local:StudioCanvas Grid.Row="1" x:Name="Field" AutomationProperties.Name="{DynamicResource 'ui.圆盘判定区'}"/>
         </Grid>
         <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia.Controls;
-using Avalonia.Layout;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -23,7 +22,7 @@ public sealed partial class MainWindow
         int[] qualityValues = [18, 22, 26], audioRates = [128, 192, 256, 320];
         var quality = Options([Tr("高画质"), Tr("均衡"), Tr("小体积")], Array.IndexOf(qualityValues, _videoQuality),
             i => { _videoQuality = qualityValues[i]; changed(); });
-        var encoder = Options([Tr("自动硬件回退"), Tr("软件编码")], (int)_videoEncoder, i => { _videoEncoder = (ExportEncoder)i; changed(); });
+        var encoder = Options([Tr("自动编码"), Tr("软件编码")], (int)_videoEncoder, i => { _videoEncoder = (ExportEncoder)i; changed(); });
         var aac = Options(audioRates.Select(v => v.ToString()).ToArray(), Array.IndexOf(audioRates, _aacKbps), i => { _aacKbps = audioRates[i]; changed(); });
         var target = new TextBox();
         var control = new Grid();
@@ -57,10 +56,6 @@ public sealed partial class MainWindow
         var mode = Options([Tr("画质"), "kbps", "MB"], _rateMode, i => { _rateMode = i; Sync(); changed(); });
         target.TextChanging += (_, _) => { Validate(); changed(); };
         ToolTip.SetTip(encoder, Tr("硬件编码不可用时自动回退到软件编码。两遍目标大小使用软件编码。"));
-        return Section(mode, control, new Expander
-        {
-            Header = Tr("编码器") + "  /  AAC", HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = Section(RowOf(Tr("编码器"), encoder), RowOf("kbps", aac))
-        });
+        return Section(mode, control, Heading(Tr("编码器")), encoder, Heading("AAC  ·  kbps"), aac);
     }
 }

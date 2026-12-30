@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Threading;
 using MaiForge.Core;
 using MaiForge.Simai;
 using static MaiForge.Core.Messages;
@@ -475,10 +474,10 @@ public sealed partial class MainWindow
         }));
     }
 
-    private Action ConfigureVideoCover(StackPanel body, Action changed)
+    private Action ConfigureVideoCover(StackPanel body, Action changed, Action showRange)
     {
-        body.Children.Add(Pair(Heading(Tr("片头")), CoverCheck(Tr("视频叠层"), _videoOverlay,
-            value => { _videoOverlay = value; changed(); }), "*,Auto"));
+        var title = Heading(Tr("片头类型"));
+        body.Children.Add(title);
         var source = new TextBox { Text = RangeTime(TrailerStart), PlaceholderText = Tr("起点") };
         var row = Pair(RowOf(Tr("预告起点"), source), Btn(Tr("取播放头"), () =>
         {
@@ -513,12 +512,19 @@ public sealed partial class MainWindow
             _introSeconds = i switch { 1 => IntroSequence.Classic, 2 => IntroSequence.Preview, _ => 0 };
             if (_introTrailer) _introSource ??= TrailerStart;
             UpdateOpening();
-            if (i != 0) Dispatcher.UIThread.Post(() => opening.BringIntoView(), DispatcherPriority.Loaded);
         });
         opening.Children.Add(intro);
         opening.Children.Add(row);
-        var wipes = WipePicker(out var syncWipe);
-        var transition = RowOf(Tr("转场"), wipes);
+        var wipes = WipePicker(out var thumbnails, out var syncWipe);
+        var transition = Section(Heading(Tr("转场")), wipes, thumbnails);
+        transition.Spacing = 8;
+        if (body.Parent is ScrollViewer viewport)
+            viewport.SizeChanged += (_, _) =>
+            {
+                bool compact = viewport.Bounds.Height < 345;
+                body.Spacing = opening.Spacing = compact ? 4 : 9;
+                transition.Spacing = compact ? 4 : 8;
+            };
         opening.Children.Add(transition);
         var packName = Label("", 12);
         packName.TextWrapping = TextWrapping.NoWrap;
@@ -580,10 +586,12 @@ public sealed partial class MainWindow
             seconds.Text = RangeTime(_countdown);
         };
         seconds.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Field.Focus(); };
-        var lead = CoverCheck(Tr("倒数"), _leadIn, v => { _leadIn = v; UpdateOpening(); });
+        var lead = VideoSwitch(Tr("倒数"), _leadIn, v => { _leadIn = v; UpdateOpening(); });
         var timing = Pair(lead, Pair(seconds, Label("s"), "Auto,Auto"), "*,Auto");
-        var freeze = CoverCheck(Tr("起点定格") + "  1.5 s", _freezeStart, v => { _freezeStart = v; UpdateOpening(); });
-        var clock = CoverCheck(Tr("开场数拍"), _countBeats, value => { _countBeats = value; UpdateOpening(); });
+        var freeze = VideoSwitch(Tr("起点定格") + "  1.5 s", _freezeStart, v => { _freezeStart = v; UpdateOpening(); });
+        var excerpt = Section(Heading(Tr("起点定格")), freeze,
+            Btn(Tr("设置整曲范围以使用片头"), showRange));
+        var clock = VideoSwitch(Tr("开场数拍"), _countBeats, value => { _countBeats = value; UpdateOpening(); });
         var warning = Label("", 12, Palette.Warning);
         warning.Name = "ClockWarning";
         clock.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
@@ -591,14 +599,16 @@ public sealed partial class MainWindow
         Grid.SetColumn(warning, 1);
         clock.Children.Add(warning);
         ToolTip.SetTip(clock, Tr("在倒数内按初始 BPM 数拍，默认四拍。倒数较短时只播放能容纳的拍数。"));
+        var rule = Rule();
+        body.Children.Add(rule);
         body.Children.Add(timing);
         body.Children.Add(clock);
-        body.Children.Add(freeze);
+        body.Children.Add(excerpt);
         return () =>
         {
             bool whole = BatchVideo || _rangeMode == 0;
             bool active = whole && _introSeconds > 0;
-            intro.IsVisible = timing.IsVisible = clock.IsVisible = whole;
+            opening.IsVisible = title.IsVisible = timing.IsVisible = clock.IsVisible = rule.IsVisible = whole;
             transition.IsVisible = musicRow.IsVisible = active;
             syncWipe();
             packRow.IsVisible = active && _wipeStyle == WipeStyle.External && _presetWipe == null;
@@ -610,7 +620,7 @@ public sealed partial class MainWindow
             custom.IsVisible = active && _introSound == IntroSound.Custom;
             file.Text = Path.GetFileName(_customIntro?.Path);
             ToolTip.SetTip(file, _customIntro?.Path);
-            freeze.IsVisible = !whole;
+            excerpt.IsVisible = !whole;
             if (BatchVideo && !source.IsFocused) source.Text = RangeTime(TrailerStart);
             var cues = BatchVideo ? _batchClock : ClockCues.For(Doc, Chart);
             int fits = cues.Fitting((long)Math.Round(WholeLead.Duration * AudioTrack.Rate));

@@ -349,12 +349,14 @@ public sealed partial class MainWindow
         var scan = Btn(Tr("检查清单"), () => _ = CheckBatch(false), true);
         var cancel = Btn(Tr("取消"), () => _batchStop?.Cancel());
         var reason = Label("", 11, Palette.Warning);
-        Footer(Section(Pair(destinationBox, output, "*,Auto"), Pair(reason, new StackPanel
+        var batchMode = BatchEntry();
+        Footer(Section(batchMode, Rule(), Pair(destinationBox, output, "*,Auto"), Pair(reason, new StackPanel
             { Orientation = Orientation.Horizontal, Children = { scan, cancel } }, "*,Auto")));
         _refreshBatch = () =>
         {
             bool busy = _batchStop != null;
-            body.IsEnabled = output.IsEnabled = !busy;
+            body.IsEnabled = output.IsEnabled = batchMode.IsEnabled = !busy;
+            foreach (var page in layout.Children.OfType<ScrollViewer>()) page.IsEnabled = !busy;
             scan.IsVisible = !busy;
             cancel.IsVisible = busy;
             time.IsVisible = _batchCover;

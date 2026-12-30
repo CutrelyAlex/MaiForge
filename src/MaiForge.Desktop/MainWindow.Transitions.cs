@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -22,7 +25,29 @@ public sealed partial class MainWindow
         Redraw();
     }
 
-    private ComboBox WipePicker(out Action sync)
+    // Tiny preview frames are shared by the list and the shortcuts. Never decode a pack to open a menu.
+    private static readonly Dictionary<string, Bitmap> WipeArt = [];
+
+    private static Border WipeImage(string id, double height, double width = double.NaN)
+    {
+        if (!WipeArt.TryGetValue(id, out var art))
+        {
+            var path = Path.Combine(LocalMedia.Transitions, "Previews", id + ".png");
+            if (File.Exists(path))
+            {
+                try { WipeArt[id] = art = new Bitmap(path); }
+                catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+            }
+        }
+        return new Border
+        {
+            Height = height, Width = width, ClipToBounds = true, CornerRadius = new(5),
+            Background = Palette.Input, Child = art == null ? LineIcon(FilmIcon, size: 13) :
+                new Image { Source = art, Stretch = Stretch.UniformToFill }
+        };
+    }
+
+    private ComboBox WipePicker(out Control thumbnails, out Action sync)
     {
         var presets = TransitionPack.Presets().ToList();
         if (_presetWipe is { } saved && !presets.Contains(saved.Path)) presets.Add(saved.Path);
@@ -39,13 +64,56 @@ public sealed partial class MainWindow
         int Active() => choices.FindIndex(c => c.Style == _wipeStyle && c.Path == _presetWipe?.Path);
         var box = Choice(choices.Select(c => c.Name).ToArray(), Active());
         box.Tag = "export-transition";
+        box.Classes.Add("transitionPicker");
+        box.MinHeight = 34;
+        box.MaxDropDownHeight = 324;
         box.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Describe(box, Tr("转场"));
+        var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 5 };
+        thumbnails = cards;
+        var art = new Dictionary<string, string> { ["MiaCode"] = "MiaCode" };
+        void Card(int index, string id)
+        {
+            if (index < 0) return;
+            var name = choices[index].Name;
+            art[name] = id;
+            var button = new ToggleButton
+            {
+                Content = WipeImage(id, 36), Padding = new Thickness(2), Tag = "wipe-" + id,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                BorderThickness = new Thickness(2), CornerRadius = new(9), Background = Brushes.Transparent
+            };
+            button.Classes.Add("wipeCard");
+            Describe(button, name);
+            button.Click += (_, _) =>
+            {
+                button.IsChecked = index == Active();
+                box.SelectedIndex = index;
+            };
+            Grid.SetColumn(button, cards.Children.Count);
+            cards.Children.Add(button);
+        }
+        foreach (string id in new[] { "FESTiVAL", "MAGiCAL" })
+            Card(choices.FindIndex(c => c.Path == Path.Combine(LocalMedia.Transitions, id + ".zip")), id);
+        Card(choices.FindIndex(c => c.Style == WipeStyle.Circle), "ForgeCircle");
+        Card(choices.FindIndex(c => c.Style == WipeStyle.Magical), "ForgeMagical");
+        box.ItemTemplate = new FuncDataTemplate<string>((name, _) =>
+        {
+            var text = new TextBlock { Text = name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+            ToolTip.SetTip(text, name);
+            return Pair(art.TryGetValue(name, out var id) ? WipeImage(id, 20, 36) : LineIcon(PackageIcon),
+                text, "36,*");
+        });
         bool updating = false;
         void Refresh()
         {
             updating = true;
-            try { box.SelectedIndex = Active(); }
+            try
+            {
+                box.SelectedIndex = Active();
+                foreach (ToggleButton card in cards.Children)
+                    card.IsChecked = card.Tag as string == "wipe-" + art.GetValueOrDefault(box.SelectedItem as string ?? "");
+            }
             finally { updating = false; }
         }
         sync = Refresh;
@@ -60,7 +128,7 @@ public sealed partial class MainWindow
             StopAudition();
             Run(async () =>
             {
-                box.IsEnabled = false;
+                box.IsEnabled = cards.IsEnabled = false;
                 using var cancel = new CancellationTokenSource();
                 void Cancel(object? sender, Avalonia.VisualTreeAttachmentEventArgs args) => cancel.Cancel();
                 box.DetachedFromVisualTree += Cancel;
@@ -72,7 +140,7 @@ public sealed partial class MainWindow
                 finally
                 {
                     box.DetachedFromVisualTree -= Cancel;
-                    box.IsEnabled = true;
+                    box.IsEnabled = cards.IsEnabled = true;
                 }
             });
         };

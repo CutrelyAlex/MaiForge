@@ -125,6 +125,7 @@ public sealed partial class MainWindow
         ExportPane.IsVisible = false;
         CloseBatchPreview();
         ExportPane.Child = null;
+        VideoHeader.Child = null;
         _refreshExport = null;
         _refreshBatch = null;
         _band = null;
@@ -239,6 +240,7 @@ public sealed partial class MainWindow
 
     private void BuildExportPanel()
     {
+        VideoHeader.Child = null;
         _refreshSources = null;
         if (!BatchVideo) CloseBatchPreview();
         _refreshBatch = null;
@@ -251,67 +253,69 @@ public sealed partial class MainWindow
         ResetOutput();
         ShowOutputHint();
         if (_exportTab == -1) { BuildMediaPanel(); return; }
-        var layout = new Grid { RowDefinitions = new RowDefinitions("42,*,Auto") };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         MediaRail.Child = ExportNavigation(out var title);
         title.Margin = new Thickness(2, 0, 14, 0);
-        layout.Children.Add(title);
+        title.Height = 42;
+        var top = new StackPanel { Children = { title } };
+        layout.Children.Add(top);
         var body = new StackPanel { Margin = new Thickness(2, 4, 14, 12), Spacing = 5 };
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         layout.Children.Add(scroll);
-        if (_exportTab == 1)
+        if (BatchVideo)
         {
-            var mode = CoverCheck(Tr("批量模式"), _batchMode, on =>
+            BuildBatchPanel(layout, body, scroll);
+            LoadBatchIndex();
+            if (_batchRequest != null)
             {
-                StopAudition();
-                _batchMode = on;
-                BuildExportPanel();
-            });
-            body.Children.Add(mode);
-            if (BatchVideo)
-            {
-                BuildBatchPanel(layout, body, scroll);
-                LoadBatchIndex();
-                if (_batchRequest != null)
-                {
-                    ExportPane.Child = layout;
-                    UpdatePreviewAspect();
-                    Redraw();
-                    return;
-                }
-                body.Children.Add(Rule());
+                ExportPane.Child = layout;
+                UpdatePreviewAspect();
+                Redraw();
+                return;
             }
         }
         var summary = Label("", 12, Palette.Accent);
         var problem = Label("", 12, Palette.Warning);
         problem.MaxLines = 2;
         problem.TextTrimming = TextTrimming.CharacterEllipsis;
-        var location = new TextBox { IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12,
-            Padding = new Thickness(6, 3), MinHeight = 27 };
-        var browse = Btn(Tr("选择位置"), () => Run(PickExportPath));
+        Action<string> updatePath;
+        Control destination;
+        if (_exportTab == 1) destination = VideoDestination(out updatePath);
+        else
+        {
+            var location = new TextBox { IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12,
+                Padding = new Thickness(6, 3), MinHeight = 27 };
+            destination = Pair(location, Btn(Tr("选择位置"), () => Run(PickExportPath)), "*,Auto");
+            updatePath = path =>
+            {
+                if (location.Text != path) { location.Text = path; location.CaretIndex = path.Length; }
+                ToolTip.SetTip(location, path);
+            };
+        }
         var submit = Btn(Tr("导出"), () => Run(QueueOutput), true);
         submit.MinHeight = 31;
         submit.MinWidth = 98;
-        var footer = Section(problem, Pair(location, browse, "*,Auto"), Pair(summary, submit, "*,Auto"));
+        var footer = Section(problem, destination, Pair(summary, submit, "*,Auto"));
+        if (_exportTab == 1 && !BatchVideo)
+        {
+            footer.Children.Insert(0, BatchEntry());
+            footer.Children.Insert(1, Rule());
+        }
         var bottom = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Line,
             Padding = new Thickness(12, 7, 12, 9) };
         Grid.SetRow(bottom, 2);
         if (!BatchVideo) layout.Children.Add(bottom);
 
         void Changed() { _exportError = null; _refreshExport?.Invoke(); Redraw(); }
-        Control Switch(string name, bool value, Action<bool> update)
-        {
-            var check = new CheckBox { IsChecked = value, MinHeight = 24, Height = 25, Padding = default, HorizontalAlignment = HorizontalAlignment.Right };
-            Avalonia.Automation.AutomationProperties.SetName(check, name);
-            check.Click += (_, _) => { update(check.IsChecked == true); StopAudition(); Changed(); };
-            return Pair(Label(name), check, "*,Auto");
-        }
+        Control Switch(string name, bool value, Action<bool> update) =>
+            VideoSwitch(name, value, on => { update(on); StopAudition(); Changed(); });
 
         if (_exportTab == 4) BuildCoverPanel(body, Changed);
         var details = Label("", 12);
         var header = Label("", 13, Palette.Text);
         var levels = new StackPanel { Spacing = 4 };
-        Action? updateRange = null, updateIntro = null;
+        Action? updateRange = null, updateIntro = null, updateHeader = null;
         if (_exportTab == 0)
         {
             body.Children.Add(Heading(Tr("格式")));
@@ -323,6 +327,13 @@ public sealed partial class MainWindow
         }
         else if (_exportTab != 4)
         {
+            var picture = BatchVideo ? new StackPanel() : body;
+            var intro = new StackPanel();
+            var mixer = _exportTab == 1 ? new StackPanel() : body;
+            var encoding = new StackPanel();
+            Action<int> showPage = _ => { };
+            if (_exportTab == 1)
+                updateHeader = VideoPages(layout, top, scroll, [picture, intro, mixer, encoding, body], out showPage);
             if (!BatchVideo)
             {
                 body.Children.Add(Pair(Heading(Tr("范围")), header, "*,Auto"));
@@ -330,8 +341,8 @@ public sealed partial class MainWindow
             }
             if (_exportTab == 1)
             {
-                body.Children.Add(Heading(Tr("画面")));
-                body.Children.Add(ResolutionPicker(_videoSize, false, i =>
+                picture.Children.Add(Heading(Tr("画面")));
+                picture.Children.Add(ResolutionPicker(_videoSize, false, i =>
                 {
                     _videoSize = i;
                     UpdatePreviewAspect();
@@ -339,8 +350,11 @@ public sealed partial class MainWindow
                 }));
                 var frames = Options(["30 fps", "60 fps", "120 fps"], _videoFps switch { 0 => 1, 1 => 0, _ => 2 },
                     i => { _videoFps = i switch { 0 => 1, 1 => 0, _ => 2 }; Changed(); });
-                body.Children.Add(frames);
-                updateIntro = ConfigureVideoCover(body, Changed);
+                picture.Children.Add(frames);
+                picture.Children.Add(Rule());
+                picture.Children.Add(VideoSwitch(Tr("视频叠层"), _videoOverlay,
+                    value => { _videoOverlay = value; Changed(); }));
+                updateIntro = ConfigureVideoCover(intro, Changed, () => showPage(0));
             }
             if (_exportTab == 3)
             {
@@ -353,18 +367,22 @@ public sealed partial class MainWindow
             {
                 var audio = Heading(_exportTab == 2 ? "WAV   ·   48 kHz   /   16 bit" : Tr("混音"));
                 ToolTip.SetTip(audio, Tr("混音沿用配置中的音量。两项都关闭时保留原曲音量。节拍器和延迟不写入视频。"));
-                body.Children.Add(audio);
+                mixer.Children.Add(audio);
                 var notes = Switch(Tr("音符音"), _mixNotes, value => _mixNotes = value);
                 var answer = Switch(Tr("正解音"), _mixAnswer, value => _mixAnswer = value);
                 answer.IsEnabled = LocalMedia.Answer.Length > 0;
-                var switches = Pair(notes, answer);
-                switches.ColumnSpacing = 19;
-                body.Children.Add(switches);
+                mixer.Children.Add(notes);
+                mixer.Children.Add(answer);
+                mixer.Children.Add(Btn(Tr("音量设置"), () => Run(VolumeSettings)));
                 if (_exportTab == 1)
                 {
-                    if (!BatchVideo) body.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
-                    body.Children.Add(Heading(Tr("编码")));
-                    body.Children.Add(EncodingControls(Changed));
+                    if (!BatchVideo)
+                    {
+                        mixer.Children.Add(Rule());
+                        mixer.Children.Add(Switch(Tr("同时输出 WAV"), _alsoWave, value => _alsoWave = value));
+                    }
+                    encoding.Children.Add(Heading(Tr("编码")));
+                    encoding.Children.Add(EncodingControls(Changed));
                 }
             }
         }
@@ -376,11 +394,10 @@ public sealed partial class MainWindow
                 updateIntro?.Invoke();
                 SyncOutputRange();
                 _refreshBatch?.Invoke();
+                updateHeader?.Invoke();
                 return;
             }
-            string path = Destination(OutputKind);
-            if (location.Text != path) { location.Text = path; location.CaretIndex = path.Length; }
-            ToolTip.SetTip(location, path);
+            updatePath(Destination(OutputKind));
             string? reason = Drafts.Count > 0 ? Tr("请先修正以下难度的草稿 ") + string.Join("、", Drafts.Keys.Select(Difficulty)) : null;
             if (_exportTab == 0)
             {
@@ -416,6 +433,7 @@ public sealed partial class MainWindow
                 header.Text = Difficulty(_id) + "   " + Chart.Level;
                 updateRange?.Invoke();
                 updateIntro?.Invoke();
+                updateHeader?.Invoke();
                 try
                 {
                     var range = ResolveRange();
@@ -424,7 +442,7 @@ public sealed partial class MainWindow
                     if (_exportTab == 1)
                     {
                         double mb = EstimateMB(seconds);
-                        size = $"  ·  ≈ {mb:0.0} MB";
+                        size = $"\nMP4{(_alsoWave ? " + WAV" : "")}   ≈ {mb:0.#} MB";
                         if (_badRate) reason = Tr("请检查输出码率或体积。");
                         else if (_rateMode == 2 && _videoTargetMB * 7800 / seconds < 40 + (HasAudioOutput ? _aacKbps : 0))
                             reason = Tr("目标体积不足以容纳输出音频。");

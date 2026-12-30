@@ -175,6 +175,10 @@ internal partial class Program
         var video = ExportTool(w, "video");
         Click(video);
         await Task.Delay(150);
+        var opening = Find<Border>("ExportPane").GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "片头");
+        opening.IsChecked = true;
+        Click(opening);
+        w.UpdateLayout();
         var intro = Find<Border>("ExportPane").GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "经典片头");
         intro.IsChecked = true;
         Click(intro);

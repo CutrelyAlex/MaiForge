@@ -241,6 +241,8 @@ internal partial class Program
             Check(!Find<Grid>("Overlay").IsVisible, "clean frame hides overlays");
             snapshot("export-range", scale);
             Check(Get<double>("_outputPosition") == sample.Start - 1.5, "excerpt freeze");
+            Click(PanelButton("片头"));
+            w.UpdateLayout();
             var freeze = pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
                 Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("起点定格") == true);
             Click(freeze);
@@ -250,7 +252,9 @@ internal partial class Program
             Check(!Get<Transport>("_transport").Running && repeat.IsChecked == true &&
                 Get<double>("_loopA") == .2 && Get<double>("_loopB") == .6, "audition stops without touching loop");
             Check(Get<double>("_seconds") == cursor, "editor cursor preserved");
+            Click(PanelButton("画面"));
             Click(PanelButton("整曲"));
+            Click(PanelButton("片头"));
             Check(Get<double>("_outputPosition") == -2, "full song countdown");
             var count = pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
                 Avalonia.Automation.AutomationProperties.GetName(b) == "开场数拍");
@@ -317,6 +321,7 @@ internal partial class Program
             Click(PanelButton("取播放头"));
             Check(Math.Abs(Get<double>("_introSource") - source - .4) < .0001, "use visible PV frame as source");
             Click(PanelButton("关闭"));
+            Click(PanelButton("画面"));
             Click(PanelButton("自定义"));
             Click(ExportTool(w, "audio"));
             await Task.Delay(80);

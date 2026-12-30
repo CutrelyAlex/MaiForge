@@ -172,6 +172,58 @@
     <Style Selector="ComboBox">
       <Setter Property="Padding" Value="7,2,0,2"/>
     </Style>
+    <Style Selector="ComboBox.transitionPicker">
+      <Setter Property="BorderBrush" Value="{DynamicResource Studio.Edge}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Studio.Text}"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="7,4,0,4"/>
+    </Style>
+    <Style Selector="ComboBox.transitionPicker:pointerover, ComboBox.transitionPicker:dropdownopen">
+      <Setter Property="BorderBrush" Value="{DynamicResource Studio.Outline}"/>
+    </Style>
+    <Style Selector="ComboBox.transitionPicker ComboBoxItem">
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Margin" Value="4,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Foreground" Value="{DynamicResource Studio.Secondary}"/>
+    </Style>
+    <Style Selector="ComboBox.transitionPicker ComboBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Studio.Raised}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Studio.Text}"/>
+    </Style>
+    <Style Selector="ComboBox.transitionPicker ComboBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Studio.Tint}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Studio.Accent}"/>
+    </Style>
+    <Style Selector="ToggleButton.wipeCard:checked /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Studio.Primary}"/>
+      <Setter Property="Background" Value="{DynamicResource Studio.Panel}"/>
+    </Style>
+    <Style Selector="CheckBox.videoSwitch">
+      <Setter Property="MinWidth" Value="34"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Track" Width="34" Height="19" Background="{DynamicResource Studio.Edge}" CornerRadius="10" Padding="3">
+            <Border Name="Thumb" Width="13" Height="13" Background="{DynamicResource Studio.Panel}" CornerRadius="7" HorizontalAlignment="Left"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.videoSwitch:checked /template/ Border#Track">
+      <Setter Property="Background" Value="{DynamicResource Studio.Primary}"/>
+    </Style>
+    <Style Selector="CheckBox.videoSwitch:checked /template/ Border#Thumb">
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+      <Setter Property="Background" Value="{DynamicResource Studio.OnPrimary}"/>
+    </Style>
+    <Style Selector="CheckBox.videoSwitch:pointerover /template/ Border#Track">
+      <Setter Property="Opacity" Value="0.82"/>
+    </Style>
+    <Style Selector="CheckBox.videoSwitch:disabled /template/ Border#Track">
+      <Setter Property="Opacity" Value="0.45"/>
+    </Style>
     <Style Selector="TextBox.pending, ComboBox.pending">
       <Setter Property="BorderBrush" Value="#F6B55D"/>
       <Setter Property="Background" Value="{DynamicResource Studio.WarningTint}"/>
