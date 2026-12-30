@@ -26,6 +26,8 @@ public sealed partial class MainWindow
         _presenter = new SimaiPresenter(Code);
         WireDiagnosticFolds();
         AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
+        LayerFilter.Click += (_, _) => Guard(() => OpenLayerMenu());
+        LayerClear.Click += (_, _) => Guard(() => SetLayerScope(null));
         WriteStream.Click += (_, _) => Guard(() => OpenWriteStreams(CursorBeat));
         SuggestStream.Click += (_, _) => Guard(() => SetWriteStream(SuggestedStream(_alphaStart == null ? CursorBeat : _alphaOrigin)));
         AddStream.Click += (_, _) => Guard(() =>
@@ -107,7 +109,7 @@ public sealed partial class MainWindow
             return;
         }
         var chart = _scene.Chart;
-        var notes = _scene.PlaybackOrder;
+        var notes = _layerPlayback ?? _scene.PlaybackOrder;
         double time = _seconds + _offsetMs / 1000;
         int lo = 0, hi = notes.Length;
         while (lo < hi)
@@ -145,14 +147,14 @@ public sealed partial class MainWindow
     {
         int start = Chart.BodySpan.Start + Code.SelectionStart;
         int end = start + Code.SelectionLength;
-        if (Chart.MajdataAlpha && Chart.Events.FirstOrDefault(e => !e.Name.StartsWith('@') &&
+        if (Chart.MajdataAlpha && Chart.Events.FirstOrDefault(e => InLayerCue(e) && !e.Name.StartsWith('@') &&
             e.Span.Start <= start && e.Span.End > start && end <= e.Span.End) is { } item)
         {
             if (!ReferenceEquals(item, _alphaSelection)) FocusEvent(item, false);
             return;
         }
-        var match = Chart.Notes.Where(n => start == end ? n.Span.Start <= start && n.Span.End >= start :
-            n.Span.End > start && n.Span.Start < end).ToArray();
+        var match = Chart.Notes.Where(n => InLayer(n.Stream) && (start == end ? n.Span.Start <= start && n.Span.End >= start :
+            n.Span.End > start && n.Span.Start < end)).ToArray();
         SelectNotes(match, false);
         if (match.Length > 0)
         {
@@ -299,10 +301,11 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         var old = remove.ToArray();
+        if (old.Any(n => !InLayer(n.Stream))) RequireAllLayers();
         if (old.Any(n => Locked(n))) throw new InvalidOperationException(Tr("选区中有锁定轨道，请先解锁。"));
         var additions = insert.ToArray();
         if (Doc.MajdataAlpha)
-            foreach (var item in additions.Where(p => p.Stream > 0)) CheckStream(item.Stream,item.Beat);
+            foreach (var item in additions) CheckStream(item.Stream,item.Beat);
         if (additions.Any(p => IsLockedToken(p.Token))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         bool replace = Doc.MajdataAlpha && old.Length == 1 && additions.Length == 1 &&
             old[0].At(additions[0].Token) == additions[0];

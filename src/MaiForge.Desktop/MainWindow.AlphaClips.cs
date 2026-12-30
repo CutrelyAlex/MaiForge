@@ -32,7 +32,7 @@ public sealed partial class MainWindow
 
     private void DrawClips(Ink d, float width, float height)
     {
-        if (_editor.Sheet is not { } sheet) return;
+        if (_layers != null || _editor.Sheet is not { } sheet) return;
         foreach (var source in sheet.Clips)
         {
             bool selected = _clipSet.Contains(source);
@@ -79,6 +79,7 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         if (!Doc.MajdataAlpha || _editor.Sheet == null) return;
+        RequireAllLayers();
         if (previous != null && LaneProtected(ClipLane(previous)) || next != null && LaneProtected(ClipLane(next)))
             throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         if (next != null && AlphaRoot != null) MaiForge.Simai.AlphaAssets.LocalPath(AlphaRoot, next.SourcePath);

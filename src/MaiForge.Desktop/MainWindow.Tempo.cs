@@ -25,6 +25,7 @@ public sealed partial class MainWindow
 
     private void OpenTempo(Beat beat)
     {
+        RequireAllLayers();
         if (_full) ToggleFull();
         if (!_showTimeline) { _showTimeline = true; ApplyPanels(); }
         _tempoBeat = beat;
@@ -110,6 +111,7 @@ public sealed partial class MainWindow
         {
             if (tempo is <= 0 or > 1000000) throw new ArgumentException(Tr("BPM 必须为有效正数。"));
             if (tempo == original) { UpdateCursor(false); return; }
+            RequireAllLayers();
             ReplaceDocument(ChartEdit.TempoAt(Doc, Chart, segment, tempo), Tr("修改当前速度段 BPM"));
             Seek(At(cursor));
         }

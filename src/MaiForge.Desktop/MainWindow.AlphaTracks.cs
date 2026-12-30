@@ -36,12 +36,11 @@ public sealed partial class MainWindow
     {
         AlphaLaneJumps.IsVisible = AlphaStreams.IsVisible = Doc.MajdataAlpha;
         if (!Doc.MajdataAlpha) return;
-        JumpNotes.Content = LocalizedAlpha("↑ 音符", "↑ Notes", "↑ ノーツ");
-        JumpCues.Content = LocalizedAlpha("↓ 演出", "↓ Cues", "↓ 演出");
         ToolTip.SetTip(JumpNotes, LocalizedAlpha("跳到音符轨道", "Jump to note tracks", "ノーツトラックへ移動"));
         ToolTip.SetTip(JumpCues, LocalizedAlpha("跳到演出轨道", "Jump to cue tracks", "演出トラックへ移動"));
         if (_streamNames.Length != Chart.Layers.Count + 1 || _streamNames[0] != MainStreamLabel)
             _streamNames = [MainStreamLabel, ..Enumerable.Range(1, Chart.Layers.Count).Select(i => $"@{i:00}")];
+        LayerControls();
         UpdateStreamHint(true);
         AddStream.IsEnabled = !LaneProtected(EventLane);
         ToolTip.SetTip(AddStream, LocalizedAlpha("在播放头新建叠加流", "New overlay stream at playhead", "再生位置に重ねストリームを追加"));
@@ -83,7 +82,7 @@ public sealed partial class MainWindow
     private static bool PerformanceNote(SimaiNote n) => n.Decoration != null && (n.Carrier || n.IsFake);
     private void ArrangeAlphaLanes(TimelineIndex index)
     {
-        IndexStreams(index);
+        UpdateLayers();
         if (!Chart.MajdataAlpha)
         {
             _clipSelection = null;
@@ -92,7 +91,7 @@ public sealed partial class MainWindow
             _alphaTool = null;
             return;
         }
-        if (_editor.Sheet is { } sheet)
+        if (_layers == null && _editor.Sheet is { } sheet)
             foreach (var lane in sheet.Clips.Select(ClipLane).Distinct().Order()) _rows.Add(lane);
     }
 
@@ -204,6 +203,7 @@ public sealed partial class MainWindow
 
     private void FocusEvent(AlphaEvent item, bool highlight, bool seek = true)
     {
+        if (!InLayerCue(item)) return;
         _editor.SelectMany([]);
         SyncSelection();
         _alphaSelection = item;
@@ -312,7 +312,7 @@ public sealed partial class MainWindow
         var item = Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index);
         if (item != null)
         {
-            if (item.Name == "@OVERLAY") SetWriteStream(OverlayIndex(item));
+            if (item.Name == "@OVERLAY") SetLayerScope([OverlayIndex(item)]);
             else if (!item.Name.StartsWith('@')) FocusEvent(item, true, seek);
         }
         Info(description);
@@ -320,6 +320,7 @@ public sealed partial class MainWindow
     private void UpdateAlphaEvent(AlphaEvent item, string? value, Beat? at = null, int? stream = null)
     {
         BeforeEdit();
+        if (!InLayerCue(item)) RequireAllLayers();
         if (LaneProtected(AlphaLane(item.Name))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         if (value != null && (at != null || stream != null))
             CheckStream(stream ?? item.Stream,at ?? Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
@@ -331,7 +332,11 @@ public sealed partial class MainWindow
         BeforeEdit();
         Beat beat = at ?? CursorBeat;
         int layer = stream ?? _alphaStream;
-        CheckStream(layer,beat);
+        if (!command.StartsWith('@'))
+        {
+            CheckStream(layer,beat);
+            if (command.StartsWith('<') && !LocalCue(command[1..command.IndexOf('*')])) RequireAllLayers();
+        }
         int lane = AlphaLaneNameOf(command);
         if (LaneProtected(lane)) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         EditCue((doc, chart) => ChartEdit.InsertAlpha(doc, chart, beat, command, layer),
@@ -352,6 +357,7 @@ public sealed partial class MainWindow
             var list = only == null ? group.Items : menu.Items;
             void AddCommand(string label, string command, int? stream = null)
             {
+                if (_layers != null && command.StartsWith('<') && !LocalCue(label)) return;
                 stream ??= preferredStream;
                 var button = new MenuItem { Header = CueName(label), IsEnabled = !LaneProtected(AlphaLaneNameOf(command)) };
                 ToolTip.SetTip(button, command.StartsWith('<') ? CueHelp(label) + "\n" + command : command);
@@ -371,7 +377,7 @@ public sealed partial class MainWindow
                 list.Add(button);
             }
             if (lane == EventLane) AddCommand(Tr("叠加流"), "@*{8},*@", 0);
-            if (lane == MediaLane)
+            if (lane == MediaLane && _layers == null)
             {
                 for (int id = FirstClipLane; id <= LastClipLane; ++id)
                 {
@@ -388,7 +394,7 @@ public sealed partial class MainWindow
                 string command = AlphaCommandExamples.Examples(desc.name).Split(" / ")[0];
                 if (command.Length > 0) AddCommand(desc.name, command);
             }
-            if (only == null) menu.Items.Add(group);
+            if (only == null && group.Items.Count > 0) menu.Items.Add(group);
         }
         menu.Open(anchor);
     }

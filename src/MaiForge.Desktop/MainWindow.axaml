@@ -416,8 +416,10 @@
       </Grid>
       <StackPanel x:Name="AlphaLaneJumps" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
                   Orientation="Horizontal" Margin="3,0" Spacing="1">
-        <Button x:Name="JumpNotes" Classes="flat" Width="59" Height="21" MinHeight="0" Padding="0" FontSize="11"/>
-        <Button x:Name="JumpCues" Classes="flat" Width="59" Height="21" MinHeight="0" Padding="0" FontSize="11"/>
+        <Button x:Name="LayerFilter" Classes="flat" Width="74" Height="21" MinHeight="0" Padding="0" FontSize="11"/>
+        <Button x:Name="LayerClear" Classes="flat" Width="17" Height="21" MinHeight="0" Padding="0" Content="×"/>
+        <Button x:Name="JumpNotes" Classes="flat" Width="21" Height="21" MinHeight="0" Padding="0" Content="↑"/>
+        <Button x:Name="JumpCues" Classes="flat" Width="21" Height="21" MinHeight="0" Padding="0" Content="↓"/>
       </StackPanel>
       <Border x:Name="TempoPopup" IsVisible="False" Width="234" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="6"
                 Background="{DynamicResource Studio.InfoTint}" BorderBrush="#518FD9" BorderThickness="1" Padding="8,5">

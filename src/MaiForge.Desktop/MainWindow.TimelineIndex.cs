@@ -37,9 +37,10 @@ public sealed partial class MainWindow
         }
     }
 
-    private static LaneLayout BuildLayout(SimaiDifficulty chart, bool types)
+    private static LaneLayout BuildLayout(SimaiDifficulty chart, bool types, SortedSet<int>? layers = null)
     {
-        var lanes = chart.Notes.ToLookup(n => PerformanceNote(n) ? PerformanceLane : types ? TypeLane(n) : KeyLane(n));
+        var lanes = chart.Notes.Where(n => layers == null || layers.Contains(n.Stream))
+            .ToLookup(n => PerformanceNote(n) ? PerformanceLane : types ? TypeLane(n) : KeyLane(n));
         var rows = new List<int>();
         var assigned = new Dictionary<string,int>(chart.Notes.Count);
         var stack = new Dictionary<string,(int, int)>();
@@ -97,7 +98,8 @@ public sealed partial class MainWindow
         {
             rows.Add(PerformanceLane);
             foreach (var note in lanes[PerformanceLane]) assigned[note.Id] = rows.Count;
-            for (int lane = EventLane; lane <= MediaLane; lane++) rows.Add(lane);
+            for (int lane = EventLane; lane <= MediaLane; lane++)
+                if (layers == null || lane is EventLane or MotionLane or StyleLane or NoiseLane) rows.Add(lane);
         }
         return new(rows, assigned, stack, touchGroups);
     }

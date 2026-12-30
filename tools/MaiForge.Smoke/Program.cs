@@ -570,6 +570,40 @@ internal partial class Program
                     if (Get<int>("_alphaStream") != 2) throw new Exception("Undo lost stream identity");
                     RemoveStream("@*{4}2,*@");
                     if (Get<int>("_alphaStream") != 0) throw new Exception("Deleted stream redirected writes to its neighbour");
+                    var scopeDoc = SimaiDocument.Parse("&inote_5=(120){4}@*{4}<COLOR*FF5599>A1,3,*@@*{4}A2,4,*@A3,@*{4}5,*@6,E",majdataAlpha:true);
+                    var scopeChart = scopeDoc.Difficulties.Single();
+                    var scopeEditor = new SimaiDocumentEditor(scopeDoc);
+                    Call("ResetSong",scopeEditor,null,"Layers",null,null);
+                    Call("SetLayerScope",new int[]{2});
+                    Call("SelectAll");
+                    if (scopeEditor.Selected.Count != 2 || Get<int>("_alphaStream") != 2 ||
+                        scopeChart.Notes.Any(n => (bool)Call("Hidden",n)! != (n.Stream != 2)))
+                        throw new Exception("Isolated notes and write layer disagree");
+                    var provider = code.TextArea.ReadOnlySectionProvider;
+                    int LayerOffset(int id) => scopeChart.Layer(id).BodySpan.Start - scopeChart.BodySpan.Start + 2;
+                    if (!provider.CanInsert(LayerOffset(2)) || provider.CanInsert(LayerOffset(1)) ||
+                        provider.CanInsert(0)) throw new Exception("Filtered text edit escaped scope");
+                    Call("SetLayerScope",new int[]{1,3});
+                    if (Get<int>("_alphaStream") != 1 || scopeEditor.Selected.Count != 0) throw new Exception("Multi-layer target or selection");
+                    Call("SelectAll");
+                    if (scopeEditor.Selected.Count != 3) throw new Exception("Multi-layer selection");
+                    Call("SetLayerScope",(object?)null);
+                    if (Get<int>("_alphaStream") != 0 || !code.TextArea.ReadOnlySectionProvider.CanInsert(0) || scopeEditor.Document != scopeDoc)
+                        throw new Exception("Clearing the scope edited the chart or left a stale write layer");
+                    Click(Find<Button>("LayerFilter"));
+                    await Task.Delay(100);
+                    var layersPopup = Get<Flyout>("_layerMenu");
+                    var layerButtons = ((StackPanel)layersPopup.Content!).GetVisualDescendants().OfType<Button>();
+                    Click(layerButtons.Single(b => b.Tag as string == "Layer.3"));
+                    if (Get<int>("_alphaStream") != 3) throw new Exception("Layer menu did not isolate the clicked row");
+                    Call("Seek",.5,true);
+                    Call("Place",Enum.Parse(AppType("Tool"),"Tap"),new MaiForge.Core.Beat(1,1),8,"C",MaiForge.Simai.NoteFlags.None,1,null,false,null,0);
+                    if (!scopeEditor.Document.Difficulties.Single().Notes.Any(n=>n.Token=="8" && n.Stream==3))
+                        throw new Exception("Filtered placement missed target");
+                    Call("History",false);
+                    if (scopeEditor.Document.Text != scopeDoc.Text || Get<int>("_alphaStream") != 3)
+                        throw new Exception("Filtered placement undo");
+                    Console.WriteLine("Layer picker, visual and text isolation, multiselect, clear, placement and undo OK");
                     var carrierEditor = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4},,,,E", majdataAlpha:true));
                     Call("ResetSong",carrierEditor,null,"Carrier",null,null);
                     await CheckCarrierEditor(w,rail,carrierEditor,p => (SkiaSharp.SKPoint)Call("Local",p)!,s => Snapshot(s,scale));

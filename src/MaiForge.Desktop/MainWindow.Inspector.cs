@@ -463,6 +463,7 @@ public sealed partial class MainWindow
             Pair(Btn(Tr("背景图片"), () => Run(BackgroundImage)), Btn(Tr("背景视频"), () => Run(BackgroundVideo))));
         void Apply()
         {
+            RequireAllLayers();
             var meter = new TimeSignature(count.SelectedIndex + 1, denominators[unit.SelectedIndex]);
             var text = Doc.Text;
             if (Number(bpm.Text) != Chart.Tempo.BpmAt(default))

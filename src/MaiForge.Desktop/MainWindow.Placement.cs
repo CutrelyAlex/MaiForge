@@ -82,7 +82,7 @@ public sealed partial class MainWindow
             Place(Tool.Touch, start, _key, targets[0], g.Flags, _endKey);
             return;
         }
-        var occupied = Chart.Notes.Where(n => n.Kind == SimaiNoteKind.Touch && n.SlotBeat == start && n.Stagger == 0)
+        var occupied = Chart.Notes.Where(n => n.Stream == WriteLayer && n.Kind == SimaiNoteKind.Touch && n.SlotBeat == start && n.Stagger == 0)
             .Select(Notation.Zone).ToHashSet();
         var run = targets.Where(z => !occupied.Contains(z))
             .Select(z => new Placement(start, Notation.SetFlags(z, g.Flags), Stream: WriteLayer)).ToArray();

@@ -51,6 +51,8 @@ public sealed partial class MainWindow
         _writePicker = null;
         if (!Chart.MajdataAlpha || _streamDifficulty != _id || _streamEditor != _editor)
         {
+            _layers = null;
+            _autoLayer = false;
             _streamDifficulty = _id;
             _streamEditor = _editor;
             _alphaStream = 0;
@@ -59,6 +61,8 @@ public sealed partial class MainWindow
         }
         else if (Chart.Layers.Count + 1 != _streamStarts.Length)
         {
+            _layers = null;
+            _autoLayer = false;
             _recentStreams.Clear();
             if (_alphaStream != 0)
             {
@@ -71,6 +75,7 @@ public sealed partial class MainWindow
                 else _recentStreams.Add(_alphaStream);
             }
         }
+        if (_layers != null && _draftAnalysis != null) { _layers = null; _alphaStream = 0; _autoLayer = false; }
         _streamSource = Chart.MajdataAlpha && _draftAnalysis == null ? (Chart, Doc.Text) : null;
         _streamStarts = index.Starts;
         _streamsByStart = index.Streams;
@@ -98,6 +103,11 @@ public sealed partial class MainWindow
     {
         if (!Doc.MajdataAlpha || _streamNames.Length != _streamStarts.Length) return;
         var beat = _alphaStart == null ? CursorBeat : _alphaOrigin;
+        if (_autoLayer && _layers is {Count: > 1} && !_streamPinned)
+        {
+            int current = FirstWritable(beat);
+            if (current != _alphaStream) { _alphaStream = current; force = true; }
+        }
         bool blocked = !CanWrite(_alphaStream,beat);
         int suggestion = SuggestedStream(beat);
         if (!force && _lastHint == (suggestion, blocked)) return;
@@ -106,13 +116,14 @@ public sealed partial class MainWindow
         WriteStream.Foreground = blocked ? Palette.Warning : Palette.Text;
         ToolTip.SetTip(WriteStream, LocalizedAlpha("写入流", "Write stream", "書き込み先") + " · " +
             StreamCaption(_alphaStream) + (blocked ? "  " + Tr("目标位置早于叠加流起点。") : ""));
-        SuggestStream.IsVisible = (!_streamPinned || blocked) && suggestion != _alphaStream;
+        SuggestStream.IsVisible = _layers == null && (!_streamPinned || blocked) && suggestion != _alphaStream;
         SuggestStream.Content = "→ " + _streamNames[suggestion];
         ToolTip.SetTip(SuggestStream, LocalizedAlpha("切换写入流", "Write to", "書き込み先を変更") + " · " + StreamCaption(suggestion));
     }
 
     private void CheckStream(int stream, Beat at)
     {
+        if (!InLayer(stream)) RequireAllLayers();
         if (CanWrite(stream, at)) return;
         if (stream < 0 || stream >= _streamStarts.Length)
             throw new ArgumentException(LocalizedAlpha("目标流已移除，请重新选择音符流。", "Target stream removed. Choose another stream.", "対象のストリームが削除されました。選び直してください。"));
@@ -123,6 +134,8 @@ public sealed partial class MainWindow
     private void SetWriteStream(int stream)
     {
         if (!Doc.MajdataAlpha || stream < 0 || stream >= _streamStarts.Length) return;
+        if (!InLayer(stream)) SetLayerScope([stream]);
+        _autoLayer = false;
         _writePicker = null;
         _alphaStream = stream;
         if (stream != 0)
@@ -172,11 +185,12 @@ public sealed partial class MainWindow
         box.Children.Add(Label(Clock(At(at)) + "   ·   " + StreamCaption(current), 12));
         box.Children.Add(search);
         var main = Btn(MainStreamLabel, () => Pick(0),current == 0);
-        if (recommended > 0)
+        main.IsVisible = InLayer(0);
+        if (recommended > 0 && InLayer(recommended) && InLayer(0))
             box.Children.Add(Pair(main,Btn(LocalizedAlpha("最近", "Nearest", "直近") + $"  @{recommended:00}", () => Pick(recommended))));
         else box.Children.Add(main);
         // Only the visible entries need controls, time labels and local beats.
-        var layers = _streamsByStart;
+        var layers = _layerStarts;
         var starts = _streamStarts;
         string Caption(int id) => OverlayCaption(id, starts[id]);
         bool Available(int id) => chart == Chart && document == Doc && CanWrite(id, at);
@@ -196,7 +210,7 @@ public sealed partial class MainWindow
         };
         var scroll = new ScrollViewer { Content = results, MaxHeight = 220, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         box.Children.Add(scroll);
-        var order = _recentStreams.Count == 0 ? layers : _recentStreams.Concat(layers).Distinct().ToArray();
+        var order = _recentStreams.Count == 0 ? layers : _recentStreams.Where(InLayer).Concat(layers).Distinct().ToArray();
         var matches = order;
         string? previous = null;
         string?[]? captions = null;
@@ -210,7 +224,7 @@ public sealed partial class MainWindow
             {
                 captions ??= new string?[starts.Length];
                 var found = new List<int>();
-                bool exact = int.TryParse(input, out int n) && n > 0 && n < starts.Length;
+                bool exact = int.TryParse(input, out int n) && n > 0 && n < starts.Length && InLayer(n);
                 if (exact) found.Add(n);
                 foreach (var id in order)
                 {
@@ -228,7 +242,7 @@ public sealed partial class MainWindow
             if (e.Key != Key.Enter) return;
             e.Handled = true;
             Filter();
-            if (previous == "0") Pick(0);
+            if (previous == "0" && InLayer(0)) Pick(0);
             else if (matches.FirstOrDefault(id => writing || Available(id)) is > 0 and var id) Guard(() => Pick(id));
         };
         Filter();

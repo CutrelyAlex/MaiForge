@@ -92,7 +92,7 @@ public sealed partial class MainWindow
             var g = _gesture;
             if (g is { OnField: true, Handle: null } && _tool is not (Tool.Touch or Tool.TouchHold)) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
-                _preview ? null : _selected, active, _chain != null ? static _ => true :
+                _preview ? null : _selected, active, _preview ? null : _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault(),
                 OutputView || _pendingText ? null : _filterPreview);
@@ -416,6 +416,8 @@ public sealed partial class MainWindow
         }
         if (Doc.MajdataAlpha && !_preview && !ExportPane.IsVisible && _chain == null && (left || right))
         {
+            if (!field && left && p.X >= Gutter && p.Y < Ruler && _tool != Tool.Pan &&
+                (p.Y < Ruler-9 || TempoMarkerAt(p.X) == null) && PressLayerFlag(p,e)) return;
             if (!field && _tool != Tool.Pan && PressAlphaLane(p, e, right)) return;
             if (field && _alphaTool != null && PressAlphaField(p, e, right)) return;
             if (field && left && PickNoise(p, e.KeyModifiers.HasFlag(Primary))) return;
@@ -474,7 +476,7 @@ public sealed partial class MainWindow
                 }
                 Info(list == _locked ? Tr("切换轨道锁定   ·   仅限制可视化编辑") : Tr("已切换轨道可见性"));
             }
-            else SelectNotes(Chart.Notes.Where(n => Occupies(n, row)));
+            else SelectNotes(Chart.Notes.Where(n => !Hidden(n) && Occupies(n, row)));
             Redraw();
             return;
         }
@@ -483,6 +485,7 @@ public sealed partial class MainWindow
         if (!field && p.Y >= Ruler && p.Y < AudioBottom && _track != null && left
             && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
+            RequireAllLayers();
             PauseAndUpdate(false);
             BeforeEdit();
             surface.Cursor = _audioCursor;

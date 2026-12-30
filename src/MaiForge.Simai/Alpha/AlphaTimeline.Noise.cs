@@ -28,11 +28,12 @@ public sealed partial class AlphaTimeline
     }
 
     public static int Sensor(string pad) => NoiseZoneTimeline.SensorIndex(pad[0], pad.Length > 1 ? pad[1] - '0' : 0);
-    public BlockFrame[] Blocks(double now, float touchSpeed)
+    public BlockFrame[] Blocks(double now, float touchSpeed, Func<SimaiNote,bool>? hidden = null)
     {
         var result = new BlockFrame[33];
         foreach (var b in _blocks)
         {
+            if (hidden?.Invoke(b.Source) == true) continue;
             double at = (double)b.Source.TimeSeconds;
             if (now >= (double)b.Source.EndSeconds) continue;
             float speed = touchSpeed * b.Hs;

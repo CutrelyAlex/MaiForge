@@ -95,7 +95,8 @@ public sealed partial class MainWindow : Window
         _clipSet.Clear();
         _selected.Clear();
         if (!clear) _selected.UnionWith(_editor.Selected);
-        Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => _selected.Contains(n.Id)).ToArray();
+        Selection = _selected.Count == 0 ? [] : Chart.Notes.Where(n => InLayer(n.Stream) && _selected.Contains(n.Id)).ToArray();
+        if (_layers != null && _selected.Count != Selection.Length) _selected.IntersectWith(Selection.Select(n => n.Id));
     }
     private bool Dirty => _editJob != null || (_session?.IsDirty ?? _editor.IsDirty) || VideoDirty || _mediaDirty || _pendingText;
     private double Duration => ExportRange.WholeEnd(_scene.End, _art.Media?.Mix ?? _track, _art.Media?.End ?? 0);
@@ -325,7 +326,7 @@ public sealed partial class MainWindow : Window
     private void SelectNotes(IEnumerable<SimaiNote> selection, bool reveal = true)
     {
         using var update = new InspectorUpdate(this);
-        var notes = selection as SimaiNote[] ?? selection.ToArray();
+        var notes = _layers == null ? selection as SimaiNote[] ?? selection.ToArray() : selection.Where(n => InLayer(n.Stream)).ToArray();
         if (_alphaTool == null && _alphaSelection == null && _videoSelection == null && _clipSelection == null &&
             _cueSet.Count == 0 && _clipSet.Count == 0 && _pickPath == null && _chain == null &&
             (notes.Length == 0 || _tab != 2) && notes.Length == Selection.Length &&
@@ -498,7 +499,7 @@ public sealed partial class MainWindow : Window
     }
     private void Jump(int direction)
     {
-        var times = Chart.Notes.Select(n => (double)n.TimeSeconds);
+        var times = Chart.Notes.Where(n => InLayer(n.Stream)).Select(n => (double)n.TimeSeconds);
         Seek(direction < 0 ? times.Where(t => t < _seconds - .001).DefaultIfEmpty(StartTime).Max()
             : times.Where(t => t > _seconds + .001).DefaultIfEmpty(Duration).Min());
     }

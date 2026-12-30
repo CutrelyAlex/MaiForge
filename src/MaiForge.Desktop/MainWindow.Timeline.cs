@@ -31,13 +31,14 @@ public sealed partial class MainWindow
     private void ArrangeLanes()
     {
         var timeline = IndexFor(Chart);
-        var layout = timeline.Layout(Types);
+        IndexStreams(timeline);
+        var layout = _layers == null ? timeline.Layout(Types) : BuildLayout(Chart, Types, _layers);
         _rows.Clear();
         _rows.AddRange(layout.Rows);
         _stack = layout.Stack;
         _assigned = layout.Assigned;
         _touchGroups = layout.TouchGroups;
-        _alphaEvents = timeline.Events;
+        _alphaEvents = Chart.MajdataAlpha ? new(timeline.Events) : timeline.Events;
         ArrangeAlphaLanes(timeline);
         UpdateLaneScroll();
     }
@@ -99,7 +100,8 @@ public sealed partial class MainWindow
     private bool Occupies(SimaiNote n, int row) => Lane(n) == row ||
         Types && row > Lane(n) && row < Lane(n) + n.Branches.Count;
     private bool Locked(SimaiNote n) => PerformanceNote(n) ? _locked.Contains(PerformanceLane) : _locked.Contains(KeyLane(n)) || _locked.Contains(TypeLane(n));
-    private bool Hidden(SimaiNote n) => PerformanceNote(n) ? _hidden.Contains(PerformanceLane) : _hidden.Contains(KeyLane(n)) || _hidden.Contains(TypeLane(n));
+    private bool Hidden(SimaiNote n) => !InLayer(n.Stream) || (n.Id.Length == 0 ? _hidden.Contains(NoiseLane) :
+        PerformanceNote(n) ? _hidden.Contains(PerformanceLane) : _hidden.Contains(KeyLane(n)) || _hidden.Contains(TypeLane(n)));
     private bool IsLockedToken(string token)
     {
         if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException(Tr("音符写法不能为空。"));
@@ -358,6 +360,7 @@ public sealed partial class MainWindow
         }
         DrawWarnings(d, width);
         DrawTempoMarkers(d, width);
+        DrawLayerFlags(d,width);
         c.Restore();
     }
 
@@ -383,7 +386,8 @@ public sealed partial class MainWindow
         if (_rulerPointer == x) return;
         var previous = _rulerPointer;
         _rulerPointer = x;
-        if (previous.HasValue && TempoMarkerAt(previous.Value) != null || x.HasValue && TempoMarkerAt(x.Value) != null)
+        if (previous.HasValue && (TempoMarkerAt(previous.Value) != null || LayerFlagAt(previous.Value) != null) ||
+            x.HasValue && (TempoMarkerAt(x.Value) != null || LayerFlagAt(x.Value) != null))
             Timeline.InvalidateVisual();
     }
 

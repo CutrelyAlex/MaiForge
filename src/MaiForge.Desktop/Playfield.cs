@@ -307,7 +307,7 @@ internal static partial class Playfield
         var pose = scene.Alpha?.Frame(seconds);
         if (scene.Score != null && pose is { } effect) scene.Score.Draw(d, effect.Display, seconds, scene.Impacts);
         TransformFrame(d.C, width, height, options, pose, true);
-        if (scene.Alpha is { HasNoise: true } noise) DrawNoise(d, noise, seconds, (float)options.TouchSpeed);
+        if (scene.Alpha is { HasNoise: true } noise) DrawNoise(d, noise, seconds, (float)options.TouchSpeed, hidden);
         Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
         d.C.Restore();

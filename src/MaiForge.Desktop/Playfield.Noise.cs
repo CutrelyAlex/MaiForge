@@ -19,9 +19,9 @@ internal static partial class Playfield
         internal static readonly List<Vector2>[] Cells = NoiseZoneGeometry.BuildCells(Centers, 4.8f);
     }
 
-    private static void DrawNoise(Ink d, AlphaTimeline timeline, double time, float speed)
+    private static void DrawNoise(Ink d, AlphaTimeline timeline, double time, float speed, Func<MaiForge.Core.SimaiNote,bool>? hidden)
     {
-        var blocks = timeline.Blocks(time, speed);
+        var blocks = timeline.Blocks(time, speed, hidden);
         if (!blocks.Any(b => b.Active || b.Warning > 0)) return;
         var centers = NoiseField.Centers;
         var cells = NoiseField.Cells;

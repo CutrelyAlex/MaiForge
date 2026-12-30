@@ -171,6 +171,7 @@ public sealed partial class MainWindow
         void Apply()
         {
             if (audio.Pcm != _track?.Pcm || !Valid(out var tempo, out var offset)) return;
+            RequireAllLayers();
             BeforeEdit();
             var text = Doc.Text;
             if (tempo != Chart.Tempo.BpmAt(default)) text = ChartEdit.TempoAt(Doc, Chart, default, tempo);

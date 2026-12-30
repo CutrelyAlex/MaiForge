@@ -21,7 +21,7 @@ public sealed partial class MainWindow
 
     private void SelectCues(IEnumerable<AlphaEvent> events, IEnumerable<AlphaMediaClip> clips)
     {
-        var entries = events.Distinct().OrderBy(e => e.Span.Start).ToArray();
+        var entries = events.Where(InLayerCue).Distinct().OrderBy(e => e.Span.Start).ToArray();
         var tracks = clips.Distinct().OrderBy(c => c.Index).ToArray();
         if (entries.Length + tracks.Length == 1)
         {
@@ -254,6 +254,8 @@ public sealed partial class MainWindow
         int[] lanes = remove.Select(e => AlphaLane(e.Name)).Concat(additions.Select(p => AlphaLaneNameOf(p.Token)))
             .Concat(clips.Concat(replacements).Select(ClipLane)).Distinct().ToArray();
         if (lanes.Length == 0) return;
+        if (_layers != null && (clips.Length + replacements.Length != 0 || remove.Any(e => !InLayerCue(e)) ||
+            additions.Any(p => p.Token.StartsWith('<') && !LocalCue(p.Token[1..p.Token.IndexOf('*')])))) RequireAllLayers();
         if (lanes.Any(LaneProtected)) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         foreach (var p in additions) CheckStream(p.Stream,p.Beat);
         var sheet = _editor.Sheet;
