@@ -112,7 +112,8 @@ public sealed partial class MainWindow
         int suggestion = SuggestedStream(beat);
         if (!force && _lastHint == (suggestion, blocked)) return;
         _lastHint = (suggestion, blocked);
-        WriteStream.Content = (_streamPinned ? "◆ " : "") + StreamCaption(_alphaStream) + " ▾";
+        WriteStream.Content = _layers?.Count == 0 ? LocalizedAlpha("未选流","No layer","未選択") :
+            (_streamPinned ? "◆ " : "") + StreamCaption(_alphaStream) + " ▾";
         WriteStream.Foreground = blocked ? Palette.Warning : Palette.Text;
         ToolTip.SetTip(WriteStream, LocalizedAlpha("写入流", "Write stream", "書き込み先") + " · " +
             StreamCaption(_alphaStream) + (blocked ? "  " + Tr("目标位置早于叠加流起点。") : ""));
@@ -123,6 +124,7 @@ public sealed partial class MainWindow
 
     private void CheckStream(int stream, Beat at)
     {
+        if (_layers?.Count == 0) throw new InvalidOperationException(LocalizedAlpha("请先选择流图层。","Select a stream layer first.","先にレイヤーを選択してください。"));
         if (!InLayer(stream)) RequireAllLayers();
         if (CanWrite(stream, at)) return;
         if (stream < 0 || stream >= _streamStarts.Length)

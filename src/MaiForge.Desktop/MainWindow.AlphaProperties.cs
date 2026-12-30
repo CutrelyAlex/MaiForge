@@ -55,7 +55,7 @@ public sealed partial class MainWindow
     }
     private void StreamChoice(int index, Action<int> apply, Beat? beat = null)
     {
-        if (Chart.Layers.Count == 0 || index >= _streamStarts.Length) return;
+        if (Chart.Layers.Count == 0 || index >= _streamStarts.Length || _layers?.Count == 0) return;
         Button button = null!;
         button = Btn(StreamCaption(index) + "  ▾", () =>
             OpenStreamPicker(button, beat ?? CursorBeat, index, apply, beat == null));

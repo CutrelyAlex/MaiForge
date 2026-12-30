@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using MaiForge.Core;
@@ -36,14 +37,16 @@ public sealed partial class MainWindow
 
     private int FirstWritable(Beat at)
     {
-        if (_layers == null || _layers.Contains(0)) return 0;
+        if (_layers == null || _layers.Count == 0 || _layers.Contains(0)) return 0;
         decimal time = Chart.Tempo.SecondsAt(at);
         foreach (int id in _layers)
             if (_streamStarts[id] <= time || CanWrite(id, at)) return id;
         return _layers.Min;
     }
 
-    private void SetLayerScope(int[]? ids)
+    private void SetLayerScope(int[]? ids) => ApplyLayerScope(ids,false);
+
+    private void ApplyLayerScope(int[]? ids,bool keepOpen)
     {
         if (!Chart.MajdataAlpha) return;
         FlushText();
@@ -54,9 +57,10 @@ public sealed partial class MainWindow
         using var update = new InspectorUpdate(this);
         CancelGesture();
         _streamPicker?.Hide();
-        _layerMenu?.Hide();
+        if (!keepOpen) _layerMenu?.Hide();
         TempoPopup.IsVisible = false;
-        _layers = ids is { Length: > 0 } ? new(ids) : null;
+        _layers = ids == null ? null : new(ids);
+        if (_layers?.Count == _streamStarts.Length) _layers = null;
         _streamPinned = false;
         _autoLayer = true;
         _alphaStream = FirstWritable(CursorBeat);
@@ -143,6 +147,7 @@ public sealed partial class MainWindow
         LayerFilter.Content = (_layers == null ? LocalizedAlpha("流图层","Layers","レイヤー") : _layers.Count == 1 ? _streamNames[_layers.Min] :
             LocalizedAlpha($"{_layers.Count} 条流",$"{_layers.Count} layers",$"{_layers.Count} 層")) + " ▾";
         ToolTip.SetTip(LayerFilter,LayerLabel + " · " + (_layers == null ? AllLayers : string.Join(" / ",_layers.Take(10).Select(i=>_streamNames[i]))));
+        WriteStream.IsEnabled = _layers?.Count != 0;
         LayerFilter.Foreground = _layers == null ? Palette.Text : Palette.Accent;
         LayerClear.IsVisible = _layers != null;
         LayerFilter.Width = _layers == null ? 74 : 56;
@@ -155,15 +160,17 @@ public sealed partial class MainWindow
         if (!Chart.MajdataAlpha) return;
         _layerMenu?.Hide();
         var chart = Chart;
-        var selected = _layers == null ? new HashSet<int>() : _layers.ToHashSet();
+        var selected = _layers == null ? Enumerable.Range(0,_streamStarts.Length).ToHashSet() : _layers.ToHashSet();
         var panel = new StackPanel { Width = 335, Spacing = 6 };
         var popup = _layerMenu = new Flyout { Content = panel, Placement = PlacementMode.TopEdgeAlignedLeft };
         void Choose(int[]? ids)
         {
             popup.Hide();
-            if (ReferenceEquals(chart,Chart)) SetLayerScope(ids);
+            if (!ReferenceEquals(chart,Chart)) return;
+            SetLayerScope(ids);
+            if (ids is [var id]) Seek((double)_streamStarts[id]);
         }
-        var all = Btn(AllLayers, () => Choose(null),_layers == null);
+        var all = new CheckBox { Content = LocalizedAlpha("全选","Select all","すべて選択"),Tag="Layer.All" };
         var create = Btn(LocalizedAlpha("＋ 新建流","＋ New layer","＋ 新規レイヤー"),() =>
         {
             popup.Hide();
@@ -173,13 +180,28 @@ public sealed partial class MainWindow
         panel.Children.Add(Pair(all,create));
         var search = new TextBox { PlaceholderText = LocalizedAlpha("流号、时间、音符、效果","Layer, time, note, effect","番号・時刻・ノーツ・効果") };
         panel.Children.Add(search);
-        var apply = Btn("", () => Choose(selected.ToArray()));
-        void Count()
+        void SyncChecks()
         {
-            apply.IsEnabled = selected.Count > 0;
-            apply.Content = LocalizedAlpha($"显示所选流  ·  {selected.Count}",$"Show selected  ·  {selected.Count}",$"選択したレイヤーを表示  ·  {selected.Count}");
+            all.IsChecked = selected.Count == 0 ? false : selected.Count == _streamStarts.Length ? true : null;
+            foreach (var b in panel.GetVisualDescendants().OfType<CheckBox>())
+                if (b.Tag is int id) b.IsChecked = selected.Contains(id);
         }
-        Count();
+        void ChangeChecks(Action change)
+        {
+            if (!ReferenceEquals(chart,Chart)) { popup.Hide(); return; }
+            Guard(() =>
+            {
+                change();
+                ApplyLayerScope(selected.Count == _streamStarts.Length ? null : selected.ToArray(),true);
+            });
+            selected = _layers == null ? Enumerable.Range(0,_streamStarts.Length).ToHashSet() : _layers.ToHashSet();
+            SyncChecks();
+        }
+        all.Click += (_,_) => ChangeChecks(() =>
+        {
+            if (selected.Count == _streamStarts.Length) selected.Clear();
+            else selected.UnionWith(Enumerable.Range(0,_streamStarts.Length));
+        });
         var notes = chart.Notes.ToLookup(n => n.Stream);
         var events = chart.Events.Where(e => !e.Name.StartsWith('@')).ToLookup(e => e.Stream);
         var order = group ?? [0,.._streamsByStart];
@@ -199,15 +221,16 @@ public sealed partial class MainWindow
             ItemsPanel = new FuncTemplate<Panel?>(()=>new VirtualizingStackPanel()),
             ItemTemplate = new FuncDataTemplate<int>((id,_) =>
             {
-                var check = new CheckBox { IsChecked = selected.Contains(id),MinWidth = 25 };
-                check.Click += (_,_) => { if (check.IsChecked == true) selected.Add(id); else selected.Remove(id); Count(); };
+                var check = new CheckBox { IsChecked = selected.Contains(id),MinWidth = 25,Tag=id };
+                check.AttachedToVisualTree += (_,_) => check.IsChecked = selected.Contains(id);
+                check.Click += (_,_) => ChangeChecks(() => { if (check.IsChecked == true) selected.Add(id); else selected.Remove(id); });
                 var detail = Summary(id).Caption;
                 var title = Label(StreamCaption(id),13,Palette.Text);
                 var sub = Label(detail,11);
                 sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
                 sub.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
                 sub.MaxWidth = 260;
-                var b = Btn("",() => Choose([id]),_layers?.Count == 1 && InLayer(id));
+                var b = Btn("",() => Choose([id]));
                 b.Tag = "Layer." + id;
                 b.Content = new StackPanel { Children = { title,sub } };
                 b.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left;
@@ -228,7 +251,7 @@ public sealed partial class MainWindow
         search.TextChanged += (_,_) => Filter();
         search.KeyDown += (_,e) => { if (e.Key == Key.Enter && list.ItemsSource?.Cast<int>().FirstOrDefault(-1) is >= 0 and int id) Choose([id]); };
         panel.Children.Add(scroll);
-        panel.Children.Add(apply);
+        SyncChecks();
         popup.Closed += (_,_) => { if (_layerMenu == popup) _layerMenu = null; };
         popup.ShowAt(LayerFilter);
     }

@@ -593,10 +593,25 @@ internal partial class Program
                     Click(Find<Button>("LayerFilter"));
                     await Task.Delay(100);
                     var layersPopup = Get<Flyout>("_layerMenu");
-                    var layerButtons = ((StackPanel)layersPopup.Content!).GetVisualDescendants().OfType<Button>();
+                    var layerPanel = (StackPanel)layersPopup.Content!;
+                    var checks = layerPanel.GetVisualDescendants().OfType<CheckBox>().ToArray();
+                    var allLayers = checks.Single(b => b.Tag is "Layer.All");
+                    if (allLayers.IsChecked != true) throw new Exception("Scope default");
+                    Click(allLayers);
+                    if (checks.Any(b=>b.IsChecked != false) || chooser.IsEnabled || !layersPopup.IsOpen)
+                        throw new Exception("Clear all did not apply immediately");
+                    var secondLayer = checks.Single(b=>b.Tag is 2);
+                    secondLayer.IsChecked = true;
+                    Click(secondLayer);
+                    if (allLayers.IsChecked != null || !chooser.IsEnabled || Get<int>("_alphaStream") != 2)
+                        throw new Exception("Partial selection did not apply immediately");
+                    Click(allLayers);
+                    if (checks.Any(b=>b.IsChecked != true) || Get<int>("_alphaStream") != 0)
+                        throw new Exception("Select all was not synchronized");
+                    var layerButtons = layerPanel.GetVisualDescendants().OfType<Button>();
                     Click(layerButtons.Single(b => b.Tag as string == "Layer.3"));
-                    if (Get<int>("_alphaStream") != 3) throw new Exception("Layer menu did not isolate the clicked row");
-                    Call("Seek",.5,true);
+                    if (Get<int>("_alphaStream") != 3 || Math.Abs(Get<double>("_seconds")-.5) > .00001)
+                        throw new Exception("Layer menu did not isolate and seek to the clicked row");
                     Call("Place",Enum.Parse(AppType("Tool"),"Tap"),new MaiForge.Core.Beat(1,1),8,"C",MaiForge.Simai.NoteFlags.None,1,null,false,null,0);
                     if (!scopeEditor.Document.Difficulties.Single().Notes.Any(n=>n.Token=="8" && n.Stream==3))
                         throw new Exception("Filtered placement missed target");
