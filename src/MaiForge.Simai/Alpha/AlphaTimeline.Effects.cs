@@ -80,11 +80,12 @@ public sealed partial class AlphaTimeline
     public bool HasHistory => _effects.ContainsKey("TRAIL");
     public bool TransformsBackground => HasFilters || _effects.ContainsKey("PVMOVE") || _effects.ContainsKey("PVROTATE");
 
+    private static bool Triangular(string key) => key is not ("GAUSSIAN" or "NEON" or "TRAIL" or "BRIGHTNESS" or
+        "SATURATION" or "CONTRAST" or "RAINBOW" or "GLITCH" or "TVNOISE" or "FLIP");
     private void Insert(string key, Effect effect, bool state, AlphaFilter initial = default)
     {
         if (!_effects.TryGetValue(key, out var track))
-            _effects[key] = track = new(key is not ("GAUSSIAN" or "NEON" or "TRAIL" or "BRIGHTNESS" or
-                "SATURATION" or "CONTRAST" or "RAINBOW" or "GLITCH" or "TVNOISE" or "FLIP"));
+            _effects[key] = track = new(Triangular(key));
         track.Add(effect, state, initial);
         // Long transitions frequently stand in for a permanent setting.
         // Only discrete content (e.g. a caption) can extend the song.
@@ -132,6 +133,12 @@ public sealed partial class AlphaTimeline
         else if (args.Length == 2) { attack = -1; duration = T(0); }
         else duration = (attack = T(0)) + (hold = T(1)) + (release = T(2));
         var item = new Effect((float)e.Seconds, duration, target with { Since = (float)e.Seconds }, default, attack, hold, release);
+        if (state) RecordState(e, key, "", !on, duration);
+        else
+        {
+            double edge = duration * (Triangular(key) ? .5 : .1);
+            RecordTimed(e, duration, attack < 0 ? edge : attack, attack < 0 ? edge : release);
+        }
         Insert(key, item, state);
         if (key is "MOVE" or "ROTATE" && (flag || _effects.ContainsKey("PV" + key))) Insert("PV" + key, item with { To = flag ? target : default }, state);
         if (key == "KALEIDOSCOPE") Insert("KALEIDOAMOUNT", item with { To = new(state && !on ? 0 : 1) }, state);
@@ -173,10 +180,12 @@ public sealed partial class AlphaTimeline
             // MajdataAlpha stores black cover opacity. MaiForge interpolates visible light
             // plus the remaining contribution (A) from the user's brightness setting.
             target = reset ? new(0, 1) : new(1 - Math.Clamp(Number(args[0]), 0, 1));
+            RecordState(e, e.Name, "", reset, duration);
             Insert(e.Name, new((float)e.Seconds, duration, target), true, new(0, 1));
             return;
         }
         else target = new(bool.TryParse(args[0], out bool visible) && visible ? 1 : 0);
+        RecordState(e,e.Name,"",reset || e.Name == "JUDGELINEEXPAND" && !target.Value.Equals(1f),duration);
         Insert(e.Name, new((float)e.Seconds, duration, target), true, new(initial));
     }
 

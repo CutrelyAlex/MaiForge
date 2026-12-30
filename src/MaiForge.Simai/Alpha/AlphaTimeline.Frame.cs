@@ -25,6 +25,7 @@ public sealed partial class AlphaTimeline
         if (text.Length == 8) target >>= 8;
         float at = (float)e.Seconds;
         float duration = args.Length > 1 ? (float)AlphaArguments.Seconds(args[1], e.Bpm) : 0;
+        RecordState(e,e.Name,"",text.Equals("NULL",StringComparison.OrdinalIgnoreCase),duration);
         _tints.Add(new(at, duration, LineAt(at), target));
     }
 
@@ -75,6 +76,7 @@ public sealed partial class AlphaTimeline
         if (!_captions.TryGetValue(index, out var list)) _captions.Add(index, list = []);
         list.Add(new((double)e.Seconds, duration, fade, typing ? StringInfo.ParseCombiningCharacters(text) : null,
             new(text, Number(Value("x")), Number(Value("y")), size, color, centered, font)));
+        if (text.Length > 0 && duration > 0) RecordTimed(e,duration,Math.Min(duration,fade),0);
         VisualEnd = Math.Max(VisualEnd, (double)e.Seconds + Math.Max(duration, 0));
         return requested.Length == 0 || supported;
     }

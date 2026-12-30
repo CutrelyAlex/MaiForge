@@ -23,6 +23,7 @@ public sealed partial class AlphaTimeline
         var source = new SimaiNote("", "", e.Value, e.Span, default, SimaiNoteKind.Touch, default, e.Seconds, length, []) { Stream = e.Stream };
         var scroll = _scroll.GetValueOrDefault((e.Stream,"blockarea")) ?? _scroll.GetValueOrDefault((e.Stream,"")) ?? NormalScroll;
         var speed = Lookup(e.Stream, "HS", "blockarea", time) ?? Lookup(e.Stream, "HS", "", time);
+        RecordTimed(e,(double)length.Seconds,0,0);
         _blocks.Add(new(source, sensor, scroll, GetCumulativeScroll(scroll, time), speed?.Value(0) ?? 1));
         NoiseEnd = Math.Max(NoiseEnd, (double)source.EndSeconds);
     }

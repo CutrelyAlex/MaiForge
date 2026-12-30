@@ -19,7 +19,7 @@ public readonly record struct AlphaMotion(float Radius, float Scale, float Tail,
 public sealed partial class AlphaTimeline
 {
     private sealed record Change(double Time, string Target, bool Reset, float X, float Y, uint? Color,
-        NoteValueTransition? Curve, bool Live)
+        NoteValueTransition? Curve, bool Live, AlphaEvent Source)
     {
         public float Value(double elapsed) => Curve?.Evaluate(elapsed) ?? X;
     }
@@ -58,7 +58,27 @@ public sealed partial class AlphaTimeline
         HashSet<string> missing = [];
         foreach (var e in chart.Events)
         {
-            if (e.Name is "@OVERLAY" or "@DIRECTIVE" or "FAKE" or "NOISE" or "AUDIO" or "PVOVERLAY") continue;
+            if (e.Name is "@OVERLAY" or "@DIRECTIVE" or "NOISE") continue;
+            if (e.Name is "AUDIO" or "PVOVERLAY")
+            {
+                var media = AlphaArguments.Split(e.Value);
+                if (media.Length != 0 && bool.TryParse(media[0],out bool enabled))
+                    RecordState(e,e.Name,"",!enabled,e.Name == "PVOVERLAY" && media.Length > (enabled ? 2 : 1)
+                        ? AlphaArguments.Seconds(media[^1],e.Bpm) : 0);
+                continue;
+            }
+            if (e.Name == "FAKE")
+            {
+                foreach (var (target,value) in AlphaArguments.Targets(e.Value))
+                {
+                    // A typed False can override a global True, so it is an
+                    // independent value. Only an explicit NULL clears that target.
+                    string state = AlphaCommandGrammar.Unwrap(value).ToUpperInvariant();
+                    RecordState(e,e.Name,AlphaCommandGrammar.NormalizeTarget(target),
+                        state == "NULL" || target.Length == 0 && state is "FALSE" or "0",0);
+                }
+                continue;
+            }
             if (e.Name == "JLINE") { AddTint(e); continue; }
             if (e.Name == "TEXT")
             {
@@ -98,7 +118,8 @@ public sealed partial class AlphaTimeline
                 if (e.Name == "SPAWNMODE") x = raw.Equals("once", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
                 var key = (e.Stream, e.Name, type);
                 if (!_states.TryGetValue(key, out var list)) _states[key] = list = [];
-                list.Add(new((double)e.Seconds, type, reset, x, y, rgb, curve, !motion && e.Name.EndsWith('V')));
+                list.Add(new((double)e.Seconds, type, reset, x, y, rgb, curve, !motion && e.Name.EndsWith('V'),e));
+                RecordState(e,e.Name,type,reset,curve?.duration ?? 0);
             }
         }
         foreach (var key in _states.Keys.Where(k => k.Name == "SV"))
@@ -107,6 +128,7 @@ public sealed partial class AlphaTimeline
                 _slideScroll[key.Stream] = BuildCurve(key.Stream, "slide", typedOnly: true);
             else _scroll[(key.Stream, key.Target)] = BuildCurve(key.Stream, key.Target);
         }
+        IndexFakeSources(chart);
         _minimumSv = _scroll.Values.SelectMany(curve => curve).Select(point => point.Multiplier).Append(1).Min();
         IEnumerable<float> Values(string name, float initial) =>
             _states.Where(pair => pair.Key.Name == name).SelectMany(pair => pair.Value)
@@ -123,6 +145,10 @@ public sealed partial class AlphaTimeline
         foreach (var item in chart.Events.Where(e => e.Name == "NOISE")) AddBlock(item);
         if (_blocks.Count > 0) Noise.Configure(_blocks.Select(b => new NoiseZoneEvent(b.Sensor,
             (double)b.Source.TimeSeconds, (double)b.Source.HoldLength!.Value.Seconds, GetTouchMotionDuration(8 * b.Hs))));
+        FinishIntervals();
+        _liveTimes = _states.Where(pair => pair.Key.Name.EndsWith('V'))
+            .GroupBy(pair => pair.Key.Stream).ToDictionary(g => g.Key,
+                g => g.SelectMany(pair => pair.Value).Select(c => c.Time).Distinct().Order().ToArray());
         Unrendered = [.. missing];
     }
 
@@ -150,13 +176,13 @@ public sealed partial class AlphaTimeline
             ? Lookup(n.Stream, property, "tap", at) : null);
     }
 
-    public AlphaStyle Style(SimaiNote n, string type, bool broken, double now, double appearance, bool? mine = null)
+    private (Change? Size, Change? Angle, Change? Opacity, Change? Color) ResolveStyle(
+        SimaiNote n, string type, bool broken, double now, bool? mine)
     {
         double hit = (double)n.TimeSeconds;
         Change? Find(string property, string live, bool global = true) =>
             Typed(n, live, type, broken, now, mine) ?? Typed(n, property, type, broken, hit, mine) ??
             (global ? Lookup(n.Stream, live, "", now) ?? Lookup(n.Stream, property, "", hit) : null);
-        double Elapsed(Change c) => now - (c.Live ? c.Time : appearance);
         var size = Find("SIZE", "SIZEV", type != "slide");
         var angle = Find("ANGLE", "ANGLEV", type is not ("slide" or "slidestar"));
         var alpha = Find("ALPHA", "ALPHAV");
@@ -165,6 +191,14 @@ public sealed partial class AlphaTimeline
         var hazard = n.Mine || mine == true;
         var color = hazard ? Lookup(n.Stream, "COLORV", "mine", now) ?? Lookup(n.Stream, "COLOR", "mine", hit)
             : Find("COLOR", "COLORV");
+        return (size, angle, alpha, color);
+    }
+
+    public AlphaStyle Style(SimaiNote n, string type, bool broken, double now, double appearance, bool? mine = null)
+    {
+        var (size, angle, alpha, color) = ResolveStyle(n, type, broken, now, mine);
+        double Elapsed(Change c) => now - (c.Live ? c.Time : appearance);
+        bool hazard = n.Mine || mine == true;
         uint? rgb = color?.Color;
         if (rgb == null && hazard) rgb = 0x898989;
         float strength = 1;
@@ -182,13 +216,18 @@ public sealed partial class AlphaTimeline
             alpha == null ? 1 : Math.Clamp(alpha.Value(Elapsed(alpha)), 0, 1), rgb, rgb == null ? 0 : strength);
     }
 
-    public float TapLineOpacity(SimaiNote note, bool broken, double now, double appearance, bool? mine = null)
+    private Change? LineSource(SimaiNote note, bool broken, double now)
     {
         double hit = (double)note.TimeSeconds;
         var type = AlphaArguments.Target(note);
-        var change = Lookup(note.Stream, "ALPHAV", "tapline", now) ?? Lookup(note.Stream, "ALPHA", "tapline", hit)
+        return Lookup(note.Stream, "ALPHAV", "tapline", now) ?? Lookup(note.Stream, "ALPHA", "tapline", hit)
             ?? Typed(note, "ALPHAV", type, broken, now) ?? Typed(note, "ALPHA", type, broken, hit)
             ?? Lookup(note.Stream, "ALPHAV", "", now) ?? Lookup(note.Stream, "ALPHA", "", hit);
+    }
+
+    public float TapLineOpacity(SimaiNote note, bool broken, double now, double appearance, bool? mine = null)
+    {
+        var change = LineSource(note, broken, now);
         return change == null ? 1 : Math.Clamp(change.Value(now - (change.Live ? change.Time : appearance)), 0, 1);
     }
 

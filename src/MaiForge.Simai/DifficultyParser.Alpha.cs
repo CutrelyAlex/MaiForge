@@ -111,33 +111,17 @@ internal sealed partial class DifficultyParser
         var fake = events.Where(e => e.Name == "FAKE").ToArray();
         if (fake.Length != 0)
         {
-            var states = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+            var states = new AlphaFakeState();
             var chords = notes.ToLookup(n => n.Beat);
-            bool Fake(string target, bool broken, bool each)
-            {
-                return (broken ? states.GetValueOrDefault("break") : null)
-                    ?? (each ? states.GetValueOrDefault("each") : null)
-                    ?? states.GetValueOrDefault(target) ?? states.GetValueOrDefault("") ?? false;
-            }
             int f = 0;
             for (int i = 0; i < notes.Count; i++)
             {
                 var note = notes[i];
-                while (f < fake.Length && fake[f].Span.Start < note.Span.Start)
-                {
-                    foreach (var (target, raw) in AlphaArguments.Targets(fake[f].Value))
-                    {
-                        var value = AlphaCommandGrammar.Unwrap(raw);
-                        if (value is "1" or "0") states[target] = value == "1";
-                        else if (bool.TryParse(value, out bool enabled)) states[target] = enabled;
-                        else if (value.Equals("NULL", StringComparison.OrdinalIgnoreCase)) states[target] = null;
-                    }
-                    f++;
-                }
+                while (f < fake.Length && fake[f].Span.Start < note.Span.Start) states.Apply(fake[f++]);
                 var flags = Notation.Flags(note.Token);
                 bool each = chords[note.Beat].Skip(1).Any();
-                bool head = Fake(AlphaArguments.Target(note), flags.HasFlag(NoteFlags.Break), each);
-                bool slide = note.Branches.Count > 0 && Fake("slide", flags.HasFlag(NoteFlags.SlideBreak), each);
+                bool head = states.Resolve(AlphaArguments.Target(note), flags.HasFlag(NoteFlags.Break), each).Enabled;
+                bool slide = note.Branches.Count > 0 && states.Resolve("slide", flags.HasFlag(NoteFlags.SlideBreak), each).Enabled;
                 if (!note.Carrier && (head || slide)) notes[i] = note with { IsFakeHead = head, IsFakeSlide = slide };
             }
         }
