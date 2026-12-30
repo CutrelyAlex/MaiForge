@@ -36,7 +36,7 @@ internal partial class Program
         using var bitmap = new SKBitmap(1920, 1080);
         using var canvas = new SKCanvas(bitmap);
         using var ink = new Ink(canvas);
-        foreach (string name in new[] { "Circle", "MAGiCAL" })
+        foreach (string name in new[] { "FESTiVAL", "MAGiCAL" })
         {
             var pack = TransitionPack.Read(Path.Combine(LocalMedia.Transitions, name + ".zip"), default);
             if (pack.Layers?.Length != 123 || pack.Fps != 60 || pack.CutFrame != 62 || pack.Name != name)
@@ -53,7 +53,7 @@ internal partial class Program
                 bitmap.Encode(file, SKEncodedImageFormat.Png, 100);
             }
             Frame(intro, 62);
-            var expected = name == "Circle" ? new SKColor(0xFFCEA5FC) : new SKColor(0xFFEFFFFC);
+            var expected = name == "FESTiVAL" ? new SKColor(0xFFCEA5FC) : new SKColor(0xFFEFFFFC);
             if (bitmap.GetPixel(960, 540) != expected) throw new Exception("Unexpected layer palette: " + name);
             var cut = bitmap.Bytes;
             Frame(intro, 122);
@@ -63,7 +63,7 @@ internal partial class Program
             Console.WriteLine("Layered wipe, reverse seek, PV and classic cut OK: " + name);
         }
         string invalid = Path.Combine(LocalMedia.Root, "incomplete-layers.zip");
-        File.Copy(Path.Combine(LocalMedia.Transitions, "Circle.zip"), invalid);
+        File.Copy(Path.Combine(LocalMedia.Transitions, "FESTiVAL.zip"), invalid);
         using (var zip = ZipFile.Open(invalid, ZipArchiveMode.Update)) zip.GetEntry("19.png")!.Delete();
         try { TransitionPack.Read(invalid, default); throw new Exception("Missing sprite was accepted"); }
         catch (InvalidDataException) { }

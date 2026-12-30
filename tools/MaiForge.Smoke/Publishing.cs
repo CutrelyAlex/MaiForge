@@ -34,9 +34,9 @@ internal partial class Program
         {
             string fixture = Path.Combine(folder, "Example.zip");
             await CheckTransitionPack(fixture);
-            File.Copy(fixture, Path.Combine(folder, "Circle.zip"));
-            if (TransitionPack.Presets().Single(p => Path.GetFileName(p) == "Circle.zip") !=
-                Path.Combine(LocalMedia.Transitions, "Circle.zip")) throw new Exception("Preset priority");
+            File.Copy(fixture, Path.Combine(folder, "FESTiVAL.zip"));
+            if (TransitionPack.Presets().Single(p => Path.GetFileName(p) == "FESTiVAL.zip") !=
+                Path.Combine(LocalMedia.Transitions, "FESTiVAL.zip")) throw new Exception("Preset priority");
         }
         else foreach (var path in archives) File.Copy(path, Path.Combine(folder, Path.GetFileName(path)));
         Click(w.FindControl<Button>("PrepareMode")!);

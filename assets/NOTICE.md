@@ -30,8 +30,8 @@
 
 动画分层、时间参数和缓动参考 [gfdfdxc/maimai-transition](https://github.com/gfdfdxc/maimai-transition/tree/1d77eef5c003dc6f02d3dbb48f2d46c52a9653b5)，Copyright (c) 2022–2026 gfdfdxc。该项目基于世界三傻的转场视频测量，说明仅供学习交流，转场设计版权归 SEGA。MaiForge CiRCLE 与 MaiForge MAGiCAL 这两款转场使用自绘的星星、长条、像素边饰和应用的铁砧矢量图标。
 
-## Circle 与 MAGiCAL 分层预设
+## FESTiVAL 与 MAGiCAL 分层预设
 
-`Transitions/Circle.zip` 和 `Transitions/MAGiCAL.zip` 使用 [gfdfdxc/maimai-transition](https://github.com/gfdfdxc/maimai-transition/tree/1d77eef5c003dc6f02d3dbb48f2d46c52a9653b5) 的图形与动作。Circle 沿用 FESTiVAL 配色，MAGiCAL 采用 MaiForge MAGiCAL 配色。两者均将画面分层并对动作采样，保留中心图案。详见[上游说明](Transitions/UPSTREAM.md)。
+`Transitions/FESTiVAL.zip` 和 `Transitions/MAGiCAL.zip` 使用 [gfdfdxc/maimai-transition](https://github.com/gfdfdxc/maimai-transition/tree/1d77eef5c003dc6f02d3dbb48f2d46c52a9653b5) 的图形与动作。FESTiVAL 沿用上游紫色配色，MAGiCAL 采用 MaiForge MAGiCAL 配色。两者均将画面分层并对动作采样，保留中心图案。详见[上游说明](Transitions/UPSTREAM.md)。
 
 上游说明仅供学习交流使用，转场设计版权归 SEGA 所有。Copyright (c) 2022-2026 gfdfdxc. 这些素材不适用 MaiForge 代码的 GPL-3.0-only 许可。上游未另列素材再分发许可。
