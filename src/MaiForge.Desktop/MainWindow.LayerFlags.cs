@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         if (LayerFlagAt(p.X) is not { } flag) return false;
         if (ClosestMarker(p.X) >= 0 && p.Y > 7) return false;
         if (flag.Ids.Length > 1) OpenLayerMenu(flag.Ids);
-        else if (e.ClickCount >= 2) SetLayerScope(flag.Ids);
+        else if (e.ClickCount >= 2) SoloLayer(flag.Ids[0]);
         else Seek(flag.Time,false);
         return true;
     }

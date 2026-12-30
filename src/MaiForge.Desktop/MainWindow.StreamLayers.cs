@@ -46,12 +46,18 @@ public sealed partial class MainWindow
 
     private void SetLayerScope(int[]? ids) => ApplyLayerScope(ids,false);
 
-    private void ApplyLayerScope(int[]? ids,bool keepOpen)
+    private void SoloLayer(int id)
+    {
+        SetLayerScope([id]);
+        Seek((double)_streamStarts[id]);
+    }
+
+    private void ApplyLayerScope(int[]? ids,bool keepOpen,bool created = false)
     {
         if (!Chart.MajdataAlpha) return;
         FlushText();
         if (_transport.Running && _take.Count > 0) { Pause(); CompleteEdit(); }
-        if (_preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
+        if (!created && _preparingCue != null) throw new InvalidOperationException(Tr("正在解析…"));
         if (ids is {Length: > 0} && (Drafts.ContainsKey(_id) || ids.Any(i => i < 0 || i >= _streamStarts.Length)))
             throw new InvalidOperationException(Tr("请先修正本难度的文本，或撤销草稿。"));
         using var update = new InspectorUpdate(this);
@@ -163,12 +169,11 @@ public sealed partial class MainWindow
         var selected = _layers == null ? Enumerable.Range(0,_streamStarts.Length).ToHashSet() : _layers.ToHashSet();
         var panel = new StackPanel { Width = 335, Spacing = 6 };
         var popup = _layerMenu = new Flyout { Content = panel, Placement = PlacementMode.TopEdgeAlignedLeft };
-        void Choose(int[]? ids)
+        void Choose(int id)
         {
             popup.Hide();
             if (!ReferenceEquals(chart,Chart)) return;
-            SetLayerScope(ids);
-            if (ids is [var id]) Seek((double)_streamStarts[id]);
+            SoloLayer(id);
         }
         var all = new CheckBox { Content = LocalizedAlpha("全选","Select all","すべて選択"),Tag="Layer.All" };
         var create = Btn(LocalizedAlpha("＋ 新建流","＋ New layer","＋ 新規レイヤー"),() =>
@@ -230,7 +235,7 @@ public sealed partial class MainWindow
                 sub.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
                 sub.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
                 sub.MaxWidth = 260;
-                var b = Btn("",() => Choose([id]));
+                var b = Btn("",() => Choose(id));
                 b.Tag = "Layer." + id;
                 b.Content = new StackPanel { Children = { title,sub } };
                 b.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left;
@@ -249,7 +254,7 @@ public sealed partial class MainWindow
         }
         Filter();
         search.TextChanged += (_,_) => Filter();
-        search.KeyDown += (_,e) => { if (e.Key == Key.Enter && list.ItemsSource?.Cast<int>().FirstOrDefault(-1) is >= 0 and int id) Choose([id]); };
+        search.KeyDown += (_,e) => { if (e.Key == Key.Enter && list.ItemsSource?.Cast<int>().FirstOrDefault(-1) is >= 0 and int id) Guard(()=>Choose(id)); };
         panel.Children.Add(scroll);
         SyncChecks();
         popup.Closed += (_,_) => { if (_layerMenu == popup) _layerMenu = null; };

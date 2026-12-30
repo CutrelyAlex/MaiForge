@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         Button button = null!;
         button = Btn(StreamCaption(index) + "  ▾", () =>
             OpenStreamPicker(button, beat ?? CursorBeat, index, apply, beat == null));
-        var solo = SmallButton("◎", () => SetLayerScope([index]));
+        var solo = SmallButton("◎", () => SoloLayer(index));
         ToolTip.SetTip(solo, LocalizedAlpha("只显示这条流","Show only this layer","このレイヤーのみ表示"));
         Add(RowOf(LocalizedAlpha("音符流", "Stream", "ストリーム"), _layers is {Count:1} ? button : Pair(button,solo,"*,31")));
     }

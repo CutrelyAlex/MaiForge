@@ -312,7 +312,7 @@ public sealed partial class MainWindow
         var item = Chart.Events.FirstOrDefault(e => e.Span.Start == result.Index);
         if (item != null)
         {
-            if (item.Name == "@OVERLAY") SetLayerScope([OverlayIndex(item)]);
+            if (item.Name == "@OVERLAY") ApplyLayerScope([OverlayIndex(item)],false,created:true);
             else if (!item.Name.StartsWith('@')) FocusEvent(item, true, seek);
         }
         Info(description);

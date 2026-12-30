@@ -590,6 +590,7 @@ internal partial class Program
                     Call("SetLayerScope",(object?)null);
                     if (Get<int>("_alphaStream") != 0 || !code.TextArea.ReadOnlySectionProvider.CanInsert(0) || scopeEditor.Document != scopeDoc)
                         throw new Exception("Clearing the scope edited the chart or left a stale write layer");
+                    Call("Seek",1.25d,true);
                     Click(Find<Button>("LayerFilter"));
                     await Task.Delay(100);
                     var layersPopup = Get<Flyout>("_layerMenu");
@@ -603,8 +604,17 @@ internal partial class Program
                     var secondLayer = checks.Single(b=>b.Tag is 2);
                     secondLayer.IsChecked = true;
                     Click(secondLayer);
-                    if (allLayers.IsChecked != null || !chooser.IsEnabled || Get<int>("_alphaStream") != 2)
-                        throw new Exception("Partial selection did not apply immediately");
+                    if (allLayers.IsChecked != null || !chooser.IsEnabled || Get<int>("_alphaStream") != 2 ||
+                        Math.Abs(Get<double>("_seconds")-1.25) > .00001)
+                        throw new Exception("Partial selection did not apply immediately or changed playhead");
+                    foreach (var check in checks.Where(b=>b.Tag is int id && id != 2))
+                    {
+                        check.IsChecked = true;
+                        Click(check);
+                    }
+                    if (allLayers.IsChecked != true || Get<int>("_alphaStream") != 0)
+                        throw new Exception("Checking the last layer did not return to all");
+                    Click(allLayers);
                     Click(allLayers);
                     if (checks.Any(b=>b.IsChecked != true) || Get<int>("_alphaStream") != 0)
                         throw new Exception("Select all was not synchronized");
@@ -619,6 +629,14 @@ internal partial class Program
                     if (scopeEditor.Document.Text != scopeDoc.Text || Get<int>("_alphaStream") != 3)
                         throw new Exception("Filtered placement undo");
                     Console.WriteLine("Layer picker, visual and text isolation, multiselect, clear, placement and undo OK");
+                    var largeLayers = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4}1,2,3,4,E\n||"+new string('a',80000),majdataAlpha:true));
+                    Call("ResetSong",largeLayers,null,"New layer",null,null);
+                    Call("Seek",.5d,true);
+                    Click(Find<Button>("AddStream"));
+                    await Get<Task>("_cueReady");
+                    if (Get<int>("_alphaStream") != 1 || Get<SortedSet<int>?>("_layers")?.Single() != 1 ||
+                        Math.Abs(Get<double>("_seconds")-.5) > .00001)
+                        throw new Exception("Async overlay did not retain cursor and isolate the created layer");
                     var carrierEditor = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4},,,,E", majdataAlpha:true));
                     Call("ResetSong",carrierEditor,null,"Carrier",null,null);
                     await CheckCarrierEditor(w,rail,carrierEditor,p => (SkiaSharp.SKPoint)Call("Local",p)!,s => Snapshot(s,scale));
