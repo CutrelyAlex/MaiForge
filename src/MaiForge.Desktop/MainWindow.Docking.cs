@@ -322,7 +322,7 @@ public sealed partial class MainWindow
         LeftSplit.HorizontalAlignment = HorizontalAlignment.Left;
         RightSplit.HorizontalAlignment = HorizontalAlignment.Right;
         columns[5].Width = new GridLength(right);
-        // The preparation tools run the full height next to the player and its overview.
+        // The preparation and export panels span the full height next to the player.
         bool besidePlayer = MediaRail.IsVisible && strip && !_floating.ContainsKey(Pane.Output);
         Grid.SetRowSpan(Workspace, besidePlayer ? 4 : 1);
         PlayfieldPane.Margin = besidePlayer ? new Thickness(0, 0, 0, trackSize + rows[3].Height.Value + rows[4].MaxHeight) : default;

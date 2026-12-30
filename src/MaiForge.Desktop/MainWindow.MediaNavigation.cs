@@ -41,7 +41,35 @@ public sealed partial class MainWindow
             (3, "sync", Tr("对齐"), Tr("音画对齐"), "M3 8H18 M14 4L18 8 14 12 M21 16H6 M10 20L6 16 10 12"),
             (2, "compress", Tr("压缩"), Tr("批量压缩 PV"), "M3 7L12 3 21 7 12 11Z M3 12L12 16 21 12 M3 17L12 21 21 17")
         };
-        var current = tools.Single(item => item.Mode == _mediaMode);
+        return ToolRail(tools, _mediaMode, "media-", 1, mode =>
+        {
+            _mediaMode = mode;
+            BuildMediaPanel();
+            ShowOutputHint();
+        }, RhythmView ? ComponentCategory.Beats : ComponentCategory.Media, out title);
+    }
+
+    private Control ExportNavigation(out Control title)
+    {
+        return ToolRail([
+            (0, "chart", Tr("谱面"), Tr("导出谱面"), "M4 3H15L20 8V21H4Z M14 3V9H20 M8 12H16 M8 16H14"),
+            (1, "video", Tr("视频"), Tr("导出视频"), FilmIcon),
+            (2, "audio", Tr("音频"), Tr("音频") + "  ·  WAV", MusicIcon),
+            (3, "gif", "GIF", "GIF", "M4 5H20V19H4Z M9 8L15 12L9 16Z"),
+            (4, "cover", Tr("封面"), Tr("封面"), "M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16 M15 8H16")
+        ], _exportTab, "export-", 3, index =>
+        {
+            StopAudition();
+            _exportTab = index;
+            _exportError = null;
+            BuildExportPanel();
+        }, _exportTab == 1 ? ComponentCategory.Transition : ComponentCategory.Media, out title);
+    }
+
+    private Control ToolRail((int Mode, string Id, string Text, string Title, string Icon)[] tools,
+        int selected, string prefix, int separator, Action<int> switchTo, ComponentCategory category, out Control title)
+    {
+        var current = tools.Single(item => item.Mode == selected);
         var heading = Label(current.Title, 17, Palette.Accent);
         heading.FontWeight = FontWeight.SemiBold;
         title = Pair(heading, LineIcon(current.Icon, Palette.Accent), "*,24");
@@ -54,7 +82,7 @@ public sealed partial class MainWindow
             caption.TextAlignment = TextAlignment.Center;
             caption.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
             var button = Btn("", click);
-            button.Tag = "media-" + id;
+            button.Tag = prefix + id;
             button.Classes.Add("flat");
             button.Content = Section(LineIcon(path, color, 18),
                 new Viewbox { Child = caption, StretchDirection = StretchDirection.DownOnly });
@@ -68,17 +96,14 @@ public sealed partial class MainWindow
         var items = new StackPanel { Spacing = 5 };
         foreach (var tool in tools)
         {
-            if (tool.Mode == 1) items.Children.Add(Rule());
-            items.Children.Add(Item(tool.Id, tool.Text, tool.Title, tool.Icon, tool.Mode == _mediaMode, () =>
+            if (tool.Mode == separator) items.Children.Add(Rule());
+            items.Children.Add(Item(tool.Id, tool.Text, tool.Title, tool.Icon, tool.Mode == selected, () =>
             {
-                if (_mediaMode == tool.Mode) return;
-                _mediaMode = tool.Mode;
-                BuildMediaPanel();
-                ShowOutputHint();
+                if (selected != tool.Mode) switchTo(tool.Mode);
             }));
         }
         var settings = Item("components", Tr("组件"), Tr("组件"), PackageIcon, false,
-            () => Run(() => OpenPreferences(3, RhythmView ? ComponentCategory.Beats : ComponentCategory.Media)));
+            () => Run(() => OpenPreferences(3, category)));
         var rail = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(5, 8) };
         rail.Children.Add(new ScrollViewer { Content = items, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Grid.SetRow(settings, 1);

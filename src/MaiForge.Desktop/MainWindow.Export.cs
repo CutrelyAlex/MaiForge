@@ -252,27 +252,10 @@ public sealed partial class MainWindow
         ShowOutputHint();
         if (_exportTab == -1) { BuildMediaPanel(); return; }
         var layout = new Grid { RowDefinitions = new RowDefinitions("42,*,Auto") };
-        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Margin = new Thickness(10, 0) };
-        string[] names = [Tr("谱面"), Tr("视频"), Tr("音频"), "GIF", Tr("封面")];
-        for (int i = 0; i < names.Length; i++)
-        {
-            int index = i;
-            var tab = new ToggleButton { Content = names[i], IsChecked = index == _exportTab,
-                HorizontalAlignment = HorizontalAlignment.Stretch, Height = 33, Padding = new Thickness(1, 0), FontSize = 12, Margin = new Thickness(1, 0) };
-            tab.Classes.Add("category");
-            tab.Click += (_, _) =>
-            {
-                if (_exportTab == index) { tab.IsChecked = true; return; }
-                StopAudition();
-                _exportTab = index;
-                _exportError = null;
-                BuildExportPanel();
-            };
-            Grid.SetColumn(tab, index);
-            tabs.Children.Add(tab);
-        }
-        layout.Children.Add(tabs);
-        var body = new StackPanel { Margin = new Thickness(16, 4, 16, 12), Spacing = 5 };
+        MediaRail.Child = ExportNavigation(out var title);
+        title.Margin = new Thickness(2, 0, 14, 0);
+        layout.Children.Add(title);
+        var body = new StackPanel { Margin = new Thickness(2, 4, 14, 12), Spacing = 5 };
         var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         layout.Children.Add(scroll);

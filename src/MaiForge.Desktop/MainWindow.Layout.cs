@@ -111,12 +111,9 @@ public sealed partial class MainWindow
         InspectorPane.IsVisible = editing && _showInspector;
         FlushInspector();
         ExportHost.IsVisible = ExportPane.IsVisible;
-        MediaRail.IsVisible = ExportPane.IsVisible && _exportTab == -1;
-        if (!MediaRail.IsVisible)
-        {
-            MediaRail.Child = null;
-            ClearRhythmPanel();
-        }
+        MediaRail.IsVisible = ExportPane.IsVisible;
+        if (!MediaRail.IsVisible) MediaRail.Child = null;
+        if (!MediaRail.IsVisible || _exportTab != -1) ClearRhythmPanel();
         ToolsPane.IsVisible = editing;
         TimelineHost.IsVisible = editing && !_full;
         TimelineGrip.IsVisible = TimelinePane.IsVisible = Timeline.IsVisible = TimelineZoom.IsVisible = timeline;
