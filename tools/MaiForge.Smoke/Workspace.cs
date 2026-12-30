@@ -172,10 +172,11 @@ internal partial class Program
         Call("ToggleExport");
         await Task.Delay(170);
         Require(Find<Border>("ExportHost").Bounds.Left < board.Bounds.Left, "left export panel");
-        var video = Find<Border>("ExportPane").GetVisualDescendants().OfType<ToggleButton>().First(b => b.Content as string == "视频");
+        var video = ExportTool(w, "video");
         Click(video);
         await Task.Delay(150);
         var intro = Find<Border>("ExportPane").GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "经典片头");
+        intro.IsChecked = true;
         Click(intro);
         await Task.Delay(100);
         snapshot("workspace-export", scale);

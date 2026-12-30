@@ -214,7 +214,7 @@ internal partial class Program
             await Task.Delay(90);
             Check(pane.IsVisible && !Find<Grid>("ModalLayer").IsVisible && !Get<bool>("_busy"), "nonmodal sidebar");
             snapshot("export-chart", scale);
-            Click(PanelButton("视频"));
+            Click(ExportTool(w, "video"));
             await Task.Delay(90);
             Click(PanelButton("当前选区"));
             Check(!PanelButton("A/B 区间").IsEnabled && ((ExportRange)Call("ResolveRange")!).Start == 0, "empty selection defaults to full song");
@@ -280,13 +280,15 @@ internal partial class Program
             await CheckTransitionPack(zipPack);
             var modal = Find<Grid>("ModalLayer");
             Button InDialog(string name) => modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == name);
-            Click(PanelButton("外置"));
+            var wipes = ExportWipes(pane);
+            wipes.SelectedIndex = wipes.ItemCount - 1;
             await Task.Delay(60);
             snapshot("transition-install", scale);
             Click(InDialog("取消"));
             await Task.Delay(50);
             Check(!Get<bool>("_busy") && Get<WipeStyle>("_wipeStyle") == WipeStyle.MiaCode, "cancel keeps previous wipe");
-            Click(PanelButton("外置"));
+            Check(wipes.SelectedItem as string == "MiaCode", "cancel restores the dropdown");
+            wipes.SelectedIndex = wipes.ItemCount - 1;
             await Task.Delay(40);
             choose(zipPack);
             Click(InDialog("选择本地文件…"));
@@ -294,7 +296,7 @@ internal partial class Program
             Check(!modal.IsVisible && Get<WipeStyle>("_wipeStyle") == WipeStyle.External &&
                 Get<TransitionPack>("_transitionPack").Name == "Test wipe" && File.Exists(TransitionPack.Target),
                 "first-use install, select and persist");
-            Click(PanelButton("MiaCode"));
+            wipes.SelectedItem = "MiaCode";
             File.Delete(TransitionPack.Target);
             var pickAudio = pane.GetVisualDescendants().OfType<ToggleButton>().Single(b =>
                 Avalonia.Automation.AutomationProperties.GetName(b) == "转场音乐 · 自定义");
@@ -316,7 +318,7 @@ internal partial class Program
             Check(Math.Abs(Get<double>("_introSource") - source - .4) < .0001, "use visible PV frame as source");
             Click(PanelButton("关闭"));
             Click(PanelButton("自定义"));
-            Click(PanelButton("音频"));
+            Click(ExportTool(w, "audio"));
             await Task.Delay(80);
             Check(pane.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==
                 Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot", "Snapshot.wav")), "default export destination");
@@ -360,7 +362,7 @@ internal partial class Program
             var pairJob = await pair;
             await queue.Idle;
             Check(pairJob.State == ExportState.Completed && pairJob.Outputs.All(p => new FileInfo(p).Length > 100), "replace MP4 and WAV together");
-            Click(PanelButton("视频"));
+            Click(ExportTool(w, "video"));
             await Task.Delay(60);
             snapshot("export-sidebar", scale);
             Click(Find<Button>("Export"));

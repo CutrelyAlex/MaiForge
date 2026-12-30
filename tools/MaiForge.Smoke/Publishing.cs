@@ -12,6 +12,71 @@ using SkiaSharp;
 
 internal partial class Program
 {
+    private static Button ExportTool(MainWindow window, string id) =>
+        window.FindControl<Border>("MediaRail")!.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Tag as string == "export-" + id);
+
+    private static ComboBox ExportWipes(Border pane) =>
+        pane.GetVisualDescendants().OfType<ComboBox>().Single(b => b.Tag as string == "export-transition");
+
+    private static async Task CheckExportUi(MainWindow w, Action<string, double> snapshot, double scale, string[] archives)
+    {
+        static void Click(Button b)
+        {
+            if (b is ToggleButton toggle) toggle.IsChecked = true;
+            b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        CheckBoardLibrary();
+        CheckLayerPacks();
+        var pane = w.FindControl<Border>("ExportPane")!;
+        string folder = Directory.CreateDirectory(Path.Combine(LocalMedia.Root, "Transitions")).FullName;
+        if (archives.Length == 0)
+        {
+            string fixture = Path.Combine(folder, "Example.zip");
+            await CheckTransitionPack(fixture);
+            File.Copy(fixture, Path.Combine(folder, "Circle.zip"));
+            if (TransitionPack.Presets().Single(p => Path.GetFileName(p) == "Circle.zip") !=
+                Path.Combine(LocalMedia.Transitions, "Circle.zip")) throw new Exception("Preset priority");
+        }
+        else foreach (var path in archives) File.Copy(path, Path.Combine(folder, Path.GetFileName(path)));
+        Click(w.FindControl<Button>("PrepareMode")!);
+        await Task.Delay(90);
+        Click(w.FindControl<Button>("Export")!);
+        await Task.Delay(90);
+        foreach (var id in new[] { "chart", "cover", "gif", "audio", "video" })
+        {
+            Click(ExportTool(w, id));
+            await Task.Delay(60);
+            if (!ExportTool(w, id).IsEffectivelyVisible || !pane.IsVisible) throw new Exception(id);
+        }
+        Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "经典片头"));
+        await Task.Delay(90);
+        var box = ExportWipes(pane);
+        if (!box.IsEffectivelyVisible) throw new Exception("Hidden transition picker");
+        foreach (var path in TransitionPack.Presets())
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            var item = box.Items.OfType<string>().Single(x => x == name + "  ·  预设");
+            box.SelectedItem = item;
+            for (int i = 0; i < 160 && !box.IsEnabled; ++i) await Task.Delay(50);
+            if (!box.IsEnabled || box.SelectedItem as string != item || File.Exists(TransitionPack.Target))
+                throw new Exception("Preset selection failed: " + name);
+            await Task.Delay(100);
+            snapshot("export-preset-" + name, scale);
+        }
+        Click(ExportTool(w, "audio"));
+        await Task.Delay(90);
+        Click(ExportTool(w, "video"));
+        await Task.Delay(90);
+        if (ExportWipes(pane).SelectedItem as string != box.SelectedItem as string)
+            throw new Exception("Lost preset on tab switch");
+        ExportWipes(pane).SelectedItem = "MaiForge MAGiCAL";
+        await Task.Delay(90);
+        snapshot("export-rail", scale);
+        Click(w.FindControl<Button>("Export")!);
+        Console.WriteLine("Export rail, local archive loading and preset selection OK");
+    }
+
     private static async Task CheckPublishing(MainWindow w, Action<string, double> snapshot, double scale)
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -55,7 +120,7 @@ internal partial class Program
             Call("SetCoverLayout", saved.Layout, false, false);
             Click(w.FindControl<Button>("Export")!);
             await Task.Delay(80);
-            Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "封面"));
+            Click(ExportTool(w, "cover"));
             await Task.Delay(100);
             snapshot("publish-cover", scale);
             var font = pane.GetVisualDescendants().OfType<ComboBox>().Single(b => b.PlaceholderText == design.Font);
@@ -94,8 +159,13 @@ internal partial class Program
             layers.Close();
             Call("SetCoverLayout", CoverLayout.Default, true, false);
             await Task.Delay(90);
-            void Choose(string name) => Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == name));
-            Choose("视频");
+            void Choose(string name)
+            {
+                if (name is "MiaCode" or "MaiForge CiRCLE" or "MaiForge MAGiCAL")
+                    ExportWipes(pane).SelectedItem = name;
+                else Click(pane.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == name));
+            }
+            Click(ExportTool(w, "video"));
             await Task.Delay(90);
             Choose("经典片头");
             foreach (var (name, at) in new[] { ("card", 1.2), ("transition", 4.7), ("countdown", IntroSequence.Classic + 1.6), ("main", IntroSequence.Classic + 2.25) })

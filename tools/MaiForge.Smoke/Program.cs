@@ -251,7 +251,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--rhythm-ui"))
+        if (!alphaUi && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -853,6 +853,13 @@ internal partial class Program
                 if (args.Contains("--video-track"))
                 {
                     await CheckVideoLane(w, Snapshot, scale, path => nextPath = path, (a,b) => Gesture(timeline, a, b));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
+                if (args is ["--export-ui", .. var archives])
+                {
+                    await CheckExportUi(w, Snapshot, scale, archives);
                     w.Close();
                     Environment.ExitCode = 0;
                     return;
@@ -2570,7 +2577,7 @@ internal partial class Program
                 await Task.Delay(120);
                 Snapshot("export-chart", scale);
                 var exports = Find<Border>("ExportPane");
-                var mode = exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "视频");
+                var mode = ExportTool(w, "video");
                 mode.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(100);
                 Snapshot("export-video", scale);
@@ -2712,7 +2719,7 @@ internal partial class Program
                 Assert(Get<MaiForgeProjectSession>("_session").RootDirectory == Path.Combine(folder, "adx-saved"), "reopen project folder");
                 Click(Find<Button>("Export"));
                 await Task.Delay(80);
-                Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "谱面"));
+                Click(ExportTool(w, "chart"));
                 await Task.Delay(80);
                 Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "ADX"));
                 Assert(exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==

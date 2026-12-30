@@ -6,6 +6,70 @@ using SkiaSharp;
 
 internal partial class Program
 {
+    private static void CheckBoardLibrary()
+    {
+        var themes = new BoardThemes();
+        using var art = new Artwork();
+        if (themes.Entries.Count < 17 || themes.Entries[0].Name != "maimai" || themes.Entries[13].Name != "CiRCLE")
+            throw new Exception("Bundled theme order");
+        foreach (var (_, file) in themes.Entries)
+        {
+            if (themes.Restore(BoardThemes.Remember(file)) != file || themes.Discover(file))
+                throw new Exception("Unstable bundled theme path");
+            art.LoadBoardFrame(file);
+        }
+        var source = themes.Entries[13].File;
+        var extra = Directory.CreateDirectory(Path.Combine(LocalMedia.Root, "outlines")).FullName;
+        var copy = Path.Combine(extra, "CiRCLE.png");
+        File.Copy(source, copy);
+        File.Copy(source, Path.Combine(extra, "User.png"));
+        var merged = new BoardThemes();
+        if (merged.Entries.Count != themes.Entries.Count + 1 || merged.Entries[13].File != copy ||
+            merged.Restore(BoardThemes.Remember(source)) != copy) throw new Exception("External theme priority");
+        Console.WriteLine("Decoded {0} bundled themes, portable settings and external overrides OK", themes.Entries.Count);
+    }
+
+    private static void CheckLayerPacks()
+    {
+        var card = new CoverCard(CoverLayout.Default, "Test", "", "EXPERT", "12", "", 1, "120", true);
+        using var renderer = new CoverRenderer(card.Layout);
+        using var bitmap = new SKBitmap(1920, 1080);
+        using var canvas = new SKCanvas(bitmap);
+        using var ink = new Ink(canvas);
+        foreach (string name in new[] { "Circle", "MAGiCAL" })
+        {
+            var pack = TransitionPack.Read(Path.Combine(LocalMedia.Transitions, name + ".zip"), default);
+            if (pack.Layers?.Length != 123 || pack.Fps != 60 || pack.CutFrame != 62 || pack.Name != name)
+                throw new Exception("Layered preset metadata: " + name);
+            var settings = new IntroSettings(WipeStyle.External, IntroSound.None, null, pack);
+            var intro = new IntroSequence(IntroSequence.Classic, null, settings);
+            void Frame(IntroSequence sequence, int frame) =>
+                renderer.DrawIntro(ink, bitmap.Width, bitmap.Height, card, null, sequence,
+                    sequence.Duration - pack.Duration + frame / 60d, null, () => canvas.Clear(SKColors.Red));
+            foreach (int i in new[] { 21, 34, 62, 106, 115 })
+            {
+                Frame(intro, i);
+                using var file = File.Create($"artifacts/ui-check/{name}-layer-{i}.png");
+                bitmap.Encode(file, SKEncodedImageFormat.Png, 100);
+            }
+            Frame(intro, 62);
+            var expected = name == "Circle" ? new SKColor(0xFFCEA5FC) : new SKColor(0xFFEFFFFC);
+            if (bitmap.GetPixel(960, 540) != expected) throw new Exception("Unexpected layer palette: " + name);
+            var cut = bitmap.Bytes;
+            Frame(intro, 122);
+            if (bitmap.GetPixel(960, 540) != SKColors.Red) throw new Exception("Layered reveal");
+            Frame(new IntroSequence(IntroSequence.Preview, .1, settings), 61);
+            if (!cut.AsSpan().SequenceEqual(bitmap.GetPixelSpan())) throw new Exception("Background leaked at cut: " + name);
+            Console.WriteLine("Layered wipe, reverse seek, PV and classic cut OK: " + name);
+        }
+        string invalid = Path.Combine(LocalMedia.Root, "incomplete-layers.zip");
+        File.Copy(Path.Combine(LocalMedia.Transitions, "Circle.zip"), invalid);
+        using (var zip = ZipFile.Open(invalid, ZipArchiveMode.Update)) zip.GetEntry("19.png")!.Delete();
+        try { TransitionPack.Read(invalid, default); throw new Exception("Missing sprite was accepted"); }
+        catch (InvalidDataException) { }
+        finally { File.Delete(invalid); }
+    }
+
     private static void CheckForgeWipes(CoverCard card)
     {
         using var renderer = new CoverRenderer(card.Layout);
