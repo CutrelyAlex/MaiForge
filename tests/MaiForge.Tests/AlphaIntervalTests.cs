@@ -34,6 +34,8 @@ public sealed class AlphaIntervalTests
         Assert.Equal(AlphaEnding.Replaced,first.Ending);
         Assert.Equal(1,first.End,6);
         Assert.Null(first.Tail);
+        Assert.Same(chart.Events[1],first.NextValue);
+        Assert.Null(timeline.Interval(chart.Events[1]).NextValue);
         Assert.Same(chart.Events[1],timeline.Owner(chart.Events[1]));
         Assert.Same(chart.Events[2],timeline.Interval(chart.Events[1]).Tail);
     }

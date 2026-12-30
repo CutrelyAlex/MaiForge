@@ -7,7 +7,11 @@ public enum AlphaEnding { Trigger, Timed, Restore, Replaced, Open }
 
 // End includes the release. Only Restore owns the second command.
 public readonly record struct AlphaInterval(AlphaEnding Ending, double End, double Attack = 0,
-    double Release = 0, AlphaEvent? Tail = null);
+    double Release = 0, AlphaEvent? Tail = null)
+{
+    // Visual adjacency only. Unlike Tail, the next value is edited independently.
+    public AlphaEvent? NextValue { get; init; }
+}
 
 public sealed partial class AlphaTimeline
 {
@@ -85,7 +89,7 @@ public sealed partial class AlphaTimeline
                     e.Seconds >= next.Seconds || (double)e.Seconds + attack > edge + 1e-6 ||
                     i+2 < items.Count && (items[i+2].Cue.Seconds == next.Seconds ||
                         off && (double)items[i+2].Cue.Seconds < edge + release - 1e-6)) continue;
-                if (!off) _intervals[e] = new(AlphaEnding.Replaced,edge,attack);
+                if (!off) _intervals[e] = new(AlphaEnding.Replaced,edge,attack) { NextValue = next };
                 else
                 {
                     _intervals[e] = new(AlphaEnding.Restore,edge + release,attack,release,next);

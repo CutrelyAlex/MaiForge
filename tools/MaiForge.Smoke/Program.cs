@@ -645,6 +645,8 @@ internal partial class Program
                     AlphaEvent RangeTail() => RangeChart().Events.Single(e=>e.Value=="tap=NULL");
                     Call("ToggleTrack",19);
                     Call("SelectEvent",RangeHead());
+                    // Keep the playhead clear of the shared boundary in the visual check.
+                    Call("Seek",2.5d,false);
                     await Task.Delay(110);
                     if (Get<HashSet<string>>("_affected").Count != 2 || rangeEditor.Selected.Count != 0 || rows.Count(r=>r==19)<3)
                         throw new Exception("Range affected notes or expanded style lanes");

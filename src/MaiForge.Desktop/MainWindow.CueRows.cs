@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private readonly HashSet<int> _openTracks = [];
     private readonly record struct CueArea(int Row, float Left, float Right, AlphaEvent Item, bool End);
     private readonly List<CueArea> _cueAreas = [];
+    private readonly Dictionary<AlphaEvent,float> _cueNotches = new(ReferenceEqualityComparer.Instance);
     private (AlphaEvent Item,bool End,int Row,bool Heading)? _cueHover;
     private AlphaInterval IntervalOf(AlphaEvent e) => _scene.Alpha?.Interval(e) ?? default;
     private AlphaEvent CueOwner(AlphaEvent e) => _scene.Alpha?.Owner(e) ?? e;
@@ -25,7 +26,7 @@ public sealed partial class MainWindow
 
     private void BuildCueRows()
     {
-        _cueRow.Clear(); _cueRows.Clear(); _cueAreas.Clear(); _cueHover = null;
+        _cueRow.Clear(); _cueRows.Clear(); _cueAreas.Clear(); _cueNotches.Clear(); _cueHover = null;
         if (!Chart.MajdataAlpha) { _openTracks.Clear(); return; }
         var layout = _rows.ToArray();
         _rows.Clear();
@@ -114,9 +115,11 @@ public sealed partial class MainWindow
     {
         _cueAreas.Clear();
         float songEnd=X(Duration);
+        using var body = new SKPath();
         for (int row=Math.Max(1,Row(Top)); row<=Math.Min(Rows,Row(height)+1); row++)
         {
             if (!_cueRows.TryGetValue(row,out var track) || _hidden.Contains(track.Lane)) continue;
+            _cueNotches.Clear();
             float y = Y(row), h = Math.Min(21,RowHeight-3);
             int lo=0,hi=track.Ends.Length;
             while (lo<hi)
@@ -183,6 +186,11 @@ public sealed partial class MainWindow
                     uint.TryParse(item.Value[(item.Value.LastIndexOf('=')+1)..].TrimStart('#'),System.Globalization.NumberStyles.HexNumber,
                         System.Globalization.CultureInfo.InvariantCulture,out var rgb)) tint=rgb;
                 float top=y-h/2;
+                float tip=span.Ending==AlphaEnding.Replaced ? Math.Clamp((right-x)*.35f,0,Math.Min(9,h*.52f)) : 0;
+                float notch=_cueNotches.GetValueOrDefault(item);
+                if (x!=X((double)item.Seconds)) notch=0;
+                if (span.NextValue is { } next && right==X((double)next.Seconds) && right<=width)
+                    _cueNotches[next]=tip;
                 if (trigger)
                 {
                     using var diamond=new SKPath();
@@ -192,14 +200,32 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    d.Box(left,top,Math.Max(1,edge-left),h,(selected ? 0x62000000u : 0x39000000u)|tint,2);
-                    d.Box(x-1,top,3,h,tint);
+                    // The tip lies on the exact change time. Cut the same shape out
+                    // of the following bar, leaving a narrow gap even for equal tints.
+                    uint fill=(selected ? 0x62000000u : 0x39000000u)|tint;
+                    if (tip>0 || notch>0)
+                    {
+                        float gap=Math.Min(3,Math.Min(notch,Math.Max(0,right-x-tip)*.4f));
+                        float start=notch>0 ? x+gap : left;
+                        float finish=tip>0 ? right : edge;
+                        body.Rewind();
+                        body.MoveTo(start-notch,top);
+                        body.LineTo(finish-tip,top);
+                        if (tip>0) body.LineTo(finish,y);
+                        body.LineTo(finish-tip,top+h);
+                        body.LineTo(start-notch,top+h);
+                        if (notch>0) body.LineTo(start,y);
+                        body.Close();
+                        d.C.DrawPath(body,d.Color(fill));
+                    }
+                    else d.Box(left,top,Math.Max(1,edge-left),h,fill,2);
+                    if (notch==0) d.Box(x-1,top,3,h,tint);
                     if (span.Attack>0 || span.Release>0)
                     {
-                        float a=Math.Min(right,x+(float)(span.Attack*_pps)),b=right-(float)(span.Release*_pps);
+                        float a=Math.Min(right-tip,x+(float)(span.Attack*_pps)),b=right-tip-(float)(span.Release*_pps);
                         if (a>x) d.Line(new(x,top+h-1),new(a,top+1),tint,1.25f);
                         if (b>a) d.Line(new(a,top+1),new(Math.Min(width,b),top+1),tint,1);
-                        if (right>b) d.Line(new(b,top+1),new(right,top+h-1),tint,1.25f);
+                        if (span.Release>0) d.Line(new(b,top+1),new(right,top+h-1),tint,1.25f);
                     }
                     switch (span.Ending)
                     {
@@ -208,25 +234,26 @@ public sealed partial class MainWindow
                                 d.Line(new(t,top+h-1),new(t+6,top+1),0x74000000|tint,1);
                             for (int k=0;k<2;k++)
                             {
-                                float tip=right-k*5;
-                                d.Line(new(tip-4,y-4),new(tip,y),tint,1.6f);
-                                d.Line(new(tip-4,y+4),new(tip,y),tint,1.6f);
+                                float arrow=right-k*5;
+                                d.Line(new(arrow-4,y-4),new(arrow,y),tint,1.6f);
+                                d.Line(new(arrow-4,y+4),new(arrow,y),tint,1.6f);
                             }
                             break;
                         case AlphaEnding.Replaced:
-                            d.Box(right-8,top,2,h,tint);
-                            d.Box(right-4,top,2,h,tint);
+                            d.Line(new(right-tip,top+.5f),new(right,y),tint,1.7f);
+                            d.Line(new(right,y),new(right-tip,top+h-.5f),tint,1.7f);
                             break;
                         case AlphaEnding.Restore: d.Ring(new(right,y),Math.Min(4,h/2),tint); break;
                         default: d.Box(right-1,top,2,h,tint); break;
                     }
                 }
-                float room=Math.Min(edge,limit)-left;
+                float labelEnd=Math.Min(edge-tip,limit);
+                float room=labelEnd-left;
                 if (room>19)
                 {
                     if (i-first>1 && room<LabelWidth(summary)+10) summary="×"+(i-first);
                     d.C.Save();
-                    d.C.ClipRect(new(left+2,top,Math.Min(edge,limit)-3,top+h));
+                    d.C.ClipRect(new(left+2,top,labelEnd-3,top+h));
                     d.Label(summary,new(left+(trigger ? 8:5),y),Math.Min(h-1,11),Palette.Rgb(Palette.Text),SKTextAlign.Left);
                     d.C.Restore();
                 }
