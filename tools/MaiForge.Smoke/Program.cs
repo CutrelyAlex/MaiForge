@@ -404,6 +404,13 @@ internal partial class Program
                     Call("SelectNotes",new[]{alphaChart.Notes.Single(n => n.Token.Contains("Q8K"))}, true);
                     await Task.Delay(130);
                     Snapshot("alpha-note",scale);
+                    Button Extras() => pathPanel.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "Slide.Extras");
+                    Click(Extras());
+                    await Task.Delay(70);
+                    if (!pathPanel.GetVisualDescendants().OfType<Button>().Any(b => b.Tag as string == "Slide.Part.0"))
+                        throw new Exception("Slide segments disappeared below expanded Alpha properties");
+                    await CheckInspectorScroll(w);
+                    Click(Extras());
                     CheckLanes(true);
                     var scroll = Find<RangeBase>("LaneScroll");
                     foreach (string control in new[] { "JumpCues", "JumpNotes" })
@@ -495,6 +502,9 @@ internal partial class Program
                     var layered = overlay.Document.Difficulties.Single();
                     if (layered.Notes.Single(n => n.Token == "5").Stream != 1 || layered.Notes.Count(n => n.Stream == 0) != 3)
                         throw new Exception("Regular placement leaked to main: " + overlay.Document.Text);
+                    Call("Seek", .75, true);
+                    await Task.Delay(70);
+                    Snapshot("alpha-stream-cursor",scale);
                     Call("SetWriteStream",0);
                     if (Get<int>("_alphaStream") != 0) throw new Exception("Stream chooser");
                     var manyStreams = SimaiDocument.Parse("&inote_5=(120){4}XC[4:1]/1," +

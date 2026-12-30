@@ -107,6 +107,7 @@ public sealed partial class MainWindow
         var extra = SmallButton((_pathExtras ? "⌄ " : "› ") + (model.Extended
             ? LocalizedAlpha("修饰、图片与音符流","Style, images and stream","装飾・画像・ストリーム")
             : LocalizedAlpha("星头与方向","Head and direction","始点と方向")), () => { _pathExtras = !_pathExtras; _showNodes = false; RefreshInspector(); });
+        extra.Tag = "Slide.Extras";
         extra.HorizontalContentAlignment = HorizontalAlignment.Left;
         extra.Classes.Add("flat");
         bool code = data.Shape == "SC";
@@ -123,7 +124,7 @@ public sealed partial class MainWindow
             if (!n.Carrier)
                 Add(Pair(SmallButton(Tr("切换无头星"), () => Flags(NoteFlags.Headless), Notation.Flags(token).HasFlag(NoteFlags.Headless)),
                     SmallButton(Tr("反向"), () => Map(MaiForge.Simai.Transform.Reverse))));
-            if (model.Extended) { SegmentExtras(n, part, v => Edit(v)); return; }
+            if (model.Extended) SegmentExtras(n, part, v => Edit(v));
         }
 
         var more = SmallButton("＋", () => Edit(model.Insert(index, false), index + 1));
@@ -152,7 +153,7 @@ public sealed partial class MainWindow
             () => { _segmentsExpanded = !_segmentsExpanded; RefreshInspector(); });
         fold.HorizontalContentAlignment = HorizontalAlignment.Left;
         fold.Classes.Add("flat");
-        if (!model.Extended) Add(Rule());
+        if (!model.Extended || _pathExtras) Add(Rule());
         Add(Pair(Pair(fold, Pages(index,model.Count,SelectPart), model.Count > 4 ? "*,94" : "*,0"),actions,"*,92"));
         if (!_segmentsExpanded) return;
         if (_showNodes && data.Shape == "SC")
