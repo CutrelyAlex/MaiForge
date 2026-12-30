@@ -21,8 +21,9 @@ public sealed partial class MainWindow
     private IntroSound _introSound;
     private AudioTrack? _customIntro;
     private TransitionPack? _transitionPack;
+    private (string Path, TransitionPack Pack)? _presetWipe;
     private IntroSettings Opening => new(_wipeStyle, _introSound, _introSound == IntroSound.Custom ? _customIntro : null,
-        _wipeStyle == WipeStyle.External ? _transitionPack : null);
+        _wipeStyle == WipeStyle.External ? _presetWipe?.Pack ?? _transitionPack : null);
     private LeadIn WholeLead => _leadIn ? new(_countdown, false) : default;
     private bool WholeMovie => BatchVideo || _rangeMode == 0;
     private LeadIn MovieLead => WholeMovie ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);

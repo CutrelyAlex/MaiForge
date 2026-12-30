@@ -11,29 +11,73 @@ namespace MaiForge.Desktop;
 internal sealed class TransitionPack
 {
     private const int MaxBytes = 96 * 1024 * 1024;
-    private sealed record Manifest(string Name, int Fps, int CutFrame);
-    private readonly byte[][] _frames;
-    internal IReadOnlyList<byte[]> Frames => _frames;
+    private sealed record Manifest(string Name, int Fps, int CutFrame, int Width = 0, int Height = 0);
+    // Similarity transform [a -b x; b a y]. Layer order is back to front.
+    internal readonly record struct Pose(float A, float B, float X, float Y, byte Opacity);
+    private readonly byte[][] _images;
+    private readonly byte[]? _motion;
+    internal IEnumerable<byte[]> CacheInputs => _motion == null ? _images : _images.Append(_motion);
+    internal Pose[][]? Layers { get; }
+    internal SKSizeI Stage { get; }
+    private int FrameCount => Layers?.Length ?? _images.Length;
     public string Name { get; }
     public int Fps { get; }
     public int CutFrame { get; }
-    public double Duration => (double)_frames.Length / Fps;
+    public double Duration => (double)FrameCount / Fps;
 
-    private TransitionPack(Manifest info, byte[][] frames)
+    private TransitionPack(Manifest info, byte[][] images, Pose[][]? layers, byte[]? motion)
     {
         Name = info.Name.Trim();
         Fps = info.Fps;
         CutFrame = info.CutFrame;
-        _frames = frames;
+        _images = images;
+        Layers = layers;
+        _motion = motion;
+        Stage = new(info.Width, info.Height);
     }
 
-    public int FrameAt(double remaining) => _frames.Length - Math.Max(1, (int)Math.Ceiling(remaining * Fps - 1e-7));
-    public SKImage Decode(int frame) => SKImage.FromEncodedData(_frames[frame]);
+    public int FrameAt(double remaining) => FrameCount - Math.Max(1, (int)Math.Ceiling(remaining * Fps - 1e-7));
+    public SKImage Decode(int index)
+    {
+        if (Layers == null) return SKImage.FromEncodedData(_images[index]);
+        using var bitmap = SKBitmap.Decode(_images[index]);
+        bitmap.SetImmutable();
+        return SKImage.FromBitmap(bitmap);
+    }
+
+    private static bool ValidPose(Pose pose) =>
+        Math.Abs(pose.A) <= 16 && Math.Abs(pose.B) <= 16 &&
+        Math.Abs(pose.X) <= 65536 && Math.Abs(pose.Y) <= 65536;
 
     public static string Target => Path.Combine(LocalMedia.Root, "components", "transition.zip");
 
+    // Only enumerate file names while opening the panel. Decoding and verifying
+    // each frame is deferred until the user chooses one of the packs.
+    internal static string[] Presets()
+    {
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in new[] { LocalMedia.Transitions, Path.Combine(LocalMedia.Root, "Transitions") })
+        {
+            try
+            {
+                if (!Directory.Exists(folder)) continue;
+                foreach (var path in Directory.EnumerateFiles(folder).Order(StringComparer.Ordinal))
+                {
+                    if (!Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                    string name = Path.GetFileNameWithoutExtension(path);
+                    if (!string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl)) files.TryAdd(name, path);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning(e.Message);
+            }
+        }
+        return files.Values.ToArray();
+    }
+
     private static InvalidDataException Invalid() =>
-        new(Tr("转场包无效或过大。需要 transition.json 和从 0 开始连续编号的 PNG 帧。"));
+        new(Tr("转场包无效或过大。请检查 transition.json、连续编号的 PNG 和分层动画数据。"));
 
     private static byte[] Bytes(ZipArchiveEntry entry)
     {
@@ -55,12 +99,26 @@ internal sealed class TransitionPack
                 zip.GetEntry("transition.json") is not { Length: > 0 and <= 4096 } header) throw Invalid();
             var info = JsonSerializer.Deserialize<Manifest>(Bytes(header), JsonSerializerOptions.Web);
             int count = zip.Entries.Count - 1;
+            Pose[][]? layers = null;
+            byte[]? motion = null;
+            if (zip.GetEntry("layers.json") is { } timeline)
+            {
+                count--;
+                if (count is < 1 or > 32 || timeline.Length is < 1 or > 1048576 ||
+                    info is not { Width: >= 1 and <= 4096, Height: >= 1 and <= 4096 }) throw Invalid();
+                motion = Bytes(timeline);
+                layers = JsonSerializer.Deserialize<Pose[][]>(motion, JsonSerializerOptions.Web);
+                if (layers is not { Length: >= 2 and <= 300 } ||
+                    layers.Any(row => row == null || row.Length != count || !Array.TrueForAll(row, ValidPose)))
+                    throw Invalid();
+            }
+            int frameCount = layers?.Length ?? count;
             if (info == null || string.IsNullOrWhiteSpace(info.Name) || info.Name.Length > 64 ||
-                info.Name.Any(char.IsControl) || info.Fps is < 1 or > 120 || count > info.Fps * 5 ||
-                info.CutFrame < 1 || info.CutFrame >= count) throw Invalid();
+                info.Name.Any(char.IsControl) || info.Fps is < 1 or > 120 || frameCount > info.Fps * 5 ||
+                info.CutFrame < 1 || info.CutFrame >= frameCount) throw Invalid();
 
             var frames = new byte[count][];
-            long total = 0;
+            long total = 0, area = 0;
             SKSizeI? size = null;
             for (int i = 0; i < count; i++)
             {
@@ -74,12 +132,13 @@ internal sealed class TransitionPack
                 if (codec == null || codec.EncodedFormat != SKEncodedImageFormat.Png) throw Invalid();
                 var dimensions = codec.Info.Size;
                 size ??= dimensions;
-                if (size != dimensions || dimensions.Width is < 1 or > 4096 || dimensions.Height is < 1 or > 4096 ||
-                    (long)dimensions.Width * dimensions.Height * count > 540_000_000) throw Invalid();
+                area += (long)dimensions.Width * dimensions.Height;
+                if ((layers == null && size != dimensions) || dimensions.Width is < 1 or > 4096 ||
+                    dimensions.Height is < 1 or > 4096 || area > (layers == null ? 540_000_000 : 16_777_216)) throw Invalid();
                 using var pixels = new SKBitmap(dimensions.Width, dimensions.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
                 if (codec.GetPixels(pixels.Info, pixels.GetPixels()) != SKCodecResult.Success) throw Invalid();
             }
-            return new(info, frames);
+            return new(info, frames, layers, motion);
         }
         catch (Exception e) when (e is InvalidDataException or EndOfStreamException or JsonException or NotSupportedException)
         {

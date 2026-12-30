@@ -63,4 +63,5 @@ maidata.txt.bak
 *.ogg
 *.m4a
 *.zip
+!/assets/Transitions/*.zip
 *.adx

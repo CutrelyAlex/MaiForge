@@ -92,7 +92,8 @@ internal static class VideoCache
         {
             options.Intro, options.Trailer, Source = options.Trailer ? options.FrameSeconds : 0,
             options.Opening.Style, options.Opening.Pack?.Fps, options.Opening.Pack?.CutFrame,
-            Pack = options.Opening.Pack?.Frames.Select(f => Digest(f)).ToArray()
+            options.Opening.Pack?.Stage.Width, options.Opening.Pack?.Stage.Height,
+            Pack = options.Opening.Pack?.CacheInputs.Select(f => Digest(f)).ToArray()
         });
         double afterIntro = timeline.Start + options.Intro;
         double main = afterIntro + options.Lead.Duration;

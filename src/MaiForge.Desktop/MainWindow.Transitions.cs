@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using static MaiForge.Core.Messages;
 
@@ -8,9 +9,10 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private void ChangeWipe(WipeStyle style)
+    private void ChangeWipe(WipeStyle style, (string Path, TransitionPack Pack)? preset = null)
     {
         if (MovieView) StopAudition();
+        _presetWipe = preset;
         _wipeStyle = style;
         _coverPreview?.ClearWipe();
         if (MovieView && OutputIntro.Duration > 0 && OutputIntro.PreviewCue(_outputPosition - OutputStart) is { } at)
@@ -18,6 +20,63 @@ public sealed partial class MainWindow
         _exportError = null;
         _refreshExport?.Invoke();
         Redraw();
+    }
+
+    private ComboBox WipePicker(out Action sync)
+    {
+        var presets = TransitionPack.Presets().ToList();
+        if (_presetWipe is { } saved && !presets.Contains(saved.Path)) presets.Add(saved.Path);
+        var choices = new List<(string Name, WipeStyle Style, string? Path)>
+        {
+            ("MiaCode", WipeStyle.MiaCode, null),
+            ("MaiForge CiRCLE", WipeStyle.Circle, null),
+            ("MaiForge MAGiCAL", WipeStyle.Magical, null)
+        };
+        foreach (string path in presets)
+            choices.Add((Path.GetFileNameWithoutExtension(path) + "  ·  " + Tr("预设"), WipeStyle.External, path));
+        choices.Add((Tr("外置转场") + "…", WipeStyle.External, null));
+
+        int Active() => choices.FindIndex(c => c.Style == _wipeStyle && c.Path == _presetWipe?.Path);
+        var box = Choice(choices.Select(c => c.Name).ToArray(), Active());
+        box.Tag = "export-transition";
+        box.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Describe(box, Tr("转场"));
+        bool updating = false;
+        void Refresh()
+        {
+            updating = true;
+            try { box.SelectedIndex = Active(); }
+            finally { updating = false; }
+        }
+        sync = Refresh;
+        box.SelectionChanged += (_, _) =>
+        {
+            if (updating || box.SelectedIndex < 0 || box.SelectedIndex == Active()) return;
+            var selected = choices[box.SelectedIndex];
+            if (selected.Style != WipeStyle.External) { ChangeWipe(selected.Style); return; }
+            // Keep the last valid selection on cancel or a corrupt archive.
+            Refresh();
+            if (selected.Path is not { } path) { Run(SelectExternalWipe); return; }
+            StopAudition();
+            Run(async () =>
+            {
+                box.IsEnabled = false;
+                using var cancel = new CancellationTokenSource();
+                void Cancel(object? sender, Avalonia.VisualTreeAttachmentEventArgs args) => cancel.Cancel();
+                box.DetachedFromVisualTree += Cancel;
+                try
+                {
+                    var pack = await Task.Run(() => TransitionPack.Read(path, cancel.Token));
+                    if (!cancel.IsCancellationRequested) ChangeWipe(WipeStyle.External, (path, pack));
+                }
+                finally
+                {
+                    box.DetachedFromVisualTree -= Cancel;
+                    box.IsEnabled = true;
+                }
+            });
+        };
+        return box;
     }
 
     private async Task SelectExternalWipe()
@@ -44,7 +103,7 @@ public sealed partial class MainWindow
         message.IsVisible = issue != null;
         var progress = new ProgressBar { IsIndeterminate = true, Height = 4, IsVisible = false };
         var sources = Section(Pair(url, online, "*,Auto"), local);
-        var content = Section(Label(Tr("转场包需包含 transition.json 和 PNG 帧序列。仅安装有权使用的素材。"), 13),
+        var content = Section(Label(Tr("支持 PNG 帧序列或分层转场 ZIP。仅安装有权使用的素材。"), 13),
             sources, progress, message);
         url.TextChanged += (_, _) => online.IsEnabled = !string.IsNullOrWhiteSpace(url.Text);
         Action<int>? finish = null;
@@ -115,7 +174,7 @@ public sealed partial class MainWindow
         choose.Click += async (_, _) =>
         {
             if (!await InstallWipe()) return;
-            if (_wipeStyle == WipeStyle.External) ChangeWipe(WipeStyle.External);
+            if (_wipeStyle == WipeStyle.External && _presetWipe == null) ChangeWipe(WipeStyle.External);
             Refresh();
         };
         remove.Click += async (_, _) =>
@@ -126,7 +185,7 @@ public sealed partial class MainWindow
             {
                 File.Delete(TransitionPack.Target);
                 _transitionPack = null;
-                if (_wipeStyle == WipeStyle.External) ChangeWipe(WipeStyle.MiaCode);
+                if (_wipeStyle == WipeStyle.External && _presetWipe == null) ChangeWipe(WipeStyle.MiaCode);
                 Refresh();
             });
         };
@@ -135,7 +194,7 @@ public sealed partial class MainWindow
         choose.Margin = new Thickness(0, 0, 8, 0);
         var title = SettingTitle(Tr("外置转场"));
         title.FontSize = 18;
-        var pack = Section(state, Label(Tr("转场包需包含 transition.json 和 PNG 帧序列。仅安装有权使用的素材。"), 12, Palette.Muted));
+        var pack = Section(state, Label(Tr("支持 PNG 帧序列或分层转场 ZIP。仅安装有权使用的素材。"), 12, Palette.Muted));
         var content = Section(title, Rule(), new Border
         {
             Child = pack, Padding = new Thickness(14), CornerRadius = new(8), Background = Palette.Input

@@ -155,6 +155,7 @@ internal readonly record struct IntroSequence(double Duration, double? Source, I
 internal sealed partial class CoverRenderer
 {
     private SKImage? _wipeImage;
+    private SKImage?[]? _wipeLayers;
     private TransitionPack? _lastPack;
     private int _wipeFrame;
 
@@ -162,6 +163,9 @@ internal sealed partial class CoverRenderer
     {
         _wipeImage?.Dispose();
         _wipeImage = null;
+        if (_wipeLayers != null)
+            foreach (var layer in _wipeLayers) layer?.Dispose();
+        _wipeLayers = null;
         _lastPack = null;
     }
 
@@ -171,11 +175,20 @@ internal sealed partial class CoverRenderer
     {
         int frame = pack.FrameAt(remaining);
         if (frame < 0 || remaining <= 0) return;
-        if (_lastPack != pack || _wipeFrame != frame || _wipeImage == null)
+        if (_lastPack != pack)
+        {
+            ClearWipe();
+            _lastPack = pack;
+        }
+        if (pack.Layers is { } layers)
+        {
+            DrawLayers(canvas, width, height, pack, layers[frame]);
+            return;
+        }
+        if (_wipeFrame != frame || _wipeImage == null)
         {
             _wipeImage?.Dispose();
             _wipeImage = pack.Decode(frame);
-            _lastPack = pack;
             _wipeFrame = frame;
         }
         float scale = Math.Max(width / _wipeImage.Width, height / _wipeImage.Height);
@@ -184,6 +197,29 @@ internal sealed partial class CoverRenderer
         canvas.ClipRect(SKRect.Create(width, height));
         canvas.DrawImage(_wipeImage, SKRect.Create((width - w) / 2, (height - h) / 2, w, h), Smooth);
         canvas.Restore();
+    }
+
+    // Share textures across seeks, but never share mutable renderer state between export jobs.
+    private void DrawLayers(SKCanvas canvas, float width, float height, TransitionPack pack, TransitionPack.Pose[] poses)
+    {
+        _wipeLayers ??= new SKImage?[poses.Length];
+        float scale = Math.Max(width / pack.Stage.Width, height / pack.Stage.Height);
+        using var paint = new SKPaint { IsAntialias = true };
+        using var stage = new SKAutoCanvasRestore(canvas);
+        canvas.ClipRect(SKRect.Create(width, height));
+        canvas.Translate((width - pack.Stage.Width * scale) / 2, (height - pack.Stage.Height * scale) / 2);
+        canvas.Scale(scale);
+        for (int i = 0; i < poses.Length; ++i)
+        {
+            var p = poses[i];
+            if (p.Opacity == 0) continue;
+            var matrix = new SKMatrix(p.A, -p.B, p.X, p.B, p.A, p.Y, 0, 0, 1);
+            canvas.Save();
+            canvas.Concat(in matrix);
+            paint.Color = SKColors.White.WithAlpha(p.Opacity);
+            canvas.DrawImage(_wipeLayers[i] ??= pack.Decode(i), 0, 0, new SKSamplingOptions(SKFilterMode.Linear), paint);
+            canvas.Restore();
+        }
     }
 
     public void DrawIntro(Ink ink, float w, float h, CoverCard card, SKBitmap? jacket,

@@ -517,16 +517,7 @@ public sealed partial class MainWindow
         });
         opening.Children.Add(intro);
         opening.Children.Add(row);
-        var wipes = Options(["MiaCode", Tr("外置"), "MaiForge CiRCLE", "MaiForge MAGiCAL"], (int)_wipeStyle, i =>
-        {
-            if ((WipeStyle)i == WipeStyle.External)
-            {
-                changed(); // restore the previous choice until the pack is ready
-                Run(SelectExternalWipe);
-            }
-            else ChangeWipe((WipeStyle)i);
-        }, columns: 2);
-        ToolTip.SetTip(wipes.Children[(int)WipeStyle.External], Tr("外置转场"));
+        var wipes = WipePicker(out var syncWipe);
         var transition = RowOf(Tr("转场"), wipes);
         opening.Children.Add(transition);
         var packName = Label("", 12);
@@ -609,8 +600,8 @@ public sealed partial class MainWindow
             bool active = whole && _introSeconds > 0;
             intro.IsVisible = timing.IsVisible = clock.IsVisible = whole;
             transition.IsVisible = musicRow.IsVisible = active;
-            SelectOption(wipes, (int)_wipeStyle);
-            packRow.IsVisible = active && _wipeStyle == WipeStyle.External;
+            syncWipe();
+            packRow.IsVisible = active && _wipeStyle == WipeStyle.External && _presetWipe == null;
             packName.Text = _transitionPack?.Name;
             ToolTip.SetTip(packName, _transitionPack?.Name);
             row.IsVisible = active && _introTrailer;
