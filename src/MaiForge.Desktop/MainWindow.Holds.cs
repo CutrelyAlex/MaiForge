@@ -36,7 +36,7 @@ public sealed partial class MainWindow
             start = hit.Note.SlotBeat;
         }
         return new(tool, start, key, zone, g.Flags, g.OnField ? g.To.X : null,
-            start + (_length > 0 ? Notation.Beats(_length) : Step));
+            start + (_length != default ? _length : Step));
     }
 
     private HoldDraft HoldAt(HoldDraft draft, bool field, Point point)

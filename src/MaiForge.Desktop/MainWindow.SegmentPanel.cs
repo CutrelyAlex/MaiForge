@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             MoveNotes([n], [n.Position() with { Beat = Notation.Beats(Number(raw)) }], Tr("移动选区")));
         var position = Inline(Tr("拍位"), WithSteps(beat,Tr("拍位")), 32);
         Control wait = n.Carrier ? Label(LocalizedAlpha("立即启动", "Immediate", "即時開始"),12) :
-            Inline(Tr("等待"), TimeField(path.WaitSeconds,bpm,(s,_) => Edit(model.Retime(index,bpm,wait:s))),30);
+            Inline(Tr("等待"), TimeField(new(null,path.WaitSeconds),bpm,t => Edit(model.Retime(index,bpm,wait:t.Seconds))),30);
         InspectorPair(position, wait, "4*,5*");
 
         var extra = SmallButton((_pathExtras ? "⌄ " : "› ") + (model.Extended
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
             var p = model.Parts[j];
             string route = p.Data.Start + " → " + (p.Data.Via == "" ? "" : p.Data.Via + " → ") + p.Data.End;
             string time = p.Data.Duration == "" ? LocalizedAlpha("共用","Shared","共通") :
-                Num(Math.Round(model.Timing(j).Duration.Seconds * bpm / 60, 3)) + BeatUnit;
+                TimeEdit.At(model.Timing(j).Duration,bpm).Summary;
             string shape = p.Data.Shape is ">" or "<" && p.Data.Start == p.Data.End
                 ? LocalizedAlpha("整圈","Loop","一周") : ShapeTitle(p.Data.Shape).Split(' ')[0];
             var row = SmallButton("", () => SelectPart(id));
@@ -195,8 +195,9 @@ public sealed partial class MainWindow
             j => Edit(model.Modify(index,shape:shapes[j])));
         if (!model.Extended) WireShapePreview(pathBox, () => (int.Parse(data.Start), int.Parse(data.End),
             int.TryParse(data.Via, out int turn) ? turn : 0));
-        var length = TimeField(model.Timing(index).Duration.Seconds,bpm,
-            (s,unit) => Edit(model.Retime(index,bpm,duration:s,seconds:unit)), false);
+        var tempo = LengthTempo(model.Parts[model.Owner(index)].Data.Duration,bpm);
+        var length = TimeField(model.Timing(index).Duration,tempo,
+            t => Edit(model.Retime(index,bpm,duration:t.Seconds,seconds:t.AsSeconds,exactBeats:t.Beats)), false);
         InspectorPair(Inline(Tr("形状"),pathBox,28), Inline(model.Shared(index) ? LocalizedAlpha("总长","Total","合計") : Tr("时长"),length,28),"4*,5*");
         if (!n.Carrier) SegmentLinks(model,index,(next,i) => Edit(next,i));
         bool turnable = data.Shape is "V" or "P" or "Q";

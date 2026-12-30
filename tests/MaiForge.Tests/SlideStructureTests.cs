@@ -42,6 +42,21 @@ public sealed class SlideStructureTests
     }
 
     [Fact]
+    public void RatioRetainsFineSubdivisionsAndLocalTempo()
+    {
+        Assert.Equal("16:3",Notation.Ratio(new Beat(3,4)));
+        Assert.Equal("8:1",Notation.Ratio(new Beat(1,2)));
+        Assert.True(Notation.TryRatio("997:37", out var beats));
+        Assert.Equal(new Beat(148,997), beats);
+        foreach (var invalid in new[] { "0:1", "-1:2", "4:-2", "8:1:2", "4:", "4:0.5" })
+            Assert.False(Notation.TryRatio(invalid, out _));
+        var path = new SlideStructure(Parse("1-5-2[0.2##180#4:1]"));
+        var token = path.Retime(0,150,duration:beats.ToDecimal()/3,exactBeats:beats);
+        Assert.Equal("1-5-2[0.2##180#997:37]",token);
+        Assert.Equal(beats, Parse(token).Branches.Single().Segments.Single().Duration.Beats);
+    }
+
+    [Fact]
     public void NodesAndCarrierRemainSeparate()
     {
         var path = new SlideStructure(Parse("1Q8K5[8:1]",true));

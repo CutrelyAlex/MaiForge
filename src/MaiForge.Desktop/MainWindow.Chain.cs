@@ -10,7 +10,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private sealed class Chain(Beat beat, string shape, decimal length, decimal wait)
+    private sealed class Chain(Beat beat, string shape, Beat length, Beat wait)
     {
         public readonly Beat Beat = beat;
         public int Head, Hover, Turn;
@@ -20,8 +20,7 @@ public sealed partial class MainWindow
         public readonly List<SKPoint[]> Routes = [];
         public int LastKey => Steps.Count == 0 ? Head : Steps[^1].Path[^1] - '0';
         public bool Shared;
-        public TextBox Length = new() { Text = Num(length) };
-        public TextBox Wait = new() { Text = Num(wait) };
+        public Beat Length = length, Wait = wait;
         public TextBlock Preview = Label("", 13, Palette.Aqua);
         public Button Done = null!, Undo = null!;
     }
@@ -41,8 +40,7 @@ public sealed partial class MainWindow
 
     private void ChainPanel(Chain chain)
     {
-        chain.Length.TextChanged += (_, _) => { if (_chain == chain) UpdateChain(chain); };
-        chain.Wait.TextChanged += (_, _) => { if (_chain == chain) UpdateChain(chain); };
+        decimal bpm = WriteBpm(chain.Beat);
         var shapes = Enumerable.Range(0, Notation.Shapes.Length).Where(i => Notation.Shapes[i] != "w").ToArray();
         var path = Choice(shapes.Select(i => ShapeNames[i]).ToArray(), Array.FindIndex(shapes, i => Notation.Shapes[i] == chain.Shape));
         var turn = Choice([Tr("自动"), "1", "2", "3", "4", "5", "6", "7", "8"], chain.Turn);
@@ -57,17 +55,19 @@ public sealed partial class MainWindow
         };
         turn.SelectionChanged += (_, _) => chain.Turn = turn.SelectedIndex;
         var mode = Choice([Tr("逐段计时"), Tr("共用总时长")], chain.Shared ? 1 : 0);
-        var caption = Label(chain.Shared ? Tr("总时长 / 拍") : Tr("下一段 / 拍"), 12);
+        string Caption() => chain.Shared ? LocalizedAlpha("总时长","Total","合計") : Tr("下一段");
+        var caption = Label(Caption(), 12);
         mode.SelectionChanged += (_, _) =>
         {
             chain.Shared = mode.SelectedIndex == 1;
-            caption.Text = chain.Shared ? Tr("总时长 / 拍") : Tr("下一段 / 拍");
+            caption.Text = Caption();
             UpdateChain(chain);
         };
         chain.Done = Btn(Tr("完成  Enter"), FinishChain, true);
         chain.Undo = Btn(Tr("撤回末段"), UndoChain);
         Add(Heading(Tr("连续星星")), RowOf(Tr("下一段"), path), turnRow, RowOf(Tr("计时"), mode),
-            RowOf(Tr("等待 / 拍"), WithSteps(chain.Wait, Tr("等待"))), Pair(caption, WithSteps(chain.Length, Tr("时长"), duration: true), "72,*"),
+            RowOf(Tr("等待"), TimeField(BeatLength(chain.Wait,bpm),bpm,t => { chain.Wait = t.Beats; UpdateChain(chain); })),
+            Pair(caption,TimeField(BeatLength(chain.Length,bpm),bpm,t => { chain.Length = t.Beats; UpdateChain(chain); },false),"72,*"),
             chain.Preview, Label(Tr("按住 D 手绘，右键撤回末段。"), 12),
             Pair(chain.Undo, Btn(Tr("取消"), CancelGesture)), chain.Done);
         UpdateChain(chain);
@@ -93,11 +93,11 @@ public sealed partial class MainWindow
 
     private string ChainToken(Chain chain)
     {
-        decimal wait = Number(chain.Wait.Text);
+        decimal wait = chain.Wait.ToDecimal();
         if (wait is < 0 or > 1000) throw new ArgumentException(Tr("等待时间应在 0 到 1000 拍之间。"));
         return SlideEditing.Compose(chain.Head, chain.Flags, chain.Steps,
             wait == 1 ? null : wait * 60 / WriteBpm(chain.Beat),
-            chain.Shared ? Notation.Beats(Number(chain.Length.Text)) : null);
+            chain.Shared ? chain.Length : null);
     }
 
     private void AddChainStep(Chain chain, int from, int to, bool drag, NoteFlags flags, string? drawnPath = null)
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
         if (drag && from != chain.LastKey)
             throw new ArgumentException(Fmt($"请从 {chain.LastKey} 号键拖出，或直接点击下一个终点。"));
         string path = drawnPath ?? Notation.Path(chain.LastKey, chain.Shape, to, chain.Turn);
-        var length = Notation.Beats(Number(chain.Length.Text));
+        var length = chain.Length;
         if (length.CompareTo(default) <= 0) throw new ArgumentException(Tr("时长必须大于零。"));
         chain.Routes.Add(Route(chain.LastKey, path));
         chain.Steps.Add((path, length));

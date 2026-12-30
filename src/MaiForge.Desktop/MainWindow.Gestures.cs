@@ -738,7 +738,7 @@ public sealed partial class MainWindow
                 decimal? length = null;
                 if (!g.OnField && drag && slide)
                 {
-                    var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - _wait;
+                    var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - _wait.ToDecimal();
                     if (diff > 0) length = Math.Round(diff, 6);
                 }
                 Place(tool, start, first, _zone, g.Flags, end, length);

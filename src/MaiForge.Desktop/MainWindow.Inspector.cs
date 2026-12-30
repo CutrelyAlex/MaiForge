@@ -156,16 +156,9 @@ public sealed partial class MainWindow
             if (n.HoldLength is { } hold)
             {
                 decimal bpm = Chart.Tempo.BpmAt(n.Beat);
-                Add(RowOf(Tr("时长"),TimeField(hold.Seconds,bpm,(seconds,unit) =>
-                {
-                    string next = NoteActions.WithDuration(n,seconds * bpm / 60);
-                    if (unit)
-                    {
-                        int open = next.IndexOf('['), close = next.IndexOf(']');
-                        if (open >= 0) next = next[..open] + "[#" + Num(seconds) + "]" + next[(close + 1)..];
-                    }
-                    Edit(next);
-                })));
+                int open = n.Token.IndexOf('[');
+                string time = open < 0 ? "" : n.Token[open..(n.Token.IndexOf(']')+1)];
+                Add(RowOf(Tr("时长"),HoldTime(n,hold,time,bpm,Edit)));
             }
             if (n.Kind == SimaiNoteKind.Tap) Add(Btn(Tr("切换星形 Tap"), () => Flags(NoteFlags.Star)));
             return;
@@ -193,10 +186,10 @@ public sealed partial class MainWindow
                 if (_tool == Tool.Wifi && _shape != "w") SetTool(Tool.Slide);
             };
             Add(RowOf(Tr("终点"), KeyGrid(_endKey,i => _endKey = i)),RowOf(Tr("形状"),path), turn,
-                RowOf(Tr("等待"), TimeField(_wait * 60 / tempo, tempo, (s,_) => _wait = s * tempo / 60)));
+                RowOf(Tr("等待"), TimeField(BeatLength(_wait,tempo),tempo,t => _wait = t.Beats)));
         }
         if (slide || _tool is Tool.Hold or Tool.TouchHold)
-            Add(RowOf(Tr("时长"),TimeField(_length * 60 / tempo, tempo,(s,_) => _length = s * tempo / 60,!slide)));
+            Add(RowOf(Tr("时长"),TimeField(BeatLength(_length,tempo),tempo,t => _length = t.Beats,!slide)));
         var advance = new CheckBox { Content = Tr("放置后前进一格"), IsChecked = _advance };
         if (_tool == Tool.Tap) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Tap。"), 12));
         if (_tool == Tool.Touch) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Touch。"), 12));

@@ -24,6 +24,25 @@ public static partial class Notation
         (char.IsAsciiLetter(token[0]) && char.IsAsciiDigit(token[1]) || token[1] == 'd') ? 2 : 1;
     public static string Decimal(decimal value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
     public static string Length(Beat length) => $"[{length.Denominator * 4}:{length.Numerator}]";
+    // A Simai ratio counts subdivisions of a whole note, while Beat counts quarters.
+    public static string Ratio(Beat beats)
+    {
+        if (beats == default) return "4:0";
+        var whole = new Beat(beats.Numerator, beats.Denominator * 4);
+        return $"{whole.Denominator}:{whole.Numerator}";
+    }
+
+    public static bool TryRatio(string text, out Beat beats)
+    {
+        beats = default;
+        int separator = text.IndexOf(':');
+        if (separator <= 0 ||
+            !int.TryParse(text.AsSpan(0, separator).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var division) ||
+            !int.TryParse(text.AsSpan(separator + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ||
+            division <= 0) return false;
+        beats = new Beat(4L * count, division);
+        return true;
+    }
     public static Beat Beats(decimal value)
     {
         if (value is < 0 or > 10000) throw new ArgumentException(Tr("拍数应在 0 到 10000 之间。"));

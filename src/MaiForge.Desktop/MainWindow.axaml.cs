@@ -55,7 +55,7 @@ public sealed partial class MainWindow : Window
     private Tool _tool;
     private int _tab, _key = 1, _endKey = 5, _turn;
     private string _shape = "-", _zone = "C";
-    private decimal _length = 1, _wait = 1;
+    private Beat _length = new(1,1), _wait = new(1,1);
     private bool _advance, _drawSlides = true, _waveform = true;
     private int Division => GridSize.SelectedIndex is >= 0 and var index && index < _divs.Length ? _divs[index] : 16;
     private Beat Step => Division switch

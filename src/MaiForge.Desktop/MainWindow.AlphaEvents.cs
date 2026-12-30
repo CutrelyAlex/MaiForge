@@ -138,7 +138,9 @@ public sealed partial class MainWindow
                     ? LocalizedAlpha("过渡","Transition","遷移") : duration;
                 if (AlphaCommandGrammar.TryParseDuration(arg, bpm, out float seconds) && seconds >= 0)
                 {
-                    Add(RowOf(label, TimeField((decimal)seconds, item.Bpm, (s, unit) => Replace(MusicalTime(s, item.Bpm, unit)))));
+                    var durationValue = Notation.TryRatio(arg, out var beats) ? BeatLength(beats,item.Bpm)
+                        : new NoteLength(null,TryNumber(arg,out var numeric) ? numeric : (decimal)seconds);
+                    Add(RowOf(label, TimeField(durationValue,item.Bpm,t => Replace(t.Code))));
                     continue;
                 }
             }

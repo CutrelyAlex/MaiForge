@@ -22,11 +22,13 @@ public sealed partial class MainWindow
         var name = e.Value.Split('[')[0][1..].ToUpperInvariant();
         return name.StartsWith('C') ? "C" : name;
     }
-    private static decimal NoiseSeconds(AlphaEvent e)
+    private static decimal NoiseSeconds(AlphaEvent e) => NoiseDuration(e).Seconds;
+    private static string NoiseToken(AlphaEvent e)
     {
         int index = e.Value.IndexOf('[');
-        return index < 0 ? 0 : AlphaNotes.Length(e.Value[index..],e.Bpm).Seconds;
+        return index < 0 ? "" : e.Value[index..];
     }
+    private static NoteLength NoiseDuration(AlphaEvent e) => AlphaNotes.Length(NoiseToken(e),e.Bpm);
     private AlphaEvent[] NoiseAt(decimal seconds)
     {
         if (!_alphaEvents.TryGetValue(NoiseLane,out var items)) return [];
@@ -55,7 +57,7 @@ public sealed partial class MainWindow
             SelectCues(existing.Where(e => zones.Contains(NoiseZone(e))),[]);
             return;
         }
-        var end = g.NoiseStart + (_length > 0 ? Notation.Beats(_length) : Step);
+        var end = g.NoiseStart + (_length != default ? _length : Step);
         PreviewNoise(new(g.NoiseStart, g.NoiseStream, newZones,g.To.X,end,g.Revision));
     }
     private NoiseDraft NoiseAtPointer(NoiseDraft draft, bool field, Point p)
@@ -85,7 +87,7 @@ public sealed partial class MainWindow
         if (_editor.Revision != draft.Revision) { CancelGesture(); throw new ArgumentException(Tr("选区已变化，请重新选择。")); }
         decimal length = NoiseLength(draft);
         if (length < 0) { PreviewNoise(draft); return; }
-        string time = length == 0 ? "" : Notation.Length(Notation.Beats(length));
+        string time = length == 0 ? "" : DurationCode(length,draft.Start,false);
         InsertAlphaCommand(string.Join("/",draft.Zones.Select(z => "X" + z + time)),draft.Start,draft.Stream);
         _noise = null;
         Redraw();
@@ -196,28 +198,17 @@ public sealed partial class MainWindow
         })));
         if (pick.Length == 1)
             StreamChoice(first.Stream, stream => UpdateAlphaEvent(first,first.Value,stream:stream),start);
-        void Retime(decimal seconds,bool asSeconds)
+        var original = pick.Length == 1 ? NoiseToken(first) : "";
+        void Retime(TimeEdit time)
         {
             BeforeEdit();
             if (LaneProtected(NoiseLane)) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
-            string suffix = seconds == 0 ? "" : asSeconds ? "[#" + Num(seconds) + "]" : Notation.Length(Notation.Beats(seconds * first.Bpm / 60));
+            string suffix = time.Seconds == 0 ? "" : time.LengthToken(original);
             EditCue((doc,chart) => ChartEdit.RewriteCues(doc,chart,pick,e => "X" + NoiseZone(e) + suffix),
                 Tr("修改属性"),NoiseLane,(double)first.Seconds);
         }
         bool mixed = pick.Select(NoiseSeconds).Distinct().Skip(1).Any();
-        if (mixed)
-        {
-            var box = CommitBox("",text =>
-            {
-                bool s = text.EndsWith('s') || text.EndsWith('秒');
-                decimal n = Number(text.TrimEnd('s','秒','拍','b'));
-                if (n < 0 || n > 10000) throw new ArgumentException(Tr("请检查音符时长。"));
-                Retime(s ? n : n * 60 / first.Bpm, s);
-            });
-            box.PlaceholderText = LocalizedAlpha("不同 · 输入拍数或秒数 s", "Mixed · enter beats or s", "混合 · 拍または秒 s を入力");
-            Add(RowOf(Tr("时长"),box));
-        }
-        else Add(RowOf(Tr("时长"),TimeField(NoiseSeconds(first), first.Bpm,Retime)));
+        Add(RowOf(Tr("时长"),TimeField(NoiseDuration(first),LengthTempo(original,first.Bpm),Retime,mixed:mixed)));
         var positions = new Border();
         Button add = null!;
         add = SmallButton("＋ " + Tr("位置"), () =>
@@ -248,7 +239,7 @@ public sealed partial class MainWindow
             var cells = new UniformGrid { Columns = 4 };
             foreach (var zone in stream)
             {
-                var b = SmallButton(NoiseZone(zone) + "  " + Num(Math.Round(NoiseSeconds(zone) * zone.Bpm / 60,3)) + BeatUnit, () =>
+                var b = SmallButton(NoiseZone(zone) + "  " + TimeEdit.At(NoiseDuration(zone),zone.Bpm).Summary, () =>
                     PickCue(zone,null,_held.Any(PrimaryKey)),_cueSet.Contains(zone));
                 ToolTip.SetTip(b,zone.Value + "  ·  " + Num(NoiseSeconds(zone)) + " s");
                 cells.Children.Add(b);

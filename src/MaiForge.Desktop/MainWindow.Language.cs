@@ -50,8 +50,6 @@ public sealed partial class MainWindow
         var offset = InspectorScroll.Offset;
         if (_chain is { } chain)
         {
-            chain.Length = new TextBox { Text = chain.Length.Text };
-            chain.Wait = new TextBox { Text = chain.Wait.Text };
             chain.Preview = Label("", 13, Palette.Aqua);
         }
         RefreshInspector(_tab == 1);

@@ -393,6 +393,36 @@ internal partial class Program
                     Snapshot("slide-segments",scale);
                     await CheckInspectorScroll(w);
                     Console.WriteLine("Slide pathPanel " + pathPanel.Bounds + " visible " + Find<ScrollViewer>("InspectorScroll").Viewport);
+                    TextBox TimeBox() => pathPanel.GetVisualDescendants().OfType<TextBox>().Last(b => b.Tag as string == "Time.Value");
+                    Button TimeUnit() => pathPanel.GetVisualDescendants().OfType<Button>().Last(b => b.Tag as string == "Time.Unit");
+                    void EnterTime(string text)
+                    {
+                        var box = TimeBox();
+                        box.Text = text;
+                        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                    }
+                    var ratioDoc = SimaiDocument.Parse("&inote_5=(150){4}1-5[0.2##180#16:3],2h[8:5],Ch[4:1],E");
+                    var ratioEditor = new SimaiDocumentEditor(ratioDoc);
+                    Call("ResetSong",ratioEditor,null,"Simai",null,null);
+                    foreach (var (note, expected) in ratioDoc.Difficulties.Single().Notes.Zip(new[] { "16:3","1","1" }))
+                    {
+                        Call("SelectNotes",new[]{note},true);
+                        w.UpdateLayout();
+                        if (TimeBox().Text != expected || (note.Token[0] == '2' && TimeUnit().Content as string != "s"))
+                            throw new Exception("Time unit mismatch for " + note.Token + ": " + TimeBox().Text);
+                    }
+                    Call("SelectNotes",new[]{ratioDoc.Difficulties.Single().Notes.First()},true);
+                    w.UpdateLayout();
+                    foreach (var expected in new[] { "0.75","0.25","16:3" })
+                    {
+                        Click(TimeUnit());
+                        if (TimeBox().Text != expected || ratioEditor.Document.Text != ratioDoc.Text)
+                            throw new Exception("Unit change rounded or edited the chart: " + TimeBox().Text);
+                    }
+                    EnterTime("997:37");
+                    if (ratioEditor.Document.Text != ratioDoc.Text.Replace("16:3","997:37"))
+                        throw new Exception("Ratio edit lost precision or context: " + ratioEditor.Document.Text);
+                    Console.WriteLine("Time units and exact ratio edit OK");
                     Call("ResetSong",new SimaiDocumentEditor(alphaDoc),null,"Alpha",null,null);
                     await Task.Delay(200);
                     foreach (var note in alphaChart.Notes)
@@ -404,6 +434,7 @@ internal partial class Program
                     Call("SelectNotes",new[]{alphaChart.Notes.Single(n => n.Token.Contains("Q8K"))}, true);
                     await Task.Delay(130);
                     Snapshot("alpha-note",scale);
+                    if (TimeBox().Text != "8:1") throw new Exception("Expected fractional SlideCode duration");
                     Button Extras() => pathPanel.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "Slide.Extras");
                     Click(Extras());
                     await Task.Delay(70);

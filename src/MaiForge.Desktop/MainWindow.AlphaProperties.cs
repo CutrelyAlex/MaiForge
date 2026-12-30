@@ -124,12 +124,7 @@ public sealed partial class MainWindow
     {
         if (n.HoldLength is not { } hold || !NoteExpressionParser.TryParse(n.Token,out var expr,out _)) return;
         decimal bpm = Chart.Layer(n.Stream).Tempo.BpmAt(ChartEdit.LocalBeat(Chart,n.Stream,n.SlotBeat));
-        Add(RowOf(Tr("时长"),TimeField(hold.Seconds,bpm,(seconds,unit) =>
-        {
-            string length = unit ? "[#" + Num(seconds) + "]" : Notation.Length(Notation.Beats(seconds * bpm/60));
-            int idx = expr.duration == "" ? n.Token.Length : n.Token.IndexOf(expr.duration,StringComparison.Ordinal);
-            edit(n.Token.Remove(idx,expr.duration.Length).Insert(idx,length));
-        })));
+        Add(RowOf(Tr("时长"),HoldTime(n,hold,expr.duration,bpm,edit)));
     }
 
     private void AlphaAppearance(SimaiNote n, Action<string> Edit)

@@ -441,11 +441,13 @@ public sealed partial class MainWindow
     }
     private NoteFlags Modifiers(KeyModifiers mods) => Notation.Modifiers(mods.HasFlag(Primary),
         mods.HasFlag(KeyModifiers.Alt), (BreakLock.IsChecked == true ? NoteFlags.Break : 0) | (ExLock.IsChecked == true ? NoteFlags.Ex : 0));
-    private string DurationCode(decimal beats, Beat start, bool slide)
+    private string DurationCode(decimal? length, Beat start, bool slide)
     {
+        var beats = length ?? _length.ToDecimal();
         if (beats < 0 || beats > 10000 || slide && beats == 0) throw new ArgumentException(Tr("请检查音符时长。"));
-        var code = Notation.Length(Notation.Beats(beats));
-        return slide && _wait != 1 ? $"[{Num(_wait * 60 / WriteBpm(start))}##" + code[1..] : code;
+        var code = length == null || beats == Math.Round(_length.ToDecimal(),6)
+            ? "[" + Notation.Ratio(_length) + "]" : Notation.Length(Notation.Beats(beats));
+        return slide && _wait != new Beat(1,1) ? $"[{Num(_wait.ToDecimal() * 60 / WriteBpm(start))}##" + code[1..] : code;
     }
 
     private void PlaceSlide(Placement slide, string description)
@@ -461,11 +463,11 @@ public sealed partial class MainWindow
         BeforeEdit();
         var token = tool switch
         {
-            Tool.Hold => key + "h" + DurationCode(length ?? _length, start, false),
+            Tool.Hold => key + "h" + DurationCode(length, start, false),
             Tool.Touch => zone,
-            Tool.TouchHold => zone + "h" + DurationCode(length ?? _length, start, false),
+            Tool.TouchHold => zone + "h" + DurationCode(length, start, false),
             Tool.Slide or Tool.Wifi => key + (drawnPath ?? Notation.Path(key, tool == Tool.Wifi ? "w" : _shape, end, _turn))
-                + DurationCode(length ?? _length, start, true),
+                + DurationCode(length, start, true),
             _ => key.ToString()
         };
         _key = key; _zone = zone; _endKey = end;

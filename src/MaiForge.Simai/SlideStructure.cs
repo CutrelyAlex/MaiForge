@@ -77,7 +77,8 @@ public sealed class SlideStructure
         return Check(Token.Remove(start, Parts[0].Data.Start.Length).Insert(start, position));
     }
 
-    public string Retime(int i, decimal bpm, decimal? wait = null, decimal? duration = null, bool seconds = false)
+    public string Retime(int i, decimal bpm, decimal? wait = null, decimal? duration = null, bool seconds = false,
+        Beat? exactBeats = null)
     {
         i = Owner(wait.HasValue ? First(i) : i);
         var part = Parts[i];
@@ -101,7 +102,8 @@ public sealed class SlideStructure
                 int hash = length.IndexOf('#');
                 string prefix = hash <= 0 ? "" : length[..(hash + 1)];
                 decimal local = prefix == "" ? bpm : decimal.Parse(prefix[..^1], System.Globalization.CultureInfo.InvariantCulture);
-                text = (sep < 0 ? "" : text[..(sep + 2)]) + prefix + Notation.Length(Notation.Beats(d * local / 60))[1..^1];
+                string ratio = exactBeats is { } beats ? Notation.Ratio(beats) : Notation.Length(Notation.Beats(d * local / 60))[1..^1];
+                text = (sep < 0 ? "" : text[..(sep + 2)]) + prefix + ratio;
             }
         }
         else throw new ArgumentException(Tr("请检查等待和时长，星星时长必须大于 0。"));

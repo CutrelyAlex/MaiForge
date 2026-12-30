@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using MaiForge.Core;
+using MaiForge.Simai;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
@@ -213,7 +214,21 @@ public sealed partial class MainWindow
         })), "*,Auto"));
         source.CaretIndex = path?.Length ?? 0;
         ToolTip.SetTip(source, path);
-        var unit = Options([Tr("秒"), Tr("拍")], inputs.Units, v => { inputs.Units = v; sync(); });
+        var unit = Options([Tr("秒"), Tr("拍"), RatioUnit], inputs.Units, v =>
+        {
+            if (TryNumber(begin.Text, out var a) && a is >= 0 and <= 86400)
+            {
+                decimal bpm = Chart.Tempo.TempoAtSeconds(a).Bpm;
+                var raw = prepend.Text?.Trim() ?? "";
+                Beat? beats = inputs.Units == 2 ? Notation.TryRatio(raw,out var ratio) ? ratio : null :
+                    TryNumber(raw,out var n) && n is >= 0 and <= 10000
+                        ? inputs.Units == 1 ? Notation.Beats(n) : TimeEdit.At(new(null,n),bpm).Beats : null;
+                if (beats.HasValue)
+                    prepend.Text = v == 2 ? Notation.Ratio(beats.Value) : Num(beats.Value.ToDecimal() * (v == 1 ? 1 : 60 / bpm));
+            }
+            inputs.Units = v;
+            sync();
+        });
         var fadeIn = FieldBox(inputs.FadeIn, v => inputs.FadeIn = v);
         var fadeOut = FieldBox(inputs.FadeOut, v => inputs.FadeOut = v);
         var gain = FieldBox(inputs.Gain, v => inputs.Gain = v);
@@ -237,7 +252,7 @@ public sealed partial class MainWindow
             loop.IsEnabled = HasLoopRange;
             panel.Children.Add(Pair(loop, Btn(Tr("重置裁切"), () => { begin.Text = "0"; end.Text = ""; })));
             panel.Children.Add(Heading(Tr("片头与渐变")));
-            panel.Children.Add(RowOf(video ? Tr("补黑屏") : Tr("补静音"), Pair(prepend, unit)));
+            panel.Children.Add(RowOf(video ? Tr("补黑屏") : Tr("补静音"), Pair(prepend, unit, "*,120")));
             panel.Children.Add(RowOf(Tr("淡入") + " / s", fadeIn));
             panel.Children.Add(RowOf(Tr("淡出") + " / s", fadeOut));
         }
@@ -288,8 +303,17 @@ public sealed partial class MainWindow
             if (Math.Round((b ?? duration) * AudioTrack.Rate) <= Math.Round(a * AudioTrack.Rate))
                 throw Invalid(end, Tr("结束"), Tr("结束时间需晚于开始时间。"));
             if (length > 86400) throw Invalid(end, Tr("裁切"), "≤ 86400 s");
-            double scale = inputs.Units == 1 ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)a).Bpm : 1;
-            double pad = Read(prepend, video ? Tr("补黑屏") : Tr("补静音"), 0, 3600 / scale, inputs.Units == 1 ? Tr("拍") : " s") * scale;
+            double scale = inputs.Units != 0 ? 60 / (double)Chart.Tempo.TempoAtSeconds((decimal)a).Bpm : 1;
+            string padName = video ? Tr("补黑屏") : Tr("补静音");
+            double pad;
+            if (inputs.Units == 2)
+            {
+                if (!Notation.TryRatio(prepend.Text?.Trim().Replace('：',':') ?? "",out var ratio))
+                    throw Invalid(prepend,padName,RatioHint);
+                pad = (double)ratio.ToDecimal() * scale;
+                if (pad > 3600) throw Invalid(prepend,padName,"≤ 3600 s");
+            }
+            else pad = Read(prepend,padName,0,3600 / scale,inputs.Units == 1 ? Tr("拍") : " s") * scale;
             return (a, b, pad, Read(gain, Tr("增益"), -96, 24, " dB"), Read(fadeIn, Tr("淡入"), 0, length, " s"),
                 Read(fadeOut, Tr("淡出"), 0, length, " s"),
                 string.IsNullOrWhiteSpace(loudness.Text) ? null : Read(loudness, "LUFS", -70, -5),

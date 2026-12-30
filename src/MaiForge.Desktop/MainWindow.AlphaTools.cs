@@ -110,7 +110,7 @@ public sealed partial class MainWindow
         if (_alphaTool is "Touch Slide" or "SlideCode" or "Carrier" or "Noise")
         {
             decimal bpm = WriteBpm(CursorBeat);
-            Add(RowOf(Tr("时长"),TimeField(_length * 60 / bpm, bpm,(s,_) => _length = s * bpm / 60,false)));
+            Add(RowOf(Tr("时长"),TimeField(BeatLength(_length,bpm),bpm,t => _length = t.Beats,false)));
         }
         if (_alphaTool == "SlideCode")
             Add(Label(LocalizedAlpha("点击起点，按 Shift 添加节点，再点击终点。", "Pick a start, Shift-click nodes, then pick an end.",
@@ -138,7 +138,7 @@ public sealed partial class MainWindow
         if (point.Length > 576) return true;
         string zone = AlphaPosition(point);
         Beat origin = _alphaStart != null ? _alphaOrigin : CursorBeat;
-        string time = DurationCode(_length, origin, false);
+        string time = DurationCode(null, origin, false);
         if (_alphaTool == "Noise")
         {
             BeginNoise(p,e);
