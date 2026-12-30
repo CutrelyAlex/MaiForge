@@ -764,7 +764,16 @@ public sealed partial class MainWindow
                 return;
             case Drag.Stretch when note != null:
                 string token = note.Token;
-                if (Notation.IsSlide(note))
+                if (note.Decoration?.Carrier is { } route)
+                {
+                    if (!drag || g.OnField) { Seek((double)note.EndSeconds); return; }
+                    decimal seconds = Chart.Tempo.SecondsAt(finish) - route.Segments[^1].StartSeconds;
+                    if (seconds <= 0) throw new ArgumentException(Tr("请将终点拖到等待或上段结束之后。"));
+                    var path = new SlideStructure(note);
+                    var localBeat = ChartEdit.LocalBeat(Chart,note.Stream,note.SlotBeat);
+                    token = path.Retime(path.Count-1,Chart.Layer(note.Stream).Tempo.BpmAt(localBeat),duration:seconds,seconds:true);
+                }
+                else if (Notation.IsSlide(note))
                 {
                     if (g.Hit is { SharedStep: >= 0 } join)
                     {
