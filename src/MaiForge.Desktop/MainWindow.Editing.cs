@@ -367,7 +367,7 @@ public sealed partial class MainWindow
     }
     private void DeleteNotes()
     {
-        if (CueCount > 1) ChangeCueGroup(null);
+        if (CueCount > 1 || _cueSet.Any(e => IntervalOf(e).Tail != null)) ChangeCueGroup(null);
         else if (_clipSelection != null) CommitClip(_clipSelection, null);
         else if (_alphaSelection is { } item) UpdateAlphaEvent(item, null);
         else if (_videoSelection != null) DeleteVideo();

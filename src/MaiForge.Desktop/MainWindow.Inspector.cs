@@ -139,8 +139,8 @@ public sealed partial class MainWindow
         }
         var n = items.FirstOrDefault();
         if (Doc.MajdataAlpha && n == null && _alphaTool != null) { AlphaToolPanel(); return; }
-        if (n != null && (Notation.IsSlide(n) || n.Carrier)) { SegmentPanel(n); return; }
-        if (n?.Decoration != null) { AlphaNotePanel(n); return; }
+        if (n != null && (Notation.IsSlide(n) || n.Carrier)) { SegmentPanel(n); LinkedSourcePanel(n); return; }
+        if (n?.Decoration != null) { AlphaNotePanel(n); LinkedSourcePanel(n); return; }
         if (n != null)
         {
             Add(Pair(ToolIcons.Create(NoteTool(n.Kind)), Pair(Label(n.Kind.ToString(),15,Palette.Text),
@@ -161,6 +161,7 @@ public sealed partial class MainWindow
                 Add(RowOf(Tr("时长"),HoldTime(n,hold,time,bpm,Edit)));
             }
             if (n.Kind == SimaiNoteKind.Tap) Add(Btn(Tr("切换星形 Tap"), () => Flags(NoteFlags.Star)));
+            LinkedSourcePanel(n);
             return;
         }
 

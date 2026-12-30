@@ -83,6 +83,7 @@ public sealed partial class MainWindow
     private void ArrangeAlphaLanes(TimelineIndex index)
     {
         UpdateLayers();
+        BuildCueRows();
         if (!Chart.MajdataAlpha)
         {
             _clipSelection = null;
@@ -118,45 +119,7 @@ public sealed partial class MainWindow
             d.Box(end-2,y-8,4,16,0xFFD4DE);
             d.Label("×" + noise.Zones.Length,new(start-10,y),11,0xFFD4DE);
         }
-        foreach (var (lane, items) in _alphaEvents)
-        {
-            if (_hidden.Contains(lane)) continue;
-            float y = Y(_rows.IndexOf(lane) + 1);
-            if (y + RowHeight / 2 < Top || y - RowHeight / 2 > height) continue;
-            int i = EventIndex(items, Time(Gutter - 80));
-            while (i < items.Length)
-            {
-                var item = items[i];
-                float x = X((double)item.Seconds);
-                if (x > width + 8) break;
-                int first = i++;
-                while (i < items.Length && items[i].Seconds == item.Seconds) i++;
-                bool selected = false;
-                for (int j = first; j < i && _cueSet.Count != 0; j++)
-                    if (_cueSet.Contains(items[j])) { item = items[j]; selected = true; break; }
-                uint tint = selected ? 0xFFE3A9 : LaneTint(lane);
-                if (selected && _gesture is { Mode: Drag.AlphaEvent } g && Math.Abs(g.To.X - g.From.X) > 4)
-                {
-                    float target = X((double)item.Seconds + CueShift(g));
-                    d.Line(new(x, y), new(target, y), tint, 1.5f);
-                    x = target;
-                }
-                float room = i == items.Length ? width - x : X((double)items[i].Seconds) - x - 4;
-                string label = item.Name switch { "@OVERLAY" => "@", "@DIRECTIVE" => "#", "NOISE" => item.Value.Split('[')[0], _ => CueName(item.Name) };
-                if (i - first > 1) label += " ×" + (i - first);
-                float h = Math.Min(21, RowHeight - 3);
-                if (room >= 25)
-                {
-                    float w = Math.Min(room, LabelWidth(label) + 17);
-                    d.Box(x - 3, y - h / 2, w, h, selected ? tint : 0x65000000 | tint, 4);
-                    d.C.Save();
-                    d.C.ClipRect(new(x + 2, y - h / 2, x + w - 4, y + h / 2));
-                    d.Label(label, new(x + 5, y), Math.Min(11, h - 1), selected ? 0x202327 : Palette.Rgb(Palette.Text), SKTextAlign.Left);
-                    d.C.Restore();
-                }
-                d.Box(x - 2, y - h / 2, 4, h, tint, 1.5f);
-            }
-        }
+        DrawCueRows(d,width,height);
         DrawNoiseTails(d);
         if (_preparingCue is { } cue && ReferenceEquals(cue.Source, _scene.Chart) && !_hidden.Contains(cue.Lane))
         {
@@ -207,8 +170,9 @@ public sealed partial class MainWindow
         _editor.SelectMany([]);
         SyncSelection();
         _alphaSelection = item;
-        _cueSet.Add(item);
-        RevealAlphaRow(_rows.IndexOf(AlphaLane(item.Name)) + 1);
+        _cueSet.Add(CueOwner(item));
+        LinkNotes(item);
+        RevealAlphaRow(RowOfCue(item));
         _alphaTool = _alphaStart = null;
         SelectTab(0);
         RefreshHeader();
@@ -323,7 +287,22 @@ public sealed partial class MainWindow
         if (!InLayerCue(item)) RequireAllLayers();
         if (LaneProtected(AlphaLane(item.Name))) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         if (value != null && (at != null || stream != null))
-            CheckStream(stream ?? item.Stream,at ?? Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds)));
+        {
+            var dest = at ?? Notation.Beats(Chart.Tempo.BeatAtSeconds(item.Seconds));
+            CheckStream(stream ?? item.Stream,dest);
+            var head = CueOwner(item);
+            if (IntervalOf(head).Tail is { } tail)
+            {
+                if (item == tail && at != null) ResizeCue(head,1,At(dest)+IntervalOf(head).Release);
+                else
+                {
+                    double delta = at == null ? 0 : At(dest)-(double)head.Seconds;
+                    ApplyCueGroup([head,tail],[],new[] {head,tail}.Select(e=>new Placement(BeatForCue((double)e.Seconds+delta),
+                        Doc.Text[e.Span.Start..e.Span.End],Stream:stream ?? e.Stream)).ToArray(),[],Tr("修改属性"));
+                }
+                return;
+            }
+        }
         EditCue((doc, chart) => ChartEdit.EditEvent(doc, chart, item, value, at, stream),
             value == null ? Tr("删除选区") : Tr("修改属性"), AlphaLane(item.Name), at is { } target ? At(target) : (double)item.Seconds);
     }

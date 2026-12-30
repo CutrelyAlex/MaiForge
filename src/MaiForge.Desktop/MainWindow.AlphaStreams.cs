@@ -53,6 +53,7 @@ public sealed partial class MainWindow
         {
             _layers = null;
             _autoLayer = false;
+            _openTracks.Clear();
             _streamDifficulty = _id;
             _streamEditor = _editor;
             _alphaStream = 0;

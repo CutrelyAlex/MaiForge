@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         public int NoiseStream;
         public bool CueBox;
         public double CueAnchor;
+        public int CueEdge;
         public VideoClip? Video;
         public CodeHandle? Handle;
         public Point To = From;
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
             var g = _gesture;
             if (g is { OnField: true, Handle: null } && _tool is not (Tool.Touch or Tool.TouchHold)) active = KeyAt(Local(g.To));
             Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
-                _preview ? null : _selected, active, _preview ? null : _chain != null ? static _ => true :
+                _preview ? null : _affected.Count > 0 ? _affected : _selected, active, _preview ? null : _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault(),
                 OutputView || _pendingText ? null : _filterPreview);
@@ -177,9 +178,11 @@ public sealed partial class MainWindow
                         var pos = e.GetPosition(surface);
                         HoverWarning(WarningAt(pos));
                         HoverVideo(pos);
+                        HoverCue(pos);
                         SetRulerPointer(pos.X >= Gutter && pos.Y >= 0 && pos.Y < Ruler ? pos.X : null);
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < AudioBottom;
-                        surface.Cursor = VideoHit(pos).Mode is Drag.VideoLeft or Drag.VideoRight || overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
+                        surface.Cursor = VideoHit(pos).Mode is Drag.VideoLeft or Drag.VideoRight || OnRangeEdge(pos) ||
+                            overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
                         if (overAudio && !_overAudio) Info(Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
                         _overAudio = overAudio;
                     }
@@ -236,7 +239,7 @@ public sealed partial class MainWindow
             };
             surface.PointerExited += (_, _) =>
             {
-                if (!field) { _overAudio = false; SetRulerPointer(null); HoverWarning(null); }
+                if (!field) { _overAudio = false; SetRulerPointer(null); HoverWarning(null); HoverCue(null); }
                 else if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
             };
             surface.PointerCaptureLost += (_, _) =>
@@ -607,7 +610,9 @@ public sealed partial class MainWindow
                 if (drag && g.Handle != null) CommitCodeHandle(g.Handle, Local(b));
                 return;
             case Drag.AlphaEvent:
-                if (drag && CueCount > 1) ChangeCueGroup(CueShift(g));
+                if (drag && g.CueEdge != 0 && _alphaSelection != null)
+                    ResizeCue(CueOwner(_alphaSelection), g.CueEdge, g.CueAnchor + CueShift(g));
+                else if (drag && (CueCount > 1 || _cueSet.Any(e => IntervalOf(e).Tail != null))) ChangeCueGroup(CueShift(g));
                 else if (drag && _alphaSelection != null)
                     UpdateAlphaEvent(_alphaSelection, _alphaSelection.Value, BeatForCue(g.CueAnchor + CueShift(g)));
                 return;

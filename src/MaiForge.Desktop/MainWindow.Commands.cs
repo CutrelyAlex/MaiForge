@@ -140,6 +140,9 @@ public sealed partial class MainWindow
         _clipSelection = null;
         _alphaSelection = null;
         _cueSet.Clear();
+        _affected.Clear();
+        _linkedNotes = [];
+        _linksPending = false;
         _clipSet.Clear();
         _alphaTool = _alphaStart = null;
         RefreshAlphaTools();

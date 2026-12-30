@@ -16,12 +16,12 @@ public sealed partial class MainWindow
     private int CueCount => _cueSet.Count + _clipSet.Count;
     private string CueCountLabel => LocalizedAlpha($"已选 {CueCount} 项", $"{CueCount} selected", $"{CueCount} 件選択中");
     private bool LaneProtected(int lane) => _locked.Contains(lane) || _hidden.Contains(lane);
-    private sealed record CueClipboard((double Time, int Stream, string Command)[] Events, AlphaMediaClip[] Clips);
+    private sealed record CueClipboard((double Time, int Stream, string Command)[] Events, AlphaMediaClip[] Clips, (int Head,int Tail)[] Pairs);
     private CueClipboard? _cueClipboard;
 
     private void SelectCues(IEnumerable<AlphaEvent> events, IEnumerable<AlphaMediaClip> clips)
     {
-        var entries = events.Where(InLayerCue).Distinct().OrderBy(e => e.Span.Start).ToArray();
+        var entries = events.Where(InLayerCue).Select(CueOwner).Distinct().OrderBy(e => e.Span.Start).ToArray();
         var tracks = clips.Distinct().OrderBy(c => c.Index).ToArray();
         if (entries.Length + tracks.Length == 1)
         {
@@ -50,14 +50,11 @@ public sealed partial class MainWindow
 
     private void SelectCueBox(Rect area, bool extend)
     {
-        var rows = _rows.Where(lane => lane >= EventLane && !LaneProtected(lane)).Where(lane =>
-        {
-            double y = Y(_rows.IndexOf(lane) + 1);
-            return y >= area.Top - RowHeight / 2 && y <= area.Bottom + RowHeight / 2;
-        }).ToHashSet();
-        var cues = Chart.Events.Where(e => !e.Name.StartsWith('@') && rows.Contains(AlphaLane(e.Name)) &&
-            X((double)e.Seconds) >= area.Left && X((double)e.Seconds) <= area.Right);
-        var clips = (_editor.Sheet?.Clips ?? []).Where(c => rows.Contains(ClipLane(c)) &&
+        var rows = Enumerable.Range(1,Rows).Where(row => Y(row) >= area.Top - RowHeight/2 && Y(row) <= area.Bottom + RowHeight/2 &&
+            _rows[row-1] >= EventLane && !LaneProtected(_rows[row-1])).ToHashSet();
+        var cues = _cueAreas.Where(a=>rows.Contains(a.Row) && !a.Item.Name.StartsWith('@') &&
+            a.Left <= area.Right && a.Right >= area.Left).Select(a=>a.Item);
+        var clips = (_editor.Sheet?.Clips ?? []).Where(c => _layers == null && rows.Contains(_rows.IndexOf(ClipLane(c))+1) &&
             X(c.End) >= area.Left && X(c.TimelineStart) <= area.Right);
         SelectCues(extend ? _cueSet.Concat(cues) : cues, extend ? _clipSet.Concat(clips) : clips);
         Info(CueCountLabel);
@@ -89,7 +86,7 @@ public sealed partial class MainWindow
         SelectCues(_cueSet,_clipSet);
     }
 
-    private void CueMenu(int lane, Beat at, AlphaEvent[] entries, AlphaMediaClip[] clips, bool right, bool extend)
+    private void CueMenu(int lane, Beat at, AlphaEvent[] entries, AlphaMediaClip[] clips, bool right, bool extend, int? stream)
     {
         var doc = Doc;
         var revision = _editor.Revision;
@@ -111,7 +108,7 @@ public sealed partial class MainWindow
             Option(LocalizedAlpha("在此添加", "Add here", "ここに追加") + "   ·   " + Clock(At(at)), () =>
             {
                 if (lane >= FirstClipLane) Run(() => AddClip(lane, At(at)));
-                else OpenAlphaTools(lane, at, Timeline);
+                else OpenAlphaTools(lane, at, Timeline,stream);
             }, !locked);
             if (entries.Length + clips.Length != 0)
             {
@@ -149,8 +146,10 @@ public sealed partial class MainWindow
         if (p.X < Gutter)
         {
             if (p.X > 73) return false;
-            if (!LaneProtected(lane) && !right)
-                SelectCues(Chart.Events.Where(c => AlphaLane(c.Name) == lane && !c.Name.StartsWith('@')),
+            if (!right && p.X < 21 && Expandable(lane) && _cueRows.TryGetValue(row,out var head) && head.Stream == null)
+                ToggleTrack(lane);
+            else if (!LaneProtected(lane) && !right)
+                SelectCues((_cueRows.GetValueOrDefault(row)?.Items ?? []).Where(c=>!c.Name.StartsWith('@')),
                     (_editor.Sheet?.Clips ?? []).Where(c => ClipLane(c) == lane));
             return true;
         }
@@ -167,18 +166,12 @@ public sealed partial class MainWindow
             if (lane >= FirstClipLane)
                 clips = _editor.Sheet?.Clips.Where(c => ClipLane(c) == lane && p.X >= X(c.TimelineStart) - 1 &&
                     p.X <= Math.Max(X(c.TimelineStart) + 4, X(c.End))).ToArray() ?? [];
-            else if (_alphaEvents.TryGetValue(lane, out var items))
-            {
-                int i = EventIndex(items, Time(p.X + 4)) - 1;
-                if (i >= 0)
-                {
-                    var hit = items[i];
-                    int start = EventIndex(items, (double)hit.Seconds);
-                    var caption = hit.Name == "NOISE" ? hit.Value.Split('[')[0] : CueName(hit.Name);
-                    if (p.X - X((double)hit.Seconds) < Math.Max(10,LabelWidth(caption) + (i > start ? 41 : 14)))
-                        entries = items[start..(i + 1)];
-                }
-            }
+            else entries = CueHits(row,p.X);
+        }
+        if (!right && entries.Length > 1 && Expandable(lane) && !_openTracks.Contains(lane))
+        {
+            ToggleTrack(lane);
+            return true;
         }
         var item = entries.FirstOrDefault();
         var clip = clips.FirstOrDefault();
@@ -189,7 +182,7 @@ public sealed partial class MainWindow
             if (right && count == 1 && !selected && item?.Name.StartsWith('@') != true) PickCue(item, clip, false);
             if (right && count > 1 && !selected && (clips.Length > 0 || entries.Any(c => !c.Name.StartsWith('@'))))
                 SelectCues(entries.Where(c => !c.Name.StartsWith('@')),clips);
-            CueMenu(lane, at, entries, clips, right, extend);
+            CueMenu(lane, at, entries, clips, right, extend,_cueRows.GetValueOrDefault(row)?.Stream);
             return true;
         }
         if (count != 0)
@@ -199,8 +192,19 @@ public sealed partial class MainWindow
             if (_tool == Tool.Erase) { DeleteNotes(); return true; }
         }
         var mode = count == 0 ? Drag.Box : clip != null ? Drag.Clip : Drag.AlphaEvent;
+        double anchor = clip?.TimelineStart ?? (double)(item?.Seconds ?? 0);
+        int edge = 0;
+        if (item != null && CueCount == 1 && IntervalOf(item) is { Tail: not null } span)
+        {
+            if (e.ClickCount == 2) { RevealAlpha(Math.Abs(X(span.End)-p.X) < 7 ? span.Tail.Span : item.Span); return true; }
+            if (X(span.End) - X(anchor) >= 16)
+            {
+                if (Math.Abs(X(span.End)-p.X) <= 6) { edge = 1; anchor = span.End; }
+                else if (Math.Abs(X(anchor)-p.X) <= 5) edge = -1;
+            }
+        }
         _gesture = new(mode, false, p, e.KeyModifiers, 0, null, _origin, _editor.Revision, e.Pointer, false)
-            { PixelsPerSecond = _pps, CueBox = true, CueAnchor = clip?.TimelineStart ?? (double)(item?.Seconds ?? 0) };
+            { PixelsPerSecond = _pps, CueBox = true, CueAnchor = anchor, CueEdge = edge };
         e.Pointer.Capture(Timeline);
         return true;
     }
@@ -211,11 +215,15 @@ public sealed partial class MainWindow
         return (g.Mods.HasFlag(KeyModifiers.Alt) && _cueSet.Count == 0 ? raw : At(SnapAt(raw))) - g.CueAnchor;
     }
 
+    private AlphaEvent[] GroupCommands() => _cueSet.SelectMany(e => IntervalOf(e).Tail is { } tail
+        ? new[] { e, tail } : [e]).Distinct().OrderBy(e=>e.Span.Start).ToArray();
+
     private void CopyCueGroup()
     {
         BeforeEdit();
-        _cueClipboard = new(_cueSet.OrderBy(e => e.Span.Start).Select(e =>
-            ((double)e.Seconds, e.Stream, Doc.Text[e.Span.Start..e.Span.End])).ToArray(), _clipSet.OrderBy(c => c.Index).ToArray());
+        var entries = GroupCommands();
+        _cueClipboard = new(entries.Select(e =>
+            ((double)e.Seconds, e.Stream, Doc.Text[e.Span.Start..e.Span.End])).ToArray(), _clipSet.OrderBy(c => c.Index).ToArray(), CuePairs(entries));
         Info(Tr("复制") + "   ·   " + CueCountLabel);
     }
     private void PasteCueGroup()
@@ -227,7 +235,7 @@ public sealed partial class MainWindow
         double shift = At(CursorBeat) - start;
         var events = copy.Events.Select(e => new Placement(BeatForCue(e.Time + shift), e.Command, Stream:oneStream ? WriteLayer : e.Stream)).ToArray();
         var clips = copy.Clips.Select(c => c with { TimelineStart = c.TimelineStart + shift }).ToArray();
-        ApplyCueGroup([], [], events, clips, Tr("粘贴选区"));
+        ApplyCueGroup([], [], events, clips, Tr("粘贴选区"),copy.Pairs);
     }
 
     private Beat BeatForCue(double seconds)
@@ -241,7 +249,7 @@ public sealed partial class MainWindow
     {
         BeforeEdit();
         if (shift == 0) return;
-        var entries = _cueSet.OrderBy(e => e.Span.Start).ToArray();
+        var entries = GroupCommands();
         var clips = _clipSet.OrderBy(c => c.Index).ToArray();
         var events = shift is double delta ? entries.Select(e => new Placement(BeatForCue((double)e.Seconds + delta),
             Doc.Text[e.Span.Start..e.Span.End], Stream:e.Stream)).ToArray() : [];
@@ -249,7 +257,16 @@ public sealed partial class MainWindow
         ApplyCueGroup(entries,clips,events,moved,shift == null ? Tr("删除选区") : Tr("移动选区"));
     }
 
-    private void ApplyCueGroup(AlphaEvent[] remove, AlphaMediaClip[] clips, Placement[] additions, AlphaMediaClip[] replacements, string description)
+    private (int Head,int Tail)[] CuePairs(AlphaEvent[] entries)
+    {
+        var positions = entries.Select((e,i)=>(e,i)).ToDictionary(p=>p.e,p=>p.i);
+        return entries.Select((e,i)=>(Head:i,Tail:IntervalOf(e).Tail))
+            .Where(p=>p.Tail != null && positions.ContainsKey(p.Tail))
+            .Select(p=>(p.Head,positions[p.Tail!])).ToArray();
+    }
+
+    private void ApplyCueGroup(AlphaEvent[] remove, AlphaMediaClip[] clips, Placement[] additions, AlphaMediaClip[] replacements,
+        string description, (int Head,int Tail)[]? copiedPairs = null)
     {
         int[] lanes = remove.Select(e => AlphaLane(e.Name)).Concat(additions.Select(p => AlphaLaneNameOf(p.Token)))
             .Concat(clips.Concat(replacements).Select(ClipLane)).Distinct().ToArray();
@@ -281,10 +298,13 @@ public sealed partial class MainWindow
             }
             return;
         }
+        var pairs = copiedPairs ?? (additions.Length == 0 ? [] : CuePairs(remove));
         EditCue((doc,chart) =>
         {
             var clean = ChartEdit.RewriteCues(doc,chart,remove).Document;
-            return ChartEdit.PlaceCues(clean,clean.Difficulties.Single(d => d.Id == chart.Id),additions);
+            var result = ChartEdit.PlaceCues(clean,clean.Difficulties.Single(d => d.Id == chart.Id),additions);
+            if (pairs.Length > 0) VerifyIntervals(result.Document.Difficulties.Single(d=>d.Id==chart.Id),additions,pairs);
+            return result;
         }, description,lanes[0],additions.Length > 0 ? At(additions[0].Beat) : (double)remove[0].Seconds,sheet,lanes);
     }
 }

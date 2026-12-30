@@ -92,6 +92,10 @@ public sealed partial class MainWindow : Window
         _alphaSelection = null;
         _noisePeers = []; _addingNoise = false;
         _cueSet.Clear();
+        _linkedNotes = [];
+        _affected.Clear();
+        _linksPending = false;
+        if (_linkIndex?.Alpha != _scene.Alpha) _linkIndex = null;
         _clipSet.Clear();
         _selected.Clear();
         if (!clear) _selected.UnionWith(_editor.Selected);

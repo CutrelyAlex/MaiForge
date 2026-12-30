@@ -637,6 +637,53 @@ internal partial class Program
                     if (Get<int>("_alphaStream") != 1 || Get<SortedSet<int>?>("_layers")?.Single() != 1 ||
                         Math.Abs(Get<double>("_seconds")-.5) > .00001)
                         throw new Exception("Async overlay did not retain cursor and isolate the created layer");
+                    var ranges = SimaiDocument.Parse("&inote_5=(120){4}<COLOR*tap=FF96BE><ALPHA*hold=0.45>1,2,<COLOR*tap=7BDAC6>3,4,<COLOR*tap=NULL>5,6,7,8,,,,,E",majdataAlpha:true);
+                    var rangeEditor = new SimaiDocumentEditor(ranges);
+                    Call("ResetSong",rangeEditor,null,"Ranges",null,null);
+                    SimaiDifficulty RangeChart() => rangeEditor.Document.Difficulties.Single();
+                    AlphaEvent RangeHead() => RangeChart().Events.Single(e=>e.Value=="tap=7BDAC6");
+                    AlphaEvent RangeTail() => RangeChart().Events.Single(e=>e.Value=="tap=NULL");
+                    Call("ToggleTrack",19);
+                    Call("SelectEvent",RangeHead());
+                    await Task.Delay(110);
+                    if (Get<HashSet<string>>("_affected").Count != 2 || rangeEditor.Selected.Count != 0 || rows.Count(r=>r==19)<3)
+                        throw new Exception("Range affected notes or expanded style lanes");
+                    Snapshot("alpha-ranges",scale);
+                    Button LinkedButton(string prefix) => pathPanel.GetVisualDescendants().OfType<Button>()
+                        .First(b => b.Tag is string tag && tag.StartsWith(prefix));
+                    Click(LinkedButton("Affected."));
+                    await Task.Delay(50);
+                    if (rangeEditor.Selected.Count != 1) throw new Exception("Effect to note");
+                    Click(LinkedButton("Source."));
+                    if (Get<AlphaEvent>("_alphaSelection") != RangeHead()) throw new Exception("Note to effect");
+                    Call("CopyCueGroup");
+                    Call("Seek",1.5d,true);
+                    try
+                    {
+                        Call("PasteCueGroup");
+                        throw new Exception("Overlapping range accepted");
+                    }
+                    catch (TargetInvocationException conflict) when (conflict.InnerException is ArgumentException) { }
+                    if (rangeEditor.Document != ranges) throw new Exception("Conflicting paste modified the chart");
+                    Call("Seek",4d,true);
+                    Call("PasteCueGroup");
+                    if (RangeChart().Events.Count(e=>e.Value=="tap=NULL") != 2 ||
+                        !RangeChart().Events.Any(e=>e.Value=="tap=NULL" && e.Seconds==5m)) throw new Exception("Paste omitted paired reset");
+                    Call("History",false);
+                    Call("SelectEvent",RangeHead());
+                    Call("ChangeCueGroup",.5d);
+                    if (RangeHead().Seconds!=1.5m || RangeTail().Seconds!=2.5m) throw new Exception("Move omitted paired reset");
+                    Call("ResizeCue",RangeHead(),1,3d);
+                    if (RangeHead().Seconds!=1.5m || RangeTail().Seconds!=3m) throw new Exception("Range resize");
+                    Call("SelectEvent",RangeTail());
+                    Call("DeleteNotes");
+                    if (RangeChart().Events.Any(e=>e.Value is "tap=NULL" or "tap=7BDAC6")) throw new Exception("Delete left an orphan command");
+                    Call("History",false);
+                    if (RangeHead().Seconds!=1.5m || RangeTail().Seconds!=3m) throw new Exception("Paired undo");
+                    Call("SelectEvent",RangeChart().Events.First(e=>e.Name=="COLOR"));
+                    Call("DeleteNotes");
+                    if (RangeHead().Seconds!=1.5m || RangeTail().Seconds!=3m) throw new Exception("Deleted an independent replacement");
+                    Console.WriteLine("Cue links, expansion, paired paste, move, trim, delete and undo OK");
                     var carrierEditor = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4},,,,E", majdataAlpha:true));
                     Call("ResetSong",carrierEditor,null,"Carrier",null,null);
                     await CheckCarrierEditor(w,rail,carrierEditor,p => (SkiaSharp.SKPoint)Call("Local",p)!,s => Snapshot(s,scale));

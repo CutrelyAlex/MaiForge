@@ -41,7 +41,9 @@ public sealed partial class MainWindow
             }
             else AlphaParameters(item, desc, item.Value, v => Edit(v));
         }
-        Add(Pair(Btn(Tr("复制"), () => Copy(false)), Btn(Tr("删除选区"), () => Edit(null))));
+        IntervalPanel(item);
+        Add(Pair(Btn(Tr("复制"), () => Copy(false)), Btn(Tr("删除选区"), DeleteNotes)));
+        LinkedNotePanel(item);
     }
 
     private void AlphaParameters(AlphaEvent item, AlphaCommandDescriptor desc, string value, Action<string> edit)

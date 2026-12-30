@@ -142,14 +142,16 @@ public sealed partial class MainWindow
             if (row > 0 && y + h / 2 <= Top) continue;
             if (y - h / 2 >= height) break;
             bool focus = row != 0 && (active.Any(n => Occupies(n, row)) ||
-                _alphaSelection is { } item && AlphaLane(item.Name) == lane ||
+                _alphaSelection is { } item && RowOfCue(item) == row ||
                 _clipSelection is { } clip && ClipLane(clip) == lane);
             d.Box(0, y - h / 2, width, h, focus ? Palette.Rgb(Palette.Tint) : row % 2 == 0 ? Palette.Rgb(Palette.Input) : Palette.Rgb(Palette.Panel));
             d.Line(new(0, y - h / 2), new(width, y - h / 2), Palette.Rgb(Palette.Line), .8f);
             if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? Palette.Rgb(Palette.Tint) : Palette.Rgb(Palette.Raised), 3);
             string label = lane >= PerformanceLane ? AlphaLaneName(lane) : Tr(LaneNames[lane]);
-            if (Types && row != 0 && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
-            d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, focus ? Palette.Rgb(Palette.Accent) : Palette.Rgb(Palette.Text), SKTextAlign.Left);
+            if (Types && row != 0 && lane < EventLane && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
+            uint textColor = focus ? Palette.Rgb(Palette.Accent) : Palette.Rgb(Palette.Text);
+            if (!DrawCueHeading(d,row,y,font,textColor))
+                d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, textColor, SKTextAlign.Left);
             bool off = row == 0 ? !_waveform : _hidden.Contains(lane);
             uint tone = off ? 0xEB9362u : Palette.Rgb(Palette.Muted);
             c.DrawOval(88, y, 6, 3.7f, d.Color(tone, 1.1f));
@@ -236,11 +238,11 @@ public sealed partial class MainWindow
             // A key-mode slide can cross rows even when its head is offscreen.
             else if (Y(Math.Max(9, Lane(n))) + rh < Top) continue;
             uint col = Playfield.Tint(v);
-            bool selected = _selected.Contains(n.Id);
+            bool selected = _selected.Contains(n.Id) || _affected.Contains(n.Id);
             if (_touchGroups.TryGetValue(n.Id, out var touches))
             {
                 if (touches[0] != n) continue;
-                selected = touches.Any(t => _selected.Contains(t.Id));
+                selected = touches.Any(t => _selected.Contains(t.Id) || _affected.Contains(t.Id));
             }
             if (n.Branches.Count > 0) DrawSlideTracks(d, v, x, y, r, width, selected);
             var headStyle = _scene.Alpha == null ? MaiForge.Simai.Alpha.AlphaStyle.Normal :
@@ -361,6 +363,7 @@ public sealed partial class MainWindow
         DrawWarnings(d, width);
         DrawTempoMarkers(d, width);
         DrawLayerFlags(d,width);
+        DrawCueHint(d,width);
         c.Restore();
     }
 
