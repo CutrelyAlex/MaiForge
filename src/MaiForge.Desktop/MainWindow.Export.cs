@@ -20,7 +20,8 @@ public sealed partial class MainWindow
     private void SavePreviewSettings()
     {
         var config = new PreviewOptions(_display.Speed, _display.TouchSpeed, _display.StarLead, _offsetMs,
-            _answerDelayMs, _mix.Answer, _display.Brightness, _display.Layers);
+            _answerDelayMs, _mix.Answer, _display.Brightness,
+            _display.Layers with { FramePath = BoardThemes.Remember(_display.Layers.FramePath) });
         Directory.CreateDirectory(Path.GetDirectoryName(PreviewPath)!);
         File.WriteAllText(PreviewPath, JsonSerializer.Serialize(config));
     }
@@ -36,7 +37,8 @@ public sealed partial class MainWindow
             TouchSpeed = Math.Clamp(p.TouchSpeed, 1, 20),
             StarLead = Math.Clamp(p.Lead, Display.MinStarLead, Display.MaxStarLead),
             Zones = p.Layers?.Zones ?? _display.Zones, Guides = p.Layers?.Guides ?? _display.Guides,
-            Brightness = Math.Clamp(p.Brightness, 0, 95), Layers = p.Layers ?? new()
+            Brightness = Math.Clamp(p.Brightness, 0, 95),
+            Layers = (p.Layers ?? new()) with { FramePath = _boardThemes.Restore(p.Layers?.FramePath) }
         });
     }
 

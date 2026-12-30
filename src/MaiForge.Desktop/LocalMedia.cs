@@ -15,6 +15,7 @@ internal static class LocalMedia
     public static string PracticeChart => Path.Combine(ContentRoot, "Example", "maidata.txt");
     private static string Bundled => Path.Combine(ContentRoot, "Assets");
     internal static string CoverAssets => Path.Combine(Bundled, "Cover");
+    internal static string Outlines => Path.Combine(Bundled, "Outlines");
     internal static string BeatModels => Path.Combine(Bundled, "BeatThis");
     private static string SkinChoice => Path.Combine(Root, "skin.txt");
     public static string? Installed(string name)
