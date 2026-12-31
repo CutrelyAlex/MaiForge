@@ -107,6 +107,9 @@ internal partial class Program
                 Press(Find("搜索"));
                 await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text?.EndsWith("MiB") == true) == 2);
                 if (Media("音频").IsChecked == true || Media("视频").IsChecked == true) throw new Exception("Media not opt-in");
+                if (host.GetVisualDescendants().OfType<Button>().Any(b => b.Content is TextBlock t && t.Text?.StartsWith("ADVANCED") == true)
+                    || !host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("ADVANCED") == true))
+                    throw new Exception("Online difficulty badges must be read-only");
                 Media("音频").IsChecked = true;
                 await Task.Delay(80);
                 Capture("media");
@@ -123,6 +126,7 @@ internal partial class Program
                 await Until(() => Media("视频").IsChecked == true && !Media("视频").IsEnabled &&
                     !host.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "取消下载"));
                 var copy = Directory.GetFiles(Path.Combine(root.FullName, "downloads"), "maidata.txt", SearchOption.AllDirectories).Single();
+                if (File.ReadAllText(copy) != LibraryChart) throw new Exception("Expected every difficulty in download");
                 if (MajdataLibrary.Available(copy) != (ReferenceMedia.Audio | ReferenceMedia.Video)) throw new Exception("Media not saved");
                 // Do not pass test byte streams to the editor's decoders.
                 File.Delete(Path.Combine(Path.GetDirectoryName(copy)!, "track.mp3"));

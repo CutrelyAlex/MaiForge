@@ -70,9 +70,18 @@ public sealed partial class MainWindow
             info.Children.Add(Rule());
             if (!Online) info.Children.Add(Data(Tr("格式"), Text(FormatName(item), 13, item.Metadata.Alpha ? Palette.Info : Palette.Text)));
             var choices = new WrapPanel();
-            foreach (var d in item.Metadata.Difficulties)
+            // The remote download always contains the entire chart, including every difficulty.
+            var full = Online ? _onlineItems.FirstOrDefault(x => x.Source == item.Source) ?? item : item;
+            foreach (var d in full.Metadata.Difficulties)
             {
                 if (d.Id == "?") continue;
+                if (Online)
+                {
+                    var badge = Badge(Difficulty(d.Id) + "  " + LevelName(d), LevelColor(d.Id), Brush.Parse("#272333"));
+                    badge.Margin = new Thickness(0, 2, 5, 3);
+                    choices.Children.Add(badge);
+                    continue;
+                }
                 var button = _owner.Btn("", () => Select(item, d.Id));
                 bool current = level.Id == d.Id;
                 var ink = LevelColor(d.Id);
