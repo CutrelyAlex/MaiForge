@@ -121,7 +121,7 @@ internal partial class Program
         Check(!reopened.FindControl<Grid>("ModalLayer")!.IsVisible, "do not repeat setup");
         Check(reopened.FindControl<Border>("LibraryHost")!.IsVisible, "reopen in library");
         reopened.Close();
-        var help = w.FindControl<Menu>("Commands")!.Items.OfType<MenuItem>().Single(m => m.Header as string == "帮助");
+        var help = w.FindControl<Menu>("Commands")!.Items.OfType<MenuItem>().Single(m => m.Header as string == "软件与帮助");
         help.Items.OfType<MenuItem>().Single(m => m.Header as string == "使用向导…")
             .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         await Press("下一步");

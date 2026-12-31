@@ -13,6 +13,7 @@ public sealed partial class MainWindow
         private ReferenceMedia _mediaSelection;
         private ReferenceAssets? _mediaInfo;
         private CancellationTokenSource? _inspection, _download;
+        internal bool Downloading => _download != null;
         private string _transferStatus = "";
         private TextBlock? _transferLabel;
 

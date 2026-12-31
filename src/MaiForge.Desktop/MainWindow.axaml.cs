@@ -188,6 +188,8 @@ public sealed partial class MainWindow : Window
             ConfigureAutoSave();
             if (_settings.SetupComplete) Guard(ShowLibrary);
             else Run(SetupWizard);
+            if (StagedUpdate.Failed) Run(() => Dialog(Tr("更新失败"),
+                [Label(Tr("已恢复之前的版本。请关闭其他 MaiForge 窗口后重试。"))], Tr("关闭")));
         };
         Closing += ClosingEditor;
         Closed += (_, _) =>

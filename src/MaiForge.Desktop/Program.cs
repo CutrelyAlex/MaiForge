@@ -6,8 +6,12 @@ namespace MaiForge.Desktop;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
+    public static void Main(string[] args)
+    {
+        if (StagedUpdate.RunHelper(args)) return;
+        StagedUpdate.FinishRestart(args);
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .StartWithClassicDesktopLifetime(args);
+    }
 }
