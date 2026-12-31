@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             _search.Text = _query.Search;
             LayoutPage();
             _watch.Start();
-            _owner.Info(Tr("双击打开制谱    ·    ↑ ↓ 切换曲目    ·    Ctrl+K 搜索"));
+            _owner.Info(_owner._shortcuts.Caption(Shortcut.LibrarySearch, Tr("双击打开制谱    ·    ↑ ↓ 切换曲目") + "    ·    " + Tr("搜索")));
             LoadIndex(_session);
         }
 
@@ -270,11 +270,13 @@ public sealed partial class MainWindow
                 if (e.Key == Key.Escape) { CloseQueryMenu(); e.Handled = true; return; }
                 if (_queryMenu.IsKeyboardFocusWithin) return;
             }
-            if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.K) { _search.Focus(); _search.SelectAll(); }
-            else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.N) _owner.Run(_owner.NewSong);
-            else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.O) _owner.Run(_owner.Open);
-            else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.S)
-                _owner.Run(() => _owner.SaveProject(e.KeyModifiers.HasFlag(KeyModifiers.Shift)));
+            var command = _owner._shortcuts.Resolve(e, ShortcutScope.Library);
+            if (InTextBox(_owner.WorkspaceFocus()) && !TextShortcut(e, command)) command = Shortcut.None;
+            if (command == Shortcut.LibrarySearch) { _search.Focus(); _search.SelectAll(); }
+            else if (command == Shortcut.New) _owner.Run(_owner.NewSong);
+            else if (command == Shortcut.Open) _owner.Run(_owner.Open);
+            else if (command is Shortcut.Save or Shortcut.SaveAs)
+                _owner.Run(() => _owner.SaveProject(command == Shortcut.SaveAs));
             else if (e.Key == Key.Escape)
             {
                 if (!string.IsNullOrEmpty(_search.Text)) _search.Text = "";

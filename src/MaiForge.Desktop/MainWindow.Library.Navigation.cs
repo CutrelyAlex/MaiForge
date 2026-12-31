@@ -153,7 +153,7 @@ public sealed partial class MainWindow
             _heading.Child = Compact ? null : new Border { MaxWidth = _owner.Bounds.Width > 1450 ? 230 : 130,
                 Margin = new Thickness(0, 0, 10, 0), Child = Text(SectionTitle, 18, Palette.Text, true) };
             _search.PlaceholderText = Online ? Tr("搜索 MajdataNet") : Tr("曲名、曲师、谱师或 BPM");
-            Describe(_search, _search.PlaceholderText + "   Ctrl+K");
+            Describe(_search, _owner._shortcuts.Caption(Shortcut.LibrarySearch, _search.PlaceholderText, "   "));
             var bar = Inline();
             if (Online)
             {

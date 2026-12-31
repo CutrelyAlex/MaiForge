@@ -139,6 +139,7 @@ public sealed partial class MainWindow : Window
             // Keep defaults if the settings file is unreadable.
             System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
+        _shortcuts = new ShortcutMap(_settings.Shortcuts);
         _components = new(LocalMedia.Root, _settings.FfmpegPath,
             path => Persist(_settings with { FfmpegPath = path }), installer, environment);
         Palette.Apply(_settings.Appearance);
@@ -551,7 +552,7 @@ public sealed partial class MainWindow : Window
             Field.Focus();
             Start();
         }
-        Info(enabled ? Tr("录入中   ·   数字键 1–8 或点击圆盘，空格结束，Esc 放弃") : Tr("实时录入已关闭"));
+        Info(enabled ? Tr("录入中   ·   数字键 1–8 或点击圆盘，暂停提交，Esc 放弃") + ShortcutHint(Shortcut.Play) : Tr("实时录入已关闭"));
     }
     private void CaptureKey(string value, KeyModifiers modifiers)
     {
@@ -561,7 +562,7 @@ public sealed partial class MainWindow : Window
         if (!CanWrite(WriteLayer,beat)) { Error(Tr("目标位置早于叠加流起点。")); return; }
         var item = new Placement(beat, token, Stream: WriteLayer);
         if (!_take.Contains(item)) _take.Add(item);
-        Info(Fmt($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   空格结束，Esc 放弃"));
+        Info(Fmt($"录入中   ·   {_take.Count} 个音符    {token}    拍位 {beat}   ·   暂停提交，Esc 放弃") + ShortcutHint(Shortcut.Play));
         Timeline.InvalidateVisual();
     }
     private void Start()

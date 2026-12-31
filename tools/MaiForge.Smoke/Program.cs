@@ -253,7 +253,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui"))
+        if (!alphaUi && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -352,6 +352,13 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (args.Contains("--shortcuts"))
+                {
+                    await CheckShortcuts(w, Snapshot, scale);
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (editorPerf)
                 {
                     if (coldPerf || mediaPerf || args[0] == "--interaction-perf")
@@ -2652,7 +2659,7 @@ internal partial class Program
                 var settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(120);
                 var tabs = modal.GetVisualDescendants().OfType<TabControl>().Single();
-                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 5, "general, editor, performance, component and reach pages");
+                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 6, "general, editor, performance, component, reach and shortcut pages");
                 tabs.SelectedIndex = 2;
                 await Task.Delay(100);
                 var timings = modal.GetVisualDescendants().OfType<ComboBox>().ToArray();

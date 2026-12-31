@@ -74,7 +74,7 @@ internal partial class Program
             ToggleButton Language(string choice) => modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == choice);
             Require(Language(lang).IsChecked == true, "initial choice " + lang);
             snapshot("settings-" + lang, scale);
-            foreach (int index in new[] { 1, 2, 3, 4, 0 })
+            foreach (int index in new[] { 1, 2, 3, 4, 5, 0 })
             {
                 tabs.SelectedIndex = index;
                 await Task.Delay(110);

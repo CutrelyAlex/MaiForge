@@ -17,7 +17,9 @@ public sealed partial class MainWindow
     private readonly List<ToggleButton> _buttons = [];
     private static string[] ToolNames() => [Tr("选择"), "Tap", "Hold", "Slide", "Wifi", "Touch", "Touch Hold", Tr("橡皮擦"), Tr("平移")];
     private string[] _names = [];
-    private const string KeysByTool = "VAHQWTREG";
+    private ShortcutMap _shortcuts = new();
+    private static readonly Shortcut[] ToolShortcuts = [Shortcut.Select, Shortcut.Tap, Shortcut.Hold, Shortcut.Slide,
+        Shortcut.Wifi, Shortcut.Touch, Shortcut.TouchHold, Shortcut.Erase, Shortcut.Pan];
     private bool _beforeFull;
     private void WireCommands()
     {
@@ -69,10 +71,11 @@ public sealed partial class MainWindow
         _names = ToolNames();
         for (int i = 0; i < _buttons.Count; i++)
         {
-            ToolTip.SetTip(_buttons[i], $"{_names[i]}    {KeysByTool[i]}");
+            ToolTip.SetTip(_buttons[i], _shortcuts.Caption(ToolShortcuts[i], _names[i], "    "));
             Avalonia.Automation.AutomationProperties.SetName(_buttons[i], _names[i]);
         }
         ToolLabel.Text = _chain == null ? _names[(int)_tool] : Tr("连续星星");
+        RefreshShortcutTips();
         Commands.Items.Clear();
         MenuItem MenuGroup(string label, params (string Label, Action Action)[] items)
         {
@@ -93,18 +96,18 @@ public sealed partial class MainWindow
             }
             return group;
         }
-        MenuGroup(Tr("文件"), (Tr("#MaiForge  ·  工程"), () => { }), (Tr("新建空谱     Ctrl+N"), () => Run(NewSong)),
-            (Tr("打开谱面或压缩包     Ctrl+O"), () => Run(Open)),
+        MenuGroup(Tr("文件"), (Tr("#MaiForge  ·  工程"), () => { }), (_shortcuts.Caption(Shortcut.New), () => Run(NewSong)),
+            (_shortcuts.Caption(Shortcut.Open), () => Run(Open)),
             (Tr("打开工程文件夹"), () => Run(OpenFolder)), (Tr("导入音频"), () => Run(Import)),
             (Tr("重新载入音视频"), () => Run(ReloadMedia)),
-            (Tr("#保存与交付"), () => { }), (Tr("保存工程     Ctrl+S"), () => Run(() => SaveProject(false))),
-            (Tr("另存为     Ctrl+Shift+S"), () => Run(() => SaveProject(true))), (Tr("导出…"), ToggleExport));
-        MenuGroup(Tr("编辑"), (Tr("撤销     Ctrl+Z"), () => History(false)), (Tr("重做     Ctrl+Y"), () => History(true)),
-            (Tr("全选     Ctrl+A"), SelectAll), (Tr("复制     Ctrl+C"), () => Copy(false)), (Tr("剪切     Ctrl+X"), () => Copy(true)),
-            (Tr("粘贴     Ctrl+V"), Paste), (Tr("删除     Del"), DeleteNotes), (Tr("查找     Ctrl+F"), () => Run(Search)));
+            (Tr("#保存与交付"), () => { }), (_shortcuts.Caption(Shortcut.Save), () => Run(() => SaveProject(false))),
+            (_shortcuts.Caption(Shortcut.SaveAs), () => Run(() => SaveProject(true))), (Tr("导出…"), ToggleExport));
+        MenuGroup(Tr("编辑"), (_shortcuts.Caption(Shortcut.Undo), () => History(false)), (_shortcuts.Caption(Shortcut.Redo), () => History(true)),
+            (_shortcuts.Caption(Shortcut.SelectAll), SelectAll), (_shortcuts.Caption(Shortcut.Copy), () => Copy(false)), (_shortcuts.Caption(Shortcut.Cut), () => Copy(true)),
+            (_shortcuts.Caption(Shortcut.Paste), Paste), (_shortcuts.Caption(Shortcut.Delete, Tr("删除")), DeleteNotes), (_shortcuts.Caption(Shortcut.Find), () => Run(Search)));
         var view = MenuGroup(Tr("视图"), (Tr("#工作区"), () => { }), (Tr("保存为启动布局"), SaveLayout), (Tr("恢复默认布局"), ResetLayoutNow),
             (Tr("工程转换"), () => Run(ConvertChartMode)),
-            (Tr("#预览与轨道"), () => { }), (Tr("全屏预览     F11"), ToggleFull),
+            (Tr("#预览与轨道"), () => { }), (_shortcuts.Caption(Shortcut.Fullscreen), ToggleFull),
             (Tr("恢复默认轨道宽度"), ResetLaneHeight),
             (Tr("显示所有轨道并解锁"), () => { _locked.Clear(); _hidden.Clear(); _videoLocked = false; if (_editor.Video.Hidden) ToggleVideoVisibility(); else if (_videoSelection != null) RefreshInspector(); RefreshBatch(); Redraw(); }));
         view.Items.Insert(1, LayoutMenu());
@@ -118,8 +121,8 @@ public sealed partial class MainWindow
             (Tr("#曲目与时间"), () => { }), (Tr("曲目信息与 BPM"), ShowProject), (Tr("插入或变化变速点"), EditTempoAtCursor), (Tr("音符统计"), () => Run(Statistics)),
             (Tr("#背景素材"), () => { }), (Tr("导入背景图"), () => Run(BackgroundImage)), (Tr("导入背景视频"), () => Run(BackgroundVideo)),
             (Tr("重新载入背景"), () => Run(ReloadBackground)));
-        MenuGroup(Tr("工具"), (Tr("音视频工具"), OpenMediaTools), (Tr("连续绘制星星     C"), StartChain), (Tr("切换星星端点编辑     L"), ToggleEndpoints),
-            (Tr("添加 / 删除标记     P"), Marker), (Tr("上个标记"), () => JumpMarker(-1)), (Tr("下个标记"), () => JumpMarker(1)),
+        MenuGroup(Tr("工具"), (Tr("音视频工具"), OpenMediaTools), (_shortcuts.Caption(Shortcut.Chain), StartChain), (_shortcuts.Caption(Shortcut.Endpoints), ToggleEndpoints),
+            (_shortcuts.Caption(Shortcut.Marker), Marker), (Tr("上个标记"), () => JumpMarker(-1)), (Tr("下个标记"), () => JumpMarker(1)),
             (Tr("清除所有标记"), () => { _marks.Clear(); TimelineChanged(); }
         ),
             (Tr("清除循环区间"), () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
@@ -169,10 +172,10 @@ public sealed partial class MainWindow
         {
             Tool.Select => Tr("单击选择   ·   Ctrl 增选   ·   轨道拖框多选   ·   拖动音符或尾端   ·   右键删除"),
             Tool.Hold or Tool.TouchHold => Tr("松手定起点，移动预览，再单击定尾   ·   圆盘滚轮调时长   ·   右键或 Esc 取消"),
-            Tool.Slide => Tr("拖动或点击起终点   ·   按住 D 手绘形状   ·   C 连续绘制"),
+            Tool.Slide => Tr("拖动或点击起终点   ·   按住 D 手绘形状") + ShortcutHint(Shortcut.Chain),
             Tool.Wifi => Tr("圆盘拖动或依次点击起终点   ·   时间轴拖至结束拍   ·   Esc 取消"),
             Tool.Touch => Tr("拖动调整落点   ·   Shift 拖动连续铺 Touch   ·   右键擦除"),
-            Tool.Erase => Tr("单击或框选删除   ·   Ctrl+Z 撤销"),
+            Tool.Erase => Tr("单击或框选删除") + ShortcutHint(Shortcut.Undo),
             Tool.Pan => Tr("拖动平移时间轴   ·   Ctrl + 滚轮缩放时间   ·   Alt + 滚轮缩放轨道宽度"),
             _ => Tr("点击圆盘或轨道放置，Shift 拖动铺 Tap   ·   Ctrl 绝赞   ·   Alt 保护套")
         });
@@ -212,7 +215,7 @@ public sealed partial class MainWindow
         else Seek(_marks.Where(x => x < _seconds - .001).DefaultIfEmpty(StartTime).Max());
     }
 
-    private static KeyModifiers Primary => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+    private static KeyModifiers Primary => ShortcutMap.Primary;
     private static bool PrimaryKey(Key key) => OperatingSystem.IsMacOS()
         ? key is Key.LWin or Key.RWin : key is Key.LeftCtrl or Key.RightCtrl;
     private static bool PlacementModifier(Key key) => PrimaryKey(key) || key is Key.LeftAlt or Key.RightAlt;
@@ -224,6 +227,20 @@ public sealed partial class MainWindow
     private static bool InTextBox(object? focus) =>
         focus is TextBox or AvaloniaEdit.TextEditor || focus is Visual visual &&
         (visual.FindAncestorOfType<TextBox>() != null || visual.FindAncestorOfType<AvaloniaEdit.TextEditor>() != null);
+
+    private static bool TextShortcut(KeyEventArgs e, Shortcut command)
+    {
+        if (e.Key is >= Key.F1 and <= Key.F24) return true;
+        // Respect text selection, clipboard, word navigation, and AltGr input even after rebinding.
+        if (!e.KeyModifiers.HasFlag(Primary) || e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return false;
+        return e.Key switch
+        {
+            Key.A or Key.C or Key.X or Key.V or Key.Left or Key.Right or Key.Home or Key.End or
+                Key.Delete or Key.Back or Key.Insert => false,
+            Key.Z or Key.Y => command is Shortcut.Undo or Shortcut.Redo,
+            _ => true
+        };
+    }
 
     private void RefreshModifierLights()
     {
@@ -237,6 +254,7 @@ public sealed partial class MainWindow
 
     private void Keys(object? sender, KeyEventArgs e)
     {
+        if (_captureShortcut != null && _captureShortcut(e)) { e.Handled = true; return; }
         if (PlacementModifier(e.Key) && _held.Add(e.Key))
             RefreshModifierLights();
         if (_dismiss != null)
@@ -258,14 +276,13 @@ public sealed partial class MainWindow
         }
         if (_busy || e.Handled || e.Source == BpmInput ||
             e.Source == Volume && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) return;
-        bool ctrl = e.KeyModifiers.HasFlag(Primary), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool ctrl = e.KeyModifiers.HasFlag(Primary);
         if (OperatingSystem.IsMacOS() && ctrl)
         {
             Action? mac = e.Key switch
             {
                 Key.W => sender is Window window ? window.Close : Close,
                 Key.OemComma => () => Run(StudioPreferences),
-                Key.F when e.KeyModifiers.HasFlag(KeyModifiers.Control) => ToggleFull,
                 _ => null
             };
             if (mac != null) { e.Handled = true; Guard(mac); return; }
@@ -294,28 +311,37 @@ public sealed partial class MainWindow
         }
         if (e.Key == Key.Escape && ExportTasks.IsVisible) { ExportTasks.IsVisible = false; RefreshJobs(); e.Handled = true; return; }
         if (e.Key == Key.Escape && CloseLayerMenus()) { e.Handled = true; return; }
-        if (e.Key == Key.F8 && ErrorPanel.IsVisible)
-        {
-            e.Handled = true;
-            Guard(() => JumpError(shift ? -1 : 1));
-            return;
-        }
-        if (e.Key == Key.F8 && WarningNav.IsVisible)
-        {
-            e.Handled = true;
-            Guard(() => StepWarningPanel(shift ? -1 : 1));
-            return;
-        }
+        var command = _shortcuts.Resolve(e);
         var focused = WorkspaceFocus();
         bool input = InTextBox(focused);
-        if (OutputView && e.Key is not (Key.Escape or Key.F11) && !(ctrl && e.Key is Key.S or Key.O))
+        // Simai disables the native undo stack. Keep standard text history keys even
+        // when the user changes or clears the chart editor's undo/redo shortcuts.
+        if (input && Code.IsKeyboardFocusWithin && command is not (Shortcut.Undo or Shortcut.Redo))
         {
-            if (input || focused is ComboBox { IsDropDownOpen: true }) return;
-            if (e.Key is Key.Space or Key.Home or Key.End or Key.Left or Key.Right && !ctrl && (OutputBar.IsVisible || _full))
+            if (e.KeyModifiers == Primary && e.Key == Key.Z) command = Shortcut.Undo;
+            else if (e.KeyModifiers == Primary && e.Key == Key.Y ||
+                e.KeyModifiers == (Primary | KeyModifiers.Shift) && e.Key == Key.Z) command = Shortcut.Redo;
+        }
+        // Printable shortcuts must never intercept Simai typing or editing a field.
+        bool textShortcut = !input || TextShortcut(e, command);
+        if (focused is ComboBox { IsDropDownOpen: true } && e.Key != Key.Escape) return;
+        if (command is Shortcut.PreviousIssue or Shortcut.NextIssue && textShortcut &&
+            (ErrorPanel.IsVisible || WarningNav.IsVisible))
+        {
+            int direction = command == Shortcut.PreviousIssue ? -1 : 1;
+            e.Handled = true;
+            Guard(() => { if (ErrorPanel.IsVisible) JumpError(direction); else StepWarningPanel(direction); });
+            return;
+        }
+        if (OutputView && e.Key != Key.Escape && command is not (Shortcut.Fullscreen or Shortcut.Save or Shortcut.SaveAs or Shortcut.Open))
+        {
+            if (input || !OutputBar.IsVisible && !_full) return;
+            var output = command switch
             {
-                e.Handled = true;
-                Guard(() => OutputKey(e.Key));
-            }
+                Shortcut.Play => Key.Space, Shortcut.Start => Key.Home, Shortcut.End => Key.End,
+                Shortcut.Previous => Key.Left, Shortcut.Next => Key.Right, _ => Key.None
+            };
+            if (output != Key.None) { e.Handled = true; Guard(() => OutputKey(output)); }
             return;
         }
         if (e.Key == Key.D && !ctrl && !input && !_preview && Record.IsChecked != true)
@@ -341,7 +367,7 @@ public sealed partial class MainWindow
         {
             if (e.Key == Key.Escape) { CancelGesture(); Info(Tr("已取消连续绘制")); }
             else if (e.Key == Key.Enter) Guard(FinishChain);
-            else if (e.Key == Key.Back || ctrl && e.Key == Key.Z) UndoChain();
+            else if (e.Key == Key.Back || command == Shortcut.Undo) UndoChain();
             else if (e.Key is >= Key.D1 and <= Key.D8)
             {
                 int key = e.Key - Key.D0 + 1;
@@ -353,7 +379,8 @@ public sealed partial class MainWindow
             return;
         }
         if (e.Key == Key.Escape && focused is TextBox tb && tb.Classes.Contains("noteInput")) return;
-        if (input && !(ctrl && (e.Key is Key.S or Key.O or Key.F || Code.IsKeyboardFocusWithin && e.Key is Key.Z or Key.Y)) && e.Key != Key.Escape) return;
+        if (input && e.Key != Key.Escape && (!textShortcut || !(command is Shortcut.Save or Shortcut.SaveAs or
+            Shortcut.Open or Shortcut.Find or Shortcut.Fullscreen || Code.IsKeyboardFocusWithin && command is Shortcut.Undo or Shortcut.Redo))) return;
         if (Record.IsChecked == true && _transport.Running)
         {
             if (e.Key == Key.Escape)
@@ -367,58 +394,50 @@ public sealed partial class MainWindow
                 return;
             }
         }
-        if (_preview && !ctrl && e.Key is not (Key.Space or Key.F11 or Key.Home or Key.End or Key.Left or Key.Right or
-            Key.OemOpenBrackets or Key.OemCloseBrackets or Key.Escape or Key.P)) return;
-        bool noteKey = !_preview && (e.Key is >= Key.D1 and <= Key.D8 || _tool == Tool.Tap && e.Key is Key.Up or Key.Down);
-        Action? action = ctrl && !noteKey ? e.Key switch
+        if (_preview && e.Key != Key.Escape && command is not (Shortcut.Play or Shortcut.Fullscreen or
+            Shortcut.Start or Shortcut.End or Shortcut.Previous or Shortcut.Next or Shortcut.LoopA or Shortcut.LoopB or
+            Shortcut.Marker or Shortcut.Save or Shortcut.SaveAs or Shortcut.Open or Shortcut.New or Shortcut.Undo or
+            Shortcut.Redo or Shortcut.Find or Shortcut.Copy or Shortcut.Cut or Shortcut.Paste or Shortcut.SelectAll or
+            Shortcut.BreakLock or Shortcut.ExLock or Shortcut.Record or Shortcut.Earlier or Shortcut.Later or Shortcut.SplitVideo)) return;
+
+        Action? action = command switch
         {
-            Key.S => () => Run(() => SaveProject(shift)),
-            Key.O => () => Run(Open),
-            Key.N => () => Run(NewSong),
-            Key.K when _videoSelection != null => SplitVideo,
-            Key.Z => () => History(shift),
-            Key.Y => () => History(true),
-            Key.A => SelectAll,
-            Key.C => () => Copy(false),
-            Key.X => () => Copy(true),
-            Key.V => Paste,
-            Key.F => () => Run(Search),
-            Key.B => () => BreakLock.IsChecked = BreakLock.IsChecked != true,
-            Key.R => () => Arm(Record.IsChecked != true),
-            Key.E => () => ExLock.IsChecked = ExLock.IsChecked != true,
-            Key.Left => () => Move(-1),
-            Key.Right => () => Move(1),
+            Shortcut.Save or Shortcut.SaveAs => () => Run(() => SaveProject(command == Shortcut.SaveAs)),
+            Shortcut.Open => () => Run(Open),
+            Shortcut.New => () => Run(NewSong),
+            Shortcut.SplitVideo when _videoSelection != null => SplitVideo,
+            Shortcut.Undo or Shortcut.Redo => () => History(command == Shortcut.Redo),
+            Shortcut.SelectAll => SelectAll,
+            Shortcut.Copy or Shortcut.Cut => () => Copy(command == Shortcut.Cut),
+            Shortcut.Paste => Paste,
+            Shortcut.Find => () => Run(Search),
+            Shortcut.BreakLock => () => BreakLock.IsChecked = BreakLock.IsChecked != true,
+            Shortcut.ExLock => () => ExLock.IsChecked = ExLock.IsChecked != true,
+            Shortcut.Record => () => Arm(Record.IsChecked != true),
+            Shortcut.Earlier or Shortcut.Later => () => Move(command == Shortcut.Earlier ? -1 : 1),
+            Shortcut.Play => TogglePlay,
+            Shortcut.Chain => StartChain,
+            Shortcut.Fullscreen => ToggleFull,
+            Shortcut.Start => () => Seek(StartTime),
+            Shortcut.End => () => Seek(Duration),
+            Shortcut.Previous or Shortcut.Next => () => StepCursor(command == Shortcut.Previous ? -1 : 1),
+            Shortcut.LoopA or Shortcut.LoopB => () => SetLoop(command == Shortcut.LoopA),
+            Shortcut.Delete => DeleteNotes,
+            Shortcut.Break => () => Flags(NoteFlags.Break),
+            Shortcut.Ex => () => Flags(NoteFlags.Ex),
+            Shortcut.SlideBreak => () => Flags(NoteFlags.SlideBreak),
+            Shortcut.Firework => () => Flags(NoteFlags.Firework),
+            Shortcut.Star or Shortcut.Unstar => () => Flags(NoteFlags.Star, command == Shortcut.Star),
+            Shortcut.Stagger => Stagger,
+            Shortcut.Quarter => Quarter,
+            Shortcut.Endpoints => ToggleEndpoints,
+            Shortcut.Marker => Marker,
             _ => null
-        } : e.Key switch
-        {
-            Key.Space => TogglePlay,
-            Key.C => StartChain,
-            Key.F11 => ToggleFull,
-            Key.Home => () => Seek(StartTime),
-            Key.End => () => Seek(Duration),
-            Key.Left => () => StepCursor(-1),
-            Key.Right => () => StepCursor(1),
-            Key.Up or Key.Down when _tool == Tool.Tap => () =>
-            {
-                Place(Tool.Tap, CursorBeat, _key, _zone, Modifiers(e.KeyModifiers), _endKey, null, true);
-                _key = Notation.Wrap(_key + (e.Key == Key.Down ? 1 : -1));
-                Info(Fmt($"下一格   ·   {_key} 号键"));
-            }
-            ,
-            Key.OemOpenBrackets => () => SetLoop(true),
-            Key.OemCloseBrackets => () => SetLoop(false),
-            Key.Delete or Key.Back => DeleteNotes,
-            Key.B => () => Flags(NoteFlags.Break),
-            Key.X => () => Flags(NoteFlags.Ex),
-            Key.S => () => Flags(NoteFlags.SlideBreak),
-            Key.F => () => Flags(NoteFlags.Firework),
-            Key.J => () => Flags(NoteFlags.Star, true),
-            Key.K => () => Flags(NoteFlags.Star, false),
-            Key.M => Stagger,
-            Key.O => Quarter,
-            Key.L => ToggleEndpoints,
-            Key.P => Marker,
-            Key.Escape => () =>
+        };
+        if (command != Shortcut.None && Array.IndexOf(ToolShortcuts, command) is >= 0 and var index)
+            action = () => SetTool((Tool)index);
+        if (e.Key == Key.Escape)
+            action = () =>
             {
                 if (_full) ToggleFull();
                 else if (input) Field.Focus();
@@ -426,14 +445,17 @@ public sealed partial class MainWindow
                 else if (ExportPane.IsVisible) CloseExport();
                 else if (_preview) SetPreview(false);
                 else { SelectNotes([]); SetTool(Tool.Select); }
-            }
-            ,
-            >= Key.D1 and <= Key.D8 => () => Place(_tool is Tool.Select or Tool.Erase or Tool.Pan ? Tool.Tap : _tool, CursorBeat,
-                e.Key - Key.D0, _zone, Modifiers(e.KeyModifiers), _endKey, null, true),
-            _ => null
-        };
-        if (!ctrl && action == null && e.Key is >= Key.A and <= Key.Z && KeysByTool.IndexOf(e.Key.ToString(), StringComparison.Ordinal) is >= 0 and var index)
-            action = () => SetTool((Tool)index);
+            };
+        else if (e.Key is >= Key.D1 and <= Key.D8)
+            action = () => Place(_tool is Tool.Select or Tool.Erase or Tool.Pan ? Tool.Tap : _tool, CursorBeat,
+                e.Key - Key.D0, _zone, Modifiers(e.KeyModifiers), _endKey, null, true);
+        else if (_tool == Tool.Tap && e.Key is Key.Up or Key.Down)
+            action = () =>
+            {
+                Place(Tool.Tap, CursorBeat, _key, _zone, Modifiers(e.KeyModifiers), _endKey, null, true);
+                _key = Notation.Wrap(_key + (e.Key == Key.Down ? 1 : -1));
+                Info(Fmt($"下一格   ·   {_key} 号键"));
+            };
         if (action == null) return;
         e.Handled = true;
         Guard(action);

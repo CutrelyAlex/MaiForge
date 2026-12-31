@@ -331,7 +331,7 @@ public sealed partial class MainWindow
                 _draftRedo = null;
                 Reload(prepared: scene, body: body);
                 committed?.Invoke();
-                Info(message + Tr("   ·   Ctrl+Z 撤销"));
+                Info(message + ShortcutHint(Shortcut.Undo));
             };
         });
         return changed || _editJob != null;
@@ -395,7 +395,7 @@ public sealed partial class MainWindow
         var origin = notes.Min(n => n.SlotBeat);
         _clipboard = notes.Select(n => n.Position() with { Beat = n.SlotBeat - origin }).ToArray();
         if (cut) DeleteNotes();
-        Info(Fmt($"{(cut ? Tr("已剪切") : Tr("已复制"))} {notes.Length} 个音符   ·   移动播放头后 Ctrl+V 粘贴"));
+        Info(Fmt($"{(cut ? Tr("已剪切") : Tr("已复制"))} {notes.Length} 个音符   ·   移动播放头后粘贴") + ShortcutHint(Shortcut.Paste));
     }
     private void Paste()
     {

@@ -627,7 +627,7 @@ public sealed partial class MainWindow
                     _origin = g.Origin - g.AudioShift;
                     _seconds = Math.Max(StartTime, _seconds - g.AudioShift);
                     Reload(followCursor: false);
-                    Info(Fmt($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {Num(adjusted)} 秒   ·   Ctrl+Z 撤销"));
+                    Info(Fmt($"原曲位移   {g.AudioShift * 1000:+0;-0;0} ms   ·   全谱首拍   {Num(adjusted)} 秒") + ShortcutHint(Shortcut.Undo));
                 }
                 return;
             case Drag.Scrub: Seek(g.ScrubTime, false); return;

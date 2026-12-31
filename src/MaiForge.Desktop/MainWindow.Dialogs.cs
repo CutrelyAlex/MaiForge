@@ -111,14 +111,28 @@ public sealed partial class MainWindow
         return Sheet(title, stack, actions);
     }
 
-    private async Task Help() => await Dialog(Tr("制谱快捷键"), [
-        Label(Tr("V 选择    A Tap    H Hold    Q Slide    W Wifi\nT Touch    R Touch Hold    E 擦除    G 平移")),
-        Label(Tr("按住 Ctrl 添加绝赞，Alt 添加保护套。Ctrl+B / Ctrl+E 锁定两种标记。B / X 转换选区，S 切换星星绝赞，F 烟花，J / K 星头，M 伪双押。")),
-        Label(Tr("1–8 落键后前进。左右移动播放头，Ctrl + 左右移动选区。圆盘拖动或点两次画星星。Ctrl + 单击增选，时间轴拖框，拖尾端改时长。")),
-        Label(Tr("按住 D 在圆盘手绘，松手识别标准路径。C 连续绘制星星，依次点击起点和终点。右键或退格撤回末段，Enter 确认，Esc 取消。F8 / Shift+F8 跳转下一个 / 上一个 Simai 错误。")),
-        Label(Tr("Ctrl+R 实时录入，按 1–8 或点击圆盘，空格提交整次录入，Esc 放弃。Shift 拖动可在时间轴连铺 Tap 或 Touch，也可在圆盘连铺 Touch。长条松手定头，再次单击定尾。右键或 Esc 取消。")),
-        Label(Tr("空格播放，F11 全屏，[ 和 ] 定循环。P 切换标记，右键或双击空白标尺添加标记，拖动移动，再次右键移除。录入旁的磁铁控制紫色标记吸附。悬停蓝色变速点查看 BPM，右键修改。时间轴滚轮平移，Ctrl + 滚轮缩放时间，Alt + 滚轮调整轨道宽度，Shift + 滚轮上下滚动。Esc 取消。\nCtrl+S 保存，Ctrl+Shift+S 另存，Ctrl+Z / Y 撤销重做。"))
-    ], Tr("关闭"));
+    private async Task Help()
+    {
+        var notes = Section(
+            Label(Tr("按住 D 在圆盘手绘。连续绘制时按退格撤回末段，Enter 确认，Esc 取消。")),
+            Label(Tr("按 1–8 落键。Tap 下按 ↑ 或 ↓ 落键并切换下一键位。录入时暂停提交，Esc 放弃。")),
+            Label(Tr("按住 Ctrl 添加绝赞，Alt 添加保护套。Shift 拖动连铺 Tap 或 Touch。Ctrl 单击增选。")),
+            Label(Tr("滚轮平移时间轴，配合 Ctrl 缩放时间，Alt 调整轨道宽度，Shift 上下滚动。")),
+            Label(Tr("右键标尺添加或移除标记，拖动可移动。右键蓝色变速点修改 BPM。")));
+        foreach (var group in ShortcutMap.Commands.GroupBy(x => x.Group))
+        {
+            notes.Children.Add(Rule());
+            notes.Children.Add(SettingTitle(Tr(group.Key)));
+            foreach (var def in group)
+            {
+                string value = _shortcuts.Keys(def.Id);
+                notes.Children.Add(Pair(Label(Tr(def.Title)), Label(value.Length > 0 ? value : Tr("未设置"), 13,
+                    Palette.Accent), "*,200"));
+            }
+        }
+        if (await Sheet(Tr("操作与快捷键"), notes, [Tr("快捷键设置"), Tr("关闭")], 640) == 1)
+            await ShowPreferences(5);
+    }
 
     private async Task Preferences()
     {
@@ -221,7 +235,7 @@ public sealed partial class MainWindow
         _editor.Apply(next, [], Tr("删除难度"), _id);
         _draftRedo = null;
         Reload();
-        Info(Tr("删除难度") + Tr("   ·   Ctrl+Z 撤销"));
+        Info(Tr("删除难度") + ShortcutHint(Shortcut.Undo));
     }
     private async Task ConnectSlides()
     {

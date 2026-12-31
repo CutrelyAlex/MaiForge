@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         if (!_editor.ConvertMode(target)) return;
         _draftRedo = null;
         Reload();
-        Info(to + Tr("   ·   Ctrl+Z 撤销"));
+        Info(to + ShortcutHint(Shortcut.Undo));
     }
 
     private Button LocateSource(SourceSpan span)

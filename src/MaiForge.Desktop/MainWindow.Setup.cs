@@ -92,7 +92,7 @@ public sealed partial class MainWindow
             Grid.SetRow(actions[i], i / 2);
             grid.Children.Add(actions[i]);
         }
-        return Section(grid, Label(Tr("按 Q 选择星星，按住 D 在圆盘上手绘。空格播放或暂停。"), 13));
+        return Section(grid, Label(Tr("按住 D 在圆盘手绘形状。") + ShortcutHint(Shortcut.Slide) + ShortcutHint(Shortcut.Play), 13));
     }
 
     private Control SetupComponents()

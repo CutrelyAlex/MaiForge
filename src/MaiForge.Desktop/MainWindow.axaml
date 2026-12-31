@@ -112,7 +112,7 @@
             </StackPanel>
             <ToggleButton Grid.Column="1" x:Name="FollowCode" Classes="flat" Content="{DynamicResource 'ui.追踪'}" IsChecked="True" HorizontalAlignment="Right"
                           ToolTip.Tip="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}"/>
-            <Button Grid.Column="2" x:Name="Find" Width="28" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.查找'}" Classes="flat" ToolTip.Tip="{DynamicResource 'ui.查找   Ctrl+F'}">
+            <Button Grid.Column="2" x:Name="Find" Width="28" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.查找'}" Classes="flat">
               <PathIcon Width="14" Height="14" Data="M6 0A6 6 0 1 0 9.67 10.75L14 15 15 14 10.75 9.67A6 6 0 0 0 6 0M6 1.5A4.5 4.5 0 1 1 6 10.5A4.5 4.5 0 1 1 6 1.5"/>
             </Button>
           </Grid>
@@ -128,9 +128,9 @@
                   </StackPanel>
                 </Button>
                 <Button x:Name="PrevError" Grid.Column="1" Classes="flat" Content="{DynamicResource 'ui.上一个'}" Padding="3,1" FontSize="12"
-                        AutomationProperties.Name="{DynamicResource 'ui.上一个错误'}" ToolTip.Tip="{DynamicResource 'ui.上一个错误   Shift+F8'}"/>
+                        AutomationProperties.Name="{DynamicResource 'ui.上一个错误'}"/>
                 <Button x:Name="NextError" Grid.Column="2" Classes="flat" Content="{DynamicResource 'ui.下一个'}" Padding="3,1" FontSize="12"
-                        AutomationProperties.Name="{DynamicResource 'ui.下一个错误'}" ToolTip.Tip="{DynamicResource 'ui.下一个错误   F8'}"/>
+                        AutomationProperties.Name="{DynamicResource 'ui.下一个错误'}"/>
               </Grid>
               <Button x:Name="ErrorJump" Classes="flat" Padding="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                       ToolTip.Tip="{DynamicResource 'ui.跳转到当前错误'}" AutomationProperties.Name="{DynamicResource 'ui.定位当前错误'}">
@@ -150,9 +150,9 @@
                   </StackPanel>
                 </Button>
                 <Button Grid.Column="1" x:Name="PrevWarning" Classes="flat" Content="{DynamicResource 'ui.上一个'}" Padding="3,1" FontSize="12"
-                        AutomationProperties.Name="{DynamicResource 'ui.上一个无理'}" ToolTip.Tip="{DynamicResource 'ui.上一个无理   Shift+F8'}"/>
+                        AutomationProperties.Name="{DynamicResource 'ui.上一个无理'}"/>
                 <Button Grid.Column="2" x:Name="NextWarning" Classes="flat" Content="{DynamicResource 'ui.下一个'}" Padding="3,1" FontSize="12"
-                        AutomationProperties.Name="{DynamicResource 'ui.下一个无理'}" ToolTip.Tip="{DynamicResource 'ui.下一个无理   F8'}"/>
+                        AutomationProperties.Name="{DynamicResource 'ui.下一个无理'}"/>
               </Grid>
               <Button x:Name="WarningJump" Classes="flat" Padding="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                       AutomationProperties.Name="{DynamicResource 'ui.定位当前无理'}" ToolTip.Tip="{DynamicResource 'ui.定位当前无理'}">
@@ -258,7 +258,7 @@
             <Button x:Name="ZoomOut" Content="−" Classes="flat"/>
             <Button x:Name="ZoomReset" Content="100%" Classes="flat" FontSize="12"/>
             <Button x:Name="ZoomIn" Content="＋" Classes="flat"/>
-            <Button x:Name="Fullscreen" Classes="flat" ToolTip.Tip="{DynamicResource 'ui.全屏预览   F11'}" AutomationProperties.Name="{DynamicResource 'ui.全屏预览'}">
+            <Button x:Name="Fullscreen" Classes="flat" AutomationProperties.Name="{DynamicResource 'ui.全屏预览'}">
               <PathIcon Width="14" Height="14" Data="M0 0H6V1.6H1.6V6H0Z M16 0H10V1.6H14.4V6H16Z M0 16H6V14.4H1.6V10H0Z M16 16H10V14.4H14.4V10H16Z"/>
             </Button>
           </StackPanel>
@@ -273,11 +273,11 @@
               </ScrollViewer>
               <StackPanel x:Name="Locks" Grid.Column="2" Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center">
                 <Border x:Name="ToolRule" Height="22" Width="1" Background="{DynamicResource Studio.Edge}" Margin="4,0"/>
-                <ToggleButton x:Name="BreakLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定绝赞   Ctrl+B    ·    按住 Ctrl 临时使用'}"
+                <ToggleButton x:Name="BreakLock" Classes="flat lock"
                               AutomationProperties.Name="{DynamicResource 'ui.锁定绝赞'}">
                   <local:StudioCanvas x:Name="BreakIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
                 </ToggleButton>
-                <ToggleButton x:Name="ExLock" Classes="flat lock" ToolTip.Tip="{DynamicResource 'ui.锁定保护套   Ctrl+E    ·    按住 Alt 临时使用'}"
+                <ToggleButton x:Name="ExLock" Classes="flat lock"
                               AutomationProperties.Name="{DynamicResource 'ui.锁定保护套'}">
                   <local:StudioCanvas x:Name="ExIcon" Width="25" Height="25" Focusable="False" IsHitTestVisible="False"/>
                 </ToggleButton>
@@ -348,23 +348,22 @@
           <TextBlock x:Name="Total" FontFamily="Consolas" Classes="dim"/>
         </StackPanel>
         <StackPanel Classes="bar" Grid.Column="1" HorizontalAlignment="Center" Spacing="3">
-          <ToggleButton x:Name="Record" Classes="flat transport" AutomationProperties.Name="{DynamicResource 'ui.实时录入'}"
-                        ToolTip.Tip="{DynamicResource 'ui.实时录入   Ctrl+R    播放时按 1–8 或点击圆盘，暂停时一起写入'}">
+          <ToggleButton x:Name="Record" Classes="flat transport" AutomationProperties.Name="{DynamicResource 'ui.实时录入'}">
             <PathIcon Width="11" Height="11" Data="M6 0A6 6 0 1 0 6 12A6 6 0 1 0 6 0Z"/>
           </ToggleButton>
           <ToggleButton x:Name="MarkerSnap" Classes="flat transport magnet" IsChecked="True"
                         AutomationProperties.Name="{DynamicResource 'ui.紫色标记吸附'}" ToolTip.Tip="{DynamicResource 'ui.紫色标记吸附 · 开启后，新增和拖动标记时对齐最近的网格'}">
             <PathIcon Width="15" Height="15" Data="M2 2 H8 V7 H2 Z M12 2 H18 V7 H12 Z M2 8 H8 V12 A2 2 0 0 0 12 12 V8 H18 V12 A8 8 0 0 1 2 12 Z"/>
           </ToggleButton>
-          <Button x:Name="MarkA" Classes="flat transport" Content="A" ToolTip.Tip="{DynamicResource 'ui.设循环起点   ['}"/>
-          <Button x:Name="MarkB" Classes="flat transport" Content="B" ToolTip.Tip="{DynamicResource 'ui.设循环终点   ]'}"/>
+          <Button x:Name="MarkA" Classes="flat transport" Content="A"/>
+          <Button x:Name="MarkB" Classes="flat transport" Content="B"/>
           <ToggleButton x:Name="Repeat" Classes="flat transport" AutomationProperties.Name="{DynamicResource 'ui.循环播放'}" ToolTip.Tip="{DynamicResource 'ui.循环播放 A–B，未标记时循环全曲'}">
             <PathIcon Width="17" Height="16" Data="M0 10V8Q0 3 5 3H13V0L18 4L13 8V5H5Q2 5 2 8V10Z M18 6V8Q18 13 13 13H5V16L0 12L5 8V11H13Q16 11 16 8V6Z"/>
           </ToggleButton>
           <Button x:Name="Previous" Classes="flat transport" AutomationProperties.Name="{DynamicResource 'ui.上一个音符'}" ToolTip.Tip="{DynamicResource 'ui.上一个音符'}">
             <PathIcon Width="14" Height="14" Data="M0 0H2V14H0Z M14 0L3 7L14 14Z"/>
           </Button>
-          <Button x:Name="Play" Classes="primary transport" CornerRadius="15" AutomationProperties.Name="{DynamicResource 'ui.播放或暂停'}" ToolTip.Tip="{DynamicResource 'ui.播放 / 暂停   空格'}">
+          <Button x:Name="Play" Classes="primary transport" CornerRadius="15" AutomationProperties.Name="{DynamicResource 'ui.播放或暂停'}">
             <Grid>
               <PathIcon x:Name="PlaySymbol" Width="13" Height="15" Margin="2,0,0,0" Data="M0 0L13 7.5L0 15Z"/>
               <PathIcon x:Name="PauseSymbol" Width="12" Height="14" IsVisible="False" Data="M0 0H4V14H0Z M8 0H12V14H8Z"/>
@@ -378,11 +377,11 @@
         <StackPanel Grid.Column="2" Classes="bar">
           <Border x:Name="WarningNav" IsVisible="False" Background="{DynamicResource Studio.Input}" CornerRadius="5" Padding="1,0">
             <StackPanel Classes="bar" Spacing="0">
-              <Button x:Name="EarlierWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.上一个无理'}" ToolTip.Tip="{DynamicResource 'ui.上一个无理   Shift+F8'}">
+              <Button x:Name="EarlierWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.上一个无理'}">
                 <PathIcon Width="6" Height="10" Data="M6 0L0 5L6 10V7.5L3 5L6 2.5Z"/>
               </Button>
               <Button x:Name="OpenWarnings" Classes="flat" Padding="2,0" FontSize="12" ToolTip.Tip="{DynamicResource 'ui.打开无理问题列表'}" AutomationProperties.Name="{DynamicResource 'ui.无理问题列表'}"/>
-              <Button x:Name="LaterWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.下一个无理'}" ToolTip.Tip="{DynamicResource 'ui.下一个无理   F8'}">
+              <Button x:Name="LaterWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.下一个无理'}">
                 <PathIcon Width="6" Height="10" Data="M0 0L6 5L0 10V7.5L3 5L0 2.5Z"/>
               </Button>
             </StackPanel>

@@ -78,7 +78,10 @@ public sealed partial class MainWindow
         if (!OutputView) { ShowToolHint(); return; }
         if (!OutputBar.IsVisible && !_full) { Info(""); return; }
         if (Trimming) { Info(Tr("拖动选区移动裁切范围，拖动两端调整长度。")); return; }
-        Info(Tr("空格播放或暂停   ·   ← → 逐帧") + (Ranged ? "   ·   " + Tr("拖动波形两端调整范围") : ""));
+        var steps = new[] { _shortcuts[Shortcut.Previous].Display, _shortcuts[Shortcut.Next].Display };
+        Info(_shortcuts.Caption(Shortcut.Play) +
+            (steps.All(s => s.Length > 0) ? "   ·   " + Tr("逐帧") + "  " + string.Join(" ", steps) : "") +
+            (Ranged ? "   ·   " + Tr("拖动波形两端调整范围") : ""));
     }
 
     private void ResetOutput()

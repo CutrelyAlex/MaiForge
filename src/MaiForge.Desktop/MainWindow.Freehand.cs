@@ -83,6 +83,6 @@ public sealed partial class MainWindow
         Place(Tool.Slide, _star?.Beat ?? CursorBeat, result.Start, _zone, gesture.Flags | (_star?.Flags ?? 0),
             result.End, drawnPath: result.Path);
         _star = null;
-        Info(Fmt($"已识别星星 {result.Start}{result.Path}   ·   Ctrl+Z 撤销"));
+        Info(Fmt($"已识别星星 {result.Start}{result.Path}") + ShortcutHint(Shortcut.Undo));
     }
 }

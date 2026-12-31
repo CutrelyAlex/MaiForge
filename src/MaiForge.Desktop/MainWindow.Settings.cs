@@ -26,7 +26,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AutoSaveEnabled = true, int AutoSaveMinutes = StudioSettings.DefaultAutoSaveMinutes,
     int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
     bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false,
-    bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small)
+    bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small,
+    Dictionary<string, string>? Shortcuts = null)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -51,7 +52,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
             value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender,
-            Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small);
+            Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts);
     }
 
     internal void Save()
@@ -331,14 +332,16 @@ public sealed partial class MainWindow
             Pair(SettingTitle(Tr("视频导出")), clearCache, "*,Auto"), gpu, incremental, idle);
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
         var components = ComponentSettings(category, original.RhythmEngine, out var readEngine, out var resetEngine, out var unsubscribeBeats);
+        var shortcuts = ShortcutPage(original.Shortcuts, out var readShortcuts, out var resetShortcuts, out var endCapture);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), PackageIcon, components), reach }, SelectedIndex = page,
+                SettingPage(Tr("组件"), PackageIcon, components), reach, shortcuts }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
+        tabs.SelectionChanged += (_, _) => { if (tabs.SelectedItem != shortcuts) endCapture(); };
         var defaults = Btn(Tr("恢复默认值"), () =>
         {
             var initial = new StudioSettings();
@@ -360,6 +363,7 @@ public sealed partial class MainWindow
             SelectOption(themes, (int)appearance);
             resetReach();
             resetEngine();
+            resetShortcuts();
         });
         defaults.Classes.Add("flat");
         defaults.HorizontalAlignment = HorizontalAlignment.Left;
@@ -374,6 +378,7 @@ public sealed partial class MainWindow
         StudioSettings? saved = null;
         await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 1232, result =>
         {
+            endCapture();
             if (result != 1) { unsubscribeBeats(); return true; }
             if (!ValidateSaving())
             {
@@ -395,6 +400,7 @@ public sealed partial class MainWindow
                 GpuComposition = gpu.IsChecked == true, IncrementalRendering = incremental.IsChecked == true,
                 IdlePreRender = idle.IsChecked == true,
                 RhythmEngine = readEngine(),
+                Shortcuts = readShortcuts().Save(),
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
@@ -430,7 +436,14 @@ public sealed partial class MainWindow
             Redraw();
             OutputTimeline.InvalidateVisual();
         }
+        _shortcuts = readShortcuts();
         if (saved.Language != InterfaceLanguage.Current) ChangeLanguage(saved.Language);
+        else if (saved.Shortcuts != null || original.Shortcuts != null)
+        {
+            RefreshCommandLabels();
+            foreach (var button in Inspector.Children.OfType<Button>().Where(b => b.Tag is Shortcut.Chain))
+                button.Content = _shortcuts.Caption(Shortcut.Chain, Tr("连续绘制"), "    ");
+        }
         if (RhythmView && saved.RhythmEngine != original.RhythmEngine && saved.Language == original.Language)
             BuildMediaPanel();
         if (saved.Reach != original.Reach) RefreshAnalysisLimits();
