@@ -7,6 +7,10 @@ from pathlib import Path
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
+job, model_dir, work_dir, overlay, requested = sys.argv[1:]
+if overlay:
+    # Loaded only in this isolated process. A CPU retry starts without the overlay.
+    sys.path.insert(0, overlay)
 import numpy as np
 import soxr
 import torch
@@ -17,13 +21,25 @@ torch.manual_seed(11)
 rate = 48000
 model_rate = 44100
 names = ("drums", "bass", "vocals", "other")
-job, model_dir, work_dir = sys.argv[1:]
 models = Path(model_dir)
 work = Path(work_dir)
 
 
 def progress(percent):
     print(int(percent), flush=True)
+
+
+def device_for_job():
+    if requested == "cpu":
+        return "cpu"
+    for name, backend in (("cuda", torch.cuda), ("mps", getattr(torch.backends, "mps", None)),
+                          ("xpu", getattr(torch, "xpu", None))):
+        try:
+            if backend is not None and backend.is_available():
+                return name
+        except (RuntimeError, OSError, AssertionError):
+            continue
+    return "cpu"
 
 
 def windows(pcm, seconds):
@@ -85,21 +101,21 @@ def drums(pcm, device):
     (work / "hits.json").write_text(json.dumps(sorted(hits.items()), allow_nan=False), encoding="utf-8")
 
 
-if job == "check":
+if job in ("check", "check-cuda"):
     from demucs.hf import load_safetensors_model
     from dettato.drums import DrumTranscriber
     from safetensors.torch import load_file
+    if job == "check-cuda":
+        if not torch.cuda.is_available() or not Path(torch.__file__).resolve().is_relative_to(Path(overlay).resolve()):
+            raise RuntimeError("CUDA unavailable")
+        # Exercise a kernel as well as driver discovery before accepting the installation.
+        if (torch.ones(2, device="cuda") + 1).sum().item() != 4:
+            raise RuntimeError("CUDA check failed")
 else:
     data = np.memmap(work / "mix.pcm", dtype="<i2", mode="r").reshape(-1, 2)
     run = {"Demucs": separate, "Dettato": drums}[job]
+    device = device_for_job()
+    print("device:" + device, flush=True)
     progress(5)
-    if torch.cuda.is_available():
-        try:
-            run(data, "cuda")
-        except RuntimeError:
-            print("cpu", flush=True)
-            torch.cuda.empty_cache()
-            run(data, "cpu")
-    else:
-        run(data, "cpu")
+    run(data, device)
 progress(100)

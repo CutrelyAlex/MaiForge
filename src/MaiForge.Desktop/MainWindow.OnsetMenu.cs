@@ -204,6 +204,7 @@ public sealed partial class MainWindow
 
         void RefreshProgress() =>
             progress.Text = (_activeModel?.ToString() ?? Tr("分轨试听")) + "  ·  " +
+                (_stemDevice == null || _stemPercent < 0 ? "" : _stemDevice + "  ·  ") +
                 (_stemPercent < 0 ? Tr("切换到 CPU") : _stemPercent == 0 ? Tr("分析中…") : $"{_stemPercent}%");
 
         (bool Separate, bool Drums, bool Hits)? buttons = null;

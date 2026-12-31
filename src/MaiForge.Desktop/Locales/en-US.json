@@ -30,6 +30,8 @@
   "提取鼓击": "Detect drums",
   "切换鼓击与常规起音提示": "Switch between drum hits and all onsets",
   "切换到 CPU": "Switching to CPU",
+  "同时下载 GPU 加速包": "Include GPU acceleration",
+  "分音和鼓击提取优先使用 GPU，不可用时自动切换到 CPU。": "Stem separation and drum detection use the GPU when available and fall back to the CPU.",
   "更多选项": "More options",
   "智能踩音": "Onset assistant",
   "显示候选": "Show onsets",

@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     private string? _onsetFailure;
     private AudioModel? _activeModel;
     private string? _stemError;
+    private string? _stemDevice;
     private ListeningGuide EditGuide => new(_onsets?.Solo, _showOnsets && _clickOnsets ? _onsetFrames : []);
     private bool HasAudioLoop => _track != null && HasLoopRange && _loopB > 0 && _loopA < _track.Duration;
     private static readonly int[] Densities = [3, 5, 8];
@@ -164,6 +165,7 @@ public sealed partial class MainWindow
         _activeModel = model;
         _stemError = null;
         _stemPercent = 0;
+        _stemDevice = null;
         AudioStatusChanged?.Invoke();
         _onsetRefresh?.Invoke();
         try
@@ -177,7 +179,13 @@ public sealed partial class MainWindow
             OnsetSession.Stem stem;
             if (model is { } id)
             {
-                var result = await Task.Run(() => _audioAi.Analyze(id, session, progress, cancel.Token), cancel.Token);
+                var device = new Progress<string>(name =>
+                {
+                    if (_stemJob != cancel) return;
+                    _stemDevice = name;
+                    _onsetProgress?.Invoke();
+                });
+                var result = await Task.Run(() => _audioAi.Analyze(id, session, progress, cancel.Token, device), cancel.Token);
                 if (_stemJob != cancel || _onsets != session || cancel.IsCancellationRequested) return;
                 if (id == AudioModel.Dettato)
                 {

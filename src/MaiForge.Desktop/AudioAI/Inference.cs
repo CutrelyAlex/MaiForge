@@ -11,7 +11,7 @@ internal sealed partial class AudioAi
     internal sealed record Result(OnsetSession.Stem[] Stems, RhythmPulse[] Hits);
 
     internal async Task<Result> Analyze(AudioModel id, OnsetSession session,
-        IProgress<int> progress, CancellationToken cancel)
+        IProgress<int> progress, CancellationToken cancel, IProgress<string>? device = null)
     {
         cancel.ThrowIfCancellationRequested();
         var music = session.Music;
@@ -22,11 +22,29 @@ internal sealed partial class AudioAi
         try
         {
             await File.WriteAllBytesAsync(Path.Combine(work, "mix.pcm"), music.Pcm, cancel).ConfigureAwait(false);
-            await Worker(id.ToString(), Folder(id), work, line =>
+            string? backend = null;
+            void Report(string line)
             {
                 if (int.TryParse(line, out int n)) progress.Report(Math.Clamp(n, 0, 95));
-                else if (line == "cpu") progress.Report(-1);
-            }, cancel).ConfigureAwait(false);
+                else if (line.StartsWith("device:", StringComparison.Ordinal))
+                {
+                    backend = line[7..];
+                    device?.Report(backend.ToUpperInvariant());
+                }
+            }
+            string overlay = HasCuda ? CudaRoot : "";
+            try
+            {
+                await Worker(id.ToString(), Folder(id), work, Report, cancel, overlay).ConfigureAwait(false);
+            }
+            catch (InvalidDataException) when (!cancel.IsCancellationRequested &&
+                (backend is "cuda" or "mps" or "xpu" || backend == null && overlay.Length > 0))
+            {
+                // A failed GPU import, out-of-memory error or unsupported kernel can leave the device unusable.
+                // Restart once with the base runtime. The first window overwrites any partial stem files.
+                progress.Report(-1);
+                await Worker(id.ToString(), Folder(id), work, Report, cancel, forceCpu: true).ConfigureAwait(false);
+            }
             if (id == AudioModel.Dettato)
             {
                 var json = await File.ReadAllBytesAsync(Path.Combine(work, "hits.json"), cancel).ConfigureAwait(false);

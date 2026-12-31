@@ -21,6 +21,7 @@ internal sealed partial class AudioAi
     private readonly string _root, _runtime, _python, _pythonVersion;
     private readonly bool _external;
     private readonly ComponentPackage[] _wheels;
+    private readonly ComponentPackage? _cuda;
     internal readonly Dictionary<AudioModel, ComponentPackage[]> Models = [];
 
     internal AudioAi(string? root = null, string? python = null)
@@ -40,6 +41,8 @@ internal sealed partial class AudioAi
         _wheels = runtime.Elements("wheel").Where(x => (string?)x.Attribute("platform") is "any" ||
                 (string?)x.Attribute("platform") == Platform)
             .Select(x => FileSpec(x, (string)x.Attribute("url")!)).ToArray();
+        if (!_external && runtime.Element("cuda") is { } cuda && (string?)cuda.Attribute("platform") == Platform)
+            _cuda = FileSpec(cuda, (string)cuda.Attribute("url")!);
         foreach (var m in manifest.Elements("model"))
         {
             string url = $"https://huggingface.co/{m.Attribute("repository")!.Value}/resolve/{m.Attribute("revision")!.Value}/";
@@ -51,6 +54,11 @@ internal sealed partial class AudioAi
     internal bool Supported => _external || Platform.Length > 0;
     private string Stamp => Path.Combine(_runtime, "ready");
     internal bool HasRuntime => File.Exists(_python) && (_external || File.Exists(Stamp));
+    private string CudaRoot => Path.Combine(_runtime, "torch-cu128");
+    internal bool HasCuda => _cuda != null && File.Exists(Path.Combine(CudaRoot, "torch", "lib", "torch_cuda.dll")) &&
+        File.Exists(Path.Combine(CudaRoot, "ready"));
+    internal bool OfferCuda => _cuda != null && File.Exists(Path.Combine(Environment.SystemDirectory, "nvcuda.dll"));
+    internal long CudaBytes => _cuda?.Bytes ?? 0;
     internal long RuntimeBytes => _external ? 0 : _wheels.Sum(w => w.Bytes);
     internal long ModelBytes(AudioModel id) => Models[id].Sum(w => w.Bytes);
     internal string Folder(AudioModel id) => Path.Combine(_root, id.ToString());
@@ -62,12 +70,51 @@ internal sealed partial class AudioAi
         public void Report(InstallProgress value) => update(value);
     }
 
+    private FileStream InstallLock()
+    {
+        Directory.CreateDirectory(_root);
+        return new FileStream(Path.Combine(_root, "install.lock"), FileMode.OpenOrCreate,
+            FileAccess.Write, FileShare.None);
+    }
+
+    internal async Task InstallCuda(IProgress<string> progress, CancellationToken cancel, HttpClient? client = null)
+    {
+        if (_cuda == null || !HasRuntime) throw new PlatformNotSupportedException();
+        using var lease = InstallLock();
+        if (HasCuda) return;
+        string candidate = CudaRoot + ".partial", archive = CudaRoot + ".whl";
+        Clean(candidate);
+        File.Delete(archive);
+        try
+        {
+            var transfer = new Transfer(p => progress.Report(p.Stage switch
+            {
+                InstallStage.Reconnecting => Tr("正在重连"),
+                InstallStage.Verify => Tr("验证组件"),
+                _ => $"CUDA  {p.Bytes * 100 / _cuda.Bytes}%"
+            }));
+            await new ComponentInstaller(client ?? Client, _cuda).Download(archive, transfer, cancel).ConfigureAwait(false);
+            progress.Report(Tr("安装运行环境") + "  ·  CUDA");
+            // A pure wheel overlay needs no second Python environment or uv cache.
+            await ZipFile.ExtractToDirectoryAsync(archive, candidate, cancel).ConfigureAwait(false);
+            progress.Report(Tr("验证组件") + "  ·  CUDA");
+            await Worker("check-cuda", candidate, _runtime, null, cancel, candidate).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(candidate, "ready"), _cuda.Sha256, cancel).ConfigureAwait(false);
+            cancel.ThrowIfCancellationRequested();
+            Clean(CudaRoot);
+            Directory.Move(candidate, CudaRoot);
+        }
+        finally
+        {
+            Clean(candidate);
+            File.Delete(archive);
+        }
+    }
+
     internal async Task Install(AudioModel id, IProgress<string> progress, CancellationToken cancel, HttpClient? client = null)
     {
         if (!Supported) throw new PlatformNotSupportedException();
-        Directory.CreateDirectory(_root);
-        using var lease = new FileStream(Path.Combine(_root, "install.lock"), FileMode.OpenOrCreate,
-            FileAccess.Write, FileShare.None);
+        using var lease = InstallLock();
         string staging = Directory.CreateTempSubdirectory("maiforge-install-").FullName;
         try
         {
@@ -196,10 +243,12 @@ internal sealed partial class AudioAi
         }
     }
 
-    private Task Worker(string job, string models, string work, Action<string>? output, CancellationToken cancel)
+    private Task Worker(string job, string models, string work, Action<string>? output, CancellationToken cancel,
+        string overlay = "", bool forceCpu = false)
     {
         using var reader = new StreamReader(Resource("py"));
-        return Execute(_python, ["-I", "-B", "-X", "utf8", "-c", reader.ReadToEnd(), job, models, work],
+        return Execute(_python, ["-I", "-B", "-X", "utf8", "-c", reader.ReadToEnd(), job, models, work,
+                overlay, forceCpu ? "cpu" : "auto"],
             work, output, cancel);
     }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pinned CPU inference dependencies for CPython 3.10. Only the APIs in Worker.py are used. -->
+<!-- Pinned CPython 3.10 dependencies. The optional CUDA wheel overlays the CPU runtime only for inference. -->
 <components>
   <model id="Demucs" repository="adefossez/HTDemucs" revision="cbc8a9b1a87023b7fd74e7b3412e6321c0eab003">
     <file name="955717e8.safetensors" bytes="84025440" sha256="d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"/>
@@ -9,6 +9,8 @@
     <file name="config.json" bytes="1539" sha256="99e1e546a015c9527cde1e58d52e0a6f00ba41f375c685604abd54dd4a0b61e2"/>
   </model>
   <runtime python="3.10.22">
+    <cuda platform="win-x64" bytes="3461427674" sha256="43938e9a174c90e5eb9e906532b2f1e21532bbfa5a61b65193b4f54714d34f9e"
+          url="https://download-r2.pytorch.org/whl/cu128/torch-2.8.0%2Bcu128-cp310-cp310-win_amd64.whl"/>
     <wheel platform="any" bytes="25335" sha256="4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
            url="https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl"/>
     <wheel platform="any" bytes="100567" sha256="4916a804702033ce934a6cdfa7e38dde03f7a7a6e85f41d0120eefe9e2966758"
