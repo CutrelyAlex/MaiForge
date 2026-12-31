@@ -153,6 +153,7 @@ public sealed partial class MainWindow : Window
         _scene = new Scene(Chart);
         ArrangeLanes();
         WireCommands();
+        WireLibrary();
         WireGestures();
         WireTransport();
         WireCode();

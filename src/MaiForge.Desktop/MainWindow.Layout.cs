@@ -95,7 +95,9 @@ public sealed partial class MainWindow
 
     private void ApplyPanels()
     {
-        bool editing = !OutputView;
+        bool library = LibraryHost.IsVisible;
+        Workspace.IsVisible = !library;
+        bool editing = !OutputView && !library;
         bool timeline = _showTimeline && !_full && editing;
         bool still = ExportPane.IsVisible && _exportTab == 4 && !_coverLayout.UsesFrame &&
             !_coverLayout.Layers.Any(l => l.Visible && l.Text.Contains("{time}"));
@@ -104,7 +106,7 @@ public sealed partial class MainWindow
         NewLevel.IsVisible = editing;
         BatchTitle.IsVisible = BatchVideo;
         SongName.IsVisible = !BatchVideo;
-        LevelArea.IsVisible = !BatchVideo && (editing || _preview || _exportTab is 1 or 2 or 3 or 4);
+        LevelArea.IsVisible = !library && !BatchVideo && (editing || _preview || _exportTab is 1 or 2 or 3 or 4);
         TransportBar.IsVisible = SelectionCount.IsVisible = editing && !_full;
         Overlay.IsVisible = EditSettings.IsVisible = editing && !_full;
         CodePane.IsVisible = editing && _showCode;

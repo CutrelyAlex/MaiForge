@@ -95,6 +95,7 @@ public sealed partial class MainWindow
 
     private void ToggleExport()
     {
+        HideLibrary();
         if (ExportPane.IsVisible)
         {
             if (_exportTab == -1) { _exportTab = 1; BuildExportPanel(); }
@@ -117,6 +118,7 @@ public sealed partial class MainWindow
 
     private void CloseExport()
     {
+        HideLibrary();
         if (!ExportPane.IsVisible) return;
         StopAudition();
         ClearTrim();

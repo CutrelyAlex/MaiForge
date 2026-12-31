@@ -234,6 +234,7 @@ internal partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--library"]) { CheckLibrary().GetAwaiter().GetResult(); return; }
         if (args is ["--rhythm", .. var models]) { CheckRhythm(models); return; }
         if (args is ["--rhythm-sample", var ffmpeg, var sample, .. var engines])
         {
@@ -241,6 +242,7 @@ internal partial class Program
             return;
         }
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        if (args is ["--library-ui", .. var inputsForLibrary]) { LibraryUi(inputsForLibrary); return; }
         if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
         if (args is ["--alpha-frames", var reference, var songs]) { CompareAlphaFrames(reference, songs); return; }
         if (args is ["--alpha-audit", var snapshot]) { CheckAlphaAudit(snapshot); return; }

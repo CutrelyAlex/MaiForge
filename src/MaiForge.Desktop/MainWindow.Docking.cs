@@ -252,7 +252,7 @@ public sealed partial class MainWindow
         // placement, like the other editors, survives the temporary mode change.
         foreach (var pane in _placements.Keys.ToArray())
         {
-            if (ContentOf(pane).IsVisible && !(pane == Pane.Board && OutputView) &&
+            if (!LibraryHost.IsVisible && ContentOf(pane).IsVisible && !(pane == Pane.Board && OutputView) &&
                 !(pane == Pane.Timeline && !timeline))
                 Float(pane);
             else Reattach(pane);

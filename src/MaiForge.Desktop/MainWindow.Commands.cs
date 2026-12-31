@@ -88,7 +88,7 @@ public sealed partial class MainWindow
                     continue;
                 }
                 var menu = new MenuItem { Header = item.Label };
-                menu.Click += (_, _) => Guard(item.Action);
+                menu.Click += (_, _) => Guard(() => { HideLibrary(); item.Action(); });
                 group.Items.Add(menu);
             }
             return group;
@@ -242,6 +242,11 @@ public sealed partial class MainWindow
         if (_dismiss != null)
         {
             if (e.Key == Key.Escape) { _dismiss(); e.Handled = true; }
+            return;
+        }
+        if (LibraryHost.IsVisible)
+        {
+            if (!_busy && !e.Handled) _libraryPage?.Keys(e);
             return;
         }
         if (_streamPicker?.IsOpen == true) return;

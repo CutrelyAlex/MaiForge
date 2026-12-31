@@ -270,6 +270,7 @@ public sealed partial class MainWindow
                 _archive = new SharedAsset(() => CleanupArchive(temp.FullName));
                 _source = Path.GetFileName(path);
                 _openedSource = path;
+                RememberChart(path);
                 RefreshHeader();
                 if (Drafts.Count == 0 && _track != null) Info(Tr("压缩包已打开   ·   保存时选择工程目录，原压缩包保持不变"));
             }
@@ -363,7 +364,7 @@ public sealed partial class MainWindow
         Layout.IsEnabled = false;
         // Prepare preview indices while decoding the media.
         var doc = editor.Document;
-        string? preferred = broken ?? session?.ProjectFile.SelectedDifficulty;
+        string? preferred = broken ?? _libraryOpenLevel ?? session?.ProjectFile.SelectedDifficulty;
         var source = doc.Difficulties.FirstOrDefault(c => c.Id == preferred) ?? doc.Difficulties[0];
         var body = editor.TextDrafts.GetValueOrDefault(source.Id) ?? doc.Text[source.BodySpan.Start..source.BodySpan.End];
         var display = _display;
@@ -390,6 +391,7 @@ public sealed partial class MainWindow
         catch (Exception ex) { warning = warning == null ? ex.Message : warning + "  ·  " + ex.Message; }
         var opened = new OpenedChart(file, await scene, body, analysis, backdrop);
         LoadSong(editor, session, Path.GetFileName(file), decoded, background, opened);
+        if (!detached) RememberChart(file);
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
             !new[] { "track", "music" }.Contains(Path.GetFileNameWithoutExtension(audio), StringComparer.OrdinalIgnoreCase))
             session.SetMedia(Path.GetFileName(audio), session.ProjectFile.BackgroundFile, session.ProjectFile.VideoFile);
@@ -570,6 +572,7 @@ public sealed partial class MainWindow
         // Keep extracted files while video history, clipboard or audio restore can still use them.
         if (_archiveRoot != null && !_editor.CanUndo && !_editor.CanRedo && _videoCopy == null && _previousAudio == null) ReleaseArchive();
         _openedSource = _session.ChartPath;
+        if (history == null) RememberChart(_openedSource);
         if (Doc.MajdataAlpha) { PrepareAlphaImages(); PrepareAlphaMedia(); ArrangeLanes(); }
         _source = "maidata.txt"; _mediaDirty = false;
         AnalyzeOn(CheckTiming.Save);

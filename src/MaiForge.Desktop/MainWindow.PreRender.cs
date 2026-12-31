@@ -44,7 +44,7 @@ public sealed partial class MainWindow
 
     private void CheckPreRender(long now, bool battery)
     {
-        if (Doc.MajdataAlpha || !_settings.IdlePreRender || !_settings.IncrementalRendering || _idleCleared ||
+        if (LibraryHost.IsVisible || Doc.MajdataAlpha || !_settings.IdlePreRender || !_settings.IncrementalRendering || _idleCleared ||
             _closeAllowed || _source == "内置练习" && !Dirty || _scene.Notes.Length == 0 ||
             _rateMode == 2 || _badRate || BatchVideo || _batchPreview != null ||
             ExportPane.IsVisible && _exportTab != 1 || _pendingAudio != null || _pendingVideo != null ||

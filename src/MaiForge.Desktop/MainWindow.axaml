@@ -70,6 +70,7 @@
         </Grid>
         <Border Grid.Column="1" CornerRadius="11" Background="{DynamicResource Studio.Input}" Padding="3" VerticalAlignment="Center">
         <StackPanel Classes="bar" Spacing="2" HorizontalAlignment="Center">
+          <ToggleButton x:Name="LibraryMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.曲库'}"/>
           <ToggleButton x:Name="PrepareMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.预处理'}"/>
           <ToggleButton x:Name="EditMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.制谱'}" IsChecked="True"/>
           <ToggleButton x:Name="ViewMode" Classes="flat" MinWidth="65" Height="27" Content="{DynamicResource 'ui.预览'}"/>
@@ -442,6 +443,8 @@
     </Grid>
       </Grid>
     </Border>
+    <Border x:Name="LibraryHost" Grid.Row="2" Grid.RowSpan="4" ZIndex="90" IsVisible="False"
+            Background="{DynamicResource Studio.Canvas}" Padding="9,7" ClipToBounds="True"/>
     <Border Grid.Row="6" Background="{DynamicResource Studio.Canvas}" Padding="14,0" BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
         <TextBlock x:Name="SelectionCount" Classes="mint" FontSize="12"/>
