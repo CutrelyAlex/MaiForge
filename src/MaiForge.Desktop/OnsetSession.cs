@@ -14,7 +14,10 @@ internal sealed class OnsetSession(AudioTrack music)
         internal bool Separated => Kind >= Part.Drums;
     }
     internal RhythmPulse[]? DrumHits;
-    internal bool ShowDrums;
+    // null until the user asks to analyze this recording. Drum monitoring has independent visibility.
+    internal bool? RegularVisible;
+    internal bool ShowDrums, DrumsVisible = true;
+    internal bool Showing => ShowDrums ? DrumsVisible : RegularVisible == true;
     internal readonly AudioTrack Music = music;
     internal readonly List<Stem> Stems = [];
     internal Stem? Selected;

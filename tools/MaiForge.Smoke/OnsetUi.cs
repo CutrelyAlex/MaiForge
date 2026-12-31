@@ -47,6 +47,29 @@ internal partial class Program
         var editor = new SimaiDocumentEditor(SimaiDocument.Parse(chart));
         Call("ResetSong", editor, null, "Test", audio, null);
         await Ready();
+        void CheckIdle(string reason) => Check(Get<OnsetSession>("_onsets").RegularVisible == null &&
+            Get<object?>("_onsetJob") == null && Get<object?>("_onsetCurve") == null &&
+            Get<RhythmPulse[]>("_suggestions").Length == 0, reason);
+        async Task Analyze()
+        {
+            Click(menu);
+            await Task.Delay(140);
+            var popup = Get<Flyout>("_onsetPopup");
+            var content = (Control)popup.Content!;
+            var trigger = content.GetVisualDescendants().OfType<Button>().Single(c => (string?)c.Tag == "onset-analyze");
+            Check(trigger.IsEffectivelyVisible, "manual analysis available");
+            CheckIdle("opening the menu does not analyze");
+            Click(trigger);
+            await Ready();
+            Check(!trigger.IsVisible, "analyze once per recording");
+            popup.Hide();
+            await Task.Delay(120);
+        }
+        CheckIdle("new recording starts idle");
+        Call("ResetLayoutNow");
+        CheckIdle("layout reset stays idle");
+        snapshot("onset-idle", scale);
+        await Analyze();
         var pulses = Get<RhythmPulse[]>("_suggestions");
         Check(menu.IsVisible && pulses.Length == 40 && !editor.IsDirty && Get<List<double>>("_marks").Count == 0, "advisory only");
         Check(menu.Content is StackPanel glyph && glyph.Children.OfType<Avalonia.Controls.Shapes.Path>()
@@ -120,6 +143,13 @@ internal partial class Program
         await Ready();
         var old = Get<RhythmPulse[]>("_suggestions");
         Check(old.Length > 0 && Get<AudioTrack>("_track") == audio, "restore from cache");
+        session.DrumHits = [new RhythmPulse(.1, .7)];
+        Call("ActivateAudioModel", AudioModel.Dettato);
+        Check(session.ShowDrums && Get<RhythmPulse[]>("_suggestions") == session.DrumHits, "drum view");
+        Call("ActivateAudioModel", AudioModel.Dettato);
+        await Ready();
+        Check(Get<RhythmPulse[]>("_suggestions").SequenceEqual(old), "restore explicitly requested onsets");
+        session.DrumHits = null;
         if (inputs.Length >= 3)
         {
             var components = Get<MediaComponents>("_components");
@@ -151,6 +181,11 @@ internal partial class Program
             finally { File.Delete(file); }
         }
         Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(chart)), null, "New", Pulses(150, .12), null);
+        CheckIdle("switching recordings forgets analysis");
+        Get<OnsetSession>("_onsets").DrumHits = [new RhythmPulse(.1, .7)];
+        Call("ActivateAudioModel", AudioModel.Dettato);
+        Call("ActivateAudioModel", AudioModel.Dettato);
+        CheckIdle("drum toggle does not start regular analysis");
         Call("ResetSong", new SimaiDocumentEditor(SimaiDocument.Parse(chart)), null, "Blank", null, null);
         await Ready();
         Check(!menu.IsVisible && Get<RhythmPulse[]>("_suggestions").Length == 0 && Get<OnsetSession?>("_onsets") == null,
@@ -186,6 +221,7 @@ internal partial class Program
                     Choose("listen", 2);
                     await Ready();
                     Check(session.Selected?.Kind == OnsetSession.Part.Bass && session.Solo == session.Selected.Audio, "bass solo");
+                    CheckIdle("separation and stem switch stay idle");
                     var ordinary = Get<RhythmPulse[]>("_suggestions");
                     Click(Tagged<ToggleButton>("drums"));
                     await Ready();
@@ -208,6 +244,7 @@ internal partial class Program
             Call("ResetSong", original, null, "Test", song, null);
             if (doc.Difficulties.FirstOrDefault(d => d.Level == "14.9") is { } level) Call("SelectDifficulty", level.Id);
             await Ready();
+            await Analyze();
             Call("Seek", 103d, true);
             Call("SetLoop", true);
             Call("Seek", 115d, true);

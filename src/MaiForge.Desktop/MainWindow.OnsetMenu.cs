@@ -25,7 +25,14 @@ public sealed partial class MainWindow
             Placement = PlacementMode.TopEdgeAlignedLeft
         };
         var count = Label("", 12, Palette.Muted);
-        var show = SettingCheck("onset-show", Tr("显示候选"), _showOnsets);
+        var analyze = Btn(Tr("分析起音"), () =>
+        {
+            session.ShowDrums = false;
+            session.RegularVisible = _waveform = true;
+            RefreshOnsets();
+        });
+        analyze.Tag = "onset-analyze";
+        var show = SettingCheck("onset-show", Tr("显示候选"), session.Showing);
         var click = SettingCheck("onset-click", Tr("提示音"), _clickOnsets);
         var previous = Btn("‹  " + Tr("上一个"), () => StepOnset(-1));
         var next = Btn(Tr("下一个") + "  ›", () => StepOnset(1));
@@ -107,8 +114,9 @@ public sealed partial class MainWindow
         source.Child = RowOf(Tr("提示来源"), sources);
         show.Click += (_, _) =>
         {
-            _showOnsets = show.IsChecked == true;
-            if (_showOnsets) _waveform = true;
+            if (session.ShowDrums) session.DrumsVisible = show.IsChecked == true;
+            else if (session.RegularVisible != null) session.RegularVisible = show.IsChecked == true;
+            if (session.Showing) _waveform = true;
             RefreshOnsets();
         };
         click.Click += (_, _) =>
@@ -135,8 +143,9 @@ public sealed partial class MainWindow
         });
         more.Tag = "onset-more";
         more.Classes.Add("flat");
-        var footer = Pair(navigate, more, "*,36");
-        var body = Section(header, Pair(show, click), wholeRow, Rule(), ai, running, monitor,
+        var footer = Pair(new Grid { Children = { analyze, navigate } }, more, "*,36");
+        var visibility = Pair(show, click);
+        var body = Section(header, visibility, wholeRow, Rule(), ai, running, monitor,
             status, footer, advanced);
         panel.Children.Add(body);
 
@@ -211,12 +220,14 @@ public sealed partial class MainWindow
         void Refresh()
         {
             if (_onsets != session) return;
-            count.Text = !_showOnsets ? "" : _onsetJob != null ? Tr("分析中…") :
+            count.Text = !session.Showing ? "" : _onsetJob != null ? Tr("分析中…") :
                 session.ShowDrums ? Fmt($"{_suggestions.Length} 个鼓击") : Fmt($"{_suggestions.Length} 个候选");
-            show.IsChecked = _showOnsets;
-            click.IsEnabled = _showOnsets;
+            analyze.IsVisible = session.RegularVisible == null && !session.ShowDrums;
+            visibility.IsVisible = navigate.IsVisible = !analyze.IsVisible;
+            show.IsChecked = session.Showing;
+            click.IsEnabled = session.Showing;
             navigate.IsEnabled = _suggestions.Length > 0;
-            wholeRow.IsVisible = _showOnsets && !session.ShowDrums;
+            wholeRow.IsVisible = session.Showing && !session.ShowDrums;
             localRow.IsVisible = HasAudioLoop && wholeRow.IsVisible;
             loop.IsVisible = HasAudioLoop;
             source.IsVisible = session.Selected != null && wholeRow.IsVisible;
@@ -231,7 +242,7 @@ public sealed partial class MainWindow
             separate.IsVisible = !separated;
             Grid.SetColumn(drums, separated ? 0 : 1);
             Grid.SetColumnSpan(drums, separated ? 2 : 1);
-            drums.IsChecked = session.ShowDrums && _showOnsets;
+            drums.IsChecked = session.ShowDrums && session.Showing;
             bool canSplit = separated || _audioAi.Ready(AudioModel.Demucs);
             bool canDetect = detected || _audioAi.Ready(AudioModel.Dettato);
             if (buttons != (canSplit, canDetect, detected))
@@ -255,7 +266,7 @@ public sealed partial class MainWindow
         drums.Click += (_, _) =>
         {
             ActivateAudioModel(AudioModel.Dettato);
-            drums.IsChecked = session.ShowDrums && _showOnsets;
+            drums.IsChecked = session.ShowDrums && session.Showing;
         };
         _onsetRefresh = Refresh;
         _onsetProgress = RefreshProgress;

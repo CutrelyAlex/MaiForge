@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private OnsetSession? _onsets;
     private OnsetAnalysis? _onsetCurve;
     private CancellationTokenSource? _onsetJob, _stemJob;
-    private bool _showOnsets = true, _clickOnsets;
+    private bool _clickOnsets;
     private int _density = 5, _rangeDensity, _stemPercent;
     private RhythmPulse[] _suggestions = [];
     private long[] _onsetFrames = [];
@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private AudioModel? _activeModel;
     private string? _stemError;
     private string? _stemDevice;
-    private ListeningGuide EditGuide => new(_onsets?.Solo, _showOnsets && _clickOnsets ? _onsetFrames : []);
+    private ListeningGuide EditGuide => new(_onsets?.Solo, _onsets?.Showing == true && _clickOnsets ? _onsetFrames : []);
     private bool HasAudioLoop => _track != null && HasLoopRange && _loopB > 0 && _loopA < _track.Duration;
     private static readonly int[] Densities = [3, 5, 8];
 
@@ -61,7 +61,7 @@ public sealed partial class MainWindow
         _onsetJob = null;
         _onsetCurve = null;
         _onsetFailure = null;
-        if (_showOnsets && _onsets is { ShowDrums: false }) _ = Analyze(_onsets);
+        if (_onsets is { ShowDrums: false, RegularVisible: true }) _ = Analyze(_onsets);
         else SelectOnsets();
 
         async Task Analyze(OnsetSession session)
@@ -75,7 +75,14 @@ public sealed partial class MainWindow
                 if (_onsetJob == cancel) _onsetCurve = result;
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-            catch (Exception ex) { if (_onsetJob == cancel) _onsetFailure = ex.Message; }
+            catch (Exception ex)
+            {
+                if (_onsetJob == cancel)
+                {
+                    session.RegularVisible = null;
+                    _onsetFailure = ex.Message;
+                }
+            }
             finally
             {
                 if (_onsetJob == cancel)
@@ -91,7 +98,7 @@ public sealed partial class MainWindow
     {
         _visibleOnsets.Clear();
         _suggestions = [];
-        if (_showOnsets && _onsets is { ShowDrums: true, DrumHits: { } hits })
+        if (_onsets is { ShowDrums: true, DrumsVisible: true, DrumHits: { } hits })
             _suggestions = hits;
         else if (_onsetCurve != null && _track != null)
         {
@@ -112,7 +119,7 @@ public sealed partial class MainWindow
     private void UpdateListening()
     {
         _transport.SetGuide(EditGuide);
-        OnsetMenu.Foreground = _onsets?.Solo != null ? Palette.Accent : _showOnsets ? Palette.Aqua : Palette.Muted;
+        OnsetMenu.Foreground = _onsets?.Solo != null ? Palette.Accent : _onsets?.Showing == true ? Palette.Aqua : Palette.Muted;
         Describe(OnsetMenu, Tr("智能踩音") + (_onsets?.Selected is { } stem && _onsets.Listen != 0
             ? "  ·  " + (_onsets.Listen == 1 ? Tr("独听") : Tr("去除此轨")) + "  " + StemName(stem) : ""));
         Timeline.InvalidateVisual();
@@ -131,8 +138,9 @@ public sealed partial class MainWindow
         if (_onsets is not { } session || _stemJob != null) return;
         if (model == AudioModel.Dettato && session.DrumHits != null)
         {
-            session.ShowDrums = !session.ShowDrums || !_showOnsets;
-            _showOnsets = _waveform = true;
+            session.ShowDrums = !session.ShowDrums || !session.DrumsVisible;
+            session.DrumsVisible = true;
+            if (session.Showing) _waveform = true;
             RefreshOnsets();
             return;
         }
@@ -196,7 +204,7 @@ public sealed partial class MainWindow
                         return;
                     }
                     session.DrumHits = result.Hits;
-                    session.ShowDrums = _showOnsets = _waveform = true;
+                    session.ShowDrums = session.DrumsVisible = _waveform = true;
                     RefreshOnsets();
                     Info(Fmt($"已识别 {result.Hits.Length} 个鼓击位置"));
                     return;
@@ -311,7 +319,7 @@ public sealed partial class MainWindow
 
     private RhythmPulse? HitOnset(Point p)
     {
-        if (!_waveform || !_showOnsets || _suggestions.Length == 0 || p.X < Gutter || p.Y < Ruler ||
+        if (!_waveform || _onsets?.Showing != true || _suggestions.Length == 0 || p.X < Gutter || p.Y < Ruler ||
             p.Y >= Ruler + OnsetBand || _tool == Tool.Pan || WarningAt(p) != null) return null;
         if (_loopB > _loopA && (Math.Abs(p.X - X(_loopA)) < 7 || Math.Abs(p.X - X(_loopB)) < 7)) return null;
         double best = 5;

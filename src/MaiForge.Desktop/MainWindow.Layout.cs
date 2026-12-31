@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     private sealed record WorkspaceSettings(double Left, double Right, double Bottom, Display Display, bool Types,
         int Division, double Scale, double Volume, double ClickLevel, double Offset, bool Advance, double AnswerDelay = 0,
         bool ShowCode = true, bool ShowInspector = true, bool ShowTimeline = true, bool SnapMarkers = true,
-        float LaneHeight = DefaultLaneHeight, DockState? Docking = null, bool ShowOnsets = true, int OnsetDensity = 5);
+        float LaneHeight = DefaultLaneHeight, DockState? Docking = null, int OnsetDensity = 5);
 
     private bool _showCode = true, _showInspector = true, _showTimeline = true;
 
@@ -133,7 +133,6 @@ public sealed partial class MainWindow
         CloseExport();
         if (_preview) SetPreview(false);
         _showCode = _showInspector = _showTimeline = true;
-        _showOnsets = true;
         _density = 5;
         _rangeDensity = 0;
         RefreshOnsets();
@@ -196,7 +195,7 @@ public sealed partial class MainWindow
     {
         var state = new WorkspaceSettings(_leftWidth, _rightWidth, _trackHeight,
             _display, Types, Division, _pps, Volume.Value, _mix.Answer, _offsetMs, _advance, _answerDelayMs,
-            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true, RowHeight, CaptureDocking(), _showOnsets, _density);
+            _showCode, _showInspector, _showTimeline, MarkerSnap.IsChecked == true, RowHeight, CaptureDocking(), _density);
         Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
         string temp = LayoutPath + "." + Guid.NewGuid().ToString("N");
         try
@@ -219,7 +218,6 @@ public sealed partial class MainWindow
         _trackHeight = Math.Clamp(state.Bottom, 130, 1200);
         RestoreDocking(state.Docking);
         MarkerSnap.IsChecked = state.SnapMarkers;
-        _showOnsets = state.ShowOnsets;
         _density = Densities.Contains(state.OnsetDensity) ? state.OnsetDensity : 5;
         if (_onsets != null) RefreshOnsets();
         (_showCode, _showInspector, _showTimeline) = (state.ShowCode, state.ShowInspector, state.ShowTimeline);
