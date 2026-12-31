@@ -58,8 +58,7 @@ internal sealed class PreviewGpu : IDisposable
         sample(ink, time);
     }
 
-    internal SKBitmap Draw(FrameKey key, SKImageInfo info, ScreenFilters? filter, double seconds,
-        bool reuse, Action<Ink, double> sample)
+    private SKSurface Target(SKImageInfo info)
     {
         if (Context.IsAbandoned) throw new InvalidOperationException("GPU context lost");
         if (_target == null || info != _info)
@@ -69,6 +68,38 @@ internal sealed class PreviewGpu : IDisposable
             _pixels = new SKBitmap(info);
             _target = Surface(info);
         }
+        return _target;
+    }
+
+    private SKBitmap ReadFrame(SKSurface target)
+    {
+        // The UI consumes the readback before another draw can be submitted.
+        if (!target.ReadPixels(_info, _pixels!.GetPixels(), _pixels.RowBytes, 0, 0))
+            throw new InvalidOperationException("GPU readback");
+        return _pixels;
+    }
+
+    internal SKBitmap DrawTransition(SKImageInfo info, float width, float height, Action<Ink> draw)
+    {
+        var target = Target(info);
+        target.Canvas.Clear(SKColors.Transparent);
+        Overlay(target, info, width, height, draw);
+        return ReadFrame(target);
+    }
+
+    private static void Overlay(SKSurface target, SKImageInfo info, float width, float height, Action<Ink> draw)
+    {
+        var canvas = target.Canvas;
+        using var save = new SKAutoCanvasRestore(canvas, true);
+        canvas.Scale(info.Width / width, info.Height / height);
+        using var ink = new Ink(canvas);
+        draw(ink);
+    }
+
+    internal SKBitmap Draw(FrameKey key, SKImageInfo info, ScreenFilters? filter, double seconds,
+        bool reuse, Action<Ink, double> sample, Action<Ink>? overlay = null)
+    {
+        var target = Target(info);
         if (_last != key || !reuse) Array.Clear(_tags);
         if (_last?.Scene != key.Scene && key.Scene.Alpha?.HasHistory != true) ReleaseHistory();
         _last = key;
@@ -88,17 +119,14 @@ internal sealed class PreviewGpu : IDisposable
             return buffer.Snapshot();
         }
         if (filter == null)
-            Render(_target, info, key.Width, key.Height, seconds, sample);
+            Render(target, info, key.Width, key.Height, seconds, sample);
         else
         {
             if (filter.Shatter) _glass ??= Surface(info.WithColorType(SKColorType.RgbaF16));
-            filter.DrawPreview(_target.Canvas, info.Width, info.Height, Program(filter), Source, _glass);
+            filter.DrawPreview(target.Canvas, info.Width, info.Height, Program(filter), Source, _glass);
         }
-        // ReadPixels synchronizes the actual draw. The UI owns the bitmap until
-        // it returns from painting this frame, before another draw can be queued.
-        if (!_target.ReadPixels(info, _pixels!.GetPixels(), _pixels.RowBytes, 0, 0))
-            throw new InvalidOperationException("GPU readback");
-        return _pixels;
+        if (overlay != null) Overlay(target, info, key.Width, key.Height, overlay);
+        return ReadFrame(target);
     }
 
     // Sample at playback cadence for normal songs. Bound scanning work even for

@@ -43,9 +43,25 @@ internal partial class Program
                 throw new Exception("Layered preset metadata: " + name);
             var settings = new IntroSettings(WipeStyle.External, IntroSound.None, null, pack);
             var intro = new IntroSequence(IntroSequence.Classic, null, settings);
-            void Frame(IntroSequence sequence, int frame) =>
+            void Frame(IntroSequence sequence, double frame) =>
                 renderer.DrawIntro(ink, bitmap.Width, bitmap.Height, card, null, sequence,
                     sequence.Duration - pack.Duration + frame / 60d, null, () => canvas.Clear(SKColors.Red));
+            foreach (int frame in new[] { 21, 105 })
+            {
+                Frame(intro, frame);
+                var first = bitmap.Bytes;
+                Frame(intro, frame + .5);
+                var half = bitmap.Bytes;
+                Frame(intro, frame + 1);
+                if (half.AsSpan().SequenceEqual(first) || half.AsSpan().SequenceEqual(bitmap.GetPixelSpan()))
+                    throw new Exception($"120 fps wipe repeated a neighbouring key: {name} {frame}");
+                Frame(intro, frame + .5);
+                if (!half.AsSpan().SequenceEqual(bitmap.GetPixelSpan()))
+                    throw new Exception($"Non-deterministic transition seek: {name} {frame}");
+            }
+            double cutTime = intro.Duration - pack.Duration + pack.CutFrame / 60d;
+            if (!intro.ShowingCard(cutTime - 1d / 120) || intro.ShowingCard(cutTime))
+                throw new Exception("Layered wipe cut moved: " + name);
             foreach (int i in new[] { 21, 34, 62, 106, 115 })
             {
                 Frame(intro, i);
@@ -56,6 +72,8 @@ internal partial class Program
             var expected = name == "FESTiVAL" ? new SKColor(0xFFCEA5FC) : new SKColor(0xFFEFFFFC);
             if (bitmap.GetPixel(960, 540) != expected) throw new Exception("Unexpected layer palette: " + name);
             var cut = bitmap.Bytes;
+            Frame(intro, 62.5);
+            if (!cut.AsSpan().SequenceEqual(bitmap.GetPixelSpan())) throw new Exception("Hold moved: " + name);
             Frame(intro, 122);
             if (bitmap.GetPixel(960, 540) != SKColors.Red) throw new Exception("Layered reveal");
             Frame(new IntroSequence(IntroSequence.Preview, .1, settings), 61);

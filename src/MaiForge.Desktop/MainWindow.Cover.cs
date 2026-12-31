@@ -133,11 +133,8 @@ public sealed partial class MainWindow
             using var composite = OutputIntro.IsPreview && OutputIntro.ShowingCard(elapsed) && scene.Alpha != null
                 ? art.Media?.Composite(art.Video?.Current ?? art.Background, Math.Max(1, (int)Math.Ceiling(width)),
                     Math.Max(1, (int)Math.Ceiling(height)), OutputVideoTime, _transport.Running) : null;
-            _coverPreview.DrawIntro(ink, width, height, CoverData(), art.Background, OutputIntro,
-                elapsed, composite ?? art.Video?.Current, () =>
-                {
-                    Playfield.Compose(ink, width, height, scene, AfterIntro, display, art, null);
-                });
+            _coverPreview.DrawMovieIntro(ink, width, height, CoverData(), OutputIntro, elapsed,
+                composite ?? art.Video?.Current, scene, AfterIntro, display, art);
             return;
         }
         if (MovieView && _band is { } r && _outputPosition < r.Start && OutputLead.Duration > 0)

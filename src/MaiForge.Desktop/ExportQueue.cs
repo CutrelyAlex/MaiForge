@@ -123,7 +123,7 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
 {
     public string Title { get; } = snapshot.Document.Metadata.Title ?? Path.GetFileName(target);
     public string Difficulty { get; } = snapshot.Difficulty;
-    public ExportOptions Options { get; } = options;
+    public ExportOptions Options { get; private set; } = options;
     public string Target { get; } = target;
     public string[] Paths { get; } = options.Kind == ExportKind.Mp4AndWav ? [target, Path.ChangeExtension(target, ".wav")] : [target];
     public ExportState State { get; internal set; }
@@ -135,7 +135,15 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
     public ExportSnapshot? Snapshot { get; private set; } = snapshot;
     public bool CanRetry => !Active && Snapshot != null;
     internal CancellationTokenSource? Stop { get; set; }
-    internal void Release() { Snapshot?.Dispose(); Snapshot = null; }
+    internal void Release()
+    {
+        Snapshot?.Dispose();
+        Snapshot = null;
+        // Completed history rows must not retain the decoded transition layers.
+        // A failed job keeps its original pack until retry or removal.
+        if (Options.Opening.Pack != null)
+            Options = Options with { Opening = Options.Opening with { Pack = null } };
+    }
 
     // A confirmation is tied to the specific files shown, including the WAV
     // companion. Never grant blanket permission for a directory or a retry.

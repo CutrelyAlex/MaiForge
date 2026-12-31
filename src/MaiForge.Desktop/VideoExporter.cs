@@ -356,11 +356,8 @@ internal static partial class VideoExporter
                     decoder.Read(video!.Sample(intro.MediaTime(elapsed)), introPv!, token);
                 using var composite = media && intro.IsPreview && intro.ShowingCard(elapsed)
                     ? art.Media!.Composite(showPv ? introPv : art.Background, width, height, intro.MediaTime(elapsed), false) : null;
-                renderer!.DrawIntro(frame.Ink, width, height, card, art.Background, intro, elapsed,
-                    composite ?? (showPv ? introPv : null), () =>
-                    {
-                        Playfield.Compose(frame.Ink, width, height, scene!, range.Start + options.Intro, display, art, null);
-                    });
+                renderer!.DrawMovieIntro(frame.Ink, width, height, card, intro, elapsed,
+                    composite ?? (showPv ? introPv : null), scene!, range.Start + options.Intro, display, art);
             }
             else if (lead.Duration > 0 && time < main - .000001 && scene != null)
             {

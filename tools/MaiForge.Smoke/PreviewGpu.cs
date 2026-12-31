@@ -63,6 +63,28 @@ internal partial class Program
         var standard = new Scene(SimaiDocument.Parse("&inote_5=(120){4}1,2,3,4,E").Difficulties.Single());
         Playfield.Draw(ink, 320, 240, standard, .2, display, art);
         Check(renderer.Failure == null && target.Bytes.Distinct().Count() > 8, "standard Simai");
+        var card = new CoverCard(CoverLayout.Default, "Test", "", "EXPERT", "12", "", 1, "120", true);
+        using var cover = new CoverRenderer(card.Layout);
+        renderer.Begin(true, 100, null, hidden, selected);
+        foreach (string name in new[] { "FESTiVAL", "MAGiCAL" })
+        {
+            var pack = TransitionPack.Read(Path.Combine(LocalMedia.Transitions, name + ".zip"), default);
+            var intro = new IntroSequence(IntroSequence.Classic, null, new(WipeStyle.External, IntroSound.None, null, pack));
+            byte[] Wipe(double frame)
+            {
+                cover.DrawMovieIntro(ink, 320, 240, card, intro, intro.Duration - pack.Duration + frame / 60,
+                    null, scene, .5, display, art);
+                Check(renderer.Failure == null, renderer.Failure ?? name);
+                return target.Bytes;
+            }
+            Check(Wipe(61).SequenceEqual(Wipe(62)), name + " covers the background switch");
+            foreach (int frame in new[] { 21, 105 })
+            {
+                var mid = Wipe(frame + .5);
+                Check(!mid.SequenceEqual(Wipe(frame)) && !mid.SequenceEqual(Wipe(frame + 1)),
+                    name + " moving at 120 fps over both card and filtered chart");
+            }
+        }
         Console.WriteLine("GPU preview: trail reuse, shatter, seek, edit, manual scales, pause and standard Simai OK");
     }
 }

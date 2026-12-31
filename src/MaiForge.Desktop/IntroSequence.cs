@@ -171,7 +171,8 @@ internal readonly record struct IntroSequence(double Duration, double? Source, I
 internal sealed partial class CoverRenderer
 {
     private SKImage? _wipeImage;
-    private SKImage?[]? _wipeLayers;
+    private SKImage? _stillCard;
+    private (CoverCard Card, SKBitmap? Jacket, int Width, int Height) _stillKey;
     private TransitionPack? _lastPack;
     private int _wipeFrame;
 
@@ -179,9 +180,9 @@ internal sealed partial class CoverRenderer
     {
         _wipeImage?.Dispose();
         _wipeImage = null;
-        if (_wipeLayers != null)
-            foreach (var layer in _wipeLayers) layer?.Dispose();
-        _wipeLayers = null;
+        _stillCard?.Dispose();
+        _stillCard = null;
+        _stillKey = default;
         _lastPack = null;
     }
 
@@ -189,17 +190,19 @@ internal sealed partial class CoverRenderer
     // second encoding pass therefore use the same cut and the same pixels.
     private void DrawPack(SKCanvas canvas, float width, float height, TransitionPack pack, double remaining)
     {
-        int frame = pack.FrameAt(remaining);
-        if (frame < 0 || remaining <= 0) return;
+        double position = pack.PositionAt(remaining);
+        if (position < 0 || remaining <= 0) return;
+        int frame = (int)position;
+        if (pack.Layers is { } layers)
+        {
+            DrawLayers(canvas, width, height, pack, layers[frame],
+                layers[Math.Min(frame + 1, layers.Length - 1)], (float)(position - frame));
+            return;
+        }
         if (_lastPack != pack)
         {
             ClearWipe();
             _lastPack = pack;
-        }
-        if (pack.Layers is { } layers)
-        {
-            DrawLayers(canvas, width, height, pack, layers[frame]);
-            return;
         }
         if (_wipeFrame != frame || _wipeImage == null)
         {
@@ -215,56 +218,112 @@ internal sealed partial class CoverRenderer
         canvas.Restore();
     }
 
-    // Share textures across seeks, but never share mutable renderer state between export jobs.
-    private void DrawLayers(SKCanvas canvas, float width, float height, TransitionPack pack, TransitionPack.Pose[] poses)
+    private static void DrawLayers(SKCanvas canvas, float width, float height, TransitionPack pack,
+        TransitionPack.Pose[] poses, TransitionPack.Pose[] next, float fraction)
     {
-        _wipeLayers ??= new SKImage?[poses.Length];
-        float scale = Math.Max(width / pack.Stage.Width, height / pack.Stage.Height);
+        var stageSize = pack.Stage;
+        var sprites = pack.Sprites!;
+        float scale = Math.Max(width / stageSize.Width, height / stageSize.Height);
         using var paint = new SKPaint { IsAntialias = true };
         using var stage = new SKAutoCanvasRestore(canvas);
         canvas.ClipRect(SKRect.Create(width, height));
-        canvas.Translate((width - pack.Stage.Width * scale) / 2, (height - pack.Stage.Height * scale) / 2);
+        canvas.Translate((width - stageSize.Width * scale) / 2, (height - stageSize.Height * scale) / 2);
         canvas.Scale(scale);
-        for (int i = 0; i < poses.Length; ++i)
+        int first = 0;
+        if (pack.ClosedColor is { } color)
         {
-            var p = poses[i];
+            var panel = pack.Layers![pack.CutFrame][0];
+            if (poses[0] == panel && poses[1] == panel && (fraction == 0 || next[0] == panel && next[1] == panel))
+            {
+                canvas.DrawColor(color);
+                first = 2;
+            }
+        }
+        for (int i = first; i < poses.Length; ++i)
+        {
+            var p = fraction == 0 ? poses[i] : poses[i].Between(next[i], fraction, sprites[i]);
             if (p.Opacity == 0) continue;
             var matrix = new SKMatrix(p.A, -p.B, p.X, p.B, p.A, p.Y, 0, 0, 1);
             canvas.Save();
             canvas.Concat(in matrix);
             paint.Color = SKColors.White.WithAlpha(p.Opacity);
-            canvas.DrawImage(_wipeLayers[i] ??= pack.Decode(i), 0, 0, new SKSamplingOptions(SKFilterMode.Linear), paint);
+            canvas.DrawImage(sprites[i], 0, 0, new SKSamplingOptions(SKFilterMode.Linear), paint);
             canvas.Restore();
         }
     }
 
+    public void DrawMovieIntro(Ink ink, float w, float h, CoverCard card, IntroSequence intro,
+        double elapsed, SKBitmap? pv, Scene scene, double at, Display display, Artwork art)
+    {
+        var jacket = art.Background;
+        void Reveal() => Playfield.Compose(ink, w, h, scene, at, display, art, null);
+        if (ink.Preview is { } preview &&
+            intro.Settings is { Style: WipeStyle.External, Pack: { Layers: not null } pack })
+        {
+            // Keep the layers above the chart filters and counters, with just
+            // one readback per frame on both sides of the background switch.
+            if (intro.ShowingCard(elapsed))
+                preview.DrawTransition(ink, w, h, target =>
+                    DrawIntro(target, w, h, card, jacket, intro, elapsed, pv, Reveal));
+            else
+                Playfield.Compose(ink, w, h, scene, at, display, art, null,
+                    transition: target => DrawPack(target.C, w, h, pack, intro.Duration - elapsed));
+            return;
+        }
+        DrawIntro(ink, w, h, card, jacket, intro, elapsed, pv, Reveal,
+            cacheStill: ink.Preview == null && intro.Settings.Pack?.Layers != null);
+    }
+
     public void DrawIntro(Ink ink, float w, float h, CoverCard card, SKBitmap? jacket,
-        IntroSequence intro, double elapsed, SKBitmap? pv, Action reveal)
+        IntroSequence intro, double elapsed, SKBitmap? pv, Action reveal, bool cacheStill = false)
     {
         int frame = (int)(intro.Time(elapsed) * 60 + .5);
         int wipe = frame - (int)(intro.Hold * 60);
         var c = ink.C;
-        ink.Box(0, 0, w, h, 0x03030A);
         var pack = intro.Settings.Style == WipeStyle.External ? intro.Settings.Pack : null;
-        if (intro.ShowingCard(elapsed))
+        bool showing = intro.ShowingCard(elapsed);
+        int stage = frame - (intro.IsPreview ? 12 : 34);
+        if (cacheStill && showing && !intro.IsPreview && stage >= 19)
         {
+            // Export has a fixed pixel grid. Reuse the fully revealed title and
+            // blurred shadow underneath the moving layers, never a PV sample.
+            var key = (card, jacket, (int)w, (int)h);
+            if (_stillCard == null || _stillKey != key)
+            {
+                using var surface = SKSurface.Create(new SKImageInfo((int)w, (int)h, SKColorType.Bgra8888, SKAlphaType.Premul));
+                using var still = new Ink(surface.Canvas);
+                DrawTitle(still);
+                _stillCard?.Dispose();
+                _stillCard = surface.Snapshot();
+                _stillKey = key;
+            }
+            c.DrawImage(_stillCard, 0, 0);
+        }
+        else if (showing) DrawTitle(ink);
+        else
+        {
+            ink.Box(0, 0, w, h, 0x03030A);
+            if (pack != null || intro.IsForge || wipe >= 131) reveal();
+        }
+
+        void DrawTitle(Ink target)
+        {
+            target.Box(0, 0, w, h, 0x03030A);
             float fade = Math.Clamp(intro.IsPreview ? frame / 24f : (frame - 15) / 12f, 0, 1);
-            if (intro.IsPreview) Playfield.DrawBackdrop(c, w, h, pv ?? jacket);
-            else DrawCardBackground(ink, w, h, jacket, card.Layout);
+            if (intro.IsPreview) Playfield.DrawBackdrop(target.C, w, h, pv ?? jacket);
+            else DrawCardBackground(target, w, h, jacket, card.Layout);
             if (fade < 1)
             {
                 using var cover = new SKPaint { Color = SKColors.Black.WithAlpha((byte)(255 * Math.Pow(1 - fade, 3))) };
-                c.DrawRect(0, 0, w, h, cover);
+                target.C.DrawRect(0, 0, w, h, cover);
             }
-            int stage = frame - (intro.IsPreview ? 12 : 34);
             if (stage >= 0)
             {
                 var cardLayer = card.Layout.Layers.FirstOrDefault(l => l.Kind == CoverElement.Card && l.Visible);
-                DrawCard(ink, w, h, card, jacket, cardLayer?.Shadow ?? true, false, Math.Min(stage, 19));
+                DrawCard(target, w, h, card, jacket, cardLayer?.Shadow ?? true, false, Math.Min(stage, 19));
             }
-            if (pack == null && wipe < 0 && (intro.IsForge || intro.IsPreview || frame >= 36)) return;
         }
-        else if (pack != null || intro.IsForge || wipe >= 131) reveal();
+        if (showing && pack == null && wipe < 0 && (intro.IsForge || intro.IsPreview || frame >= 36)) return;
         if (pack != null)
         {
             DrawPack(c, w, h, pack, intro.Duration - elapsed);

@@ -125,6 +125,15 @@ public sealed partial class MainWindow
 
     private void UpdateOutput()
     {
+        if (_timer.IsEnabled)
+        {
+            double remaining = AfterIntro - _outputPosition;
+            var intro = OutputIntro;
+            double wipe = intro.IsForge ? IntroSequence.ForgeDuration :
+                intro.Settings.Pack is { Layers: not null } pack ? pack.Duration : 0;
+            _timer.SetDoubleRate(OutputRate == 120 && intro.Duration > 0 && wipe > 0 &&
+                remaining > 0 && remaining <= wipe + 1d / PlaybackClock.FramesPerSecond);
+        }
         bool valid = _band.HasValue;
         OutputPlay.IsEnabled = OutputHome.IsEnabled = OutputMain.IsEnabled = valid;
         OutputTimeline.IsEnabled = valid;

@@ -13,11 +13,34 @@ internal sealed class TransitionPack
     private const int MaxBytes = 96 * 1024 * 1024;
     private sealed record Manifest(string Name, int Fps, int CutFrame, int Width = 0, int Height = 0);
     // Similarity transform [a -b x; b a y]. Layer order is back to front.
-    internal readonly record struct Pose(float A, float B, float X, float Y, byte Opacity);
+    internal readonly record struct Pose(float A, float B, float X, float Y, byte Opacity)
+    {
+        // Interpolate around the sprite centre. Blending the matrix coefficients
+        // directly shrinks rotating artwork and can collapse a half-turn to zero.
+        internal Pose Between(Pose next, float t, SKImage image)
+        {
+            if (this == next) return this;
+            float x = float.Lerp(X, next.X, t), y = float.Lerp(Y, next.Y, t);
+            byte opacity = (byte)MathF.Round(float.Lerp(Opacity, next.Opacity, t));
+            if (A == next.A && B == next.B) return new(A, B, x, y, opacity);
+            float a = float.Lerp(A, next.A, t), b = float.Lerp(B, next.B, t);
+            float cross = A * next.B - B * next.A, dot = A * next.A + B * next.B;
+            if (cross == 0 && dot >= 0) return new(a, b, x, y, opacity);
+            float angle = MathF.Atan2(B, A) + t * MathF.Atan2(cross, dot);
+            float scale = float.Lerp(float.Hypot(A, B), float.Hypot(next.A, next.B), t);
+            var (sin, cos) = MathF.SinCos(angle);
+            float da = a - scale * cos, db = b - scale * sin;
+            return new(scale * cos, scale * sin,
+                x + .5f * (da * image.Width - db * image.Height),
+                y + .5f * (db * image.Width + da * image.Height), opacity);
+        }
+    }
     private readonly byte[][] _images;
     private readonly byte[]? _motion;
     internal IEnumerable<byte[]> CacheInputs => _motion == null ? _images : _images.Append(_motion);
     internal Pose[][]? Layers { get; }
+    internal SKImage[]? Sprites { get; }
+    internal SKColor? ClosedColor { get; }
     internal SKSizeI Stage { get; }
     private int FrameCount => Layers?.Length ?? _images.Length;
     public string Name { get; }
@@ -25,25 +48,59 @@ internal sealed class TransitionPack
     public int CutFrame { get; }
     public double Duration => (double)FrameCount / Fps;
 
-    private TransitionPack(Manifest info, byte[][] images, Pose[][]? layers, byte[]? motion)
+    private TransitionPack(Manifest info, byte[][] images, Pose[][]? layers, byte[]? motion, SKImage[]? sprites)
     {
         Name = info.Name.Trim();
         Fps = info.Fps;
         CutFrame = info.CutFrame;
         _images = images;
         Layers = layers;
+        Sprites = sprites;
         _motion = motion;
         Stage = new(info.Width, info.Height);
+        if (layers != null && sprites != null)
+            ClosedColor = SolidPanels(layers[CutFrame], sprites, Stage);
     }
 
-    public int FrameAt(double remaining) => FrameCount - Math.Max(1, (int)Math.Ceiling(remaining * Fps - 1e-7));
-    public SKImage Decode(int index)
+    // Two separately resampled diagonal edges can expose a hairline of the
+    // background. Only combine them when the native pixels prove a solid fill.
+    private static SKColor? SolidPanels(Pose[] cut, SKImage[] images, SKSizeI stage)
     {
-        if (Layers == null) return SKImage.FromEncodedData(_images[index]);
-        using var bitmap = SKBitmap.Decode(_images[index]);
-        bitmap.SetImmutable();
-        return SKImage.FromBitmap(bitmap);
+        if (cut.Length < 2 || cut[0] != cut[1] || cut[0] is not { A: 1, B: 0, Opacity: 255 } panel ||
+            panel.X != MathF.Round(panel.X) || panel.Y != MathF.Round(panel.Y) ||
+            stage.Width * stage.Height > 4_194_304) return null;
+        using var bitmap = new SKBitmap(stage.Width, stage.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawImage(images[0], panel.X, panel.Y);
+            canvas.DrawImage(images[1], panel.X, panel.Y);
+        }
+        // Premultiplied edge rounding can move a channel by one. The joint
+        // must still be fully opaque at every pixel, including the seam.
+        var color = bitmap.GetPixel(stage.Width / 2, 0);
+        if (color.Alpha != 255) return null;
+        var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bitmap.GetPixelSpan());
+        foreach (uint pixel in pixels)
+        {
+            if (pixel == (uint)color) continue;
+            var value = new SKColor(pixel);
+            if (value.Alpha != 255 || Math.Abs(value.Red - color.Red) > 1 ||
+                Math.Abs(value.Green - color.Green) > 1 || Math.Abs(value.Blue - color.Blue) > 1) return null;
+        }
+        return color;
     }
+
+    // Snap only floating-point roundoff. A seek to a source key must reproduce
+    // that exact pose, including the frame at which the background changes.
+    internal double PositionAt(double remaining)
+    {
+        double position = Math.Min(FrameCount - 1, FrameCount - remaining * Fps);
+        double nearest = Math.Round(position);
+        return Math.Abs(position - nearest) < 1e-7 ? nearest : position;
+    }
+    public int FrameAt(double remaining) => (int)Math.Floor(PositionAt(remaining));
+    public SKImage Decode(int index) => SKImage.FromEncodedData(_images[index]);
 
     private static bool ValidPose(Pose pose) =>
         Math.Abs(pose.A) <= 16 && Math.Abs(pose.B) <= 16 &&
@@ -90,6 +147,7 @@ internal sealed class TransitionPack
 
     public static TransitionPack Read(string path, CancellationToken token)
     {
+        SKImage[]? sprites = null;
         try
         {
             using var file = File.OpenRead(path);
@@ -118,6 +176,7 @@ internal sealed class TransitionPack
                 info.CutFrame < 1 || info.CutFrame >= frameCount) throw Invalid();
 
             var frames = new byte[count][];
+            if (layers != null) sprites = new SKImage[count];
             long total = 0, area = 0;
             SKSizeI? size = null;
             for (int i = 0; i < count; i++)
@@ -137,12 +196,27 @@ internal sealed class TransitionPack
                     dimensions.Height is < 1 or > 4096 || area > (layers == null ? 540_000_000 : 16_777_216)) throw Invalid();
                 using var pixels = new SKBitmap(dimensions.Width, dimensions.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
                 if (codec.GetPixels(pixels.Info, pixels.GetPixels()) != SKCodecResult.Success) throw Invalid();
+                // Validation already decoded these bounded layers off the UI thread.
+                // Share immutable pixels across previews and queued exports. Complete
+                // PNG sequences are much larger and remain decoded on demand.
+                if (sprites != null)
+                {
+                    pixels.SetImmutable();
+                    sprites[i] = SKImage.FromBitmap(pixels);
+                }
             }
-            return new(info, frames, layers, motion);
+            var pack = new TransitionPack(info, frames, layers, motion, sprites);
+            sprites = null;
+            return pack;
         }
         catch (Exception e) when (e is InvalidDataException or EndOfStreamException or JsonException or NotSupportedException)
         {
             throw Invalid();
+        }
+        finally
+        {
+            if (sprites != null)
+                foreach (var image in sprites) image?.Dispose();
         }
     }
 

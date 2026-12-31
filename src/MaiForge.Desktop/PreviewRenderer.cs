@@ -107,9 +107,21 @@ internal sealed class PreviewRenderer : IDisposable
     internal double SampleTime(double seconds, Scene scene) =>
         _playing && scene.Alpha?.HasHistory == true ? Math.Round(seconds * PreviewGpu.HistoryRate) / PreviewGpu.HistoryRate : seconds;
 
+    internal void DrawTransition(Ink ink, float width, float height, Action<Ink> draw) =>
+        DrawFrame(ink, width, height, null, (gpu, info) => gpu.DrawTransition(info, width, height, draw));
+
     internal void Draw(Ink ink, float width, float height, Scene scene, double seconds, Display display,
         Artwork art, SKBitmap? background, int active, int target, float fade, MuriReport? judgement,
-        Delegate? hidden, ScreenFilters? filter, Action<Ink, double> sample)
+        Delegate? hidden, ScreenFilters? filter, Action<Ink, double> sample, Action<Ink>? overlay = null)
+    {
+        var key = new PreviewGpu.FrameKey(scene, display, width, height, art.Skin, art.AlphaImages,
+            art.BoardFrame, background, active, target, fade, judgement, hidden, _revision);
+        // A new background invalidates all previous trail samples.
+        bool reuse = _playing && filter?.Trail == true && scene.Alpha?.HasHistory == true;
+        DrawFrame(ink, width, height, scene, (gpu, info) => gpu.Draw(key, info, filter, seconds, reuse, sample, overlay));
+    }
+
+    private void DrawFrame(Ink ink, float width, float height, Scene? scene, Func<PreviewGpu, SKImageInfo, SKBitmap> draw)
     {
         if (_shutdown.IsCancellationRequested) return;
         var bounds = SKRect.Create(width, height);
@@ -124,16 +136,11 @@ internal sealed class PreviewRenderer : IDisposable
             int Pixels(float size, float scale) => Math.Max(1, (int)Math.Round(size * Math.Abs(scale) * _percent / 100d));
             var info = new SKImageInfo(Pixels(width, matrix.ScaleX), Pixels(height, matrix.ScaleY),
                 SKColorType.Bgra8888, SKAlphaType.Premul);
-            var key = new PreviewGpu.FrameKey(scene, display, width, height, art.Skin, art.AlphaImages,
-                art.BoardFrame, background, active, target, fade, judgement, hidden, _revision);
-            // The frame key also includes the exact background. A new decoded
-            // video image invalidates all taps instead of ghosting an old clip.
-            bool reuse = _playing && filter?.Trail == true && scene.Alpha?.HasHistory == true;
             try
             {
                 // Keep sample's scene and media leases valid until the device has
                 // finished. No UI controls are accessed by the sampling callback.
-                var frame = Submit(gpu => gpu.Draw(key, info, filter, seconds, reuse, sample)).GetAwaiter().GetResult();
+                var frame = Submit(gpu => draw(gpu, info)).GetAwaiter().GetResult();
                 using var image = SKImage.FromPixels(info, frame.GetPixels(), frame.RowBytes);
                 ink.C.DrawImage(image, bounds, new SKSamplingOptions(SKFilterMode.Linear));
                 _failedScene = null;

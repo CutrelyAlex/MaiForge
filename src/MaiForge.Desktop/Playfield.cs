@@ -220,7 +220,8 @@ internal static partial class Playfield
 
     internal static void Compose(Ink d, float width, float height, Scene scene, double seconds, Display options,
         Artwork art, SKBitmap? background, float fade = 0, int active = 0, int target = 0, ISet<string>? selected = null,
-        Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false, AlphaTimeline? filterPreview = null)
+        Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false,
+        AlphaTimeline? filterPreview = null, Action<Ink>? transition = null)
     {
         double frameTime = d.Preview?.SampleTime(seconds, scene) ?? seconds;
         using var composite = scene.Alpha == null ? null : art.Media?.Composite(background,
@@ -234,11 +235,20 @@ internal static partial class Playfield
         }
         var filters = ScreenFilters.At(filterPreview ?? scene.Alpha, frameTime);
         if (d.Preview is { } preview)
+        {
             preview.Draw(d, width, height, scene, frameTime, options, art, composite ?? background, active, target,
-                fade, judgement, hidden, filters, Render);
+                fade, judgement, hidden, filters, Render, transition == null ? null : FinalLayer);
+            if (transition != null) return;
+        }
         else if (filters != null) filters.Draw(d, width, height, Render);
         else Render(d, frameTime);
-        DrawMetadata(d, width, height, scene, seconds, options);
+        FinalLayer(d);
+
+        void FinalLayer(Ink ink)
+        {
+            DrawMetadata(ink, width, height, scene, seconds, options);
+            transition?.Invoke(ink);
+        }
     }
 
     private static void Center(SKCanvas c, float width, float height, Display options, bool alpha)

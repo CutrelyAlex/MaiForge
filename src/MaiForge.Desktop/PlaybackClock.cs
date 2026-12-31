@@ -13,6 +13,10 @@ internal sealed class PlaybackClock(Action tick)
     internal const int FramesPerSecond = 60;
     private Session? _active;
     public bool IsEnabled => _active != null;
+    public void SetDoubleRate(bool enabled)
+    {
+        if (_active != null) _active.DoubleRate = enabled;
+    }
     public void Start()
     {
         if (_active != null) return;
@@ -28,6 +32,7 @@ internal sealed class PlaybackClock(Action tick)
 
     private sealed class Session(Action tick)
     {
+        public volatile bool DoubleRate;
         private volatile bool _stopped;
         private int _pending;
         public void Start() => new Thread(Run) { IsBackground = true, Name = "MaiForge playback" }.Start();
@@ -38,12 +43,15 @@ internal sealed class PlaybackClock(Action tick)
             using var timer = OperatingSystem.IsWindows() ? CreateWaitableTimerExW(0, 0, 2, 0x00100002) : null;
             var clock = Stopwatch.StartNew();
             long frame = 0;
+            int previousRate = 0;
             while (!_stopped)
             {
                 // Always target the next absolute deadline. Missed frames are not replayed.
                 double now = clock.Elapsed.TotalSeconds;
-                frame = Math.Max(frame + 1, (long)(now * FramesPerSecond) + 1);
-                double seconds = frame / (double)FramesPerSecond - now;
+                int rate = DoubleRate ? FramesPerSecond * 2 : FramesPerSecond;
+                if (rate != previousRate) { frame = 0; previousRate = rate; }
+                frame = Math.Max(frame + 1, (long)(now * rate) + 1);
+                double seconds = frame / (double)rate - now;
                 long due = -Math.Max(1, (long)(seconds * TimeSpan.TicksPerSecond));
                 if (timer is not { IsInvalid: false } || !SetWaitableTimer(timer, ref due, 0, 0, 0, false)
                     || WaitForSingleObject(timer, 100) != 0)
