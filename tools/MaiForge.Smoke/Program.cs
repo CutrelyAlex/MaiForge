@@ -746,9 +746,13 @@ internal partial class Program
                 }
                 void CheckModeBar()
                 {
-                    var buttons = new[] { Find<Button>("PrepareMode"), Find<Button>("EditMode"), Find<Button>("ViewMode"), Find<Button>("Export") };
+                    var buttons = new[] { Find<Button>("LibraryMode"), Find<Button>("PrepareMode"), Find<Button>("EditMode"),
+                        Find<Button>("ViewMode"), Find<Button>("Export") };
                     var centers = buttons.Select(b => b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value).ToArray();
-                    if (Math.Abs((centers[0].X + centers[^1].X) / 2 - w.Bounds.Width / 2) > 1 || !centers.Select(c => c.X).SequenceEqual(centers.Select(c => c.X).Order()) ||
+                    // Localized labels can make the first and last buttons different widths.
+                    double left = centers[0].X - buttons[0].Bounds.Width / 2;
+                    double right = centers[^1].X + buttons[^1].Bounds.Width / 2;
+                    if (Math.Abs((left + right) / 2 - w.Bounds.Width / 2) > 1 || !centers.Select(c => c.X).SequenceEqual(centers.Select(c => c.X).Order()) ||
                         centers.Any(p => Math.Abs(p.Y - centers[0].Y) > 1) ||
                         buttons.Where((button, i) => w.InputHitTest(centers[i]) is not Visual hit ||
                             hit != button && !hit.GetVisualAncestors().Contains(button)).Any())
