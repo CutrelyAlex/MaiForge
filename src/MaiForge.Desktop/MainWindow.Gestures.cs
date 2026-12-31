@@ -183,7 +183,11 @@ public sealed partial class MainWindow
                         bool overAudio = _track != null && pos.X >= Gutter && pos.Y >= Ruler && pos.Y < AudioBottom;
                         surface.Cursor = VideoHit(pos).Mode is Drag.VideoLeft or Drag.VideoRight || OnRangeEdge(pos) ||
                             overAudio && e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? _audioCursor : null;
-                        if (overAudio && !_overAudio) Info(Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
+                        double? candidate = overAudio && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? HitOnset(pos)?.Seconds : null;
+                        if (overAudio && (!_overAudio || candidate != _hoverOnset))
+                            Info(candidate is { } at ? Clock(at) + "   ·   " + Tr("单击短线定位，右键保留为紫色标记。")
+                                : Tr("原曲轨   ·   按住 Shift 横向拖动，调整所有难度的音频对齐"));
+                        _hoverOnset = candidate;
                         _overAudio = overAudio;
                     }
                     return;
@@ -425,6 +429,12 @@ public sealed partial class MainWindow
             if (field && _alphaTool != null && PressAlphaField(p, e, right)) return;
             if (field && left && PickNoise(p, e.KeyModifiers.HasFlag(Primary))) return;
             if (field && left && BeginNodeMove(surface, p, e)) return;
+        }
+        if (!field && (left || right) && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && HitOnset(p) is { } onset)
+        {
+            if (right) KeepOnset(onset.Seconds);
+            else { PauseAndUpdate(false); Seek(onset.Seconds, false); }
+            return;
         }
         if (!field && right && ShareMenu(p)) return;
         if (!field && right && p.X >= Gutter && p.Y >= Ruler - 9 && p.Y < Ruler && TempoMarkerAt(p.X) is { } tempo)

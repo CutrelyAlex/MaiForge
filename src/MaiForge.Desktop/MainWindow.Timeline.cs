@@ -123,6 +123,7 @@ public sealed partial class MainWindow
     {
         var c = d.C;
         _hits.Clear();
+        _visibleOnsets.Clear();
         _holdBodies.Clear();
         c.Clear(new SKColor(0xff000000 | Palette.Rgb(Palette.Panel)));
         var rh = RowHeight;
@@ -151,7 +152,8 @@ public sealed partial class MainWindow
             if (Types && row != 0 && lane < EventLane && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
             uint textColor = focus ? Palette.Rgb(Palette.Accent) : Palette.Rgb(Palette.Text);
             if (!DrawCueHeading(d,row,y,font,textColor))
-                d.Label(label, new(row is >= 1 and <= 8 && !Types ? 19 : 12, y), font, textColor, SKTextAlign.Left);
+                d.Label(label, new(row == 0 ? 4 : row is >= 1 and <= 8 && !Types ? 19 : 12, y),
+                    row == 0 ? 10 : font, textColor, SKTextAlign.Left);
             bool off = row == 0 ? !_waveform : _hidden.Contains(lane);
             uint tone = off ? 0xEB9362u : Palette.Rgb(Palette.Muted);
             c.DrawOval(88, y, 6, 3.7f, d.Color(tone, 1.1f));
@@ -187,8 +189,9 @@ public sealed partial class MainWindow
         }
         if (_track is { } audio && _waveform)
         {
-            float y = Ruler + AudioHeight / 2;
-            var peaks = audio.Peaks;
+            float extra = _suggestions.Length > 0 ? OnsetBand : 0;
+            float y = Ruler + (AudioHeight + extra) / 2;
+            var peaks = (_onsets?.Solo ?? audio).Peaks;
             double shift = _gesture is { Mode: Drag.Audio } movingAudio ? movingAudio.AudioShift : 0;
             for (int x = (int)Gutter; x < width; ++x)
             {
@@ -196,9 +199,10 @@ public sealed partial class MainWindow
                 if (i < 0 || i >= peaks.Length) continue;
                 float value = peaks[i];
                 for (int j = i + 1; j < Math.Min(peaks.Length, (int)((Time(x + 1) - shift) * 200)); ++j) value = Math.Max(value, peaks[j]);
-                float h = Math.Max(.45f, MathF.Sqrt(value) * AudioHeight * .47f);
+                float h = Math.Max(.45f, MathF.Sqrt(value) * (AudioHeight - extra) * .47f);
                 d.Line(new(x, y - h), new(x, y + h), waveColor, .92f);
             }
+            DrawOnsets(d, width, shift);
         }
         else if (_track == null) d.Label(Tr("＋   单击导入音频"), new(Gutter + 15, Ruler + AudioHeight / 2), 12, Palette.Rgb(Palette.Muted), SKTextAlign.Left);
         c.Restore();

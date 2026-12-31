@@ -191,6 +191,7 @@ public sealed partial class MainWindow : Window
         Closing += ClosingEditor;
         Closed += (_, _) =>
         {
+            ClearOnsets();
             ClearAnalysis();
             ForgetRhythm();
             _beatTransfer?.Cancel();
@@ -297,6 +298,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshHeader()
     {
+        SyncOnsetAudio();
         RefreshAlphaTools();
         RefreshWriteStream();
         SimaiHeading.Text = Doc.MajdataAlpha ? "AlphaSimai" : "Simai";
@@ -396,6 +398,8 @@ public sealed partial class MainWindow : Window
     private void WireTransport()
     {
         WireOutput();
+        OnsetMenu.Click += (_, _) => OpenOnsetMenu();
+        _refreshLanguage += UpdateListening;
         Play.Click += (_, _) => TogglePlay();
         Record.Click += (_, _) => Guard(() => Arm(Record.IsChecked == true));
         Previous.Click += (_, _) => Jump(-1);
@@ -425,7 +429,11 @@ public sealed partial class MainWindow : Window
         MarkB.Click += (_, _) => SetLoop(false);
         More.Click += (_, _) => ZoomTimeline(1.25);
         Less.Click += (_, _) => ZoomTimeline(.8);
-        Timeline.SizeChanged += (_, _) => UpdateLaneScroll();
+        Timeline.SizeChanged += (_, _) =>
+        {
+            OnsetMenu.Margin = new Thickness(37, Ruler + (AudioHeight - 20) / 2, 0, 0);
+            UpdateLaneScroll();
+        };
         LaneScroll.ValueChanged += (_, _) =>
         {
             _hits.Clear();
@@ -496,6 +504,7 @@ public sealed partial class MainWindow : Window
     private void SetLoop(bool first)
     {
         if (first) _loopA = _seconds; else _loopB = _seconds;
+        if (_rangeDensity > 0) SelectOnsets();
         TimelineChanged(); Restart();
         Info(Fmt($"循环 A  {Clock(_loopA)}      B  {Clock(_loopB)}") + (_loopA >= _loopB ? Tr("    ·    请将 B 设在 A 后方") : ""));
         Redraw();
@@ -575,7 +584,8 @@ public sealed partial class MainWindow : Window
         double a = region ? _loopA : StartTime, b = region ? _loopB : Duration;
         if (loop && (_seconds < a || _seconds >= b)) _seconds = a;
         var warning = _transport.Start(_seconds, _rates[Math.Max(Speed.SelectedIndex, 0)], _art.Media?.Mix ?? _track, Chart,
-            PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0, _meter);
+            PlaybackMix, Tick.IsChecked == true, _answerDelayMs / 1000, loop ? a : 0, loop ? b : 0, _meter,
+            guide: EditGuide);
         if (warning != null) Error(warning);
         _timer.Start();
         PlaySymbol.IsVisible = false;

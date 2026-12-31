@@ -121,11 +121,12 @@ public sealed partial class MainWindow
             (Tr("#曲目与时间"), () => { }), (Tr("曲目信息与 BPM"), ShowProject), (Tr("插入或变化变速点"), EditTempoAtCursor), (Tr("音符统计"), () => Run(Statistics)),
             (Tr("#背景素材"), () => { }), (Tr("导入背景图"), () => Run(BackgroundImage)), (Tr("导入背景视频"), () => Run(BackgroundVideo)),
             (Tr("重新载入背景"), () => Run(ReloadBackground)));
-        MenuGroup(Tr("工具"), (Tr("音视频工具"), OpenMediaTools), (_shortcuts.Caption(Shortcut.Chain), StartChain), (_shortcuts.Caption(Shortcut.Endpoints), ToggleEndpoints),
+        MenuGroup(Tr("工具"), (Tr("音视频工具"), OpenMediaTools), (Tr("智能踩音"), OpenOnsetMenu),
+            (_shortcuts.Caption(Shortcut.Chain), StartChain), (_shortcuts.Caption(Shortcut.Endpoints), ToggleEndpoints),
             (_shortcuts.Caption(Shortcut.Marker), Marker), (Tr("上个标记"), () => JumpMarker(-1)), (Tr("下个标记"), () => JumpMarker(1)),
             (Tr("清除所有标记"), () => { _marks.Clear(); TimelineChanged(); }
         ),
-            (Tr("清除循环区间"), () => { _loopA = _loopB = 0; Repeat.IsChecked = false; TimelineChanged(); Restart(); }
+            (Tr("清除循环区间"), () => { _loopA = _loopB = 0; Repeat.IsChecked = false; _rangeDensity = 0; SelectOnsets(); TimelineChanged(); Restart(); }
         ));
         var warningsMenu = MenuGroup(Tr("无理"), (Tr("#当前难度"), () => { }),
             (Tr("静态无理检测"), () => ManualCheck(_staticCheck)), (Tr("动态无理检测"), () => ManualCheck(_dynamicCheck)),

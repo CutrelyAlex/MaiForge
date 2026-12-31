@@ -72,6 +72,8 @@ public sealed partial class MainWindow
         _segmentOwner = null;
         _id = opened?.Scene.Chart.Id ?? session?.ProjectFile.SelectedDifficulty ?? Doc.Difficulties[0].Id;
         ForgetRhythm();
+        ClearOnsets();
+        OnsetMenu.IsVisible = false;
         _track = track; _background = background;
         _pendingAudio = _pendingVideo = null;
         _mediaDirty = false;
