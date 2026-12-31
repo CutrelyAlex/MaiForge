@@ -27,7 +27,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     int AutoSaveHistory = MaiForgeProjectSession.DefaultHistoryLimit,
     bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false,
     bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small,
-    Dictionary<string, string>? Shortcuts = null)
+    Dictionary<string, string>? Shortcuts = null,
+    bool ConvertSimaiInput = true, bool CompleteSimai = true, bool BeatGuides = false, bool SkipSimplifyPrompt = false)
 {
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
@@ -52,7 +53,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoSaveEnabled, value.AutoSaveMinutes is >= 1 and <= MaxAutoSaveMinutes ? value.AutoSaveMinutes : DefaultAutoSaveMinutes,
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
             value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender,
-            Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts);
+            Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts,
+            value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt);
     }
 
     internal void Save()
@@ -278,8 +280,18 @@ public sealed partial class MainWindow
         var pasteRow = Pair(Label(Tr("粘贴后跳转到"), 14, Palette.Text), pasteOptions, "*,294");
         pasteRow.IsVisible = original.AutoAdvanceAfterPaste;
         advancePaste.IsCheckedChanged += (_, _) => pasteRow.IsVisible = advancePaste.IsChecked == true;
-        var editing = SettingPage(Tr("制谱"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
+        var editing = SettingPage(Tr("操作设置"), "M3,8 A7,7 0 0 1 17,8 V12 A7,7 0 0 1 3,12 Z M3,8 H17 M10,1 V8",
             SettingTitle(Tr("鼠标操作")), delayRow, hint, Rule(), mergeHeads, Rule(), advancePaste, pasteRow);
+        bool convert = original.ConvertSimaiInput;
+        var widthMode = Options([Tr("自动转换"), Tr("保持原样")], convert ? 0 : 1, i => convert = i == 0);
+        widthMode.Tag = "simai-width";
+        var complete = SettingCheck("simai-complete", Tr("自动补全"), original.CompleteSimai);
+        ToolTip.SetTip(complete, Tr("补全括号、时值、细分和 AlphaSimai 指令。Tab 接受，Esc 收起。"));
+        var guides = SettingCheck("simai-guides", Tr("节拍辅助线"), original.BeatGuides);
+        var confirm = SettingCheck("simai-confirm", Tr("智能简化前确认"), !original.SkipSimplifyPrompt);
+        var simai = SettingPage(Tr("Simai 编辑器"), "M7 5L1 11L7 17 M17 5L23 11L17 17 M14 2L10 20",
+            SettingTitle(Tr("输入")), Pair(Label(Tr("全角字符"), 14, Palette.Text), widthMode, "*,270"), complete,
+            Rule(), SettingTitle(Tr("显示与整理")), guides, confirm);
 
         string[] choices = [Tr("仅手动"), Tr("保存时"), Tr("播放或预览时"), Tr("每次修改时")];
         string[] explanations = [Tr("仅从「无理」菜单启动检测。"), Tr("手动检测，或在成功保存工程后检测。"),
@@ -336,7 +348,7 @@ public sealed partial class MainWindow
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), PackageIcon, components), reach, shortcuts }, SelectedIndex = page,
+                SettingPage(Tr("组件"), PackageIcon, components), reach, shortcuts, simai }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch
         };
@@ -352,6 +364,11 @@ public sealed partial class MainWindow
             idle.IsChecked = initial.IdlePreRender;
             delay.Text = Num(initial.MoveDelay);
             mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
+            convert = initial.ConvertSimaiInput;
+            SelectOption(widthMode, convert ? 0 : 1);
+            complete.IsChecked = initial.CompleteSimai;
+            guides.IsChecked = initial.BeatGuides;
+            confirm.IsChecked = !initial.SkipSimplifyPrompt;
             advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
             pasteFromEnd = initial.PasteFromEnd;
             SelectOption(pasteOptions, pasteFromEnd ? 0 : 1);
@@ -401,6 +418,8 @@ public sealed partial class MainWindow
                 IdlePreRender = idle.IsChecked == true,
                 RhythmEngine = readEngine(),
                 Shortcuts = readShortcuts().Save(),
+                ConvertSimaiInput = convert, CompleteSimai = complete.IsChecked == true,
+                BeatGuides = guides.IsChecked == true, SkipSimplifyPrompt = confirm.IsChecked != true,
                 Appearance = appearance, MoveDelay = Number(delay.Text), AutoMergeSlideHeads = mergeHeads.IsChecked == true, Language = language,
                 AutoAdvanceAfterPaste = advancePaste.IsChecked == true, PasteFromEnd = pasteFromEnd,
                 TouchWarning = chosen.Warning, TouchRisk = chosen.Risk,
@@ -420,6 +439,8 @@ public sealed partial class MainWindow
             return true;
         }, footer: defaults, reverseButtons: true, pageHeight: 672);
         if (saved == null) return;
+        if (!saved.CompleteSimai) CloseCompletion();
+        if (saved.BeatGuides != original.BeatGuides) UpdateCaret();
         if (saved.RhythmEngine != original.RhythmEngine) ForgetRhythm(keepTempoLock: true);
         if (saved.IdlePreRender != original.IdlePreRender || saved.IncrementalRendering != original.IncrementalRendering)
         {

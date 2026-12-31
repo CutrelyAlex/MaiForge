@@ -318,6 +318,7 @@ public sealed partial class MainWindow
         if (e.Key == Key.Escape && ExportTasks.IsVisible) { ExportTasks.IsVisible = false; RefreshJobs(); e.Handled = true; return; }
         if (e.Key == Key.Escape && CloseLayerMenus()) { e.Handled = true; return; }
         var command = _shortcuts.Resolve(e);
+        if (Code.IsKeyboardFocusWithin && CompletionKey(e)) { e.Handled = true; return; }
         var focused = WorkspaceFocus();
         bool input = InTextBox(focused);
         // Simai disables the native undo stack. Keep standard text history keys even

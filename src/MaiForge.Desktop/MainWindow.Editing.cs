@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     private void WireCode()
     {
         _presenter = new SimaiPresenter(Code);
+        WireSimaiInput();
         WireDiagnosticFolds();
         AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
         LayerFilter.Click += (_, _) => Guard(() => OpenLayerMenu());
