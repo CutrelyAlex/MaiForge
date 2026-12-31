@@ -48,6 +48,13 @@ internal partial class Program
             map.Assign(Shortcut.Tap, new(Key.Q)) == Shortcut.None, "swap");
         map = new ShortcutMap(map.Save());
         Require(map[Shortcut.Tap].Symbol == Key.Q && map[Shortcut.Slide].Symbol == Key.A, "swapped keys persist");
+        for (int i = 0; i <= 9; i++)
+        {
+            var digit = new ShortcutKey(Key.D0 + i);
+            var keypad = new ShortcutKey(Key.NumPad0 + i);
+            Require(digit.Display == i.ToString() && digit.Allowed && keypad.Allowed && digit.Display != keypad.Display &&
+                ShortcutKey.TryRead(digit.Serialize(), out var parsed) && parsed == digit, "digit " + i);
+        }
         var invalid = new ShortcutMap(new() { ["Tap"] = "D", ["Slide"] = "nonsense", ["Wifi"] = "H", ["Old"] = "L" });
         Require(invalid.Save() == null, "invalid bindings fall back");
         Task Show() => (Task)Call("ShowPreferences", 5)!;
@@ -65,8 +72,6 @@ internal partial class Program
         Require(Tagged<TextBlock>("message").Text!.Contains("Slide") && Tagged<TextBlock>("message").IsVisible, "collision notice");
         Send(Key.D);
         Require(Tagged<TextBlock>("message").Text!.Contains("保留"), "hand drawing reserved");
-        Send(Key.D3, primary);
-        Require(Tagged<TextBlock>("message").Text!.Contains("保留"), "note input reserved");
         Send(Key.Escape);
         Require(!open.IsCompleted && Tagged<Button>("Tap").Content as string == "A", "Esc cancels only capture");
         Click("Tap");
@@ -88,6 +93,13 @@ internal partial class Program
             !Tagged<Button>("Tap").IsEffectivelyVisible, "search two contexts by binding");
         search.Text = "";
         await Task.Delay(70);
+        Click("Slide"); Send(Key.D3, primary);
+        Require(Tagged<Button>("Slide").Content as string == new ShortcutKey(Key.D3, primary).Display, "modified digit");
+        Click("Wifi"); Send(Key.D3);
+        Require(Tagged<Button>("Wifi").Content as string == "3", "bare digit");
+        Click("Touch"); Send(Key.D3);
+        Require(Tagged<TextBlock>("message").Text!.Contains("Wifi"), "digit collision");
+        Send(Key.NumPad3);
         Click("Chain"); Send(Key.F2);
         Click("Play"); Send(Key.F6);
         Click("LibrarySearch"); Send(Key.F7);
@@ -115,7 +127,15 @@ internal partial class Program
         Send(Key.G);
         Require(Get<Tool>("_tool") == Tool.Tap, "unassigned stays inactive");
         var code = Find<AvaloniaEdit.TextEditor>("Code");
+        string original = code.Text;
+        Require(saved[Shortcut.Wifi] == new ShortcutKey(Key.D3) && saved[Shortcut.Slide] == new ShortcutKey(Key.D3, primary)
+            && saved[Shortcut.Touch] == new ShortcutKey(Key.NumPad3), "digit persistence");
+        Require(Send(Key.D3) && Get<Tool>("_tool") == Tool.Wifi && Send(Key.D3, primary) &&
+            Get<Tool>("_tool") == Tool.Slide && Send(Key.NumPad3) && Get<Tool>("_tool") == Tool.Touch &&
+            code.Text == original, "digit shortcuts do not place notes");
+        Send(Key.U);
         code.TextArea.Focus();
+        Require(!Send(Key.D3) && !Send(Key.NumPad3) && Get<Tool>("_tool") == Tool.Tap, "digits in text");
         Send(Key.V);
         Require(Get<Tool>("_tool") == Tool.Tap, "typing protected");
         Require(saved[Shortcut.Find] == new ShortcutKey(Key.C, primary) && !Send(Key.C, primary) &&
@@ -124,7 +144,9 @@ internal partial class Program
         field.Focus();
         Require(!Send(Key.Z, primary), "old undo shortcut released in chart editor");
         Send(Key.F2);
-        Require(Get<object?>("_chain") != null, "chain command");
+        var chain = Get<object>("_chain");
+        Require(chain != null, "chain command");
+        Require(Send(Key.D3) && (int)chain!.GetType().GetField("Head")!.GetValue(chain)! == 3, "chain uses actual digit");
         Send(Key.Escape);
         Call("ShowLibrary");
         await Task.Delay(100);
@@ -151,6 +173,8 @@ internal partial class Program
         Require(StudioSettings.Load().Shortcuts == null, "default settings stored without overrides");
         field.Focus(); Send(Key.A);
         Require(Get<Tool>("_tool") == Tool.Tap, "defaults restored");
+        Require(Send(Key.D3) && code.Text != original, "unbound digit places a note");
+        Send(Key.Z, primary);
         Console.WriteLine($"Shortcuts OK: {ShortcutMap.Commands.Length} commands, scopes, conflicts, search, capture, persistence, focus and compact layout");
     }
 }

@@ -32,7 +32,7 @@ internal readonly record struct ShortcutKey(Key Symbol, KeyModifiers Mods = KeyM
                 Key.OemPeriod => ".", Key.OemMinus => "-", Key.OemPlus => "=",
                 Key.OemQuestion => "/", Key.OemSemicolon => ";", Key.OemQuotes => "'",
                 Key.OemBackslash or Key.OemPipe => "\\", Key.OemTilde => "`",
-                Key.D0 => "0", Key.D9 => "9",
+                >= Key.D0 and <= Key.D9 => (Symbol - Key.D0).ToString(),
                 _ => Symbol.ToString()
             };
             var mods = Mods;
@@ -54,9 +54,9 @@ internal readonly record struct ShortcutKey(Key Symbol, KeyModifiers Mods = KeyM
             if (Symbol == Key.F4 && Mods.HasFlag(KeyModifiers.Alt)) return false;
             if (Symbol == Key.Delete && Mods.HasFlag(KeyModifiers.Control | KeyModifiers.Alt)) return false;
             if (Symbol is Key.Up or Key.Down) return Mods is KeyModifiers.Alt or (KeyModifiers.Alt | KeyModifiers.Shift);
-            // Esc, Tab, Enter, 1–8 and bare modifiers belong to navigation or placement.
+            // Esc, Tab, Enter and bare modifiers belong to navigation or placement.
             return Symbol is >= Key.A and <= Key.Z or >= Key.F1 and <= Key.F24 or >= Key.NumPad0 and <= Key.Divide
-                or Key.D0 or Key.D9 or Key.Space or Key.Back or Key.Delete or Key.Insert or Key.Home or Key.End
+                or >= Key.D0 and <= Key.D9 or Key.Space or Key.Back or Key.Delete or Key.Insert or Key.Home or Key.End
                 or Key.Left or Key.Right or Key.PageUp or Key.PageDown or Key.OemOpenBrackets or Key.OemCloseBrackets
                 or Key.OemComma or Key.OemPeriod or Key.OemMinus or Key.OemPlus or Key.OemQuestion
                 or Key.OemSemicolon or Key.OemQuotes or Key.OemPipe or Key.OemTilde;

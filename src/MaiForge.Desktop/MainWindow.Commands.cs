@@ -325,7 +325,10 @@ public sealed partial class MainWindow
         }
         if (e.Key == Key.Escape && ExportTasks.IsVisible) { ExportTasks.IsVisible = false; RefreshJobs(); e.Handled = true; return; }
         if (e.Key == Key.Escape && CloseLayerMenus()) { e.Handled = true; return; }
-        var command = _shortcuts.Resolve(e);
+        // During chained slides and live recording the number row is part of the gesture.
+        bool noteKey = e.Key is >= Key.D1 and <= Key.D8;
+        bool enteringNotes = _chain != null || Record.IsChecked == true && _transport.Running;
+        var command = noteKey && enteringNotes ? Shortcut.None : _shortcuts.Resolve(e);
         if (Code.IsKeyboardFocusWithin && CompletionKey(e)) { e.Handled = true; return; }
         var focused = WorkspaceFocus();
         bool input = InTextBox(focused);
@@ -384,9 +387,9 @@ public sealed partial class MainWindow
             if (e.Key == Key.Escape) { CancelGesture(); Info(Tr("已取消连续绘制")); }
             else if (e.Key == Key.Enter) Guard(FinishChain);
             else if (e.Key == Key.Back || command == Shortcut.Undo) UndoChain();
-            else if (e.Key is >= Key.D1 and <= Key.D8)
+            else if (noteKey)
             {
-                int key = e.Key - Key.D0 + 1;
+                int key = e.Key - Key.D0;
                 Guard(() => AddChainStep(_chain, key, key, false, Modifiers(e.KeyModifiers)));
             }
             else if (PlacementModifier(e.Key) || e.Key is Key.LeftShift or Key.RightShift or Key.Tab) return;
@@ -403,7 +406,7 @@ public sealed partial class MainWindow
             {
                 _take.Clear(); Arm(false); e.Handled = true; return;
             }
-            if (e.Key is >= Key.D1 and <= Key.D8)
+            if (noteKey)
             {
                 if (_held.Add(e.Key)) CaptureKey((e.Key - Key.D0).ToString(), e.KeyModifiers);
                 e.Handled = true;
@@ -462,7 +465,7 @@ public sealed partial class MainWindow
                 else if (_preview) SetPreview(false);
                 else { SelectNotes([]); SetTool(Tool.Select); }
             };
-        else if (e.Key is >= Key.D1 and <= Key.D8)
+        else if (noteKey && command == Shortcut.None)
             action = () => Place(_tool is Tool.Select or Tool.Erase or Tool.Pan ? Tool.Tap : _tool, CursorBeat,
                 e.Key - Key.D0, _zone, Modifiers(e.KeyModifiers), _endKey, null, true);
         else if (_tool == Tool.Tap && e.Key is Key.Up or Key.Down)
