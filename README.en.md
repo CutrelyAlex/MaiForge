@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.2">What’s new in v0.5.2</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.0">What’s new in v0.6.0</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
 </p>
 
 ![Selecting the slide from key 2 to key 6 in the timeline highlights the same note on the playfield, in Simai, and in Properties](.github/images/workspace-en.png)
@@ -58,9 +58,11 @@ On Mac, use `⌘` for `Ctrl`, `⌥` for `Alt` and `⌃⌘F` for full-screen prev
 
 Open the [playability example](examples/simai/无理谱/maidata.txt), select **Preview**, then **Checks → Issue list**. With the default settings, you’ll see 6 red risks, 4 yellow warnings and 4 blue technique tips.
 
-See **Help → Controls and shortcuts** for more keys. Playability checks are estimates. Try the pattern yourself before changing it.
+In **Settings → MaiForge settings**, open **Shortcuts** to find and reassign commands or **Simai editor** to configure input conversion and autocomplete. Use **Format chart** above the text to arrange measures or simplify subdivisions. Playability checks are estimates. Try the pattern yourself before changing it.
 
 ## Prepare and export
+
+Choose **Tools → Onset assistant → Analyze onsets**. Click a tick on the waveform to jump to it or right-click to save it as a marker. For separate stems or drum detection, install Demucs or Dettato under **Settings → MaiForge settings → Components → Onset assistant**.
 
 Beat alignment runs locally with the bundled Beat This! `small0` model. Open **Settings → MaiForge settings → Components → Beat detection** to switch to signal analysis or download `final0`. For songs with tempo changes, check each section by ear. Applying the result preserves later BPM changes.
 
@@ -69,7 +71,7 @@ In **Prepare**, drag the trim handles, audition fades and apply the result to yo
 ![Previewing the MaiForge CiRCLE transition in Video export, above a timeline with the intro, countdown and main video](.github/images/export-en.png)
 
 - **Share a chart** — Choose **Export → Chart** for a folder, ZIP, ADX or TXT.
-- **Render a video** — In **Export → Video**, set the range, intro, transition and countdown. Preview the result on the output timeline. Enable **Batch mode** to render multiple projects and difficulties together.
+- **Render a video** — In **Export → Video**, adjust the ring size and choose which counters, judgements and tempo information to show. Set the transition and count-in under **Intro**. Preview the result on the output timeline. Enable **Batch mode** to render multiple projects and difficulties together.
 - **Find your files** — Look in `outputs/` in the working directory. Single exports use the project name for the subfolder, and batches use a timestamp. You can also export a WAV, GIF or cover image separately.
 
 <details>

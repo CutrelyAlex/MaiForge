@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.2">v0.5.2 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.0">v0.6.0 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
 </p>
 
 ![タイムラインで 2 番から 6 番へのスライドを選ぶと、盤面、Simai、プロパティに同じノーツが表示される](.github/images/workspace-ja.png)
@@ -58,9 +58,11 @@ Mac では `Ctrl` の代わりに `⌘`、`Alt` の代わりに `⌥` を使い�
 
 [無理押しのサンプル譜面](examples/simai/无理谱/maidata.txt)を開き、「プレビュー」を選んでから「無理押し → 問題一覧」を開きます。初期設定では、赤の高リスクが6件、黄の警告が4件、青の操作のヒントが4件表示されます。
 
-キー操作は「ヘルプ → 操作とショートカット」で確認できます。無理押しの判定は目安です。実際の運指でも確認してください。
+「設定 → MaiForge 設定」の「ショートカット」でキーを検索・変更できます。「Simai エディター」では入力変換と入力補完を設定できます。本文上部の「譜面の整形」で小節ごとの整形や細分の簡略化ができます。無理押しの判定は目安です。実際の運指でも確認してください。
 
 ## 前処理と書き出し
+
+「ツール → 採音アシスト → 発音タイミングを解析」を選びます。波形上の短い線をクリックするとその位置に移動し、右クリックするとマーカーとして残せます。パート別の試聴やドラムの検出には、「設定 → MaiForge 設定 → コンポーネント → 採音アシスト」から Demucs または Dettato をインストールしてください。
 
 自動拍合わせには同梱の Beat This! `small0` を使用し、音声は端末内で処理します。「設定 → MaiForge 設定 → コンポーネント → ビート検出」で波形解析への切り替えや `final0` のダウンロードができます。変速曲は区間ごとに試聴してください。結果を適用しても曲中の BPM 変更は残ります。
 
@@ -69,7 +71,7 @@ Mac では `Ctrl` の代わりに `⌘`、`Alt` の代わりに `⌥` を使い�
 ![MaiForge CiRCLE のトランジションをプレビュー。下のタイムラインにはイントロ、カウントダウン、本編を表示](.github/images/export-ja.png)
 
 - **譜面の共有**　「書き出し → 譜面」でフォルダー、ZIP、ADX、TXT から形式を選びます。
-- **動画の作成**　「書き出し → 動画」で範囲、イントロ、トランジション、カウントダウンを設定し、下のタイムラインで仕上がりを確認します。「一括モード」では複数のプロジェクトや難易度をまとめて書き出せます。
+- **動画の作成**　「書き出し → 動画」でリング径、拍子と BPM、判定や中央表示を調整できます。イントロでトランジションと予備拍を設定し、下のタイムラインで仕上がりを確認します。「一括モード」では複数のプロジェクトや難易度をまとめて書き出せます。
 - **保存先**　初期設定では作業ディレクトリの `outputs/` 内に、通常はプロジェクト名、一括モードでは日時を含むフォルダーが作られます。WAV、GIF、表紙画像も個別に書き出せます。
 
 <details>

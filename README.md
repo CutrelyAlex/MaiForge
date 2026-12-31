@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.2">v0.5.2 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.0">v0.6.0 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
 ![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和左侧属性同步定位](.github/images/workspace.png)
@@ -58,9 +58,11 @@ Mac 上用 `⌘` 代替 `Ctrl`，用 `⌥` 代替 `Alt`，全屏预览用 `⌃�
 
 打开[无理谱](examples/simai/无理谱/maidata.txt)，点「预览」，再看「无理 → 问题列表」。默认设置下有 6 处红色风险、4 处黄色警告和 4 处蓝色手法提示。
 
-更多按键见「帮助 → 操作与快捷键」。无理检测结果供参考，请结合实际手法判断。
+在「配置 → MaiForge 设置」中打开「快捷键」可搜索和改键，打开「Simai 编辑器」可设置输入转换和自动补全。正文上方的「谱面整理」可按小节排版或简化细分。无理检测结果供参考，请结合实际手法判断。
 
 ## 预处理与导出
+
+选「工具 → 智能踩音 → 分析起音」，单击波形上的短线定位，右键将它保留为标记。需要分轨试听或识别鼓击时，可在「配置 → MaiForge 设置 → 组件 → 智能踩音」按需安装 Demucs 或 Dettato。
 
 智能对拍默认使用随包附带的 Beat This! `small0`，音频只在本机处理。在「配置 → MaiForge 设置 → 组件 → 节拍检测」可切换到常规检测或下载 `final0`。变速曲请分段核对，应用对拍结果会保留后续变速点。
 
@@ -69,7 +71,7 @@ Mac 上用 `⌘` 代替 `Ctrl`，用 `⌥` 代替 `Alt`，全屏预览用 `⌃�
 ![导出视频时试看 MaiForge CiRCLE 转场，底部时间轴显示片头、倒数与正片](.github/images/export.png)
 
 - **分享谱面**　选「导出 → 谱面」，输出文件夹、ZIP、ADX 或 TXT。
-- **制作视频**　选「导出 → 视频」，设置范围、片头、转场和倒数，在下方时间轴试看成片。开启「批量模式」可一次导出多个工程和难度。
+- **制作视频**　选「导出 → 视频」，在「画面」调整圆框占比、拍号与 BPM、判定和中央数据，在「片头」设置转场与数拍，用下方时间轴试看成片。开启「批量模式」可一次导出多个工程和难度。
 - **查找成品**　默认保存在工作目录的 `outputs/` 下，单次导出按工程名分文件夹，批量导出按时间戳分文件夹。也可单独导出 WAV、GIF 或封面。
 
 <details>
