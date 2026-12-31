@@ -586,23 +586,43 @@ public sealed partial class MainWindow
             seconds.Text = RangeTime(_countdown);
         };
         seconds.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Field.Focus(); };
-        var lead = VideoSwitch(Tr("倒数"), _leadIn, v => { _leadIn = v; UpdateOpening(); });
+        var lead = VideoSwitch(Tr("倒数"), _leadIn, v =>
+        {
+            _leadIn = v;
+            if (!v && _countBeats && _countIn == CountInPlacement.Countdown) _countIn = CountInPlacement.FillIntoSong;
+            UpdateOpening();
+        });
         var timing = Pair(lead, Pair(seconds, Label("s"), "Auto,Auto"), "*,Auto");
         var freeze = VideoSwitch(Tr("起点定格") + "  1.5 s", _freezeStart, v => { _freezeStart = v; UpdateOpening(); });
         var excerpt = Section(Heading(Tr("起点定格")), freeze,
             Btn(Tr("设置整曲范围以使用片头"), showRange));
-        var clock = VideoSwitch(Tr("开场数拍"), _countBeats, value => { _countBeats = value; UpdateOpening(); });
+        var clock = VideoSwitch(Tr("开场数拍"), _countBeats, value =>
+        {
+            _countBeats = value;
+            if (value && !_leadIn && _countIn == CountInPlacement.Countdown) _countIn = CountInPlacement.FillIntoSong;
+            UpdateOpening();
+        });
+        var placement = Choice([Tr("仅倒数"), Tr("不足时补入正片"), Tr("全部放在正片")], (int)_countIn);
+        placement.Classes.Add("transitionPicker");
+        var placementRow = RowOf(Tr("数拍位置"), placement);
+        placement.SelectionChanged += (_, _) =>
+        {
+            if (placement.SelectedIndex < 0 || (int)_countIn == placement.SelectedIndex) return;
+            _countIn = (CountInPlacement)placement.SelectedIndex;
+            UpdateOpening();
+        };
         var warning = Label("", 12, Palette.Warning);
         warning.Name = "ClockWarning";
         clock.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         Grid.SetColumn(clock.Children[1], 2);
         Grid.SetColumn(warning, 1);
         clock.Children.Add(warning);
-        ToolTip.SetTip(clock, Tr("在倒数内按初始 BPM 数拍，默认四拍。倒数较短时只播放能容纳的拍数。"));
+        ToolTip.SetTip(clock, Tr("按初始 BPM 数拍，默认四拍。"));
         var rule = Rule();
         body.Children.Add(rule);
         body.Children.Add(timing);
         body.Children.Add(clock);
+        body.Children.Add(placementRow);
         body.Children.Add(excerpt);
         return () =>
         {
@@ -623,14 +643,17 @@ public sealed partial class MainWindow
             excerpt.IsVisible = !whole;
             if (BatchVideo && !source.IsFocused) source.Text = RangeTime(TrailerStart);
             var cues = BatchVideo ? _batchClock : ClockCues.For(Doc, Chart);
-            int fits = cues.Fitting((long)Math.Round(WholeLead.Duration * AudioTrack.Rate));
-            clock.IsEnabled = _leadIn && (BatchVideo || cues.Count > 0);
-            warning.IsVisible = _leadIn && _countBeats && (!BatchVideo || _batchVideo) && fits < cues.Count;
+            int fits = _countIn == CountInPlacement.Countdown
+                ? cues.Fitting((long)Math.Round(WholeLead.Duration * AudioTrack.Rate)) : cues.Count;
+            clock.IsEnabled = BatchVideo || cues.Count > 0;
+            placementRow.IsVisible = whole && _countBeats && clock.IsEnabled;
+            placement.SelectedIndex = (int)_countIn;
+            warning.IsVisible = _countBeats && (!BatchVideo || _batchVideo) && fits < cues.Count;
             warning.Text = warning.IsVisible ? "⚠  " + Fmt($"至少 {cues.MinimumSeconds:0.###} 秒") : "";
             ((CheckBox)clock.Children[1]).IsChecked = _countBeats && clock.IsEnabled;
             string count = fits == cues.Count ? $"{fits}" : $"{fits}/{cues.Count}";
             ((TextBlock)clock.Children[0]).Text = Tr("开场数拍") +
-                (BatchVideo || !_leadIn || warning.IsVisible ? "" : $"  {count}  ·  {cues.Bpm:0.##} BPM");
+                (BatchVideo || !_countBeats || warning.IsVisible ? "" : $"  {count}  ·  {cues.Bpm:0.##} BPM");
         };
     }
 }

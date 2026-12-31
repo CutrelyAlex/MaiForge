@@ -28,7 +28,9 @@ public sealed partial class MainWindow
     private bool WholeMovie => BatchVideo || _rangeMode == 0;
     private LeadIn MovieLead => WholeMovie ? WholeLead : (_freezeStart ? LeadIn.Excerpt : default);
     private IntroSequence MovieIntro => WholeMovie ? new(_introSeconds, _introTrailer ? TrailerStart : null, Opening) : default;
-    private bool MovieClock => WholeMovie && _leadIn && _countBeats && ClockCues.For(OutputDocument, OutputScene.Chart).Count > 0;
+    private CountInPlacement _countIn;
+    private bool CountInActive => _countBeats && (_leadIn || _countIn != CountInPlacement.Countdown);
+    private bool MovieClock => WholeMovie && CountInActive && ClockCues.For(OutputDocument, OutputScene.Chart).Count > 0;
     private LeadIn OutputLead => MovieView ? MovieLead : default;
     private bool UseClock => MovieView && MovieClock;
     private IntroSequence OutputIntro => MovieView ? MovieIntro : default;

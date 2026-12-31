@@ -181,7 +181,7 @@ public sealed partial class MainWindow
         if (_outputPosition >= range.End || _outputPosition < OutputStart) _outputPosition = OutputStart;
         _auditionEnd = range.End;
         var warning = _transport.Start(_outputPosition, 1, IsGif ? null : OutputTrack, OutputScene.Chart, FinalMix, false, 0,
-            0, 0, _meter, range.Limit, OutputIntro, range.First, OutputLead, UseClock ? ClockCues.For(OutputDocument, OutputScene.Chart) : default);
+            0, 0, _meter, range.Limit, OutputIntro, range.First, OutputLead, UseClock ? ClockCues.For(OutputDocument, OutputScene.Chart, _countIn) : default);
         if (warning != null) Error(warning);
         _timer.Start();
         UpdateOutput();

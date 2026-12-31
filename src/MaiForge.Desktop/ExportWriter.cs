@@ -83,7 +83,7 @@ internal static class ExportWriter
                     Transport.WriteRange(wave, track, chart, range, options.Mix ?? ExportRange.Original, token,
                         value => progress.Report(new(ExportStep.Mix, value * weight / 100)), options.Intro,
                         options.Trailer ? options.FrameSeconds : null, options.Lead,
-                        options.CountBeats ? ClockCues.For(source.Document, chart) : default, options.Opening);
+                        options.CountBeats ? ClockCues.For(source.Document, chart, options.CountIn) : default, options.Opening);
                 }
                 if (options.Video)
                 {

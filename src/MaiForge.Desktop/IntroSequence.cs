@@ -28,13 +28,15 @@ internal readonly record struct LeadIn(double Duration, bool Frozen)
     }
 }
 
-internal readonly record struct ClockCues(int Count, double Bpm)
+internal enum CountInPlacement { Countdown, FillIntoSong, Song }
+
+internal readonly record struct ClockCues(int Count, double Bpm, CountInPlacement Placement = CountInPlacement.Countdown)
 {
-    public static ClockCues For(SimaiDocument doc, SimaiDifficulty chart)
+    public static ClockCues For(SimaiDocument doc, SimaiDifficulty chart, CountInPlacement placement = CountInPlacement.Countdown)
     {
         double bpm = (double)chart.Tempo.BpmAt(default);
         if (bpm <= 0) bpm = (double)(doc.WholeBpm ?? 0);
-        return bpm > 0 ? new(doc.ClockCount > 0 ? doc.ClockCount : 4, bpm) : default;
+        return bpm > 0 ? new(doc.ClockCount > 0 ? doc.ClockCount : 4, bpm, placement) : default;
     }
 
     // Count backwards from the first music sample. Rounding each beat
@@ -47,7 +49,7 @@ internal readonly record struct ClockCues(int Count, double Bpm)
 
     public int Fitting(long leadSamples)
     {
-        if (leadSamples <= 0 || Bpm <= 0) return 0;
+        if (leadSamples <= 0 || Bpm <= 0 || Placement == CountInPlacement.Song) return 0;
         int count = Count;
         while (count > 0 && BeforeStart(count) > leadSamples) --count;
         return count;
@@ -59,8 +61,22 @@ internal readonly record struct ClockCues(int Count, double Bpm)
     {
         stereo.Clear();
         if (Count == 0 || master <= 0 || untilStart <= 0) return;
+        Mix(stereo, untilStart, Fitting(leadSamples), 1, master);
+    }
+
+    // Mix into existing PCM. Placement never changes the song origin or shifts the video.
+    public void MixSong(Span<short> stereo, long sinceStart, long leadSamples, float master)
+    {
+        if (Placement == CountInPlacement.Countdown || Count == 0 || Bpm <= 0 || master <= 0 ||
+            stereo.IsEmpty || sinceStart < 0 || sinceStart >= BeforeStart(Count) + LocalMedia.Clock.Length / 2) return;
+        int remaining = Count - Fitting(leadSamples);
+        if (remaining > 0) Mix(stereo, -sinceStart, 0, 1 - remaining, master);
+    }
+
+    private void Mix(Span<short> stereo, long untilStart, int first, int last, float master)
+    {
         var tick = LocalMedia.Clock;
-        for (int i = Fitting(leadSamples); i > 0; --i)
+        for (int i = first; i >= last; --i)
         {
             long offset = (untilStart - BeforeStart(i)) * 2;
             if (offset >= stereo.Length) break;

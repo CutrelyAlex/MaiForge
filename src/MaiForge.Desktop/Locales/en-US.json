@@ -1623,5 +1623,10 @@
   "超时": "Timeout",
   "正则无效": "Invalid regex",
   "替换结果过长，请缩小选区。": "The replacement is too large. Narrow the selection.",
-  "已替换 {0} 处": "Replaced {0} matches"
+  "已替换 {0} 处": "Replaced {0} matches",
+  "仅倒数": "Countdown only",
+  "不足时补入正片": "Carry remaining beats into song",
+  "全部放在正片": "All beats in song",
+  "数拍位置": "Timing",
+  "按初始 BPM 数拍，默认四拍。": "Count at the starting BPM. The default is four beats."
 }

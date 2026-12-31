@@ -172,6 +172,8 @@ internal sealed class Transport : IDisposable
                 if (end - first < count) Array.Clear(block, 0, count * 4);
                 if (first < end) Buffer.BlockCopy(track!.Pcm, (int)first * 4, block, (int)(first - start) * 4, (int)(end - first) * 4);
             }
+            cues.MixSong(MemoryMarshal.Cast<byte, short>(block.AsSpan(0, count * 4)), range.Samples - frames,
+                leadSamples, levels.Master);
             writer.Write(block, 0, count * 4);
             frames -= count;
             int percent = (int)((range.Samples - frames) * 100 / range.Samples);
@@ -303,6 +305,7 @@ internal sealed class Transport : IDisposable
                 if (guide.Clicks != _clicks) { _clicks = guide.Clicks; SeekClicks(); }
                 source = MemoryMarshal.Cast<byte, short>(_playing);
             }
+            long songOffset = (long)_sample - MainStart;
             var previous = MemoryMarshal.Cast<byte, short>(_previous);
             for (int i = 0; i < dest.Length; i += 2, _sample += _rate)
             {
@@ -345,6 +348,11 @@ internal sealed class Transport : IDisposable
                     dest[i + ch] = (short)Math.Clamp(value * gains.Music * gains.Master + (ch == 0 ? left : right), -32768, 32767);
                 }
                 if (_fade > 0 && --_fade == 0) _previous = [];
+            }
+            if (_countIn.Count > 0)
+            {
+                int frames = Limit is long end ? (int)Math.Clamp(end - MainStart - songOffset, 0, dest.Length / 2) : dest.Length / 2;
+                _countIn.MixSong(dest[..(frames * 2)], songOffset, LeadSamples, Levels.Master);
             }
             return count;
         }

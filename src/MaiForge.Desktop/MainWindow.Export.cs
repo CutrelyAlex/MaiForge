@@ -187,7 +187,8 @@ public sealed partial class MainWindow
             FrameSeconds: intro.IsPreview ? TrailerStart : 0, VideoKbps: _rateMode == 1 ? _videoRate : null,
             Card: _videoOverlay || intro.Duration > 0 ? CoverData() : null, Overlay: _videoOverlay,
             Intro: intro.Duration, Trailer: intro.IsPreview, Lead: MovieLead, CountBeats: MovieClock,
-            Opening: intro.Settings, GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering);
+            Opening: intro.Settings, GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering,
+            CountIn: _countIn);
     }
 
     private async Task QueueOutput()
