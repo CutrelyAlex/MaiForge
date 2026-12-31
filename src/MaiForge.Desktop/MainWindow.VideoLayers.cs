@@ -18,17 +18,16 @@ public sealed partial class MainWindow
 
     private Action ConfigureVideoLayers(StackPanel panel, Action changed)
     {
-        int NaturalSize() => (int)Math.Round(96000d / (_display.WideFrame ? 1300 : OutputScene.Chart.MajdataAlpha ? 1080 : 1140));
         bool syncing = false;
         var ring = new Slider
         {
             Minimum = 40, Maximum = 130, TickFrequency = 1, IsSnapToTickEnabled = true,
-            Value = _videoLayers.RingPercent ?? NaturalSize(), MinWidth = 55
+            Value = _videoLayers.RingPercent ?? VideoLayers.DefaultRingPercent, MinWidth = 55
         };
         Avalonia.Automation.AutomationProperties.SetName(ring, Tr("圆框占比"));
         var reset = Btn("", () =>
         {
-            _videoLayers = _videoLayers with { RingPercent = null };
+            _videoLayers = _videoLayers with { RingPercent = VideoLayers.DefaultRingPercent };
             changed();
         });
         reset.MinWidth = 60;
@@ -81,6 +80,14 @@ public sealed partial class MainWindow
             _videoLayers = _videoLayers with { Rhythm = value };
             changed();
         }));
+        var rhythmPosition = RowOf(Tr("位置"), Options([Tr("左下"), Tr("右下")], _videoLayers.RhythmRight ? 1 : 0, i =>
+        {
+            _videoLayers = _videoLayers with { RhythmRight = i == 1 };
+            changed();
+        }));
+        rhythmPosition.Name = "RhythmPosition";
+        rhythmPosition.Margin = new Thickness(14, 0, 0, 0);
+        panel.Children.Add(rhythmPosition);
         panel.Children.Add(VideoSwitch(Tr("谱面时间"), _videoLayers.Timestamp, value =>
         {
             _videoLayers = _videoLayers with { Timestamp = value };
@@ -148,10 +155,11 @@ public sealed partial class MainWindow
         {
             bool alpha = OutputScene.Chart.MajdataAlpha;
             syncing = true;
-            ring.Value = _videoLayers.RingPercent ?? NaturalSize();
+            ring.Value = _videoLayers.RingPercent ?? VideoLayers.DefaultRingPercent;
             syncing = false;
             reset.Content = $"{ring.Value:0}%";
-            reset.IsEnabled = _videoLayers.RingPercent != null;
+            reset.IsEnabled = ring.Value != VideoLayers.DefaultRingPercent;
+            rhythmPosition.IsVisible = _videoLayers.Rhythm;
             // Mixed batches retain the standard settings even while previewing an Alpha source.
             unsupported.IsVisible = alpha;
             statistics.IsVisible = BatchVideo || !alpha;

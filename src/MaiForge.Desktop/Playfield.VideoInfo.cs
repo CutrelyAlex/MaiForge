@@ -13,6 +13,13 @@ internal static partial class Playfield
         return FormattableString.Invariant($"{ticks / 600000}:{ticks / 10000 % 60:00}.{ticks % 10000:0000}");
     }
 
+    private static float RhythmScale(float width, VideoLayers layers)
+    {
+        if (width < 1600) return .63f;
+        float margin = (width - 1080 * (layers.RingPercent ?? VideoLayers.DefaultRingPercent) / 100f) / 2;
+        return Math.Clamp((margin - 52) / 367, .68f, 1);
+    }
+
     // Draw after screen effects so a chart's camera or filters cannot change the displayed time.
     internal static void DrawMetadata(Ink ink, float width, float height, Scene scene, double seconds, Display display)
     {
@@ -25,7 +32,7 @@ internal static partial class Playfield
         float diameter = display.FieldScale(width, height, alpha) * 960 / scale;
         float margin = (w - diameter) / 2;
         bool stats = !alpha && layers.Statistics != StatGroups.None;
-        bool compact = w < 1600;
+        float rhythmScale = RhythmScale(w, layers);
         c.Save();
         c.Scale(scale);
         using var paint = new SKPaint { IsAntialias = true, StrokeJoin = SKStrokeJoin.Round };
@@ -51,15 +58,10 @@ internal static partial class Playfield
             var (low, high) = scene.BpmRange;
             var now = scene.Chart.Tempo.TempoAtSeconds((decimal)seconds).Bpm;
             static string Bpm(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
-            float y = compact ? 62 : 270;
-            if (stats && layers.Corner == CounterPosition.TopLeft)
-                y = 110 + 548 * StatScale(w);
-            else if (display.HasVideoCard)
-                y = 415;
             c.Save();
-            c.Translate(38, y);
-            float fit = compact ? .63f : Math.Clamp((margin - 52) / 367, .68f, 1);
-            c.Scale(fit);
+            float x = layers.RhythmRight ? w - 38 - 362 * rhythmScale : 38;
+            c.Translate(x, height / scale - 38 - 135 * rhythmScale);
+            c.Scale(rhythmScale);
             Label("METER", 0, 0, 26, 111, accent);
             Label("BPM", 142, 0, 26, 214, accent);
             Label(meter.Numerator.ToString(), 0, 70, 57, 110);
@@ -73,6 +75,8 @@ internal static partial class Playfield
         {
             // Align to the lower left of the playfield, leaving the outer column for note counts.
             float x = Math.Max(32, margin - 48);
+            if (layers.Rhythm && !layers.RhythmRight)
+                x = Math.Max(x, 62 + 362 * rhythmScale);
             if (stats && layers.Corner == CounterPosition.BottomLeft)
                 x = Math.Max(x, 60 + 350 * StatScale(w));
             if (layers.Timestamp) Label(FrameClock(seconds), x, layers.Credit ? 1019 : 1055, 30, 301);

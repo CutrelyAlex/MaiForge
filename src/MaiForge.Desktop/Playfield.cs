@@ -165,7 +165,8 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
     double Speed = 8, double TouchSpeed = 8, int Brightness = 35, double StarLead = 0)
 {
     public LayerOptions Layers { get; init; } = new();
-    public VideoLayers Video { get; init; } = new();
+    // Editing keeps the native board scale. Video previews and exports supply their own diameter.
+    public VideoLayers Video { get; init; } = new() { RingPercent = null };
     public bool HasVideoCard { get; init; }
     public Display ForVideo(VideoLayers? layers, bool card) => layers == null ? this :
         this with { Video = layers, HasVideoCard = card, Zoom = 1 };

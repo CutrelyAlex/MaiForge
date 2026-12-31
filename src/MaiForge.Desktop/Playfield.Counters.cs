@@ -47,9 +47,12 @@ internal static partial class Playfield
         {
             if (value.Length == 0) return;
             Fade(opacity);
-            float x = w / 2, y = h / 2;
-            SolidLetters(c, font, title, x, y - 38, 39, 300, layers.Color);
-            SolidLetters(c, font, value, x, y + 28, value.Contains('%') ? 64 : 82, 320, layers.Color);
+            c.Save();
+            c.Translate(w / 2, h / 2);
+            c.Scale((layers.RingPercent ?? 100) / 100f);
+            SolidLetters(c, font, title, 0, -38, 39, 300, layers.Color);
+            SolidLetters(c, font, value, 0, 28, value.Contains('%') ? 64 : 82, 320, layers.Color);
+            c.Restore();
             if (opacity < 1) c.Restore();
         }
         if (state.ComboAlpha > 0 && state.ComboMode != 0 && full.Total != 0)
@@ -89,8 +92,7 @@ internal static partial class Playfield
             // On a square canvas the empty corners provide more room than the horizontal margins.
             bool compact = w < 1600;
             c.Save();
-            float start = layers.Rhythm ? (compact ? 226 : 552) : compact ? 42 : h / 2 - 166;
-            if (display.HasVideoCard) start = layers.Rhythm ? (compact ? 548 : 604) : 412;
+            float start = display.HasVideoCard ? 412 : compact ? 42 : h / 2 - 166;
             c.Translate(44, start);
             if (compact) c.Scale(.58f);
             void Row(string name, int value, float y, uint color)
@@ -133,11 +135,15 @@ internal static partial class Playfield
             bool left = layers.Corner is CounterPosition.TopLeft or CounterPosition.BottomLeft;
             bool top = layers.Corner is CounterPosition.TopLeft or CounterPosition.TopRight;
             float fit = StatScale(w);
-            // The card, meter and full breakdown share the left column on a wide canvas.
-            if (display.HasVideoCard && layers.Rhythm && left && !top)
-                fit = Math.Min(fit, (h - 38 - 580) / heightBox);
+            float bottom = h - 38;
+            if (!top && layers.Rhythm && left != layers.RhythmRight)
+            {
+                bottom -= 200 * RhythmScale(w, layers);
+                if (display.HasVideoCard && left)
+                    fit = Math.Min(fit, (bottom - 388) / heightBox);
+            }
             c.Save();
-            c.Translate(left ? 36 : w - 36 - 350 * fit, top ? 38 : h - 38 - heightBox * fit);
+            c.Translate(left ? 36 : w - 36 - 350 * fit, top ? 38 : bottom - heightBox * fit);
             c.Scale(fit);
             ink.Box(0, 0, 350, heightBox, 0xCC0C0E18, 18);
             float y = 14;

@@ -16,8 +16,10 @@ internal enum CenterCounter { Combo, Achievement, Maximum, DxScore, FromHundred,
 internal sealed record VideoLayers
 {
     public bool ExtendBackground { get; init; } = true;
-    public int? RingPercent { get; init; }
+    public const int DefaultRingPercent = 85;
+    public int? RingPercent { get; init; } = DefaultRingPercent;
     public bool Rhythm { get; init; }
+    public bool RhythmRight { get; init; }
     public bool Timestamp { get; init; }
     public bool Credit { get; init; }
     public bool HasMetadata => Rhythm || Timestamp || Credit;

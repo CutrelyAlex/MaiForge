@@ -44,7 +44,8 @@ internal sealed record CudaComposition(VideoClip Clip, int First, int Limit, dou
     public CudaComposition ForTransfer(ExportOptions options, Display display, Artwork art, int count)
     {
         bool compact = First == 0 && Limit == count && count >= options.Fps &&
-            display.Video.Statistics == StatGroups.None && !display.Video.HasMetadata && display.Video.RingPercent == null &&
+            display.Video.Statistics == StatGroups.None && !display.Video.HasMetadata &&
+            (display.Video.RingPercent == null || display.Video.RingPercent <= VideoLayers.DefaultRingPercent && !display.WideFrame) &&
             options is { Width: 1920, Height: 1080, Overlay: false } && BitConverter.IsLittleEndian &&
             display is { Brightness: 35, Zoom: <= 1 } && (art.BoardFrame?.Width != 1300 || display.WideFrame) &&
             Clip is { Brightness: 100, FadeInMs: 0, FadeOutMs: 0 };
