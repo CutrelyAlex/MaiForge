@@ -217,6 +217,13 @@ internal partial class Program
                 File.Delete(Path.Combine(Path.GetDirectoryName(copy)!, "track.mp3"));
                 File.Delete(Path.Combine(Path.GetDirectoryName(copy)!, "pv.mp4"));
                 var search = host.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "曲名、曲师、谱师或 BPM");
+                search.Focus();
+                Press(Find("扫描管理"));
+                var modal = w.FindControl<Grid>("ModalLayer")!;
+                await Until(() => modal.IsVisible);
+                Press(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "取消"));
+                await Until(() => !modal.IsVisible);
+                if (!search.IsFocused) throw new Exception("Library search lost focus");
                 search.Text = "River";
                 await Task.Delay(320);
                 Capture("versions");
