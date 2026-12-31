@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             (Tr("打开工程文件夹"), () => Run(OpenFolder)), (Tr("导入音频"), () => Run(Import)),
             (Tr("重新载入音视频"), () => Run(ReloadMedia)),
             (Tr("#保存与交付"), () => { }), (_shortcuts.Caption(Shortcut.Save), () => Run(() => SaveProject(false))),
-            (_shortcuts.Caption(Shortcut.SaveAs), () => Run(() => SaveProject(true))), (Tr("导出…"), ToggleExport));
+            (_shortcuts.Caption(Shortcut.SaveAs), () => Run(() => SaveProject(true))), (Tr("导出…"), OpenExport));
         var edit = MenuGroup(Tr("编辑"), (_shortcuts.Caption(Shortcut.Undo), () => History(false)), (_shortcuts.Caption(Shortcut.Redo), () => History(true)),
             (_shortcuts.Caption(Shortcut.SelectAll), SelectAll), (_shortcuts.Caption(Shortcut.Copy), () => Copy(false)), (_shortcuts.Caption(Shortcut.Cut), () => Copy(true)),
             (_shortcuts.Caption(Shortcut.Paste), Paste), (_shortcuts.Caption(Shortcut.Delete, Tr("删除")), DeleteNotes), (_shortcuts.Caption(Shortcut.Find), () => Run(Search)));

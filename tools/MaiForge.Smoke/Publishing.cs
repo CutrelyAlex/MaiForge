@@ -83,6 +83,13 @@ internal partial class Program
         bitrate.Text = "0";
         if (summary.Text?.Contains(" MB") == true) throw new Exception("Stale bitrate estimate");
         bitrate.Text = "6800";
+        bitrate.Focus();
+        Click(w.FindControl<Button>("Export")!);
+        if (!bitrate.IsFocused || bitrate.Text != "6800" || !pane.IsVisible) throw new Exception("Repeated export lost input");
+        var settings = (Task)typeof(MainWindow).GetMethod("StudioPreferences", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, null)!;
+        ((Action)typeof(MainWindow).GetField("_dismiss", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!)();
+        await settings;
+        if (!bitrate.IsFocused) throw new Exception("Settings did not restore export focus");
         if (summary.Text?.Contains("≈") != true) throw new Exception("Missing bitrate estimate");
         Click(Tab("MB"));
         bitrate.Text = "0.1";
@@ -156,7 +163,7 @@ internal partial class Program
             await Task.Delay(95);
             snapshot("export-compact-" + locale, scale);
         }
-        Click(w.FindControl<Button>("Export")!);
+        Click(w.FindControl<Button>("EditMode")!);
         if (header.Child != null) throw new Exception("Video header leaked into editor");
         Console.WriteLine("Export rail, local archive loading and preset selection OK");
     }

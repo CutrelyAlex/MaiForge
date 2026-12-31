@@ -2947,13 +2947,15 @@ internal partial class Program
                 mode.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(100);
                 Snapshot("export-video", scale);
-                Click(Find<Button>("Export"));
+                Click(Find<Button>("EditMode"));
                 await Task.Delay(100);
                 Assert(!Get<bool>("_busy") && Find<ToggleButton>("EditMode").IsChecked == true, "export returns to editor");
                 Click(Find<Button>("ViewMode"));
                 Click(Find<Button>("Export"));
                 await Task.Delay(100);
                 Click(Find<Button>("Export"));
+                Assert(exports.IsVisible, "repeat export stays open");
+                Call("CloseExport");
                 await Task.Delay(100);
                 Assert(!modal.IsVisible && Find<ToggleButton>("ViewMode").IsChecked == true, "export returns to preview");
                 Click(Find<Button>("EditMode"));
@@ -3113,7 +3115,7 @@ internal partial class Program
                 Snapshot("adx", scale);
                 await (Task)Call("QueueOutput")!;
                 await Get<ExportQueue>("_exports").Idle.WaitAsync(TimeSpan.FromSeconds(10));
-                Click(Find<Button>("Export"));
+                Click(Find<Button>("EditMode"));
                 panel.IsEnabled = true;
                 Assert(File.Exists(chosen + ".adx"), "export through UI");
                 Console.WriteLine("Folder binding, ZIP, ADX, archive save as and source preservation OK");

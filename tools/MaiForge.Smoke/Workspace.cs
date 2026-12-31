@@ -169,7 +169,7 @@ internal partial class Program
             ((Window)TopLevel.GetTopLevel(control)!).Close();
             Require(TopLevel.GetTopLevel(control) == w, "return " + name);
         }
-        Call("ToggleExport");
+        Call("OpenExport");
         await Task.Delay(170);
         Require(Find<Border>("ExportHost").Bounds.Left < board.Bounds.Left, "left export panel");
         var video = ExportTool(w, "video");

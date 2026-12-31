@@ -65,7 +65,7 @@ internal partial class Program
                     Set("_showTimeline",timeline);
                     Set("_display",display with { Layers = display.Layers with { Follow = follow } });
                     if (output == 1) Call("SetPreview",true);
-                    else if (output == 2) Call("ToggleExport");
+                    else if (output == 2) Call("OpenExport");
                     else Call("ApplyPanels");
                     if (output == 0) Call("Seek",start,true);
                     else { Call("SeekOutput",start); Set("_auditionEnd",start+12); }

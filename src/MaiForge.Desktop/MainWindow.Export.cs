@@ -93,13 +93,13 @@ public sealed partial class MainWindow
     private SoundMix? OutputMix => !_mixAnswer && !_mixNotes ? null :
         _mix with { Answer = _mixAnswer ? _mix.Answer : 0, Notes = _mixNotes ? _mix.Notes : 0 };
 
-    private void ToggleExport()
+    private void OpenExport()
     {
         HideLibrary();
         if (ExportPane.IsVisible)
         {
             if (_exportTab == -1) { _exportTab = 1; BuildExportPanel(); }
-            else CloseExport();
+            else Export.IsChecked = true;
             return;
         }
         Pause();

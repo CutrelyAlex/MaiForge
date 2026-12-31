@@ -18,7 +18,7 @@ public sealed partial class MainWindow
     private void WireExports()
     {
         PrepareMode.Click += (_, _) => Guard(OpenMediaTools);
-        Export.Click += (_, _) => Guard(ToggleExport);
+        Export.Click += (_, _) => Guard(OpenExport);
         ExportStatus.Click += (_, _) =>
         {
             ExportTasks.IsVisible = !ExportTasks.IsVisible;

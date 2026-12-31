@@ -455,8 +455,16 @@ public sealed partial class MainWindow : Window
         };
         ByKey.Click += (_, _) => GroupTracks(false);
         ByType.Click += (_, _) => GroupTracks(true);
-        EditMode.Click += (_, _) => SetPreview(false);
-        ViewMode.Click += (_, _) => SetPreview(true);
+        EditMode.Click += (_, _) =>
+        {
+            if (LibraryHost.IsVisible || ExportPane.IsVisible || _preview) SetPreview(false);
+            else EditMode.IsChecked = true;
+        };
+        ViewMode.Click += (_, _) =>
+        {
+            if (LibraryHost.IsVisible || ExportPane.IsVisible || !_preview) SetPreview(true);
+            else ViewMode.IsChecked = true;
+        };
         Fullscreen.Click += (_, _) => ToggleFull();
         WireLayers();
         ZoomIn.Click += (_, _) => ZoomField(.1f);

@@ -401,7 +401,11 @@ internal partial class Program
             Click(ExportTool(w, "video"));
             await Task.Delay(60);
             snapshot("export-sidebar", scale);
+            var previousPage = pane.Child;
             Click(Find<Button>("Export"));
+            Check(pane.IsVisible && pane.Child == previousPage && Find<ToggleButton>("Export").IsChecked == true,
+                "repeat navigation preserves export sidebar");
+            Click(Find<Button>("EditMode"));
             Check(width == workspace.ColumnDefinitions[5].Width && editor.Selected.Count == 3, "restore layout and selection");
             Check(!pane.IsVisible && Find<Border>("InspectorPane").IsVisible, "restore inspector");
             Click(Find<Button>("ViewMode"));
@@ -482,7 +486,7 @@ internal partial class Program
             var hide = (MenuItem)layout.Items[1]!;
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Click(Find<Button>("Export"));
-            Click(Find<Button>("Export"));
+            Click(Find<Button>("EditMode"));
             Check(!Find<Border>("InspectorPane").IsVisible && width == workspace.ColumnDefinitions[5].Width,
                 "opening export does not turn a hidden inspector back on");
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

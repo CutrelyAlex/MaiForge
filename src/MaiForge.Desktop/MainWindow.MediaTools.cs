@@ -146,7 +146,7 @@ public sealed partial class MainWindow
     private void OpenMediaTools()
     {
         if (ExportPane.IsVisible && _exportTab == -1) { PrepareMode.IsChecked = true; return; }
-        if (!ExportPane.IsVisible) ToggleExport();
+        if (!ExportPane.IsVisible) OpenExport();
         _refreshExport = null;
         _exportTab = -1;
         UpdatePreviewAspect();
