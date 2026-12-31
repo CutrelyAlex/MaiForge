@@ -338,6 +338,12 @@ internal partial class Program
                 }
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
                 object? Call(string m, params object?[] args) => w.GetType().GetMethod(m, flags)!.Invoke(w, args);
+                if (!setup)
+                {
+                    // Editor checks use the practice chart as an explicit fixture.
+                    await (Task)Call("Practice")!;
+                    w.UpdateLayout();
+                }
                 T Get<T>(string name) => (T)w.GetType().GetField(name, flags)!.GetValue(w)!;
                 T Find<T>(string name) where T : Control => w.FindControl<T>(name)!;
                 var field = Find<Control>("Field"); var timeline = Find<Control>("Timeline"); var code = Find<AvaloniaEdit.TextEditor>("Code");

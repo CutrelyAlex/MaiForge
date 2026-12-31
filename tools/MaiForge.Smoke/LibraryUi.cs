@@ -71,10 +71,18 @@ internal partial class Program
                     for (int i = 0; i < 100 && !condition(); i++) await Task.Delay(40);
                     if (!condition()) throw new Exception("Library UI timeout: " + w.FindControl<TextBlock>("Status")?.Text);
                 }
-                Press(w.FindControl<ToggleButton>("LibraryMode")!);
                 await Until(() => host.IsVisible && host.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "制作中"));
+                var song = w.FindControl<TextBlock>("SongName")!;
+                if (w.FindControl<ToggleButton>("LibraryMode")!.IsChecked != true ||
+                    w.FindControl<Grid>("Workspace")!.IsVisible || song.IsVisible)
+                    throw new Exception("Startup should show the library without a placeholder chart");
                 await Task.Delay(450);
                 Capture("covers");
+                Press(w.FindControl<ToggleButton>("EditMode")!);
+                if (host.IsVisible || !song.IsVisible || song.Text?.StartsWith("新谱面") != true)
+                    throw new Exception("Expected an empty chart when leaving the library");
+                Press(w.FindControl<ToggleButton>("LibraryMode")!);
+                await Until(() => host.IsVisible && host.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "制作中"));
                 if (charts.Length >= 4)
                 {
                     for (int i = 0; i < 2; i++) host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });

@@ -172,9 +172,6 @@ public sealed partial class MainWindow : Window
         };
         Opened += (_, _) =>
         {
-            string file = LocalMedia.PracticeChart;
-            if (File.Exists(file)) _editor = new(SimaiDocument.FromBytes(File.ReadAllBytes(file)));
-            _source = "内置练习";
             ResetLayoutNow();
             Guard(LoadLayout);
             Guard(LoadPreviewSettings);
@@ -185,10 +182,10 @@ public sealed partial class MainWindow : Window
             ExIcon.InvalidateVisual();
             Reload();
             SetTool(Tool.Select);
-            FocusPractice();
             _recovery.Start();
             ConfigureAutoSave();
-            if (!_settings.SetupComplete) Run(SetupWizard);
+            if (_settings.SetupComplete) Guard(ShowLibrary);
+            else Run(SetupWizard);
         };
         Closing += ClosingEditor;
         Closed += (_, _) =>

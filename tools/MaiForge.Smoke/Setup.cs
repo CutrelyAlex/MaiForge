@@ -110,6 +110,7 @@ internal partial class Program
         w.Width = 1920 / scale;
         w.Height = 1080 / scale;
         Check(StudioSettings.Load().SetupComplete && !modal.IsVisible, "skipped");
+        Check(w.FindControl<Border>("LibraryHost")!.IsVisible, "skip to library");
         var reopened = new MainWindow(null, environment: _ => null)
         {
             WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),
@@ -118,6 +119,7 @@ internal partial class Program
         reopened.Show();
         await Task.Delay(160);
         Check(!reopened.FindControl<Grid>("ModalLayer")!.IsVisible, "do not repeat setup");
+        Check(reopened.FindControl<Border>("LibraryHost")!.IsVisible, "reopen in library");
         reopened.Close();
         var help = w.FindControl<Menu>("Commands")!.Items.OfType<MenuItem>().Single(m => m.Header as string == "帮助");
         help.Items.OfType<MenuItem>().Single(m => m.Header as string == "使用向导…")
@@ -137,6 +139,7 @@ internal partial class Program
         Buttons().Single(b => b.Tag is 4).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Until(() => !Field<bool>("_busy"), "practice");
         Check(tools.Busy && Field<string>("_source") == "内置练习", "practice without media");
+        Check(!w.FindControl<Border>("LibraryHost")!.IsVisible, "open practice in editor");
         var status = w.FindControl<Button>("ComponentStatus")!;
         Check(status.IsVisible, "background progress");
         status.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

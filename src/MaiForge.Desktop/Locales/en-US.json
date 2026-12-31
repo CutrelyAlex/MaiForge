@@ -1028,6 +1028,7 @@
   "MaiForge 使用向导": "MaiForge setup",
   "下一步": "Next",
   "上一步": "Back",
+  "进入曲库": "Go to library",
   "进入编辑器": "Go to editor",
   "使用向导…": "Setup wizard…",
   "安装或选择可用的 FFmpeg 后会自动继续。": "This action will resume after you install or select a compatible FFmpeg.",

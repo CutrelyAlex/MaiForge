@@ -112,6 +112,7 @@ public sealed partial class MainWindow
     private async Task SetupWizard()
     {
         Pause();
+        bool firstRun = !_settings.SetupComplete;
         int step = 0;
         while (true)
         {
@@ -132,7 +133,7 @@ public sealed partial class MainWindow
             {
                 0 => [Tr("下一步")],
                 1 => [Tr("下一步"), Tr("上一步")],
-                _ => [Tr("进入编辑器"), Tr("上一步")]
+                _ => [firstRun ? Tr("进入曲库") : Tr("进入编辑器"), Tr("上一步")]
             }, 640, footer: step < 2 ? skip : null, onOpen: finish => close = finish, reverseButtons: true);
             if (language != null)
             {
@@ -142,9 +143,10 @@ public sealed partial class MainWindow
             }
             if (result == 1 && step < 2) { step++; continue; }
             if (result == 2) { step--; continue; }
-            if (!_settings.SetupComplete) Persist(_settings with { SetupComplete = true });
+            if (firstRun) Persist(_settings with { SetupComplete = true });
             switch (result)
             {
+                case 0 or 1 when firstRun: ShowLibrary(); break;
                 case 3: await NewSong(); break;
                 case 4: await Practice(); break;
                 case 5: await Open(); break;

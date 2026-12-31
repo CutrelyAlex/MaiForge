@@ -271,6 +271,7 @@ public sealed partial class MainWindow
                 if (_queryMenu.IsKeyboardFocusWithin) return;
             }
             if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.K) { _search.Focus(); _search.SelectAll(); }
+            else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.N) _owner.Run(_owner.NewSong);
             else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.O) _owner.Run(_owner.Open);
             else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.S)
                 _owner.Run(() => _owner.SaveProject(e.KeyModifiers.HasFlag(KeyModifiers.Shift)));
