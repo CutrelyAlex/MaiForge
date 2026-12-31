@@ -77,8 +77,10 @@ internal partial class Program
         Click(header.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "video-mix"));
         if (box.IsEffectivelyVisible) throw new Exception("Mixer navigation");
         Click(Tab("编码"));
-        Click(Tab("kbps"));
-        var bitrate = pane.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "40 – 80000 kbps");
+        Click(Tab("码率"));
+        var bitrate = pane.GetVisualDescendants().OfType<TextBox>().Single(t => t.Tag as string == "encoding-target");
+        var unit = pane.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Tag as string == "encoding-unit");
+        if (unit.Text != "kbps" || !unit.IsEffectivelyVisible) throw new Exception("Missing bitrate unit");
         var summary = pane.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Tag as string == "export-summary");
         bitrate.Text = "0";
         if (summary.Text?.Contains(" MB") == true) throw new Exception("Stale bitrate estimate");
@@ -91,7 +93,8 @@ internal partial class Program
         await settings;
         if (!bitrate.IsFocused) throw new Exception("Settings did not restore export focus");
         if (summary.Text?.Contains("≈") != true) throw new Exception("Missing bitrate estimate");
-        Click(Tab("MB"));
+        Click(Tab("体积上限"));
+        if (unit.Text != "MB") throw new Exception("Missing size unit");
         bitrate.Text = "0.1";
         if (summary.Text?.Contains(" MB") == true) throw new Exception("Infeasible MP4 limit must clear the estimate");
         bitrate.Text = "20";
@@ -110,7 +113,7 @@ internal partial class Program
         companion.IsChecked = false;
         companion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Click(Tab("编码"));
-        Click(Tab("kbps"));
+        Click(Tab("码率"));
         if (Tab("自动编码").IsChecked != true) throw new Exception("Lost automatic encoder selection");
         Click(Tab("画面"));
         Click(Tab("编码"));
@@ -195,6 +198,11 @@ internal partial class Program
             typeof(MainWindow).GetMethod("ChangeLanguage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, [locale]);
             await Task.Delay(95);
             snapshot("export-compact-" + locale, scale);
+            Click(Tab(MaiForge.Core.Messages.Tr("编码")));
+            Click(Tab(MaiForge.Core.Messages.Tr("体积上限")));
+            await Task.Delay(70);
+            snapshot("encoding-compact-" + locale, scale);
+            Click(Tab(MaiForge.Core.Messages.Tr("片头")));
         }
         Click(w.FindControl<Button>("EditMode")!);
         if (header.Child != null) throw new Exception("Video header leaked into editor");
@@ -319,7 +327,7 @@ internal partial class Program
             Choose("默认");
             Check(Get<IntroSound>("_introSound") == IntroSound.Default, "restore intro audio");
             Choose("MiaCode");
-            Choose("关闭");
+            Choose("无片头");
             Check(doc.ClockCount == 4, "read clock_count");
             var ticks = ClockCues.For(doc, doc.Difficulties[0]);
             Transport.WriteRange(At("ticks.wav"), null, doc.Difficulties[0], new(0, 2), ExportRange.Original, default,
@@ -527,7 +535,7 @@ internal partial class Program
                 f.Intro == IntroSequence.Classic) == 2, "batch MP4 and WAV inherit opening");
             Choose("默认");
             Choose("MiaCode");
-            Choose("关闭");
+            Choose("无片头");
             snapshot("publish-batch", scale);
             Choose("来源");
             w.UpdateLayout();

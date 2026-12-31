@@ -349,7 +349,7 @@ internal partial class Program
             Call("SeekOutput", -2 - IntroSequence.Preview + .4);
             Click(PanelButton("取播放头"));
             Check(Math.Abs(Get<double>("_introSource") - source - .4) < .0001, "use visible PV frame as source");
-            Click(PanelButton("关闭"));
+            Click(PanelButton("无片头"));
             Click(PanelButton("画面"));
             Click(PanelButton("自定义"));
             Click(ExportTool(w, "audio"));

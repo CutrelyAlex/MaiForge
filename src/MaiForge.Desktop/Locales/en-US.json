@@ -1,4 +1,7 @@
 {
+  "码率": "Bitrate",
+  "体积上限": "Size limit",
+  "全曲范围": "Full range",
   "读取失败": "Could not load the project",
   "选择难度": "Choose difficulties",
   "恢复本页默认值": "Reset this page",
@@ -1528,7 +1531,7 @@
   "打开": "Open",
   "返回单曲": "Single song",
   "片头类型": "Intro type",
-  "无片头": "No intro",
+  "无片头": "Off",
   "自动编码": "Auto encoder",
   "来源": "Sources",
   "设置整曲范围以使用片头": "Go to range · Full song enables intros",

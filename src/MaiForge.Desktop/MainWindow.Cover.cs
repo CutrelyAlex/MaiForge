@@ -500,7 +500,7 @@ public sealed partial class MainWindow
         }
         var opening = new StackPanel { Spacing = body.Spacing };
         body.Children.Add(opening);
-        var intro = Options([Tr("关闭"), Tr("经典片头"), Tr("PV 预告")], _introSeconds == 0 ? 0 : _introTrailer ? 2 : 1, i =>
+        var intro = Options([Tr("无片头"), Tr("经典片头"), Tr("PV 预告")], _introSeconds == 0 ? 0 : _introTrailer ? 2 : 1, i =>
         {
             _introTrailer = i == 2;
             _introSeconds = i switch { 1 => IntroSequence.Classic, 2 => IntroSequence.Preview, _ => 0 };
@@ -535,10 +535,7 @@ public sealed partial class MainWindow
         var musicRow = RowOf(Tr("转场音乐"), music);
         ToolTip.SetTip(musicRow, Tr("默认使用经典片头音效或 PV 原声。自定义音频从片头开始播放。"));
         opening.Children.Add(musicRow);
-        var file = Label("", 12);
-        file.TextWrapping = TextWrapping.NoWrap;
-        file.TextTrimming = TextTrimming.CharacterEllipsis;
-        var custom = Pair(file, Btn(Tr("选择"), () => Run(PickSound)), "*,Auto");
+        var custom = PathPicker("intro-path", Tr("转场音乐"), () => _customIntro?.Path, PickSound, out var updateSound);
         opening.Children.Add(custom);
         void SelectSound(int i)
         {
@@ -632,8 +629,7 @@ public sealed partial class MainWindow
             seconds.IsEnabled = _leadIn;
             SelectOption(music, _introSound switch { IntroSound.None => 0, IntroSound.Custom => 2, _ => 1 });
             custom.IsVisible = active && _introSound == IntroSound.Custom;
-            file.Text = Path.GetFileName(_customIntro?.Path);
-            ToolTip.SetTip(file, _customIntro?.Path);
+            updateSound();
             excerpt.IsVisible = !whole;
             if (BatchVideo && !source.IsFocused) source.Text = RangeTime(TrailerStart);
             var cues = BatchVideo ? _batchClock : ClockCues.For(Doc, Chart);
