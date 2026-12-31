@@ -32,8 +32,8 @@ public sealed partial class MainWindow
             RefreshOnsets();
         });
         analyze.Tag = "onset-analyze";
-        var show = SettingCheck("onset-show", Tr("显示候选"), session.Showing);
-        var click = SettingCheck("onset-click", Tr("提示音"), _clickOnsets);
+        var show = InstantSwitch("onset-show", Tr("显示候选"), session.Showing);
+        var click = InstantSwitch("onset-click", Tr("提示音"), _clickOnsets);
         var previous = Btn("‹  " + Tr("上一个"), () => StepOnset(-1));
         var next = Btn(Tr("下一个") + "  ›", () => StepOnset(1));
         var keep = Btn(Tr("标记最近点"), () =>
@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             if (session.Reference != reference && !session.ShowDrums) RefreshOnsets();
             else UpdateListening();
         }
-        var subtract = SettingCheck("onset-subtract", Tr("去除此轨"), session.Listen == 2);
+        var subtract = InstantSwitch("onset-subtract", Tr("去除此轨"), session.Listen == 2);
         Describe(subtract, Tr("从原曲减去选中的分轨，未对齐的音频可能产生残留。"));
         subtract.Click += (_, _) => Listen(subtract.IsChecked == true ? 2 : 1);
         var sources = Options([Tr("跟随试听"), Tr("原曲"), Tr("分轨"), Tr("融合")], session.Source, i =>

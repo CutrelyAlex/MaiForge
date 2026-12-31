@@ -252,7 +252,7 @@ public sealed partial class MainWindow
         Filter();
         if (writing)
         {
-            var pin = new CheckBox { Content = LocalizedAlpha("固定写入流", "Pin write stream", "書き込み先を固定"), IsChecked = _streamPinned };
+            var pin = InstantSwitch("pin-stream", LocalizedAlpha("固定写入流", "Pin write stream", "書き込み先を固定"), _streamPinned);
             pin.Click += (_,_) => { _streamPinned = pin.IsChecked == true; UpdateStreamHint(true); };
             var jump = Btn(LocalizedAlpha("跳到流起点", "Go to start", "開始位置へ"), () =>
             {

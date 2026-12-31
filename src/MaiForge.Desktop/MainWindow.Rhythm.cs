@@ -104,7 +104,7 @@ public sealed partial class MainWindow
         var progress = new ProgressBar { Height = 4, Maximum = 100, IsVisible = false };
         var bpm = new TextBox { Text = Num(_beatBpm > 0 ? _beatBpm : Chart.Tempo.BpmAt(default)), Tag = "rhythm-bpm" };
         var first = new TextBox { Text = Num(_beatBpm > 0 ? _beatFirst : Doc.Metadata.FirstBeatSeconds ?? 0), Tag = "rhythm-first" };
-        var locked = SettingCheck("rhythm-lock", Tr("锁定 BPM"), _beatLock);
+        var locked = InstantSwitch("rhythm-lock", Tr("锁定 BPM"), _beatLock);
         locked.HorizontalAlignment = HorizontalAlignment.Right;
         Describe(locked, Tr("锁定 BPM，仅推算首拍"));
         bpm.FontSize = first.FontSize = 17;

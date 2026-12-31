@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     private static Grid VideoSwitch(string name, bool value, Action<bool> change)
     {
         var row = CoverCheck(name, value, change);
-        row.Children[1].Classes.Add("videoSwitch");
+        row.Children[1].Classes.Add("instantSwitch");
         row.MinHeight = 30;
         return row;
     }

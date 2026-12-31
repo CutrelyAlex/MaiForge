@@ -37,8 +37,17 @@ internal partial class Program
             foreach (var tool in rail.Children.Where(c => c.IsVisible).Append(Find<Control>("BreakLock")).Append(Find<Control>("ExLock")))
             {
                 var center = tool.TranslatePoint(new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2), w)!.Value;
-                Require(w.InputHitTest(center) is Visual hit && (hit == tool || hit.GetVisualAncestors().Contains(tool)), "tool hit target " + tool.Name);
+                var hit = w.InputHitTest(center) as Visual;
+                Require(hit != null && (hit == tool || hit.GetVisualAncestors().Contains(tool)),
+                    $"tool hit target {ToolTip.GetTip(tool)} at {center}, actual {hit} {hit?.GetVisualParent()} {hit?.GetVisualParent()?.GetVisualParent()}");
             }
+        }
+        // Practice just replaced the library. Wait for the first hit-test scene containing the rail.
+        for (int i = 0; i < 30; i++)
+        {
+            var center = rail.TranslatePoint(new Point(rail.Bounds.Width / 2, rail.Bounds.Height / 2), w)!.Value;
+            if (w.InputHitTest(center) is Visual hit && rail.IsVisualAncestorOf(hit)) break;
+            await Task.Delay(20);
         }
         CheckTools();
         Require(!Find<ScrollBar>("LaneScroll").IsVisible, "all ten default key lanes");
@@ -64,6 +73,13 @@ internal partial class Program
             await task;
             await Task.Delay(90);
             Require((int)StudioSettings.Load().Appearance == index, "persist theme " + index);
+            var zones = Find<ToggleButton>("ZoneMenu");
+            zones.IsChecked = true;
+            w.UpdateLayout();
+            var track = Find<CheckBox>("Judgement").GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Track");
+            Require(track.Background == Palette.Primary, "live switch brush " + index);
+            snapshot("workspace-switches-" + index, scale);
+            zones.IsChecked = false;
         }
         await Theme(1);
         Require(title.Text == "折光练习 · Draft" && title.IsAttachedToVisualTree(), "retain form");

@@ -224,12 +224,13 @@
     <Style Selector="CheckBox.videoCheck:disabled /template/ Border#Square">
       <Setter Property="Opacity" Value="0.55"/>
     </Style>
-    <Style Selector="CheckBox.videoSwitch">
+    <Style Selector="CheckBox.instantSwitch">
       <Setter Property="MinWidth" Value="34"/>
       <Setter Property="Template">
         <ControlTemplate>
           <Grid ColumnDefinitions="*,Auto" Background="Transparent">
-            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalContentAlignment="Center"/>
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                              VerticalContentAlignment="Center" Margin="0,0,5,0"/>
             <Border Grid.Column="1" Name="Track" Width="34" Height="19" Background="{DynamicResource Studio.Edge}" CornerRadius="10" Padding="3">
               <Border Name="Thumb" Width="13" Height="13" Background="{DynamicResource Studio.Panel}" CornerRadius="7" HorizontalAlignment="Left"/>
             </Border>
@@ -237,17 +238,17 @@
         </ControlTemplate>
       </Setter>
     </Style>
-    <Style Selector="CheckBox.videoSwitch:checked /template/ Border#Track">
+    <Style Selector="CheckBox.instantSwitch:checked /template/ Border#Track">
       <Setter Property="Background" Value="{DynamicResource Studio.Primary}"/>
     </Style>
-    <Style Selector="CheckBox.videoSwitch:checked /template/ Border#Thumb">
+    <Style Selector="CheckBox.instantSwitch:checked /template/ Border#Thumb">
       <Setter Property="HorizontalAlignment" Value="Right"/>
       <Setter Property="Background" Value="{DynamicResource Studio.OnPrimary}"/>
     </Style>
-    <Style Selector="CheckBox.videoSwitch:pointerover /template/ Border#Track">
+    <Style Selector="CheckBox.instantSwitch:pointerover /template/ Border#Track">
       <Setter Property="Opacity" Value="0.82"/>
     </Style>
-    <Style Selector="CheckBox.videoSwitch:disabled /template/ Border#Track">
+    <Style Selector="CheckBox.instantSwitch:disabled /template/ Border#Track">
       <Setter Property="Opacity" Value="0.45"/>
     </Style>
     <Style Selector="TextBox.pending, ComboBox.pending">

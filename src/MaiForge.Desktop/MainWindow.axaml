@@ -237,9 +237,9 @@
                   </Grid>
                 </ToggleButton>
                 <StackPanel IsVisible="{Binding IsChecked, ElementName=ZoneMenu}" Width="192" Spacing="1" Margin="7,0,7,3">
-                  <CheckBox x:Name="Judgement" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.启用判定区'}" IsChecked="True" FontSize="12"/>
+                  <CheckBox x:Name="Judgement" Classes="instantSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.启用判定区'}" IsChecked="True" FontSize="12"/>
                   <StackPanel IsEnabled="{Binding IsChecked, ElementName=Judgement}">
-                    <CheckBox x:Name="ZoneLabels" Content="{DynamicResource 'ui.显示判定区标志'}" FontSize="12"/>
+                    <CheckBox x:Name="ZoneLabels" Classes="instantSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.显示判定区标志'}" FontSize="12"/>
                     <Grid ColumnDefinitions="Auto,*,32" ColumnSpacing="5">
                       <TextBlock Classes="dim" Text="{DynamicResource 'ui.不透明度'}" FontSize="12"/>
                       <local:VolumeBar Grid.Column="1" x:Name="ZoneOpacity" Minimum="0" Maximum="100" Value="50" Height="25" AutomationProperties.Name="{DynamicResource 'ui.判定区不透明度'}"/>
@@ -247,8 +247,8 @@
                     </Grid>
                   </StackPanel>
                   <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="0,2"/>
-                  <CheckBox x:Name="KeyNumbers" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.显示键位数字'}" FontSize="12"/>
-                  <CheckBox x:Name="HitEffects" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.黄色命中特效'}" IsChecked="True" FontSize="12"/>
+                  <CheckBox x:Name="KeyNumbers" Classes="instantSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.显示键位数字'}" FontSize="12"/>
+                  <CheckBox x:Name="HitEffects" Classes="instantSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.黄色命中特效'}" IsChecked="True" FontSize="12"/>
                 </StackPanel>
                 <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="5,0"/>
                 <ToggleButton Classes="flat" x:Name="GuideMenu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -260,7 +260,7 @@
                   </Grid>
                 </ToggleButton>
                 <StackPanel IsVisible="{Binding IsChecked, ElementName=GuideMenu}" Width="192" Margin="7,0,7,3">
-                  <CheckBox x:Name="Guides" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.启用参考线'}" FontSize="12"/>
+                  <CheckBox x:Name="Guides" Classes="instantSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.启用参考线'}" FontSize="12"/>
                   <Grid ColumnDefinitions="*,*" IsEnabled="{Binding IsChecked, ElementName=Guides}">
                     <CheckBox x:Name="GuideRings" Content="{DynamicResource 'ui.同心圆'}" IsChecked="True" FontSize="12"/>
                     <CheckBox x:Name="GuideRays" Content="{DynamicResource 'ui.径向线'}" IsChecked="True" Grid.Column="1" FontSize="12"/>

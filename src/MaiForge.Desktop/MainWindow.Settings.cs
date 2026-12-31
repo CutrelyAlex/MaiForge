@@ -125,6 +125,17 @@ public sealed partial class MainWindow
 
     private Task StudioPreferences() => ShowPreferences(0);
 
+    private static CheckBox InstantSwitch(string tag, string title, bool enabled)
+    {
+        var check = new CheckBox
+        {
+            Tag = tag, Content = title, IsChecked = enabled,
+            HorizontalAlignment = HorizontalAlignment.Stretch, Classes = { "instantSwitch" }
+        };
+        AutomationProperties.SetName(check, title);
+        return check;
+    }
+
     private static CheckBox SettingCheck(string tag, string title, bool enabled, bool experimental = false)
     {
         var label = Label(title, 14, Palette.Text);

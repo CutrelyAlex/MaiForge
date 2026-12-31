@@ -205,7 +205,7 @@ public sealed partial class MainWindow
             })));
         else if (slide || _tool == Tool.Hold)
             Add(RowOf(Tr("时长"),TimeField(BeatLength(_length,tempo),tempo,t => _length = t.Beats,!slide)));
-        var advance = new CheckBox { Content = Tr("放置后前进一格"), IsChecked = _advance };
+        var advance = InstantSwitch("advance-grid", Tr("放置后前进一格"), _advance);
         if (_tool == Tool.Tap) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Tap。"), 12));
         if (_tool == Tool.Touch) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Touch。"), 12));
         advance.IsCheckedChanged += (_, _) => _advance = advance.IsChecked == true;
