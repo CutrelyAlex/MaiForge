@@ -106,7 +106,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="3,0,3,0">
             <Border x:Name="CodeGrip" Classes="grip"/>
             <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto,Auto" HorizontalAlignment="Left">
-              <TextBlock x:Name="SimaiHeading" Text="Simai" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="1,0,3,0"/>
+              <TextBlock x:Name="SimaiHeading" Text="Simai" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="1,0,3,2"/>
               <Button Grid.Column="1" x:Name="AlphaTools" Classes="flat" Content="＋" IsVisible="False" Padding="3,2" MinWidth="0"
                       ToolTip.Tip="{DynamicResource 'ui.在播放头插入演出指令'}"/>
               <Button Grid.Column="2" x:Name="FormatSimai" Classes="flat" Width="25" MinWidth="0" Padding="0"/>
