@@ -37,7 +37,7 @@ public sealed partial class MainWindow
             Seek(nearest.Seconds);
             KeepOnset(nearest.Seconds);
         });
-        var navigate = Pair(Pair(previous, keep, "*,132"), next, "*,92");
+        var navigate = Pair(Pair(previous, keep, "*,122"), next, "*,86");
         var density = Options([Tr("稀疏"), Tr("标准"), Tr("密集")], Array.IndexOf(Densities, _density), i =>
         {
             _density = Densities[i];
@@ -67,14 +67,14 @@ public sealed partial class MainWindow
             Repeat.IsChecked = true;
             TogglePlay();
         });
-        var wholeRow = RowOf(Tr("全曲"), density);
+        var wholeRow = RowOf(Tr("疏密"), density);
         var localRow = RowOf("A/B", local);
-        var monitor = new StackPanel { Spacing = 6 };
+        var monitor = new Border();
+        var manage = new StackPanel { Spacing = 4 };
         var source = new Border();
         var extract = Btn(Tr("提取打击声"), () =>
         {
-            if (_stemJob != null) _stemJob.Cancel();
-            else _ = AddListeningStem(null);
+            _ = AddListeningStem(null);
         });
         extract.Tag = "onset-extract";
         Describe(extract, Tr("本地提取短促打击声，也会保留部分非鼓乐器。"));
@@ -86,14 +86,17 @@ public sealed partial class MainWindow
         import.Tag = "onset-import";
         Describe(import, Tr("选择与原曲起点一致的音频，仅用于本次制谱试听。"));
         var actions = Pair(extract, import);
-        var listen = Options([Tr("原曲"), Tr("独听"), Tr("去除此轨")], session.Listen, i =>
+        void Listen(int mode, OnsetSession.Stem? stem = null)
         {
-            session.Listen = i;
-            if (session.Source == 0) RefreshOnsets();
+            var reference = session.Reference;
+            if (stem != null) session.Selected = stem;
+            session.Listen = mode;
+            if (session.Reference != reference && !session.ShowDrums) RefreshOnsets();
             else UpdateListening();
-        });
-        listen.Tag = "onset-listen";
-        Describe(listen.Children[2], Tr("从原曲减去选中的分轨，未对齐的音频可能产生残留。"));
+        }
+        var subtract = SettingCheck("onset-subtract", Tr("去除此轨"), session.Listen == 2);
+        Describe(subtract, Tr("从原曲减去选中的分轨，未对齐的音频可能产生残留。"));
+        subtract.Click += (_, _) => Listen(subtract.IsChecked == true ? 2 : 1);
         var sources = Options([Tr("跟随试听"), Tr("原曲"), Tr("分轨"), Tr("融合")], session.Source, i =>
         {
             session.Source = i;
@@ -115,66 +118,153 @@ public sealed partial class MainWindow
         };
         var status = Label("", 11, Palette.Warning);
         var header = Pair(SettingTitle(Tr("智能踩音")), count, "*,Auto");
-        var hint = Label(Tr("单击短线定位，右键保留为紫色标记。"), 12, Palette.Muted);
-        panel.Children.AddRange([header, Pair(show, click), wholeRow, localRow, source, navigate, hint, loop, Rule(),
-            SettingTitle(Tr("分轨试听")), monitor, listen, actions, status]);
+        Describe(count, Tr("单击短线定位，右键保留为紫色标记。"));
+        var separate = Btn(Tr("AI 分音"), () => ActivateAudioModel(AudioModel.Demucs));
+        separate.Tag = "onset-separate";
+        var drums = new ToggleButton { Tag = "onset-drums", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var ai = Pair(separate, drums);
+        var cancel = Btn(Tr("取消"), () => _stemJob?.Cancel());
+        var progress = Label("", 12, Palette.Accent);
+        var running = Pair(progress, cancel, "*,70");
+        var advanced = Section(localRow, loop, source, subtract, manage, actions);
+        advanced.IsVisible = false;
+        var more = Btn("", () =>
+        {
+            advanced.IsVisible = !advanced.IsVisible;
+            _onsetRefresh?.Invoke();
+        });
+        more.Tag = "onset-more";
+        more.Classes.Add("flat");
+        var footer = Pair(navigate, more, "*,36");
+        var body = Section(header, Pair(show, click), wholeRow, Rule(), ai, running, monitor,
+            status, footer, advanced);
+        panel.Children.Add(body);
 
-        OnsetSession.Stem? shown = null;
+        Control ActionLabel(string label, bool ready)
+        {
+            if (ready) return Label(label);
+            var icon = LineIcon("M12 2V15 M7 10L12 15 17 10 M4 15V20H20V15", size: 13);
+            return Pair(icon, Label(label), "Auto,Auto");
+        }
+        var parts = new List<OnsetSession.Stem>();
+        Grid? tracks = null;
+        void UpdateStems()
+        {
+            bool available = session.Stems.Count > 0;
+            monitor.IsVisible = available;
+            subtract.IsVisible = session.Selected != null && session.Listen > 0;
+            subtract.IsChecked = session.Listen == 2;
+            if (!parts.SequenceEqual(session.Stems))
+            {
+                parts = [..session.Stems];
+                manage.Children.Clear();
+                tracks = null;
+                monitor.Child = null;
+                if (available)
+                {
+                    string[] names = [Tr("原曲"), ..parts.Select(StemName)];
+                    tracks = Options(names, 0, i => Listen(i > 0 ? 1 : 0, i > 0 ? parts[i - 1] : null),
+                        names.Length <= 5 ? names.Length : 3);
+                    tracks.Tag = "onset-listen";
+                    monitor.Child = tracks;
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        var stem = parts[i];
+                        var label = Label(names[i + 1], 12);
+                        label.TextWrapping = TextWrapping.NoWrap;
+                        label.TextTrimming = TextTrimming.CharacterEllipsis;
+                        var button = (ToggleButton)tracks.Children[i + 1];
+                        button.Content = label;
+                        Describe(button, Tr("独听") + "  ·  " + names[i + 1]);
+                        if (stem.Separated) continue;
+                        var name = Label(names[i + 1], 12);
+                        name.TextWrapping = TextWrapping.NoWrap;
+                        name.TextTrimming = TextTrimming.CharacterEllipsis;
+                        var remove = Btn("×", () => { session.Remove(stem); RefreshOnsets(); });
+                        remove.Classes.Add("flat");
+                        Describe(remove, Tr("移除此分轨，不删除文件"));
+                        manage.Children.Add(Pair(Pair(name, Label(Clock(stem.Audio.Duration), 11, Palette.Muted),
+                            "*,Auto"), remove, "*,30"));
+                    }
+                    if (parts.Any(s => s.Separated))
+                    {
+                        var clear = Btn(Tr("移除 AI 分轨"), () =>
+                        {
+                            foreach (var part in parts.Where(s => s.Separated)) session.Remove(part);
+                            RefreshOnsets();
+                        });
+                        clear.Classes.Add("flat");
+                        manage.Children.Add(clear);
+                    }
+                }
+            }
+            if (tracks != null)
+                SelectOption(tracks, session.Listen == 0 || session.Selected == null ? 0 : parts.IndexOf(session.Selected) + 1);
+        }
+
+        void RefreshProgress() =>
+            progress.Text = (_activeModel?.ToString() ?? Tr("分轨试听")) + "  ·  " +
+                (_stemPercent < 0 ? Tr("切换到 CPU") : _stemPercent == 0 ? Tr("分析中…") : $"{_stemPercent}%");
+
+        (bool Separate, bool Drums, bool Hits)? buttons = null;
         void Refresh()
         {
             if (_onsets != session) return;
-            count.Text = !_showOnsets ? "" : _onsetJob != null ? Tr("分析中…") : Fmt($"{_suggestions.Length} 个候选");
-            click.IsEnabled = density.IsEnabled = local.IsEnabled = _showOnsets;
+            count.Text = !_showOnsets ? "" : _onsetJob != null ? Tr("分析中…") :
+                session.ShowDrums ? Fmt($"{_suggestions.Length} 个鼓击") : Fmt($"{_suggestions.Length} 个候选");
+            show.IsChecked = _showOnsets;
+            click.IsEnabled = _showOnsets;
             navigate.IsEnabled = _suggestions.Length > 0;
-            localRow.IsVisible = loop.IsVisible = HasAudioLoop;
-            bool hasStem = session.Selected != null;
-            listen.IsVisible = monitor.IsVisible = hasStem;
-            SelectOption(listen, session.Listen);
+            wholeRow.IsVisible = _showOnsets && !session.ShowDrums;
+            localRow.IsVisible = HasAudioLoop && wholeRow.IsVisible;
+            loop.IsVisible = HasAudioLoop;
+            source.IsVisible = session.Selected != null && wholeRow.IsVisible;
             SelectOption(sources, session.Source);
-            source.IsVisible = hasStem && _showOnsets;
-            if (shown != session.Selected || monitor.Children.Count != session.Stems.Count)
-            {
-                shown = session.Selected;
-                monitor.Children.Clear();
-                foreach (var stem in session.Stems)
-                {
-                    var button = Btn("", () =>
-                    {
-                        session.Selected = stem;
-                        session.Listen = 1;
-                        RefreshOnsets();
-                    });
-                    var name = Label(StemName(stem), 13, shown == stem ? Palette.Accent : Palette.Text);
-                    name.TextWrapping = TextWrapping.NoWrap;
-                    name.TextTrimming = TextTrimming.CharacterEllipsis;
-                    button.Content = Pair(name, Label(Clock(stem.Audio.Duration), 11, Palette.Muted), "*,Auto");
-                    button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                    Describe(button, Tr("独听") + "  ·  " + (stem.Extracted ? StemName(stem) : stem.Audio.Path));
-                    var remove = Btn("×", () =>
-                    {
-                        session.Remove(stem);
-                        RefreshOnsets();
-                    });
-                    remove.Classes.Add("flat");
-                    Describe(remove, Tr("移除此分轨，不删除文件"));
-                    monitor.Children.Add(Pair(button, remove, "*,28"));
-                }
-            }
+            UpdateStems();
             bool processing = _stemJob != null;
-            import.IsEnabled = !processing;
-            extract.IsEnabled = processing || !session.Stems.Any(s => s.Extracted);
-            extract.Content = processing ? Tr("取消") + $"  {_stemPercent}%" : Tr("提取打击声");
-            status.Text = _onsetFailure ?? (shown != null && Math.Abs(shown.Audio.Duration - session.Music.Duration) > .1
+            bool separated = parts.Any(s => s.Separated);
+            bool detected = session.DrumHits != null;
+            actions.IsEnabled = !processing;
+            extract.IsEnabled = !parts.Any(s => s.Extracted);
+            ai.IsVisible = !processing;
+            separate.IsVisible = !separated;
+            Grid.SetColumn(drums, separated ? 0 : 1);
+            Grid.SetColumnSpan(drums, separated ? 2 : 1);
+            drums.IsChecked = session.ShowDrums && _showOnsets;
+            bool canSplit = separated || _audioAi.Ready(AudioModel.Demucs);
+            bool canDetect = detected || _audioAi.Ready(AudioModel.Dettato);
+            if (buttons != (canSplit, canDetect, detected))
+            {
+                buttons = (canSplit, canDetect, detected);
+                separate.Content = ActionLabel(Tr("AI 分音"), canSplit);
+                Describe(separate, canSplit ? Tr("分离鼓组、贝斯、人声和其他声部") : Tr("下载组件") + "  ·  Demucs");
+                drums.Content = ActionLabel(detected ? Tr("仅看鼓击") : Tr("提取鼓击"), canDetect);
+                Describe(drums, detected ? Tr("切换鼓击与常规起音提示") : canDetect
+                    ? Tr("识别鼓击，在时间轴上标出落点") : Tr("下载组件") + "  ·  Dettato");
+            }
+            running.IsVisible = processing;
+            if (processing) RefreshProgress();
+            more.Content = advanced.IsVisible ? "⌃" : "•••";
+            Describe(more, advanced.IsVisible ? Tr("收起") : Tr("更多选项"));
+            status.Text = _stemError ?? _onsetFailure ?? (session.Selected is { } selected &&
+                Math.Abs(selected.Audio.Duration - session.Music.Duration) > .1
                 ? Tr("分轨与原曲时长不同，请确认起点对齐。") : "");
             status.IsVisible = !string.IsNullOrEmpty(status.Text);
         }
+        drums.Click += (_, _) =>
+        {
+            ActivateAudioModel(AudioModel.Dettato);
+            drums.IsChecked = session.ShowDrums && _showOnsets;
+        };
         _onsetRefresh = Refresh;
+        _onsetProgress = RefreshProgress;
         Refresh();
         popup.Closed += (_, _) =>
         {
             if (_onsetPopup != popup) return;
             _onsetPopup = null;
             _onsetRefresh = null;
+            _onsetProgress = null;
         };
         popup.ShowAt(OnsetMenu);
     }

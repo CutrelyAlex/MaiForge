@@ -16,8 +16,10 @@ public sealed partial class MainWindow
     private RhythmPulse[] _suggestions = [];
     private long[] _onsetFrames = [];
     private Flyout? _onsetPopup;
-    private Action? _onsetRefresh;
+    private Action? _onsetRefresh, _onsetProgress;
     private string? _onsetFailure;
+    private AudioModel? _activeModel;
+    private string? _stemError;
     private ListeningGuide EditGuide => new(_onsets?.Solo, _showOnsets && _clickOnsets ? _onsetFrames : []);
     private bool HasAudioLoop => _track != null && HasLoopRange && _loopB > 0 && _loopA < _track.Duration;
     private static readonly int[] Densities = [3, 5, 8];
@@ -25,10 +27,12 @@ public sealed partial class MainWindow
     private void ClearOnsets()
     {
         _onsetPopup?.Hide();
-        _onsetRefresh = null;
+        _onsetRefresh = _onsetProgress = null;
         _onsetJob?.Cancel();
         _stemJob?.Cancel();
         _onsetJob = _stemJob = null;
+        _activeModel = null;
+        _stemError = null;
         _onsets = null;
         _onsetCurve = null;
         _onsetFailure = null;
@@ -56,7 +60,7 @@ public sealed partial class MainWindow
         _onsetJob = null;
         _onsetCurve = null;
         _onsetFailure = null;
-        if (_showOnsets && _onsets != null) _ = Analyze(_onsets);
+        if (_showOnsets && _onsets is { ShowDrums: false }) _ = Analyze(_onsets);
         else SelectOnsets();
 
         async Task Analyze(OnsetSession session)
@@ -86,7 +90,9 @@ public sealed partial class MainWindow
     {
         _visibleOnsets.Clear();
         _suggestions = [];
-        if (_onsetCurve != null && _track != null)
+        if (_showOnsets && _onsets is { ShowDrums: true, DrumHits: { } hits })
+            _suggestions = hits;
+        else if (_onsetCurve != null && _track != null)
         {
             _suggestions = _onsetCurve.Select(0, _track.Duration, _density);
             if (_rangeDensity > 0 && HasAudioLoop)
@@ -112,10 +118,33 @@ public sealed partial class MainWindow
         _onsetRefresh?.Invoke();
     }
 
-    private static string StemName(OnsetSession.Stem stem) => stem.Extracted ? Tr("打击声") :
-        Path.GetFileNameWithoutExtension(stem.Audio.Path);
+    private static string StemName(OnsetSession.Stem stem) => stem.Kind switch
+    {
+        OnsetSession.Part.Drums => Tr("鼓组"), OnsetSession.Part.Vocals => Tr("人声"),
+        OnsetSession.Part.Bass => Tr("贝斯"), OnsetSession.Part.Other => Tr("其他"),
+        OnsetSession.Part.Percussion => Tr("打击声"), _ => Path.GetFileNameWithoutExtension(stem.Audio.Path)
+    };
 
-    private async Task AddListeningStem(string? file)
+    private void ActivateAudioModel(AudioModel model)
+    {
+        if (_onsets is not { } session || _stemJob != null) return;
+        if (model == AudioModel.Dettato && session.DrumHits != null)
+        {
+            session.ShowDrums = !session.ShowDrums || !_showOnsets;
+            _showOnsets = _waveform = true;
+            RefreshOnsets();
+            return;
+        }
+        if (_audioInstall != null || !_audioAi.Ready(model))
+        {
+            _onsetPopup?.Hide();
+            Run(() => OpenPreferences(3, ComponentCategory.AudioAi));
+            return;
+        }
+        _ = AddListeningStem(null, model);
+    }
+
+    private async Task AddListeningStem(string? file, AudioModel? model = null)
     {
         if (_onsets is not { } session || _stemJob != null) return;
         if (file != null && string.Equals(file, _track?.Path, OperatingSystem.IsWindows() ?
@@ -124,7 +153,7 @@ public sealed partial class MainWindow
             Error(Tr("请选择与原曲不同的分轨文件。"));
             return;
         }
-        if (session.Stems.FirstOrDefault(s => file == null ? s.Extracted : s.Audio.Path == file) is { } known)
+        if (model == null && session.Stems.FirstOrDefault(s => file == null ? s.Extracted : s.Audio.Path == file) is { } known)
         {
             session.Selected = known;
             session.Listen = 1;
@@ -132,7 +161,10 @@ public sealed partial class MainWindow
             return;
         }
         using var cancel = _stemJob = new();
+        _activeModel = model;
+        _stemError = null;
         _stemPercent = 0;
+        AudioStatusChanged?.Invoke();
         _onsetRefresh?.Invoke();
         try
         {
@@ -140,24 +172,60 @@ public sealed partial class MainWindow
             {
                 if (_stemJob != cancel) return;
                 _stemPercent = n;
-                _onsetRefresh?.Invoke();
+                _onsetProgress?.Invoke();
             });
-            var input = file == null ? null : await AudioTrack.Load(file, _components.Tool, cancel.Token);
-            var stem = await Task.Run(() => session.Prepare(input, cancel.Token, progress), cancel.Token);
-            if (_stemJob != cancel || _onsets != session || cancel.IsCancellationRequested) return;
-            session.Stems.Add(stem);
+            OnsetSession.Stem stem;
+            if (model is { } id)
+            {
+                var result = await Task.Run(() => _audioAi.Analyze(id, session, progress, cancel.Token), cancel.Token);
+                if (_stemJob != cancel || _onsets != session || cancel.IsCancellationRequested) return;
+                if (id == AudioModel.Dettato)
+                {
+                    if (result.Hits.Length == 0)
+                    {
+                        _stemError = Tr("未检测到鼓击，已保留当前提示。");
+                        Info(_stemError);
+                        return;
+                    }
+                    session.DrumHits = result.Hits;
+                    session.ShowDrums = _showOnsets = _waveform = true;
+                    RefreshOnsets();
+                    Info(Fmt($"已识别 {result.Hits.Length} 个鼓击位置"));
+                    return;
+                }
+                foreach (var prior in session.Stems.Where(s => s.Separated).ToArray()) session.Remove(prior);
+                session.Stems.AddRange(result.Stems);
+                stem = result.Stems[0];
+                session.Source = 0;
+            }
+            else
+            {
+                var input = file == null ? null : await AudioTrack.Load(file, _components.Tool, cancel.Token);
+                stem = await Task.Run(() => session.Prepare(input, cancel.Token, progress), cancel.Token);
+                if (_stemJob != cancel || _onsets != session || cancel.IsCancellationRequested) return;
+                session.Stems.Add(stem);
+            }
             session.Selected = stem;
             session.Listen = 1;
             RefreshOnsets();
             Info(Tr("正在独听") + "  ·  " + StemName(stem));
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-        catch (Exception ex) { if (_stemJob == cancel && !cancel.IsCancellationRequested) Error(ex.Message); }
+        catch (Exception ex)
+        {
+            if (_stemJob == cancel && !cancel.IsCancellationRequested)
+            {
+                _stemError = ex.Message;
+                Error(ex.Message);
+            }
+        }
         finally
         {
             if (_stemJob == cancel)
             {
                 _stemJob = null;
+                _activeModel = null;
+                AudioStatusChanged?.Invoke();
                 _onsetRefresh?.Invoke();
             }
         }
@@ -229,7 +297,7 @@ public sealed partial class MainWindow
         foreach (var (x, pulse) in _visibleOnsets)
         {
             float height = 3 + (OnsetBand - 5) * (float)Math.Min(1, pulse.Strength);
-            ink.Box(x - 1.1f, Ruler + 1, 2.2f, height, Palette.Rgb(Palette.Aqua), 1);
+            ink.Box(x - 1.1f, Ruler + 1, 2.2f, height, Palette.Rgb(_onsets?.ShowDrums == true ? Palette.Accent : Palette.Aqua), 1);
         }
     }
 

@@ -195,6 +195,7 @@ public sealed partial class MainWindow : Window
             ClearAnalysis();
             ForgetRhythm();
             _beatTransfer?.Cancel();
+            _audioInstall?.Cancel();
             StopPressDelay();
             _timer.Stop(); _debounce.Stop(); _autosave.Stop(); _recovery.Stop();
             _audioCursor.Dispose();

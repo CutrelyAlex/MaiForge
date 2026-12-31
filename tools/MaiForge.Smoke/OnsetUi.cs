@@ -21,10 +21,11 @@ internal partial class Program
         static void Check(bool pass, string label) { if (!pass) throw new Exception("Onset UI: " + label); }
         async Task Ready()
         {
-            for (int i = 0; i < 500 && (Get<object?>("_onsetJob") != null || Get<object?>("_stemJob") != null); i++)
+            bool Pending() => Get<bool>("_busy") || Get<object?>("_onsetJob") != null || Get<object?>("_stemJob") != null;
+            for (int i = 0; i < 900 && Pending(); i++)
                 await Task.Delay(35);
-            Check(Get<object?>("_onsetJob") == null && Get<object?>("_stemJob") == null &&
-                Get<string?>("_onsetFailure") == null, "load " + Get<string?>("_onsetFailure"));
+            string? error = Get<string?>("_stemError") ?? Get<string?>("_onsetFailure");
+            Check(!Pending() && error == null, "load " + error);
             await Task.Delay(90);
         }
         var timeline = w.FindControl<Control>("Timeline")!;
@@ -67,6 +68,14 @@ internal partial class Program
         await Task.Delay(160);
         var flyout = Get<Flyout>("_onsetPopup");
         var root = (Control)flyout.Content!;
+        void PopupShot(string name)
+        {
+            if (TopLevel.GetTopLevel(root) is not { } top || top.Bounds.Width <= 0) return;
+            using var bmp = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(top.Bounds.Width * scale),
+                (int)Math.Ceiling(top.Bounds.Height * scale)), new Vector(96 * scale, 96 * scale));
+            bmp.Render(top);
+            bmp.Save($"artifacts/ui-check/{name}.png", new PngBitmapEncoderOptions());
+        }
         T Tagged<T>(string tag) where T : Control => root.GetVisualDescendants().OfType<T>().Single(c => (string?)c.Tag == "onset-" + tag);
         void Choose(string tag, int i)
         {
@@ -74,6 +83,9 @@ internal partial class Program
             b.IsChecked = true;
             Click(b);
         }
+        Check(!Tagged<Grid>("local").IsEffectivelyVisible && Tagged<Button>("separate").IsEffectivelyVisible, "compact controls");
+        PopupShot("onset-compact");
+        Click(Tagged<Button>("more"));
         Choose("local", 3);
         var dense = Get<RhythmPulse[]>("_suggestions");
         bool Outside(RhythmPulse p) => p.Seconds < 1 || p.Seconds >= 4;
@@ -84,15 +96,12 @@ internal partial class Program
         Check(session.Selected is { Extracted: true } && session.Listen == 1 && session.Solo != audio, "extract and solo");
         Choose("source", 3);
         await Ready();
-        Choose("listen", 2);
+        var subtract = Tagged<CheckBox>("subtract");
+        subtract.IsChecked = true;
+        Click(subtract);
         Check(session.Solo == session.Selected!.Minus && session.Source == 3 && Get<double>("_seconds") == 4, "independent mix");
-        if (TopLevel.GetTopLevel(root) is { } top && top.Bounds.Width > 0)
-        {
-            using var bmp = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(top.Bounds.Width * scale),
-                (int)Math.Ceiling(top.Bounds.Height * scale)), new Vector(96 * scale, 96 * scale));
-            bmp.Render(top);
-            bmp.Save("artifacts/ui-check/onset-controls.png", new PngBitmapEncoderOptions());
-        }
+        await Task.Delay(100);
+        PopupShot("onset-controls");
         Choose("listen", 0);
         Check(session.Solo == null && Get<AudioTrack>("_track") == audio, "restore playback");
         var show = Tagged<CheckBox>("show");
@@ -101,11 +110,17 @@ internal partial class Program
         Check(Get<RhythmPulse[]>("_suggestions").Length == 0 && Get<List<double>>("_marks").Count == 1, "hide while retaining marks");
         show.IsChecked = true;
         Click(show);
-        flyout.Hide();
+        Click(Tagged<Button>("separate"));
+        await Task.Delay(220);
+        Check(w.GetVisualDescendants().OfType<Button>().Any(b => (string?)b.Tag == "install-Demucs" && b.IsEffectivelyVisible),
+            "missing model links to audio components");
+        snapshot("onset-components", scale);
+        Get<Action>("_dismiss")();
+        await Task.Delay(180);
         await Ready();
         var old = Get<RhythmPulse[]>("_suggestions");
         Check(old.Length > 0 && Get<AudioTrack>("_track") == audio, "restore from cache");
-        if (inputs.Length == 3)
+        if (inputs.Length >= 3)
         {
             var components = Get<MediaComponents>("_components");
             await components.Select(Path.GetFullPath(inputs[0]));
@@ -119,10 +134,18 @@ internal partial class Program
                 Click(menu);
                 await Task.Delay(100);
                 root = (Control)Get<Flyout>("_onsetPopup").Content!;
+                Click(Tagged<Button>("more"));
                 Click(Tagged<Button>("import"));
                 await Ready();
                 Check(session.Stems.Count == 2 && session.Solo?.Path == file && session.Solo.Pcm.SequenceEqual(stem.Pcm)
                     && Get<AudioTrack>("_track") == audio, "import aligned audio without changing music");
+                root = (Control)Get<Flyout>("_onsetPopup").Content!;
+                Choose("listen", 1);
+                await Ready();
+                var blend = await session.Analyze(default);
+                Check(session.Source == 3 && Get<RhythmPulse[]>("_suggestions").SequenceEqual(
+                    blend.Select(0, 8, 5).Where(Outside).Concat(blend.Select(1, 4, 8)).OrderBy(p => p.Seconds)),
+                    "switching stems refreshes blended onsets");
                 Get<Flyout?>("_onsetPopup")?.Hide();
             }
             finally { File.Delete(file); }
@@ -132,11 +155,55 @@ internal partial class Program
         await Ready();
         Check(!menu.IsVisible && Get<RhythmPulse[]>("_suggestions").Length == 0 && Get<OnsetSession?>("_onsets") == null,
             "discard stale results");
-        if (inputs.Length == 3)
+        if (inputs.Length >= 3)
         {
             var tool = Get<MediaComponents>("_components").Tool;
             var song = await AudioTrack.Load(inputs[1], tool);
             var doc = SimaiDocument.FromBytes(File.ReadAllBytes(inputs[2]));
+            if (inputs.Length == 6)
+            {
+                // Simulate installed files only inside the disposable settings directory.
+                var ai = Get<AudioAi>("_audioAi");
+                var sample = await AudioTrack.Load(inputs[1], tool, maxSeconds: 12);
+                Call("ResetSong", new SimaiDocumentEditor(doc), null, "Test", sample, null);
+                await Ready();
+                try
+                {
+                    foreach (var id in Enum.GetValues<AudioModel>())
+                    {
+                        Directory.CreateDirectory(ai.Folder(id));
+                        foreach (var item in ai.Models[id])
+                            File.Copy(id == AudioModel.Demucs ? inputs[4] : Path.Combine(inputs[5], item.Entry),
+                                Path.Combine(ai.Folder(id), item.Entry));
+                    }
+                    Click(menu);
+                    await Task.Delay(130);
+                    root = (Control)Get<Flyout>("_onsetPopup").Content!;
+                    session = Get<OnsetSession>("_onsets");
+                    Click(Tagged<Button>("separate"));
+                    await Ready();
+                    Check(session.Stems.Count == 4 && session.Selected?.Kind == OnsetSession.Part.Drums, "Demucs solo");
+                    Choose("listen", 2);
+                    await Ready();
+                    Check(session.Selected?.Kind == OnsetSession.Part.Bass && session.Solo == session.Selected.Audio, "bass solo");
+                    var ordinary = Get<RhythmPulse[]>("_suggestions");
+                    Click(Tagged<ToggleButton>("drums"));
+                    await Ready();
+                    Check(session.ShowDrums && session.DrumHits?.Length > 0 &&
+                        Get<RhythmPulse[]>("_suggestions") == session.DrumHits && Get<List<double>>("_marks").Count == 0,
+                        "Dettato hit view, independent monitoring, no automatic edits");
+                    PopupShot("onset-ai");
+                    Click(Tagged<ToggleButton>("drums"));
+                    await Ready();
+                    Check(!session.ShowDrums && Get<RhythmPulse[]>("_suggestions").SequenceEqual(ordinary), "restore onsets");
+                    Get<Flyout>("_onsetPopup").Hide();
+                }
+                finally
+                {
+                    foreach (var id in Enum.GetValues<AudioModel>())
+                        foreach (var item in ai.Models[id]) File.Delete(Path.Combine(ai.Folder(id), item.Entry));
+                }
+            }
             var original = new SimaiDocumentEditor(doc);
             Call("ResetSong", original, null, "Test", song, null);
             if (doc.Difficulties.FirstOrDefault(d => d.Level == "14.9") is { } level) Call("SelectDifficulty", level.Id);

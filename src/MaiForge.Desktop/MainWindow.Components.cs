@@ -13,7 +13,7 @@ public sealed partial class MainWindow
 {
     private readonly MediaComponents _components;
 
-    private enum ComponentCategory { Beats, Media, Transition }
+    private enum ComponentCategory { Beats, Media, Transition, AudioAi }
 
     private Control ComponentSettings(ComponentCategory initial, BeatEngine engine,
         out Func<BeatEngine> current, out Action reset, out Action unsubscribe)
@@ -55,8 +55,12 @@ public sealed partial class MainWindow
             index.Children.Add(button);
         }
         var model = Label("", 12, Palette.Muted);
-        var beats = BeatModelPanel(engine, model, out current, out reset, out unsubscribe);
+        var beats = BeatModelPanel(engine, model, out current, out reset, out var endBeats);
         AddPage(ComponentCategory.Beats, "beats", Tr("节拍检测"), model, RhythmIcon, Palette.Accent, Palette.Tint, beats);
+        var audio = Label("", 12, Palette.Muted);
+        AddPage(ComponentCategory.AudioAi, "audio-ai", Tr("智能踩音"), audio, MusicIcon, Palette.Aqua, Palette.Raised,
+            AudioModelPanel(audio, out var endAudio));
+        unsubscribe = () => { endBeats(); endAudio(); };
         AddPage(ComponentCategory.Media, "media", Tr("音视频"), Label("FFmpeg", 12, Palette.Muted),
             FilmIcon, Palette.Info, Palette.InfoTint, ComponentPanel(manage: true));
         var transition = Label("", 12, Palette.Muted);
@@ -72,14 +76,24 @@ public sealed partial class MainWindow
 
     private void WireComponentStatus()
     {
-        ComponentStatus.Click += (_, _) => Run(() => OpenPreferences(3, ShowingBeatStatus ? ComponentCategory.Beats : ComponentCategory.Media));
+        ComponentStatus.Click += (_, _) => Run(() => OpenPreferences(3, ShowingAudioStatus ? ComponentCategory.AudioAi :
+            ShowingBeatStatus ? ComponentCategory.Beats : ComponentCategory.Media));
         _components.Changed += RefreshComponentStatus;
     }
 
     private bool ShowingBeatStatus => _installingBeat != null || _beatError != null && _components.Progress == null;
+    private bool ShowingAudioStatus => _audioInstall != null || _audioInstallError != null && !ShowingBeatStatus && _components.Progress == null;
 
     private void RefreshComponentStatus()
     {
+        if (ShowingAudioStatus)
+        {
+            ComponentStatus.IsVisible = true;
+            ComponentStatus.Content = _audioInstallError == null ? "AI  ·  " + _audioInstallStatus : "AI  ·  " + Tr("查看问题");
+            ComponentStatus.Foreground = _audioInstallError == null ? Palette.Accent : Palette.Danger;
+            ToolTip.SetTip(ComponentStatus, _audioInstallError ?? Tr("智能踩音"));
+            return;
+        }
         if (ShowingBeatStatus)
         {
             ComponentStatus.IsVisible = true;
