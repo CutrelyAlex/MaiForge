@@ -24,7 +24,8 @@ public sealed partial class MainWindow
     private Action? _dismiss, _acceptSheet;
     private async Task<int> Sheet(string title, Control content, string[] actions, double width = 460,
         Func<int, bool>? accept = null, Control? footer = null,
-        Action<Action<int>>? onOpen = null, bool primaryFirst = true, bool reverseButtons = false)
+        Action<Action<int>>? onOpen = null, bool primaryFirst = true, bool reverseButtons = false,
+        double? pageHeight = null)
     {
         var signal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16, Margin = new Thickness(22) };
@@ -37,9 +38,12 @@ public sealed partial class MainWindow
         close.Classes.Add("flat"); close.FontSize = 18; close.Width = 30;
         var header = Pair(Label(title, 18, Palette.Text), close, "*,Auto");
         body.Children.Add(header);
-        var scroll = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1);
-        body.Children.Add(scroll);
+        // Paginated settings scroll each page independently so navigation and actions stay visible.
+        var scroll = pageHeight == null ? new ScrollViewer { Content = content,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } : null;
+        var middle = scroll ?? content;
+        Grid.SetRow(middle, 1);
+        body.Children.Add(middle);
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         for (int i = 0; i < actions.Length; ++i)
         {
@@ -65,6 +69,15 @@ public sealed partial class MainWindow
             MaxHeight = Math.Max(300, Bounds.Height - 30),
             Width = Math.Min(width, Bounds.Width - 32)
         };
+        if (pageHeight is double height)
+        {
+            panel.VerticalAlignment = VerticalAlignment.Stretch;
+            panel.HorizontalAlignment = HorizontalAlignment.Stretch;
+            panel.Margin = new Thickness(16, 12);
+            panel.Width = double.NaN;
+            panel.MaxWidth = width;
+            panel.MaxHeight = height;
+        }
         var old = _dismiss;
         var oldAccept = _acceptSheet;
         _acceptSheet = () => Finish(1);
@@ -83,7 +96,8 @@ public sealed partial class MainWindow
         finally
         {
             ModalLayer.Children.Remove(panel);
-            scroll.Content = null;
+            if (scroll != null) scroll.Content = null;
+            else body.Children.Remove(content);
             _dismiss = old;
             _acceptSheet = oldAccept;
             if (prev != null) { prev.IsEnabled = true; prev.Focus(); }

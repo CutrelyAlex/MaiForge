@@ -78,22 +78,29 @@ public sealed partial class MainWindow
 
     private static TabItem SettingPage(string title, string icon, params Control[] children)
     {
+        var content = Section(children);
+        content.Spacing = 12;
+        return SettingTab(title, icon, new ScrollViewer { Content = content,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+    }
+
+    private static TabItem SettingTab(string title, string icon, Control content)
+    {
         var glyph = new Avalonia.Controls.Shapes.Path
         {
             Width = 16, Height = 16, Data = Geometry.Parse(icon), Stretch = Stretch.Uniform,
             StrokeThickness = 1.4, Stroke = Palette.Secondary, VerticalAlignment = VerticalAlignment.Center
         };
-        var header = Pair(glyph, new TextBlock { Text = title, Margin = new Thickness(6, 0) }, "18,*");
-        var content = Section(children);
-        content.Spacing = 12;
+        var header = Pair(glyph, new TextBlock { Text = title, Margin = new Thickness(2, 0),
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, "16,*");
         var tab = new TabItem
         {
-            Header = header, Padding = new Thickness(12, 10), Margin = new Thickness(0, 2, 12, 2),
-            Width = 170, FontSize = 13, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Header = header, Padding = new Thickness(8, 10), Margin = new Thickness(0, 2, 10, 2),
+            Width = 136, FontSize = 13, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = new Border
             {
                 Padding = new Thickness(18, 6, 0, 4), BorderThickness = new Thickness(1, 0, 0, 0),
-                BorderBrush = Palette.Line, Child = content, MinHeight = 336
+                BorderBrush = Palette.Line, Child = content
             }
         };
         AutomationProperties.SetName(tab, title);
@@ -328,7 +335,8 @@ public sealed partial class MainWindow
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
                 SettingPage(Tr("组件"), PackageIcon, components), reach }, SelectedIndex = page,
-            Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch
+            Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
         var defaults = Btn(Tr("恢复默认值"), () =>
@@ -356,10 +364,15 @@ public sealed partial class MainWindow
         defaults.Classes.Add("flat");
         defaults.HorizontalAlignment = HorizontalAlignment.Left;
         ToolTip.SetTip(defaults, Tr("恢复所有设置的默认值，保留已安装的组件。"));
-        var content = Section(Rule(), tabs, Rule());
-        content.Spacing = 16;
+        var content = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 14 };
+        var bottomRule = Rule();
+        Grid.SetRow(tabs, 1);
+        Grid.SetRow(bottomRule, 2);
+        content.Children.Add(Rule());
+        content.Children.Add(tabs);
+        content.Children.Add(bottomRule);
         StudioSettings? saved = null;
-        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 1072, result =>
+        await Sheet(Tr("MaiForge 设置"), content, [Tr("应用"), Tr("取消")], 1232, result =>
         {
             if (result != 1) { unsubscribeBeats(); return true; }
             if (!ValidateSaving())
@@ -399,7 +412,7 @@ public sealed partial class MainWindow
             saved = next;
             unsubscribeBeats();
             return true;
-        }, footer: defaults, reverseButtons: true);
+        }, footer: defaults, reverseButtons: true, pageHeight: 672);
         if (saved == null) return;
         if (saved.RhythmEngine != original.RhythmEngine) ForgetRhythm(keepTempoLock: true);
         if (saved.IdlePreRender != original.IdlePreRender || saved.IncrementalRendering != original.IncrementalRendering)
