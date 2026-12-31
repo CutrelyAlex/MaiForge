@@ -52,7 +52,7 @@ public sealed partial class MainWindow
                 info.Children.Add(Text(Fmt($"同曲谱面  ·  {group.Length}"), 13, Palette.Muted, true));
                 foreach (var version in group)
                 {
-                    var chart = version.Level(_query.Difficulty);
+                    var chart = version.Level();
                     bool current = item.File == version.File;
                     string source = Online ? version.File[..8] : FolderName(Location(version));
                     var designer = Text(chart.Designer ?? source, 13, version.Missing ? Palette.Danger : current ? Palette.Accent : Palette.Text, current);

@@ -85,6 +85,60 @@ internal partial class Program
                 await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "曲名"));
                 await Task.Delay(180);
                 Capture("list");
+                Button Column(LibraryOrder column) => host.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, column));
+                Press(Column(LibraryOrder.Tempo));
+                await Until(() => AutomationProperties.GetName(Column(LibraryOrder.Tempo)) == "BPM · 升序");
+                Press(Column(LibraryOrder.Tempo));
+                await Until(() => AutomationProperties.GetName(Column(LibraryOrder.Tempo)) == "BPM · 降序");
+                Press(Find("排序"));
+                await Task.Delay(90);
+                Capture("sort");
+                Press(Find("升序"));
+                await Until(() => AutomationProperties.GetName(Column(LibraryOrder.Tempo)) == "BPM · 升序");
+                Press(Find("筛选"));
+                await Until(() => host.GetVisualDescendants().OfType<LibraryLevelRange>().Any());
+                var range = host.GetVisualDescendants().OfType<LibraryLevelRange>().Single();
+                await Task.Delay(125);
+                if (range.Bounds.Width < 220) throw new Exception("Missing slider track");
+                void DragLevel(double from, double to)
+                {
+                    w.UpdateLayout();
+                    var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+                    Point AtStep(double ratio) => range.TranslatePoint(new Point(11 + (range.Bounds.Width - 22) * ratio, 14), w)!.Value;
+                    var start = AtStep(from);
+                    var end = AtStep(to);
+                    if (w.InputHitTest(start) is not Control target || target != range && !range.IsVisualAncestorOf(target))
+                        throw new Exception($"Difficulty slider not reachable at {start} {range.Bounds}, actual {w.InputHitTest(start)}");
+                    var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                    target.RaiseEvent(new PointerPressedEventArgs(target, pointer, w, start, 0, down, 0, 1));
+                    range.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, range, pointer, w, end, 1, down, 0));
+                    range.RaiseEvent(new PointerReleasedEventArgs(range, pointer, w, end, 2,
+                        new PointerPointProperties(0, PointerUpdateKind.LeftButtonReleased), 0, MouseButton.Left));
+                }
+                DragLevel(0, .57);
+                DragLevel(1, .94);
+                if (range.Minimum is not > 8 || range.Maximum is not < 15.6m || range.Maximum < 14.6m)
+                    throw new Exception("Unexpected difficulty limits " + range.Caption);
+                Press(Find("MASTER"));
+                var designerFilter = host.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "搜索谱师");
+                designerFilter.Text = "Sec";
+                await Until(() => host.GetVisualDescendants().OfType<CheckBox>().Any(c => AutomationProperties.GetName(c) == "Second"));
+                host.GetVisualDescendants().OfType<CheckBox>().First(c => AutomationProperties.GetName(c) == "Second").IsChecked = true;
+                host.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "搜索曲师").Text = "Ech";
+                await Task.Delay(270);
+                Capture("filters");
+                if (charts.Length == 0 && (host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("ADVANCED  ") == true)
+                    || !host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "2 首曲目  ·  2 份谱面")))
+                    throw new Exception("Unmatched level visible in details");
+                var artistField = host.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "搜索曲师");
+                artistField.Text = "NoSuchArtistHere";
+                await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "没有匹配的曲目"));
+                Press(Find("重置"));
+                await Task.Delay(100);
+                if (host.GetVisualDescendants().OfType<LibraryLevelRange>().Single().Minimum != null) throw new Exception("Reset failed");
+                host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+                if (host.GetVisualDescendants().OfType<LibraryLevelRange>().Any() || !host.IsVisible)
+                    throw new Exception("Escape did not close just the filter dropdown");
                 Press(Find("文件缺失"));
                 await Task.Delay(130);
                 Capture("missing");
@@ -95,6 +149,10 @@ internal partial class Program
                 Press(Find("封面墙"));
                 await Task.Delay(260);
                 Capture("compact");
+                Press(Find("筛选"));
+                await Task.Delay(95);
+                Capture("filter-compact");
+                Press(Find("筛选"));
                 w.Width = 1280; w.Height = 760;
                 await Task.Delay(260);
                 Press(Find("MajdataNet"));
@@ -113,6 +171,13 @@ internal partial class Program
                 Media("音频").IsChecked = true;
                 await Task.Delay(80);
                 Capture("media");
+                Press(Find("筛选"));
+                await Task.Delay(70);
+                Press(Find("MASTER"));
+                Press(Find("筛选"));
+                await Task.Delay(60);
+                if (!host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("ADVANCED") == true))
+                    throw new Exception("Page filter hid download contents");
                 Press(Find("下载参考谱面"));
                 await Until(() => host.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "查看本地谱面" && b.IsEnabled));
                 if (Media("音频").IsEnabled || Media("音频").IsChecked != true || !Media("视频").IsEnabled)
@@ -152,7 +217,7 @@ internal partial class Program
                 if (host.IsVisible || !w.FindControl<Control>("ExportPane")!.IsVisible) throw new Exception("Preprocessing not restored");
                 w.Close();
                 Environment.ExitCode = 0;
-                Console.WriteLine("Library UI: grid, list, compact view, simulated download, 3 versions, opening ADVANCED and switching to preprocessing passed.");
+                Console.WriteLine("Library UI: grid, column sorting, live filters, both slider thumbs, compact view, full chart download, 3 versions and opening ADVANCED passed.");
             }
             catch (Exception e) { Console.Error.WriteLine(e); }
             finally { done.Cancel(); }

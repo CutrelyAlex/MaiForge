@@ -50,8 +50,14 @@ public sealed partial class MainWindow
         {
             if (await _owner.Dialog(Tr("从曲库移除"), [Label(item.File), Label(Tr("只移除路径，保留源文件。自动扫描会跳过此路径。"))],
                 Tr("移除"), Tr("取消")) != 1) return;
-            await Catalog.Update(index => index.Remove(item.File));
-            _removed = item;
+            // Query results can contain only the matching difficulties. Undo needs the full entry.
+            LibraryEntry? removed = null;
+            await Catalog.Update(index =>
+            {
+                removed = index.Find(item.File);
+                return index.Remove(item.File);
+            });
+            _removed = removed;
             Refresh();
         });
 

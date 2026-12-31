@@ -160,14 +160,14 @@ public sealed partial class MainWindow
                 bar.Children.Add(Icon(SearchIcon, Tr("搜索"), () => SearchOnline(0), caption: !Compact, primary: true));
                 bar.Children.Add(Icon(Folder, Tr("参考谱面目录"), () => _owner.Run(ChooseReferenceRoot)));
             }
-            else
-            {
-                if (_query.Section == LibrarySection.Category)
-                    bar.Children.Add(Icon(Remove, Tr("移除分类"), RemoveCategory));
-                bar.Children.Add(Icon(FilterIcon, Tr("筛选"), () => _owner.Run(FilterOptions), _query.Format != 0 || _query.Difficulty != null));
-                bar.Children.Add(Icon(SortIcon, Tr("排序"), () => _owner.Run(SortOptions), _query.Order != LibraryOrder.Recent));
-                bar.Children.Add(Icon(Plus, Tr("添加谱面"), () => AddFile(null), caption: !Compact, primary: true));
-            }
+            else if (_query.Section == LibrarySection.Category)
+                bar.Children.Add(Icon(Remove, Tr("移除分类"), RemoveCategory));
+            _filterButton = Icon(FilterIcon, Tr("筛选"), () => ToggleQueryMenu(true), _query.Filters.Active);
+            _sortButton = Icon(SortIcon, Tr("排序"), () => ToggleQueryMenu(false),
+                _query.Order != LibraryOrder.Recent || !_query.Descending);
+            bar.Children.Add(_filterButton);
+            bar.Children.Add(_sortButton);
+            if (!Online) bar.Children.Add(Icon(Plus, Tr("添加谱面"), () => AddFile(null), caption: !Compact, primary: true));
             var toggle = Inline(Icon(Tiles, Tr("封面墙"), () => View(false), !Index.List),
                 Icon(ListIcon, Tr("列表视图"), () => View(true), Index.List));
             toggle.Spacing = 1;
@@ -178,24 +178,6 @@ public sealed partial class MainWindow
         private void View(bool list)
         {
             if (Index.List != list) Change(index => index with { List = list });
-        }
-
-        private async Task FilterOptions()
-        {
-            var modes = Choice([Tr("全部格式"), Tr("标准 Simai"), "MajdataAlpha"], _query.Format);
-            string[] ids = ["1", "2", "3", "4", "5", "6", "7", .. Index.Items.SelectMany(e => e.Metadata.Difficulties)
-                .Select(d => d.Id).Distinct().Where(id => id.Length > 1 || id is "8" or "9")];
-            var levels = Choice([Tr("全部难度"), .. ids.Select(Difficulty)], Array.IndexOf(ids, _query.Difficulty) + 1);
-            int result = await _owner.Dialog(Tr("筛选"), [RowOf(Tr("格式"), modes), RowOf(Tr("难度"), levels)], Tr("应用"), Tr("重置"), Tr("取消"));
-            if (result is 1 or 2) Filter(_query with { Format = result == 1 ? modes.SelectedIndex : 0,
-                Difficulty = result == 1 && levels.SelectedIndex > 0 ? ids[levels.SelectedIndex - 1] : null });
-        }
-
-        private async Task SortOptions()
-        {
-            var order = Choice([Tr("最近打开"), Tr("曲名"), Tr("曲师"), Tr("谱师"), "BPM"], (int)_query.Order);
-            if (await _owner.Dialog(Tr("排序"), [order], Tr("应用"), Tr("取消")) == 1)
-                Filter(_query with { Order = (LibraryOrder)order.SelectedIndex });
         }
     }
 }

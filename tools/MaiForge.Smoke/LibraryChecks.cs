@@ -109,7 +109,40 @@ internal partial class Program
             Check(LibraryReader.ReadCover(index.Items.First(x => x.Cover != null)) is [1, 2, 3], "package cover");
             Check(new LibraryQuery().Select(index.Items) is [{ Length: 3 }], "same song");
             Check(new LibraryQuery(Search: "Echo Second 155").Select(index.Items) is [[{ Metadata.Alpha: false }]], "search versions");
-            Check(new LibraryQuery(Format: 2, Difficulty: "5").Select(index.Items) is [{ Length: 2 }], "filters");
+            var advanced = new LibraryQuery { Filters = new() { Format = 2, Kinds = LibraryKind.Master } };
+            Check(advanced.Select(index.Items) is [{ Length: 2 }], "filters");
+            var narrow = new LibraryQuery { Filters = new()
+            {
+                Artists = new("cho", []), Designers = new("", ["second", "Alternate"]), Minimum = 14.6m, Maximum = 14.6m,
+                Kinds = LibraryKind.Master | LibraryKind.Expert
+            } };
+            Check(narrow.Select(index.Items) is [var versions] && versions.Length == 3 &&
+                versions.All(v => v.Metadata.Difficulties is [{ Id: "5", Level: "14+" }]), "name choices and exact numeric plus range");
+            Check(index.Items.All(x => x.Metadata.Difficulties.Length == 2), "catalog is not filtered in place");
+            var mismatch = narrow with { Filters = narrow.Filters with { Designers = new("orig", []) } };
+            Check(mismatch.Select(index.Items).Length == 0, "different difficulties cannot satisfy a combined filter");
+            Check(new LibraryQuery { Filters = new() { Kinds = LibraryKind.Advanced } }.Select(index.Items)[0][0].Level().Id == "3",
+                "open matching level, not default master");
+            Check(LibraryFilters.Kind("7") == LibraryKind.Other && LibraryFilters.Kind("10") == LibraryKind.Other &&
+                LibraryFilters.Kind("1") == LibraryKind.Other && LibraryFilters.Kind("6") == LibraryKind.ReMaster, "other slots");
+            var all = new LibraryQuery();
+            var one = index.Find(song)!;
+            LibraryEntry Make(string name, string level, decimal? bpm) => one with
+            {
+                File = name, Metadata = new(name, "Artist " + name, false, [new("7", level, "Designer " + name, bpm)])
+            };
+            LibraryEntry[] samples = [Make("A", "14.2", 180), Make("B", "9+", 150), Make("C", "?", null),
+                Make("D", "12", 120) with { Pinned = true }];
+            string Order(LibraryQuery q) => string.Concat(q.Select(samples).Select(g => g[0].Title));
+            Check(Order(all.Sort(LibraryOrder.Level)) == "DBAC" && Order(all.Sort(LibraryOrder.Level).Sort(LibraryOrder.Level)) == "DABC",
+                "numeric level order, pinned first, unknown last");
+            Check(Order(all.Sort(LibraryOrder.Tempo)) == "DBAC" && Order(all.Sort(LibraryOrder.Tempo).Sort(LibraryOrder.Tempo)) == "DABC",
+                "tempo order, unknown last");
+            Check(Order(all.Sort(LibraryOrder.Artist)) == "DABC" && Order(all.Sort(LibraryOrder.Designer).Sort(LibraryOrder.Designer)) == "DCBA",
+                "text sort directions");
+            Check(Order(all with { Filters = new() { Kinds = LibraryKind.Other, Minimum = 9.6m, Maximum = 12m } }) == "DB",
+                "inclusive range, exclude unknown level");
+            Check(Order(all with { Section = LibrarySection.Online }) == "ABCD", "online service order by default");
             index = index.Edit(song, v => v with { Pinned = true, Category = "test" });
             string moved = Path.Combine(local, "moved", "maidata.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(moved)!);

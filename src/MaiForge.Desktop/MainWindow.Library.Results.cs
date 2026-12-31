@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         {
             string? previous = Selected?.Group;
             _selected = item.File;
-            _level = level ?? _query.Difficulty;
+            _level = level;
             if (previous != null && _cards.TryGetValue(previous, out var before)) Highlight(before, false);
             if (_cards.TryGetValue(item.Group, out var card)) Highlight(card, true);
             Details();
@@ -81,6 +81,8 @@ public sealed partial class MainWindow
                 body.Children.Add(Label(empty, 16, Palette.Secondary));
                 if (!Online && Index.Items.Length == 0)
                     body.Children.Add(Icon(Folder, Tr("添加扫描文件夹"), () => _owner.Run(AddFolder), caption: true, primary: true));
+                else if (_query.Filters.Active)
+                    body.Children.Add(_owner.Btn(Tr("清除筛选"), () => FilterBy(new())));
                 else if (Online && !_remoteBusy)
                     body.Children.Add(_owner.Btn(Tr("重新搜索"), () => SearchOnline(0)));
             }
@@ -126,7 +128,7 @@ public sealed partial class MainWindow
                     if (Online) { SearchOnline(number); return; }
                     _page = number;
                     _selected = _groups[_page * PageSize][0].File;
-                    _level = _query.Difficulty;
+                    _level = null;
                     _results.Offset = default;
                     Refresh();
                 }
@@ -142,6 +144,7 @@ public sealed partial class MainWindow
             if (Online && _remoteBusy) actions.Children.Add(_owner.Btn(Tr("取消"), CancelRemote));
             int count = _groups.Sum(g => g.Length);
             var stats = Fmt($"{_groups.Length} 首曲目  ·  {count} 份谱面");
+            if (Online && (_query.Filters.Active || _query.Order != LibraryOrder.Recent)) stats = Tr("当前页") + "  ·  " + stats;
             Control content = Pair(Text(stats, 12, Palette.Muted), actions, "*,Auto");
             if (_download != null)
             {
@@ -199,7 +202,7 @@ public sealed partial class MainWindow
             modes.VerticalAlignment = VerticalAlignment.Bottom;
             modes.Margin = new Thickness(8);
             cover.Children.Add(modes);
-            var level = item.Level(_query.Difficulty);
+            var level = item.Level();
             var line = Pair(Text(item.Artist, 12, Palette.Secondary), Text(level.Bpm == null ? "" : Tempo(level) + " BPM", 11, Palette.Muted), "*,Auto");
             var below = Rows("Auto,Auto", Text(item.Title, 15, item.Missing ? Palette.Danger : Palette.Text, true), line);
             below.RowSpacing = 5;
@@ -223,15 +226,16 @@ public sealed partial class MainWindow
             bool wide = _owner.Bounds.Width >= 1450;
             var grid = new Grid
             {
-                ColumnSpacing = 11, Margin = new Thickness(10, 4), Height = item == null ? 21 : 54,
-                ColumnDefinitions = new ColumnDefinitions(Compact ? "45,*,50,75" :
-                    wide ? "48,2*,1.2*,60,1.2*,102,145" : "48,2*,65,1.3*,108")
+                ColumnSpacing = 9, Margin = new Thickness(10, 4), Height = item == null ? 27 : 54,
+                ColumnDefinitions = new ColumnDefinitions(Online
+                    ? Compact ? "45,*,90" : wide ? "48,2*,1.2*,1.2*,145" : "48,2*,1.3*,108"
+                    : Compact ? "45,*,62,75" : wide ? "48,2*,1.2*,68,1.2*,102,145" : "48,2*,68,1.3*,108")
             };
             int col = 0;
             void Add(Control cell) => grid.Children.Add(At(cell, col++));
-            void Column(string title, string? value = null) => Add(Text(item == null ? title : value ?? "—", item == null ? 12 : 13,
-                item == null ? Palette.Muted : Palette.Secondary));
-            if (item == null) { Add(new Border()); Column(Tr("曲名")); }
+            void Column(LibraryOrder order, string? value = null) =>
+                Add(item == null ? ColumnButton(order) : Text(value ?? "—", 13, Palette.Secondary));
+            if (item == null) { Add(new Border()); Column(LibraryOrder.Title); }
             else
             {
                 Add(new Border { Child = Jacket(item), Height = 44, Width = 44, CornerRadius = new CornerRadius(6), ClipToBounds = true });
@@ -245,11 +249,11 @@ public sealed partial class MainWindow
                 labels.RowSpacing = 4;
                 Add(labels);
             }
-            if (wide) Column(Tr("曲师"), item?.Artist);
-            Column("BPM", item == null ? null : Tempo(item.Level(_query.Difficulty)));
-            if (!Compact) Column(Tr("谱师"), item?.Level(_query.Difficulty).Designer);
-            if (wide) Column(Tr("格式"), item == null || Online ? "—" : FormatName(item));
-            if (item == null) Column(Tr("难度"));
+            if (wide) Column(LibraryOrder.Artist, item?.Artist);
+            if (!Online) Column(LibraryOrder.Tempo, item == null ? null : Tempo(item.Level()));
+            if (!Compact) Column(LibraryOrder.Designer, item?.Level().Designer);
+            if (wide && !Online) Column(LibraryOrder.Format, item == null ? null : FormatName(item));
+            if (item == null) Column(LibraryOrder.Level);
             else Add(Levels(item, Compact ? 1 : wide ? 3 : 2));
             return grid;
         }

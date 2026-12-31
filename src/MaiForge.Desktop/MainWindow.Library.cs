@@ -119,6 +119,7 @@ public sealed partial class MainWindow
             _grid.Children.Add(At(Surface(Rows("Auto,*,Auto", header, _results, _footer)), 1));
             _grid.Children.Add(At(Surface(_details), 2));
             _owner.LibraryHost.Child = _grid;
+            WireQueryMenus();
         }
 
         internal void Start()
@@ -148,6 +149,8 @@ public sealed partial class MainWindow
 
         internal void Stop()
         {
+            CloseQueryMenu();
+            _filterDelay.Stop();
             _watch.Stop(); _resize.Stop(); _searchDelay.Stop();
             _session?.Cancel(); _session?.Dispose(); _session = null;
             SelectMedia(null);
@@ -195,26 +198,35 @@ public sealed partial class MainWindow
             }
         }
 
-        internal void Refresh()
+        internal void Refresh(bool firstPage = false)
         {
             if (_session == null) return;
+            _filterDelay.Stop();
             _groups = _query.Select(Online ? _onlineItems : Index.Items);
             _page = Math.Clamp(_page, 0, Math.Max(0, (_groups.Length - 1) / PageSize));
             int index = Array.FindIndex(_groups, g => g.Any(v => v.File == _selected));
+            if (firstPage)
+            {
+                _page = 0;
+                _results.Offset = default;
+                if (index >= PageSize) index = -1;
+            }
             if (index < 0)
             {
                 _selected = _groups.ElementAtOrDefault(_page * PageSize)?[0].File;
-                _level = _query.Difficulty;
+                _level = null;
             }
             else _page = index / PageSize;
             Sidebar();
             Header();
+            if (_queryMenu.IsVisible) Dispatcher.UIThread.Post(PositionQueryMenu, DispatcherPriority.Loaded);
             RenderResults();
             Details();
         }
 
         private void Filter(LibraryQuery query, string? select = null)
         {
+            CloseQueryMenu();
             if (Online)
             {
                 _remote?.Cancel();
@@ -225,7 +237,7 @@ public sealed partial class MainWindow
             _query = query;
             _page = 0;
             _selected = select;
-            _level = query.Difficulty;
+            _level = null;
             if (_search.Text != query.Search) _search.Text = query.Search;
             _results.Offset = default;
             Refresh();
@@ -253,6 +265,11 @@ public sealed partial class MainWindow
 
         internal void Keys(KeyEventArgs e)
         {
+            if (_queryMenu.IsVisible)
+            {
+                if (e.Key == Key.Escape) { CloseQueryMenu(); e.Handled = true; return; }
+                if (_queryMenu.IsKeyboardFocusWithin) return;
+            }
             if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.K) { _search.Focus(); _search.SelectAll(); }
             else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.O) _owner.Run(_owner.Open);
             else if (e.KeyModifiers.HasFlag(Primary) && e.Key == Key.S)
