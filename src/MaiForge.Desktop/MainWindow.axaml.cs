@@ -264,6 +264,7 @@ public sealed partial class MainWindow : Window
         if (!keepCode)
         {
             bool newBody = opened != null || _scene.Chart.Id != _id || _streamEditor != _editor;
+            if (newBody && SimaiSearch.IsVisible) CloseSearch(false);
             _presenter.Sync(opened?.Body ?? draft ?? body ?? Body);
             if (newBody) { Code.Select(0, 0); Code.ScrollToHome(); }
         }
@@ -289,6 +290,7 @@ public sealed partial class MainWindow : Window
         SyncSelection(draft != null);
         if (!keepCode && draft == null) Highlight();
         RefreshHeader();
+        if (SimaiSearch.IsVisible) QueueSearch();
         RefreshInspector();
         UpdateCursor(followCursor);
         if (RhythmView) _refreshRhythm?.Invoke();

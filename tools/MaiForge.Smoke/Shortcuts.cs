@@ -30,7 +30,7 @@ internal partial class Program
         var primary = ShortcutMap.Primary;
         var map = new ShortcutMap();
         Require(ShortcutMap.Commands.Select(c => c.Group).Distinct().SequenceEqual(
-            ["制谱工具", "音符修饰", "录入与时间轴", "检查与其他", "播放与定位", "编辑", "工程"]), "command priority");
+            ["制谱工具", "音符修饰", "录入与时间轴", "检查与其他", "Simai 编辑器", "播放与定位", "编辑", "工程"]), "command priority");
         foreach (var def in ShortcutMap.Commands)
         {
             Require(def.Default.Allowed && ShortcutKey.TryRead(def.Default.Serialize(), out var roundTrip) &&

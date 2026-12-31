@@ -6,6 +6,7 @@ using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
+using MaiForge.Core;
 using MaiForge.Simai;
 
 namespace MaiForge.Desktop;
@@ -193,11 +194,73 @@ internal sealed partial class SimaiPresenter : DocumentColorizingTransformer, IB
     private static readonly IBrush Playing = Brush.Parse("#5766EAC9"), ErrorBand = Brush.Parse("#36FF695A"),
         CautionBand = Brush.Parse("#36FFA737"), RiskBand = Brush.Parse("#40FF456C"), InfoBand = Brush.Parse("#3383CFFF");
 
+    private SimaiDifficulty? _guideChart;
+    private TimeSignature _guideMeter;
+    private readonly List<(int Offset, bool Bar)> _guides = [];
+    private static readonly IBrush PulseLine = Brush.Parse("#5597A8B5"), BarLine = Brush.Parse("#B3FF9954");
+    private (int Start, int Length)[] _matches = [];
+
+    public void SetMatches((int Start, int Length)[] matches)
+    {
+        _matches = matches;
+        View.InvalidateVisual();
+    }
+
+    public void SetGuides(SimaiDifficulty? chart, TimeSignature meter)
+    {
+        if (ReferenceEquals(chart, _guideChart) && _guideMeter == meter) return;
+        _guideChart = chart;
+        _guideMeter = meter;
+        _guides.Clear();
+        if (chart != null)
+        {
+            for (int stream = 0; stream <= chart.Layers.Count; stream++)
+            {
+                var slots = chart.Layer(stream).Slots;
+                for (int i = 1; i < slots.Count; i++)
+                    if (SimaiFormat.OnBoundary(slots[i].Beat, meter))
+                        _guides.Add((slots[i - 1].End - chart.BodySpan.Start, SimaiFormat.OnBoundary(slots[i].Beat, meter, true)));
+            }
+            if (chart.Layers.Count > 0) _guides.Sort();
+        }
+        View.InvalidateVisual();
+    }
+
     public void Draw(TextView view, DrawingContext context)
     {
         if (!view.VisualLinesValid || view.VisualLines.Count == 0) return;
         int start = view.VisualLines[0].FirstDocumentLine.Offset;
         int end = view.VisualLines[^1].LastDocumentLine.EndOffset;
+        if (_guides.Count > 0)
+        {
+            int at = _guides.BinarySearch((start, false));
+            if (at < 0) at = ~at;
+            foreach (var line in view.VisualLines)
+            {
+                while (at < _guides.Count && _guides[at].Offset < line.LastDocumentLine.EndOffset)
+                {
+                    var (offset, bar) = _guides[at++];
+                    if (offset < line.FirstDocumentLine.Offset) continue;
+                    int column = line.GetVisualColumn(offset - line.FirstDocumentLine.Offset);
+                    var p = line.GetVisualPosition(column, VisualYPosition.LineTop) - view.ScrollOffset;
+                    if (p.Y + view.DefaultLineHeight < 0 || p.Y > view.Bounds.Height) continue;
+                    context.FillRectangle(bar ? BarLine : PulseLine, new Rect(p.X + view.WideSpaceWidth - 1,
+                        p.Y + 2, bar ? 1.6 : 1, Math.Max(1, view.DefaultLineHeight - 4)));
+                }
+            }
+        }
+        if (_matches.Length > 0)
+        {
+            int index = Array.BinarySearch(_matches, (start, 0));
+            if (index < 0) index = Math.Max(0, ~index - 1);
+            for (; index < _matches.Length && _matches[index].Start <= end; index++)
+            {
+                var (offset, length) = _matches[index];
+                if (offset + length < start || offset + length > view.Document.TextLength) continue;
+                foreach (var r in BackgroundGeometryBuilder.GetRectsForSegment(view, new SimpleSegment(offset, length)))
+                    context.FillRectangle(CautionBand, r);
+            }
+        }
         void DrawSpan(int at, int length, IBrush ink, IBrush? background, bool tracking = false, bool error = false)
         {
             if (at < 0 || at > end || at + length < start || at + length > view.Document.TextLength) return;

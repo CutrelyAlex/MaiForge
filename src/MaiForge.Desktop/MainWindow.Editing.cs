@@ -25,6 +25,8 @@ public sealed partial class MainWindow
     {
         _presenter = new SimaiPresenter(Code);
         WireSimaiInput();
+        WireSimaiTools();
+        WireSearch();
         WireDiagnosticFolds();
         AlphaTools.Click += (_, _) => Guard(OpenAlphaTools);
         LayerFilter.Click += (_, _) => Guard(() => OpenLayerMenu());
@@ -131,6 +133,7 @@ public sealed partial class MainWindow
     {
         var loc = Code.Document.GetLocation(Code.CaretOffset);
         Caret.Text = Fmt($"行 {loc.Line}   列 {loc.Column}");
+        UpdateBeatStatus();
     }
 
     private void SelectSource(int start, int length)
@@ -164,7 +167,11 @@ public sealed partial class MainWindow
         }
         else if (Chart.Events.FirstOrDefault(e => e.Name != "@OVERLAY" && e.Span.Start <= start && e.Span.End > start) is { } entry)
             Seek((double)entry.Seconds);
-        else if (Chart.Slots.FirstOrDefault(s => s.End >= start) is { Division: not null } slot) Seek(At(slot.Beat));
+        else
+        {
+            var (stream, slot) = SlotAt(Chart, start);
+            if (slot.Division != null) Seek((double)stream.Tempo.SecondsAt(slot.Beat));
+        }
     }
     // Browsing a large chart should not move an existing editing selection.
     private bool MarkLargeSpan(int offset, int length)

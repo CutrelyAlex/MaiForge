@@ -102,9 +102,17 @@ public sealed partial class MainWindow
             (Tr("重新载入音视频"), () => Run(ReloadMedia)),
             (Tr("#保存与交付"), () => { }), (_shortcuts.Caption(Shortcut.Save), () => Run(() => SaveProject(false))),
             (_shortcuts.Caption(Shortcut.SaveAs), () => Run(() => SaveProject(true))), (Tr("导出…"), ToggleExport));
-        MenuGroup(Tr("编辑"), (_shortcuts.Caption(Shortcut.Undo), () => History(false)), (_shortcuts.Caption(Shortcut.Redo), () => History(true)),
+        var edit = MenuGroup(Tr("编辑"), (_shortcuts.Caption(Shortcut.Undo), () => History(false)), (_shortcuts.Caption(Shortcut.Redo), () => History(true)),
             (_shortcuts.Caption(Shortcut.SelectAll), SelectAll), (_shortcuts.Caption(Shortcut.Copy), () => Copy(false)), (_shortcuts.Caption(Shortcut.Cut), () => Copy(true)),
             (_shortcuts.Caption(Shortcut.Paste), Paste), (_shortcuts.Caption(Shortcut.Delete, Tr("删除")), DeleteNotes), (_shortcuts.Caption(Shortcut.Find), () => Run(Search)));
+        var simaiMenu = new MenuItem { Header = Tr("Simai 编辑器") };
+        foreach (var def in ShortcutMap.Commands.Where(c => ShortcutMap.IsSimai(c.Id)))
+        {
+            var item = new MenuItem { Header = _shortcuts.Caption(def.Id) };
+            item.Click += (_, _) => Guard(() => { HideLibrary(); SimaiCommand(def.Id); });
+            simaiMenu.Items.Add(item);
+        }
+        edit.Items.Add(simaiMenu);
         var view = MenuGroup(Tr("视图"), (Tr("#工作区"), () => { }), (Tr("保存为启动布局"), SaveLayout), (Tr("恢复默认布局"), ResetLayoutNow),
             (Tr("工程转换"), () => Run(ConvertChartMode)),
             (Tr("#预览与轨道"), () => { }), (_shortcuts.Caption(Shortcut.Fullscreen), ToggleFull),
@@ -321,6 +329,7 @@ public sealed partial class MainWindow
         if (Code.IsKeyboardFocusWithin && CompletionKey(e)) { e.Handled = true; return; }
         var focused = WorkspaceFocus();
         bool input = InTextBox(focused);
+        if (!OutputView && SimaiKey(e, command, input)) { e.Handled = true; return; }
         // Simai disables the native undo stack. Keep standard text history keys even
         // when the user changes or clears the chart editor's undo/redo shortcuts.
         if (input && Code.IsKeyboardFocusWithin && command is not (Shortcut.Undo or Shortcut.Redo))

@@ -196,20 +196,6 @@ public sealed partial class MainWindow
         await Dialog(Tr("音符统计  ·  ") + Difficulty(_id), [Label(string.Join("\n", data)),
             Label(Fmt($"音符头 {Chart.Notes.Count}    星星分支 {Chart.Notes.Sum(n => n.Branches.Count)}\n绝赞 {Chart.Notes.Count(n => Notation.Flags(n.Token).HasFlag(NoteFlags.Break))}    EX {Chart.Notes.Count(n => Notation.Flags(n.Token).HasFlag(NoteFlags.Ex))}"))], Tr("关闭"));
     }
-    private string _query = "";
-    private async Task Search()
-    {
-        var query = new TextBox { Text = _query, PlaceholderText = Tr("音符写法、类型或 ID") };
-        if (await Dialog(Tr("查找下一个音符"), [query], Tr("查找"), Tr("取消")) != 1) return;
-        _query = query.Text?.Trim() ?? "";
-        var list = Chart.Notes.Where(n => n.Token.Contains(_query, StringComparison.OrdinalIgnoreCase)
-            || n.Kind.ToString().Equals(_query, StringComparison.OrdinalIgnoreCase)
-            || (_query is "星星" or "スライド" && Notation.IsSlide(n)) || n.Id == _query).ToArray();
-        if (list.Length == 0) { Info(Tr("未找到匹配音符")); return; }
-        var index = (Array.FindIndex(list, n => _selected.Contains(n.Id)) + 1) % list.Length;
-        SelectNotes([list[index]]); Seek((double)list[index].TimeSeconds);
-        Info(Fmt($"匹配 {index + 1} / {list.Length}   ·   {list[index].Token}"));
-    }
     private async Task AddDifficulty(bool copy)
     {
         BeforeEdit();

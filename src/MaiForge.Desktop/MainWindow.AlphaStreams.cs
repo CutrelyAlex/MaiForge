@@ -141,6 +141,7 @@ public sealed partial class MainWindow
         _autoLayer = false;
         _writePicker = null;
         _alphaStream = stream;
+        if (SimaiSearch.IsVisible && _matchStream.IsChecked == true) { _searchLayer = stream; QueueSearch(); }
         if (stream != 0)
         {
             _recentStreams.Remove(stream);

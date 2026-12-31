@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         _streamPinned = false;
         _autoLayer = true;
         _alphaStream = FirstWritable(CursorBeat);
+        if (SimaiSearch.IsVisible) { _searchLayer = _alphaStream; QueueSearch(); }
         _editor.SelectMany(Selection.Where(n => InLayer(n.Stream)).Select(n => n.Id).ToArray());
         SyncSelection();
         ArrangeLanes();

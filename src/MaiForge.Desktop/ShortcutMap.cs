@@ -11,7 +11,9 @@ internal enum Shortcut
     Chain, Endpoints, Quarter, Break, Ex, SlideBreak, Firework, Star, Unstar, Stagger,
     BreakLock, ExLock, Record, Earlier, Later, PreviousIssue, NextIssue, SplitVideo, LibrarySearch,
     Play, Fullscreen, Start, End, Previous, Next, LoopA, LoopB, Marker,
-    Undo, Redo, SelectAll, Copy, Cut, Paste, Delete, Find, New, Open, Save, SaveAs
+    Undo, Redo, SelectAll, Copy, Cut, Paste, Delete, Find, New, Open, Save, SaveAs,
+    Replace, GoTo, ArrangeBars, CommentLine, DeleteLine, MoveLineUp, MoveLineDown, CopyLineUp, CopyLineDown,
+    FindPrevious, FindNext
 }
 
 internal readonly record struct ShortcutKey(Key Symbol, KeyModifiers Mods = KeyModifiers.None)
@@ -24,7 +26,7 @@ internal readonly record struct ShortcutKey(Key Symbol, KeyModifiers Mods = KeyM
             bool mac = OperatingSystem.IsMacOS();
             string key = Symbol switch
             {
-                Key.Left => "←", Key.Right => "→", Key.Space => Tr("空格"),
+                Key.Left => "←", Key.Right => "→", Key.Up => "↑", Key.Down => "↓", Key.Space => Tr("空格"),
                 Key.Back => mac ? "⌫" : "Backspace", Key.Delete => "Del",
                 Key.OemOpenBrackets => "[", Key.OemCloseBrackets => "]", Key.OemComma => ",",
                 Key.OemPeriod => ".", Key.OemMinus => "-", Key.OemPlus => "=",
@@ -51,7 +53,8 @@ internal readonly record struct ShortcutKey(Key Symbol, KeyModifiers Mods = KeyM
             if (Symbol == Key.D && !Mods.HasFlag(ShortcutMap.Primary)) return false;
             if (Symbol == Key.F4 && Mods.HasFlag(KeyModifiers.Alt)) return false;
             if (Symbol == Key.Delete && Mods.HasFlag(KeyModifiers.Control | KeyModifiers.Alt)) return false;
-            // Esc, Tab, Enter, 1–8, ↑/↓ and bare modifiers belong to navigation or placement.
+            if (Symbol is Key.Up or Key.Down) return Mods is KeyModifiers.Alt or (KeyModifiers.Alt | KeyModifiers.Shift);
+            // Esc, Tab, Enter, 1–8 and bare modifiers belong to navigation or placement.
             return Symbol is >= Key.A and <= Key.Z or >= Key.F1 and <= Key.F24 or >= Key.NumPad0 and <= Key.Divide
                 or Key.D0 or Key.D9 or Key.Space or Key.Back or Key.Delete or Key.Insert or Key.Home or Key.End
                 or Key.Left or Key.Right or Key.PageUp or Key.PageDown or Key.OemOpenBrackets or Key.OemCloseBrackets
@@ -128,6 +131,18 @@ internal sealed class ShortcutMap
         new(Shortcut.SplitVideo, "检查与其他", "分割视频片段", new(Key.K, Primary)),
         new(Shortcut.LibrarySearch, "检查与其他", "搜索曲库", new(Key.K, Primary), ShortcutScope.Library),
 
+        new(Shortcut.Replace, "Simai 编辑器", "查找替换", Mac ? new(Key.F, Primary | KeyModifiers.Alt) : new(Key.H, Primary)),
+        new(Shortcut.FindPrevious, "Simai 编辑器", "上一个匹配", new(Key.F3, KeyModifiers.Shift)),
+        new(Shortcut.FindNext, "Simai 编辑器", "下一个匹配", new(Key.F3)),
+        new(Shortcut.GoTo, "Simai 编辑器", "跳转到行或小节", new(Key.G, Primary)),
+        new(Shortcut.ArrangeBars, "Simai 编辑器", "小节整理", new(Key.F, KeyModifiers.Alt | KeyModifiers.Shift)),
+        new(Shortcut.CommentLine, "Simai 编辑器", "切换行注释", new(Key.OemQuestion, Primary)),
+        new(Shortcut.DeleteLine, "Simai 编辑器", "删除行", new(Key.K, ShiftPrimary)),
+        new(Shortcut.MoveLineUp, "Simai 编辑器", "上移行", new(Key.Up, KeyModifiers.Alt)),
+        new(Shortcut.MoveLineDown, "Simai 编辑器", "下移行", new(Key.Down, KeyModifiers.Alt)),
+        new(Shortcut.CopyLineUp, "Simai 编辑器", "向上复制行", new(Key.Up, KeyModifiers.Alt | KeyModifiers.Shift)),
+        new(Shortcut.CopyLineDown, "Simai 编辑器", "向下复制行", new(Key.Down, KeyModifiers.Alt | KeyModifiers.Shift)),
+
         new(Shortcut.Play, "播放与定位", "播放或暂停", new(Key.Space)),
         new(Shortcut.Fullscreen, "播放与定位", "全屏预览",
             Mac ? new(Key.F, KeyModifiers.Control | KeyModifiers.Meta) : new(Key.F11),
@@ -169,6 +184,7 @@ internal sealed class ShortcutMap
 
     internal ShortcutKey this[Shortcut id] => _changed.GetValueOrDefault(id, Definitions[id].Default);
     internal static string Title(Shortcut id) => Tr(Definitions[id].Title);
+    internal static bool IsSimai(Shortcut id) => Definitions.TryGetValue(id, out var def) && def.Group == "Simai 编辑器";
     internal bool Customized(Shortcut id) => _changed.ContainsKey(id);
     internal string Keys(Shortcut id)
     {

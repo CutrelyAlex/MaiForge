@@ -102,21 +102,25 @@
     </Border>
     <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="0,268,8,*,8,250,0" Margin="9,7,9,0" ClipToBounds="True">
       <Border Grid.Column="5" x:Name="CodePane" Classes="pane">
-        <Grid RowDefinitions="38,Auto,*,26">
-          <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0,5,0">
-            <StackPanel Classes="bar" Spacing="2">
-              <Border x:Name="CodeGrip" Classes="grip"/>
-              <TextBlock x:Name="SimaiHeading" Text="Simai" FontWeight="SemiBold"/>
-              <Button x:Name="AlphaTools" Classes="flat" Content="Alpha ＋" IsVisible="False" Padding="5,2"
+        <Grid RowDefinitions="38,Auto,*,Auto">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="3,0,3,0">
+            <Border x:Name="CodeGrip" Classes="grip"/>
+            <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto,Auto" HorizontalAlignment="Left">
+              <TextBlock x:Name="SimaiHeading" Text="Simai" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="1,0,3,0"/>
+              <Button Grid.Column="1" x:Name="AlphaTools" Classes="flat" Content="＋" IsVisible="False" Padding="3,2" MinWidth="0"
                       ToolTip.Tip="{DynamicResource 'ui.在播放头插入演出指令'}"/>
-            </StackPanel>
-            <ToggleButton Grid.Column="1" x:Name="FollowCode" Classes="flat" Content="{DynamicResource 'ui.追踪'}" IsChecked="True" HorizontalAlignment="Right"
-                          ToolTip.Tip="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}"/>
-            <Button Grid.Column="2" x:Name="Find" Width="28" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.查找'}" Classes="flat">
+              <Button Grid.Column="2" x:Name="FormatSimai" Classes="flat" Width="25" MinWidth="0" Padding="0"/>
+              <Button Grid.Column="3" x:Name="SimaiView" Classes="flat" Width="25" MinWidth="0" Padding="0"/>
+            </Grid>
+            <ToggleButton Grid.Column="2" x:Name="FollowCode" Classes="flat" MinWidth="0" Width="25" Padding="0" IsChecked="True"
+                          AutomationProperties.Name="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}" ToolTip.Tip="{DynamicResource 'ui.播放时跟随音符高亮 Simai 正文'}"/>
+            <Button Grid.Column="3" x:Name="Find" Width="25" MinWidth="0" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.查找'}" Classes="flat">
               <PathIcon Width="14" Height="14" Data="M6 0A6 6 0 1 0 9.67 10.75L14 15 15 14 10.75 9.67A6 6 0 0 0 6 0M6 1.5A4.5 4.5 0 1 1 6 10.5A4.5 4.5 0 1 1 6 1.5"/>
             </Button>
           </Grid>
-          <Border Grid.Row="1" x:Name="ErrorPanel" IsVisible="False" Background="{DynamicResource Studio.DangerTint}" Padding="7,3,7,5">
+          <StackPanel Grid.Row="1">
+          <Border x:Name="SimaiSearch" IsVisible="False" Padding="5,3,5,6"/>
+          <Border x:Name="ErrorPanel" IsVisible="False" Background="{DynamicResource Studio.DangerTint}" Padding="7,3,7,5">
             <StackPanel Spacing="2">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
                 <Button x:Name="FoldError" Classes="flat" Padding="1,0" HorizontalAlignment="Stretch"
@@ -138,7 +142,7 @@
               </Button>
             </StackPanel>
           </Border>
-          <Border Grid.Row="1" x:Name="WarningPanel" IsVisible="False" Padding="7,3,7,5">
+          <Border x:Name="WarningPanel" IsVisible="False" Padding="7,3,7,5">
             <StackPanel Spacing="2">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
                 <Button x:Name="FoldWarning" Classes="flat" Padding="1,0" HorizontalAlignment="Stretch"
@@ -160,6 +164,7 @@
               </Button>
             </StackPanel>
           </Border>
+          </StackPanel>
           <edit:TextEditor x:Name="Code" Grid.Row="2"
                            FontFamily="Consolas,Microsoft YaHei UI" FontSize="13" WordWrap="True"
                            Padding="6,8,11,8" BorderThickness="0,1" BorderBrush="{DynamicResource Studio.Line}"
@@ -185,9 +190,10 @@
               </Style>
             </edit:TextEditor.Styles>
           </edit:TextEditor>
-          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="10,0" ColumnSpacing="6">
-            <TextBlock x:Name="Syntax" Classes="mint" FontSize="12"/>
-            <TextBlock x:Name="Caret" Grid.Column="1" Classes="dim" FontSize="12"/>
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="8,4" ColumnSpacing="4">
+            <TextBlock x:Name="Syntax" Classes="mint" FontSize="11" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Caret" Grid.Column="1" Classes="dim" FontSize="11"/>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="BeatStatus" Classes="dim" FontSize="11" TextTrimming="CharacterEllipsis"/>
           </Grid>
         </Grid>
       </Border>
