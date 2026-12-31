@@ -32,6 +32,7 @@ public sealed partial class MainWindow
 
     private async Task PickBatchFolders()
     {
+        int before = _batchFolders.Count;
         var items = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             { Title = Tr("选择包含 maidata.txt 的工程文件夹"), AllowMultiple = true });
         try
@@ -44,6 +45,7 @@ public sealed partial class MainWindow
             }
         }
         finally { foreach (var item in items) item.Dispose(); }
+        if (_batchFolders.Count == before) return;
         _sourcesOpen = true;
         RebuildBatch();
     }
@@ -357,6 +359,13 @@ public sealed partial class MainWindow
             scan.IsVisible = !busy;
             cancel.IsVisible = busy;
             time.IsVisible = _batchCover;
+            if (BatchVideo) RefreshBatchPrompt();
+            if (_batchFolders.Count == 0)
+            {
+                reason.Text = "";
+                scan.IsEnabled = false;
+                return;
+            }
             try
             {
                 BatchSettings();

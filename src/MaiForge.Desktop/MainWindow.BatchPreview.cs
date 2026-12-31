@@ -35,8 +35,44 @@ public sealed partial class MainWindow
     private AudioTrack? OutputTrack => OutputArt.Media?.Mix ?? (BatchVideo ? _batchPreview?.Audio : _track);
     private Artwork OutputArt => _batchPreview?.Art ?? _art;
     private double OutputDuration => BatchVideo ? ExportRange.WholeEnd(_batchPreview?.Scene.End ?? 0, OutputTrack, OutputArt.Media?.End ?? 0) : Duration;
-    private string BatchPlaceholder => _previewStop != null || _indexStop != null ? Tr("正在读取…") :
-        _batchFolders.Count == 0 ? Tr("请先添加来源工程。") : Tr("没有匹配的难度。");
+    private string? _batchReadError;
+    private string? BatchReadError => _batchReadError ?? _sourceIndex.Values
+        .FirstOrDefault(entry => entry is { Levels.Length: 0, Problem: not null })?.Problem;
+
+    private void RefreshBatchPrompt()
+    {
+        BatchPrompt.IsVisible = _batchPreview == null;
+        if (!BatchPrompt.IsVisible) return;
+        bool empty = _batchFolders.Count == 0;
+        bool loading = _previewStop != null || _indexStop != null;
+        string? error = loading || empty ? null : BatchReadError;
+        BatchMessage.IsVisible = !empty;
+        BatchMessage.Text = loading ? Tr("正在读取…") : error != null ? Tr("读取失败") : Tr("没有匹配的难度。");
+        ToolTip.SetTip(BatchMessage, error);
+        BatchAction.IsVisible = !loading && _batchRequest == null && _batchStop == null;
+        BatchFolderIcon.IsVisible = empty;
+        string command = empty ? Tr("添加文件夹") : error != null ? Tr("重试") : Tr("选择难度");
+        BatchActionLabel.Text = command;
+        Describe(BatchAction, command);
+        ToolTip.SetTip(BatchAction, empty ? Tr("选择包含 maidata.txt 的工程文件夹") : error ?? command);
+    }
+
+    private void BatchPromptClick()
+    {
+        if (!BatchVideo || _batchRequest != null || _batchStop != null) return;
+        if (_batchFolders.Count == 0) { Run(PickBatchFolders); return; }
+        if (BatchReadError != null)
+        {
+            foreach (var root in _batchFolders)
+                if (_sourceIndex.GetValueOrDefault(root) is { Levels.Length: 0, Problem: not null })
+                    _sourceIndex.Remove(root);
+            LoadBatchIndex();
+            return;
+        }
+        _batchVideoPage = 4;
+        _sourcesOpen = true;
+        RebuildBatch();
+    }
 
     private void CloseBatchPreview()
     {
@@ -50,6 +86,7 @@ public sealed partial class MainWindow
 
     private void ClearBatchMedia()
     {
+        _batchReadError = null;
         _previewStop?.Cancel();
         _previewStop = null;
         if (_batchPreview == null) return;
@@ -229,6 +266,7 @@ public sealed partial class MainWindow
         {
             if (!token.IsCancellationRequested)
             {
+                _batchReadError = e.Message;
                 BatchTitle.Text = "⚠  " + Path.GetFileName(root) + "   ·   " + Difficulty(id);
                 ToolTip.SetTip(BatchTitle, e.Message);
             }
@@ -318,7 +356,8 @@ public sealed partial class MainWindow
                     toggle.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                     var text = ShortName(root);
                     var entry = _sourceIndex.GetValueOrDefault(root);
-                    var detail = levels.Length > 0 ? levels.Length + Tr(" 个难度") : entry == null ? Tr("正在读取…") : Tr("没有匹配的难度。");
+                    var detail = levels.Length > 0 ? levels.Length + Tr(" 个难度") : entry == null ? Tr("正在读取…") :
+                        entry.Problem != null ? Tr("读取失败") : Tr("没有匹配的难度。");
                     toggle.Content = Pair(Pair(Label(levels.Length == 0 ? "" : expanded ? "⌄" : "›"), text, "12,*"),
                         Label(detail, 11), "*,Auto");
                     toggle.IsEnabled = levels.Length != 0;

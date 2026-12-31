@@ -149,11 +149,44 @@ internal partial class Program
         await Task.Delay(100);
         Click(Tab("来源"));
         snapshot("export-batch-sources", scale);
+        var action = w.FindControl<Button>("BatchAction")!;
+        if (!action.IsEffectivelyVisible || w.FindControl<TextBlock>("BatchActionLabel")!.Text != "添加文件夹" ||
+            w.FindControl<TextBlock>("OutputClock")!.Text != "" || w.FindControl<Button>("OutputPlay")!.IsEnabled ||
+            pane.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "检查清单").IsEnabled)
+            throw new Exception("Empty batch prompt");
+        if (pane.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "batch-path").ContextMenu == null)
+            throw new Exception("Missing batch path menu");
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var roots = (List<string>)typeof(MainWindow).GetField("_batchFolders", flags)!.GetValue(w)!;
+        var testRoot = Directory.CreateDirectory(Path.Combine(LocalMedia.Root, "TestBatchSource")).FullName;
+        roots.Add(testRoot);
+        void Rebuild() => typeof(MainWindow).GetMethod("RebuildBatch", flags)!.Invoke(w, null);
+        Rebuild();
+        async Task WaitForPrompt(string message)
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                if (action.IsEffectivelyVisible && w.FindControl<TextBlock>("BatchMessage")!.Text == message) return;
+                await Task.Delay(20);
+            }
+            throw new Exception("Missing batch prompt " + message);
+        }
+        await WaitForPrompt("读取失败");
+        File.WriteAllText(Path.Combine(testRoot, "maidata.txt"), "&title=Test\n&inote_5=(150){4}1,2,3,4,E");
+        typeof(MainWindow).GetField("_batchAll", flags)!.SetValue(w, false);
+        Click(action);
+        await WaitForPrompt("没有匹配的难度。");
+        Click(action);
+        if (!Tab("来源").IsChecked.GetValueOrDefault()) throw new Exception("Could not reach difficulty filters");
+        roots.Clear();
+        typeof(MainWindow).GetField("_batchAll", flags)!.SetValue(w, true);
+        Rebuild();
         Click(Tab("片头"));
         w.UpdateLayout();
         if (ExportWipes(pane).SelectedItem as string != "MaiForge MAGiCAL") throw new Exception("Batch intro mismatch");
         Click(BatchEntry());
         await Task.Delay(100);
+        if (action.IsEffectivelyVisible) throw new Exception("Batch action leaked into single video");
         if (!ExportWipes(pane).IsEffectivelyVisible) throw new Exception("Did not restore single video group");
         w.Width = 920;
         w.Height = 580;

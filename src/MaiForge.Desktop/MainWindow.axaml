@@ -204,6 +204,17 @@
           <Border x:Name="RhythmHeader" Background="{DynamicResource Studio.Panel}"/>
           <Border x:Name="VideoHeader" Background="{DynamicResource Studio.Panel}"/>
           <local:StudioCanvas Grid.Row="1" x:Name="Field" AutomationProperties.Name="{DynamicResource 'ui.框体判定区'}"/>
+          <StackPanel x:Name="BatchPrompt" Grid.Row="1" IsVisible="False" Spacing="12"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock x:Name="BatchMessage" Foreground="#D9D9E0" HorizontalAlignment="Center"/>
+            <Button x:Name="BatchAction" Classes="primary" Padding="16,9" HorizontalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon x:Name="BatchFolderIcon" Width="18" Height="16"
+                          Data="M1 2H9L12 5H23V21H1Z M3 4V19H21V7H11L8 4Z M11 9H13V12H16V14H13V17H11V14H8V12H11Z"/>
+                <TextBlock x:Name="BatchActionLabel"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
         </Grid>
         <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">
           <Border HorizontalAlignment="Left" Background="{DynamicResource Studio.Panel}" CornerRadius="9" Padding="2,1,9,1">

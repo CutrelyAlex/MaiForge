@@ -114,11 +114,7 @@ public sealed partial class MainWindow
             Playfield.DrawBackdrop(ink.C, width, height, _art.Video?.Current ?? _art.Background);
             return;
         }
-        if (BatchVideo && _batchPreview == null)
-        {
-            ink.Label(BatchPlaceholder, new(width / 2, height / 2), 14, Palette.Rgb(Palette.Secondary));
-            return;
-        }
+        if (BatchVideo && _batchPreview == null) return;
         var art = OutputArt;
         var scene = OutputScene;
         if (art.Media != null) art.Media.Playing = _transport.Running;

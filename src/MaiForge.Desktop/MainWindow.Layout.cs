@@ -105,6 +105,7 @@ public sealed partial class MainWindow
         OutputBar.IsVisible = OutputTimeline.IsVisible = strip;
         NewLevel.IsVisible = editing;
         BatchTitle.IsVisible = BatchVideo;
+        if (!BatchVideo) BatchPrompt.IsVisible = false;
         SongName.IsVisible = !BatchVideo && !(library && _source == "新工程" && !Dirty);
         LevelArea.IsVisible = !library && !BatchVideo && (editing || _preview || _exportTab is 1 or 2 or 3 or 4);
         TransportBar.IsVisible = SelectionCount.IsVisible = editing && !_full;

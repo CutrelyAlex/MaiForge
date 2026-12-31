@@ -105,7 +105,11 @@ public sealed partial class MainWindow
             return;
         }
         if (Trimming) { _band = _trim?.Range; UpdateOutput(); return; }
-        if (BatchVideo && _batchPreview == null) { _band = null; UpdateOutput(); return; }
+        if (BatchVideo)
+        {
+            RefreshBatchPrompt();
+            if (_batchPreview == null) { _band = null; UpdateOutput(); return; }
+        }
         ExportRange? next;
         try
         {
@@ -141,7 +145,7 @@ public sealed partial class MainWindow
         OutputPause.IsVisible = _transport.Running;
         OutputMain.IsVisible = OutputIntro.Duration + OutputLead.Duration > 0;
         OutputClock.Text = _band is { } r ? Clock(_outputPosition - OutputStart) + "   /   " + Clock(r.End - OutputStart)
-            : RhythmView ? Tr("未载入音频") : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : BatchVideo ? BatchPlaceholder : Tr("请检查导出区间");
+            : RhythmView ? Tr("未载入音频") : Trimming ? (_trimDuration > 0 ? Tr("请检查标出的参数") : Tr("选择素材")) : BatchVideo ? "" : Tr("请检查导出区间");
         var (w, h) = OutputFrameSize;
         OutputFormat.Text = MovieView || IsGif ? $"{w} × {h}    ·    {OutputRate} fps"
             : _exportTab == 4 ? $"{w} × {h}" : _exportTab == 2 ? "WAV   ·   48 kHz" : "";
@@ -188,6 +192,7 @@ public sealed partial class MainWindow
 
     private void WireOutput()
     {
+        BatchAction.Click += (_, _) => Guard(BatchPromptClick);
         OutputPlay.Click += (_, _) => TogglePlay();
         OutputHome.Click += (_, _) => SeekOutput(OutputStart);
         OutputMain.Click += (_, _) => SeekOutput(_band?.Start ?? 0);
