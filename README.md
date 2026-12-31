@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.1">v0.5.1 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.2">v0.5.2 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
 ![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和左侧属性同步定位](.github/images/workspace.png)
@@ -23,7 +23,9 @@
 - **Windows x64**　完整解压 `-win-x64.zip`，双击 `MaiForge.Desktop.exe`。
 - **macOS 15 及以上（实验版）**　Apple 芯片选 `-macos-arm64.zip`，Intel 选 `-macos-x64.zip`。解压后将 `MaiForge.app` 拖入「应用程序」。应用仅使用本地签名，未经 Apple 公证，首次打开可能被系统拦截。
 
-打开内置练习，按 <kbd>空格</kbd> 即可试听音符。只编辑谱面可以跳过 FFmpeg。导入音乐、处理视频或导出 MP4 时，按提示安装或选择本地 FFmpeg。
+完成或跳过首次引导后，MaiForge 默认打开**曲库**。点击「添加谱面」导入单份谱面，或点击左侧「文件夹」旁的 **＋** 扫描整个目录。双击曲目开始编辑。
+
+想先试用，可以在「帮助 → 使用向导」中选择「内置练习」，按 <kbd>空格</kbd> 试听音符。只编辑谱面可以跳过 FFmpeg。导入音乐、处理视频或导出 MP4 时，按提示安装或选择本地 FFmpeg。
 
 ## 从空谱到保存
 

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.1">v0.5.1 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Windows / macOS 版をダウンロード</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.5.2">v0.5.2 の変更点</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">不具合を報告</a>
 </p>
 
 ![タイムラインで 2 番から 6 番へのスライドを選ぶと、盤面、Simai、プロパティに同じノーツが表示される](.github/images/workspace-ja.png)
@@ -23,7 +23,9 @@
 - **Windows x64**　`-win-x64.zip` をすべて展開し、`MaiForge.Desktop.exe` を起動します。
 - **macOS 15 以降（試験版）**　Apple シリコン搭載 Mac は `-macos-arm64.zip`、Intel 搭載 Mac は `-macos-x64.zip` を選びます。展開後、`MaiForge.app` を「アプリケーション」に移動します。アドホック署名のみで Apple の公証を受けていないため、初回起動時にブロックされる場合があります。
 
-練習用譜面を開き、<kbd>スペース</kbd> を押すとノーツの音を確認できます。譜面の編集だけなら FFmpeg は不要です。楽曲の読み込み、動画の加工、MP4 の書き出しの際は、画面の案内に従って FFmpeg をインストールするか、手元のファイルを選択してください。
+初回セットアップを完了するかスキップすると、起動時に**楽曲ライブラリ**が開きます。「譜面を追加」で譜面を1つ追加するか、左側の「フォルダー」の横にある **＋** でフォルダー全体をスキャンします。曲をダブルクリックすると編集を始められます。
+
+まずは「ヘルプ → セットアップ → 練習用譜面」を選び、<kbd>スペース</kbd> を押してノーツの音を確認してみてください。譜面の編集だけなら FFmpeg は不要です。楽曲の読み込み、動画の加工、MP4 の書き出しの際は、画面の案内に従って FFmpeg をインストールするか、手元のファイルを選択してください。
 
 ## 譜面の作成と保存
 
