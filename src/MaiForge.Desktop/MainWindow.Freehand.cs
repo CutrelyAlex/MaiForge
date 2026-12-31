@@ -8,7 +8,7 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static string FreehandHint => Tr("手绘星星   ·   按住 D 从圆盘外圈拖到终点   ·   松开鼠标识别");
+    private static string FreehandHint => Tr("手绘星星   ·   按住 D 从框体外圈拖到终点   ·   松开鼠标识别");
 
     private void ClearFreehandHint()
     {

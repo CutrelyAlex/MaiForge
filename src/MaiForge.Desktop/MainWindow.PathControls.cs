@@ -75,14 +75,14 @@ public sealed partial class MainWindow
             if (_pickPath != null) { _pickPath = null; RefreshInspector(); return; }
             _pickPath = apply;
             button!.Classes.Set("primary",true);
-            Info(LocalizedAlpha("在圆盘上点选位置，Esc 取消","Pick a point on the playfield. Esc cancels.","円盤で選択、Esc でキャンセル"));
+            Info(LocalizedAlpha("在框体上点选位置，Esc 取消","Pick a point on the playfield. Esc cancels.","盤面で選択、Esc でキャンセル"));
         });
         button.Content = new Avalonia.Controls.Shapes.Path
         {
             Data = Avalonia.Media.Geometry.Parse("M12 2V8M12 16V22M2 12H8M16 12H22M4 12A8 8 0 1 1 20 12A8 8 0 1 1 4 12Z"),
             Width = 16, Height = 16, Stretch = Avalonia.Media.Stretch.Uniform, Stroke = Palette.Text, StrokeThickness = 1.4
         };
-        ToolTip.SetTip(button,LocalizedAlpha("从圆盘拾取","Pick on playfield","円盤から選択"));
+        ToolTip.SetTip(button,LocalizedAlpha("从框体拾取","Pick on playfield","盤面から選択"));
         return button;
     }
 

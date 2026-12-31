@@ -223,7 +223,7 @@ public sealed partial class MainWindow
         Tip(MarkB, Shortcut.LoopB, "设循环终点");
         Tip(BreakLock, Shortcut.BreakLock, "锁定绝赞", "按住 Ctrl 临时使用");
         Tip(ExLock, Shortcut.ExLock, "锁定保护套", "按住 Alt 临时使用");
-        Tip(Record, Shortcut.Record, "实时录入", "播放时按 1–8 或点击圆盘，暂停时一起写入");
+        Tip(Record, Shortcut.Record, "实时录入", "播放时按 1–8 或点击框体，暂停时一起写入");
     }
 
     private string ShortcutHint(Shortcut id) => _shortcuts[id] == default ? "" : "   ·   " + _shortcuts.Caption(id, gap: "  ");

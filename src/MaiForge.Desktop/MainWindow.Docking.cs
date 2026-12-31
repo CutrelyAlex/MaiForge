@@ -40,7 +40,7 @@ public sealed partial class MainWindow
 
     private static string PaneName(Pane pane) => pane switch
     {
-        Pane.Inspector => Tr("工程与属性"), Pane.Board => Tr("圆盘"), Pane.Simai => Tr("Simai 编辑页"),
+        Pane.Inspector => Tr("工程与属性"), Pane.Board => Tr("框体"), Pane.Simai => Tr("Simai 编辑页"),
         Pane.Timeline => Tr("时间轴"), Pane.Tools => Tr("快捷工具栏"), _ => Tr("输出设置")
     };
 
@@ -116,8 +116,8 @@ public sealed partial class MainWindow
         var bar = new MenuItem { Header = Tr("快捷工具栏") };
         _toolbarChecks.Clear();
         foreach (var (mode, label) in new[] {
-            (Toolbar.Floating, Tr("横排 · 圆盘下方")), (Toolbar.Left, Tr("竖排 · 窗口左侧")), (Toolbar.Right, Tr("竖排 · 窗口右侧")),
-            (Toolbar.BoardTop, Tr("横排 · 圆盘上方")), (Toolbar.WindowTop, Tr("横排 · 窗口上方")),
+            (Toolbar.Floating, Tr("横排 · 框体下方")), (Toolbar.Left, Tr("竖排 · 窗口左侧")), (Toolbar.Right, Tr("竖排 · 窗口右侧")),
+            (Toolbar.BoardTop, Tr("横排 · 框体上方")), (Toolbar.WindowTop, Tr("横排 · 窗口上方")),
             (Toolbar.WindowBottom, Tr("横排 · 窗口下方")), (Toolbar.AfterLeft, Tr("竖排 · 左栏右侧")),
             (Toolbar.BeforeRight, Tr("竖排 · 右栏左侧")) })
         {
@@ -582,7 +582,7 @@ public sealed partial class MainWindow
             : above ? Toolbar.WindowTop : Toolbar.WindowBottom;
         double width = Math.Min(470, zone.Width);
         return ((int)mode, new(zone.Center.X - width / 2, above ? zone.Top : zone.Bottom - 48, width, 48),
-            onBoard ? (above ? Tr("横排 · 圆盘上方") : Tr("横排 · 圆盘下方")) :
+            onBoard ? (above ? Tr("横排 · 框体上方") : Tr("横排 · 框体下方")) :
                 (above ? Tr("横排 · 窗口上方") : Tr("横排 · 窗口下方")));
     }
 }

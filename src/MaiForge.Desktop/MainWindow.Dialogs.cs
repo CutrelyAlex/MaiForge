@@ -114,7 +114,7 @@ public sealed partial class MainWindow
     private async Task Help()
     {
         var notes = Section(
-            Label(Tr("按住 D 在圆盘手绘。连续绘制时按退格撤回末段，Enter 确认，Esc 取消。")),
+            Label(Tr("按住 D 在框体手绘。连续绘制时按退格撤回末段，Enter 确认，Esc 取消。")),
             Label(Tr("按 1–8 落键。Tap 下按 ↑ 或 ↓ 落键并切换下一键位。录入时暂停提交，Esc 放弃。")),
             Label(Tr("按住 Ctrl 添加绝赞，Alt 添加保护套。Shift 拖动连铺 Tap 或 Touch。Ctrl 单击增选。")),
             Label(Tr("滚轮平移时间轴，配合 Ctrl 缩放时间，Alt 调整轨道宽度，Shift 上下滚动。")),

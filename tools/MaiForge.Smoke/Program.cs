@@ -1410,7 +1410,7 @@ internal partial class Program
                             .Any(b => b.Content as string == "编辑分段与分支"), "property move refreshes the shared head inspector");
                     Call("History", false);
                     var rotate = new SimaiDocumentEditor(SimaiDocument.Parse("&first=1\n&inote_5=(150){16}1w5[4:1]/2-6[4:1],E"));
-                    Call("ResetSong", rotate, null, "圆盘移动", null, null);
+                    Call("ResetSong", rotate, null, "框体移动", null, null);
                     Call("Seek", 1d, true);
                     Gesture(field, Pad(2), Pad(1));
                     Assert(rotate.Document.Text.Contains("1w5[4:1]*-5[4:1]"), "rotate onto another head by dragging on field");

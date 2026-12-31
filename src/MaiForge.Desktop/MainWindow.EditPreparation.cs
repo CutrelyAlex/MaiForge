@@ -133,7 +133,7 @@ public sealed partial class MainWindow
                 Drafts.Remove(_id);
                 Reload(true, prepared: scene);
                 if (Code.IsKeyboardFocusWithin) FollowText();
-                Info(Tr("文本已同步到圆盘和时间轴"));
+                Info(Tr("文本已同步到框体和时间轴"));
             };
         }, text: true);
     }

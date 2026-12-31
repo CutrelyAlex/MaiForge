@@ -580,7 +580,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 if (!allSelected) SelectNotes(picked);
-                if (picked.Length > 1) Info(Fmt($"同拍 {n.Kind} 共 {picked.Length} 个，圆盘或 Simai 可单独选择。"));
+                if (picked.Length > 1) Info(Fmt($"同拍 {n.Kind} 共 {picked.Length} 个，框体或 Simai 可单独选择。"));
                 mode = hit.Value.Tail && (_drawSlides || !Notation.IsSlide(n)) ? Drag.Stretch : Drag.Move;
             }
             else mode = Drag.Box;

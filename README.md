@@ -14,7 +14,7 @@
   <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.2">v0.6.2 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
-![在时间轴选中 2 号键滑向 6 号键的星星，圆盘、Simai 和左侧属性同步定位](.github/images/workspace.png)
+![在时间轴选中 2 号键滑向 6 号键的星星，框体、Simai 和左侧属性同步定位](.github/images/workspace.png)
 
 拖动面板上的六点手柄可以调整位置，拖到主窗口外可独立显示。排好后，选「视图 → 保存为启动布局」。在「配置 → MaiForge 设置 → 常规」可切换锻橙、曜黑和雾白三种外观。
 
@@ -33,7 +33,7 @@
 | --- | --- |
 | **开始** | `Ctrl + N` 新建空谱，选「文件 → 导入音频」。已有谱面可用 `Ctrl + O` 打开 `maidata.txt`、ZIP 或 ADX，也可选「文件 → 打开工程文件夹」。 |
 | **对拍** | 在「预处理 → 对拍」点「推算 BPM 和首拍」，跟着节拍器试听，确认后点「应用节奏变化」。已知速度时可锁定 BPM，只推算首拍。 |
-| **写谱** | `A` 选 Tap，`H` 选 Hold，`Q` 选星星。点击圆盘或时间轴放置，按 `V` 切回选择工具，也可直接编辑 Simai。按住 `Ctrl` 放绝赞，`Alt` 放保护套。 |
+| **写谱** | `A` 选 Tap，`H` 选 Hold，`Q` 选星星。点击框体或时间轴放置，按 `V` 切回选择工具，也可直接编辑 Simai。按住 `Ctrl` 放绝赞，`Alt` 放保护套。 |
 | **检查** | `空格` 播放或暂停，`F11` 全屏预览，`F8` 跳到下一处语法错误或无理提示。 |
 | **保存** | `Ctrl + S` 保存全部难度。新建或从压缩包打开的工程首次保存时选择目录，之后直接保存到该目录。 |
 
@@ -49,9 +49,9 @@ Mac 上用 `⌘` 代替 `Ctrl`，用 `⌥` 代替 `Alt`，全屏预览用 `⌃�
       按住 <kbd>D</kbd> 从外圈拖到另一键位，松开鼠标即可识别路径。图中这一笔对应 <code>4v6</code>。同拍同键的星星在绘制或移动时默认合并为同头星星。
     </td>
     <td width="50%" valign="top">
-      <img src=".github/images/check.png" width="100%" alt="圆盘上的引线指出 A2 区可能提前 100 毫秒触发"><br>
+      <img src=".github/images/check.png" width="100%" alt="框体上的引线指出 A2 区可能提前 100 毫秒触发"><br>
       <strong>无理检测</strong><br>
-      将鼠标悬停在时间轴提示点上，圆盘会标出风险。图中 A2 可能提前 100 毫秒触发。点击提示点即可定位。
+      将鼠标悬停在时间轴提示点上，框体会标出风险。图中 A2 可能提前 100 毫秒触发。点击提示点即可定位。
     </td>
   </tr>
 </table>

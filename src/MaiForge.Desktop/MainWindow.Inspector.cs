@@ -171,7 +171,7 @@ public sealed partial class MainWindow
         {
             var chain = Btn(_shortcuts.Caption(Shortcut.Chain, Tr("连续绘制"), "    "), StartChain);
             chain.Tag = Shortcut.Chain;
-            Add(chain, Label(Tr("按住 D 在圆盘手绘形状。"), 11));
+            Add(chain, Label(Tr("按住 D 在框体手绘形状。"), 11));
         }
         if (_tool is Tool.Touch or Tool.TouchHold)
             Add(RowOf(Tr("触区"), SelectOption(FieldGeometry.Zones, Array.IndexOf(FieldGeometry.Zones,_zone), i => _zone = FieldGeometry.Zones[i])));

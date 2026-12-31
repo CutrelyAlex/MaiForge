@@ -203,7 +203,7 @@
         <Grid RowDefinitions="Auto,*">
           <Border x:Name="RhythmHeader" Background="{DynamicResource Studio.Panel}"/>
           <Border x:Name="VideoHeader" Background="{DynamicResource Studio.Panel}"/>
-          <local:StudioCanvas Grid.Row="1" x:Name="Field" AutomationProperties.Name="{DynamicResource 'ui.圆盘判定区'}"/>
+          <local:StudioCanvas Grid.Row="1" x:Name="Field" AutomationProperties.Name="{DynamicResource 'ui.框体判定区'}"/>
         </Grid>
         <Grid x:Name="Overlay" Margin="9,6" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto">
           <Border HorizontalAlignment="Left" Background="{DynamicResource Studio.Panel}" CornerRadius="9" Padding="2,1,9,1">

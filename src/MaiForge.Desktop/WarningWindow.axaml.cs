@@ -119,7 +119,7 @@ internal sealed partial class WarningWindow : Window
             else
             {
                 Reason.Foreground = Palette.Secondary;
-                Reason.Text = issues.Length == 0 ? Tr("检测结果随当前难度更新") : Tr("点选问题可同步查看 Simai、圆盘和时间轴");
+                Reason.Text = issues.Length == 0 ? Tr("检测结果随当前难度更新") : Tr("点选问题可同步查看 Simai、框体和时间轴");
                 Involved.Text = "";
                 Evidence.Text = Tr("按双手操作估算，负值表示提前触发。");
             }

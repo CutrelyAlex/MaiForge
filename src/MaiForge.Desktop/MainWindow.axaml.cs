@@ -568,7 +568,7 @@ public sealed partial class MainWindow : Window
             Field.Focus();
             Start();
         }
-        Info(enabled ? Tr("录入中   ·   数字键 1–8 或点击圆盘，暂停提交，Esc 放弃") + ShortcutHint(Shortcut.Play) : Tr("实时录入已关闭"));
+        Info(enabled ? Tr("录入中   ·   数字键 1–8 或点击框体，暂停提交，Esc 放弃") + ShortcutHint(Shortcut.Play) : Tr("实时录入已关闭"));
     }
     private void CaptureKey(string value, KeyModifiers modifiers)
     {

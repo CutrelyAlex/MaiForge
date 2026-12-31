@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         var mark = new Image { Source = BrandMark.Source, Width = 66, Height = 66 };
         var headline = Label(Tr("欢迎使用 MaiForge"), 24, Palette.Text);
         headline.FontWeight = FontWeight.SemiBold;
-        var description = Label(Tr("在圆盘上落键，沿波形对拍，随时回到 Simai 精修。"), 13);
+        var description = Label(Tr("在框体上落键，沿波形对拍，随时回到 Simai 精修。"), 13);
         var intro = Pair(mark, Section(headline, description), "82,*");
         intro.Margin = new Thickness(0, 18);
         var choices = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 9 };
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
             Grid.SetRow(actions[i], i / 2);
             grid.Children.Add(actions[i]);
         }
-        return Section(grid, Label(Tr("按住 D 在圆盘手绘形状。") + ShortcutHint(Shortcut.Slide) + ShortcutHint(Shortcut.Play), 13));
+        return Section(grid, Label(Tr("按住 D 在框体手绘形状。") + ShortcutHint(Shortcut.Slide) + ShortcutHint(Shortcut.Play), 13));
     }
 
     private Control SetupComponents()
