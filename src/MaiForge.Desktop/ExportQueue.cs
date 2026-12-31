@@ -25,7 +25,7 @@ internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Heig
     ExportEncoder Encoder = ExportEncoder.Software, int Quality = 18, int AudioKbps = 192, double? TargetMegabytes = null, double FrameSeconds = 0, int? VideoKbps = null,
     CoverCard? Card = null, bool Overlay = false, double Intro = 0, bool Trailer = false, LeadIn Lead = default, bool CountBeats = false,
     IntroSettings Opening = default, bool GpuComposition = false, bool Incremental = true,
-    CountInPlacement CountIn = CountInPlacement.Countdown)
+    VideoLayers? Layers = null, CountInPlacement CountIn = CountInPlacement.Countdown)
 {
     public bool Still => Kind is ExportKind.Png or ExportKind.Jpeg;
     public bool UsesVideo => Video || Still && (Card?.Layout.UsesFrame ?? true) && !(Kind == ExportKind.Png && Card?.Layout.Transparent == true);

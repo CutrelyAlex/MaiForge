@@ -234,6 +234,7 @@ internal partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--overlays", .. var charts]) { CheckOverlays(charts).GetAwaiter().GetResult(); return; }
         if (args is ["--library"]) { CheckLibrary().GetAwaiter().GetResult(); return; }
         if (args is ["--onsets", .. var examples]) { CheckOnsets(examples).GetAwaiter().GetResult(); return; }
         if (args is ["--audio-ai", .. var aiInputs]) { CheckAudioAi(aiInputs).GetAwaiter().GetResult(); return; }
@@ -255,7 +256,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
+        if (!alphaUi && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -356,6 +357,13 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (args.Contains("--overlays-ui"))
+                {
+                    await CheckOverlayUi(w, name => Snapshot(name, scale));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--simai-ui"))
                 {
                     await CheckSimaiUi(w, name => Snapshot(name,scale), args.Skip(1));

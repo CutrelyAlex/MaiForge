@@ -201,6 +201,29 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Studio.Primary}"/>
       <Setter Property="Background" Value="{DynamicResource Studio.Panel}"/>
     </Style>
+    <Style Selector="CheckBox.videoCheck">
+      <Setter Property="MinWidth" Value="34"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Square" Width="17" Height="17" CornerRadius="4" Background="{DynamicResource Studio.Edge}">
+            <Path Name="Mark" Width="11" Height="8" Stretch="Uniform" StrokeThickness="2"
+                  Stroke="{DynamicResource Studio.OnPrimary}" Data="M1 4L5 8L12 1" IsVisible="False"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.videoCheck:checked /template/ Border#Square">
+      <Setter Property="Background" Value="{DynamicResource Studio.Primary}"/>
+    </Style>
+    <Style Selector="CheckBox.videoCheck:checked /template/ Path#Mark">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="CheckBox.videoCheck:pointerover /template/ Border#Square">
+      <Setter Property="Opacity" Value="0.82"/>
+    </Style>
+    <Style Selector="CheckBox.videoCheck:disabled /template/ Border#Square">
+      <Setter Property="Opacity" Value="0.55"/>
+    </Style>
     <Style Selector="CheckBox.videoSwitch">
       <Setter Property="MinWidth" Value="34"/>
       <Setter Property="Template">

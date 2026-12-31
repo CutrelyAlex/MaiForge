@@ -124,6 +124,8 @@ public sealed partial class MainWindow
         if (art.Media != null) art.Media.Playing = _transport.Running;
         bool cover = ExportPane.IsVisible && _exportTab == 4;
         bool overlay = MovieView && _videoOverlay;
+        var display = MovieView ? _display.ForVideo(OutputLayers, overlay) : _display;
+        bool cardRight = display.Video.MoveCardRight(scene.Chart.MajdataAlpha);
         if (MovieView && _band.HasValue && _outputPosition < AfterIntro && OutputIntro.Duration > 0)
         {
             _coverPreview ??= new CoverRenderer(_coverLayout);
@@ -134,24 +136,23 @@ public sealed partial class MainWindow
             _coverPreview.DrawIntro(ink, width, height, CoverData(), art.Background, OutputIntro,
                 elapsed, composite ?? art.Video?.Current, () =>
                 {
-                    Playfield.Compose(ink, width, height, scene, AfterIntro, _display, art, null);
+                    Playfield.Compose(ink, width, height, scene, AfterIntro, display, art, null);
                 });
             return;
         }
         if (MovieView && _band is { } r && _outputPosition < r.Start && OutputLead.Duration > 0)
         {
             double at = OutputVideoTime, remaining = r.Start - _outputPosition;
-            OutputLead.Draw(ink, width, height, scene, _display, art, art.Video?.Current ?? art.Background, at, remaining);
+            OutputLead.Draw(ink, width, height, scene, display, art, art.Video?.Current ?? art.Background, at, remaining);
             if (overlay)
             {
                 _coverPreview ??= new CoverRenderer(_coverLayout);
-                _coverPreview.Draw(ink, width, height, CoverData(), at, art.Background, overlay: true);
+                _coverPreview.Draw(ink, width, height, CoverData(), at, art.Background, overlay: true, cardRight: cardRight);
             }
             OutputLead.DrawFreezeIndicator(ink, width, height);
             return;
         }
-        var display = cover && _coverLayout.Brightness is int b
-            ? _display with { Brightness = b } : _display;
+        if (cover && _coverLayout.Brightness is int b) display = display with { Brightness = b };
         void SceneFrame() => Playfield.Draw(ink, width, height, scene, _outputPosition, display, art);
         if (!cover) SceneFrame();
         else if (TransparentCover)
@@ -165,7 +166,7 @@ public sealed partial class MainWindow
         if (!cover && !overlay) return;
         _coverPreview ??= new CoverRenderer(_coverLayout);
         _coverPreview.Draw(ink, width, height, CoverData(), _outputPosition, art.Background,
-            cover && !TransparentCover ? SceneFrame : null, overlay);
+            cover && !TransparentCover ? SceneFrame : null, overlay, cardRight);
     }
 
     private async Task SaveCoverPreset()

@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     }
     private sealed record SourceEntry(SourceLevel[] Levels, string? Problem);
     private sealed record BatchPreview(string Root, SimaiDocument Document, Scene Scene, Artwork Art,
-        AudioTrack? Audio, VideoTrack Video, string? Warning);
+        AudioTrack? Audio, VideoTrack Video, TimeSignature Meter, string? Warning);
     private readonly Dictionary<string, SourceEntry> _sourceIndex = [];
     private readonly HashSet<string> _expandedSources = [];
     private bool _sourcesOpen = true;
@@ -215,7 +215,7 @@ public sealed partial class MainWindow
                 }
                 if (chart.MajdataAlpha)
                     art.SetMedia(await AlphaMediaPlayback.Load(AlphaMediaPlan.Read(chart, root), root, audio, tool, token));
-                return new BatchPreview(root, doc, scene, art, audio, video, problems.Count == 0 ? null : string.Join(Environment.NewLine, problems));
+                return new BatchPreview(root, doc, scene, art, audio, video, project.Meter, problems.Count == 0 ? null : string.Join(Environment.NewLine, problems));
             }, token);
             token.ThrowIfCancellationRequested();
             art.ShareBoardFrame(_art);

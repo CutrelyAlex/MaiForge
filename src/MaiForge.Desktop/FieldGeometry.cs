@@ -200,7 +200,7 @@ internal static class FieldGeometry
 
 internal readonly record struct RoutePart(string Path, int Key, double Fraction);
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
-    IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "");
+    IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "", bool JudgedTail = false);
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes)
 {
     public bool DoubleStar { get; init; } = Note.Branches.Count > 1;
@@ -260,8 +260,16 @@ internal sealed class Scene(SimaiDifficulty chart)
             : index.Buckets.GetValueOrDefault((int)Math.Floor(time));
     }
     public TempoMarker[] TempoMarkers { get; } = TempoMarker.Build(chart.Tempo);
-    public AlphaScore? Score { get; } = chart.MajdataAlpha && chart.Events.Any(e =>
-        e.Name is "COMBODISPLAY" or "SHOWJUDGEINFO" or "SHOWJUDGETEXT" or "SHOWCOMBOINFO") ? new(chart) : null;
+    private readonly Lazy<(decimal Low, decimal High)> _bpmRange = new(() =>
+    {
+        var changes = chart.Tempo.Changes;
+        return (changes.Min(t => t.Bpm), changes.Max(t => t.Bpm));
+    });
+    public (decimal Low, decimal High) BpmRange => _bpmRange.Value;
+    // Editing and ordinary playback don't need a score index.
+    public AutoplayScore Score => _autoplay ?? LazyInitializer.EnsureInitialized(ref _autoplay, CreateScore);
+    private AutoplayScore? _autoplay;
+    private AutoplayScore CreateScore() => new(Notes);
     public Impact[] Impacts { get; } = Impact.Build(chart);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
     private readonly double _end = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
@@ -343,7 +351,8 @@ internal sealed class Scene(SimaiDifficulty chart)
                         }
                         routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, points, first,
                             spread == 0 ? 2 : f, segment == branch.Segments[0], broken, parts, branch.Mine,
-                            segment.Steps.LastOrDefault()?.Skin ?? ""));
+                            segment.Steps.LastOrDefault()?.Skin ?? "",
+                            !n.Carrier && !n.IsFakeSlide && !branch.Mine && f == 0 && ReferenceEquals(segment, branch.Segments[^1])));
                     }
                     first = segment.Path[^1] - '0';
                 }

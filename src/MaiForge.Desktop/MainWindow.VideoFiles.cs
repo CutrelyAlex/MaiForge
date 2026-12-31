@@ -45,7 +45,7 @@ public sealed partial class MainWindow
             _art.SetVideo(null);
         else if (_art.Video == null && _components.Ready(MediaFeature.Video))
             _art.SetVideo(new BackgroundPreview(_components.Tool, Field.InvalidateVisual, Error, PreviewWidth));
-        _art.Video?.Seek(_editor.Video, OutputView ? OutputVideoTime : _seconds, _transport.Running);
+        _art.Video?.Seek(_editor.Video, OutputView ? OutputVideoTime : _seconds, _transport.Running, OutputView && SquareBackground);
         UpdateLaneScroll();
         _hits.Clear();
         _holdBodies.Clear();

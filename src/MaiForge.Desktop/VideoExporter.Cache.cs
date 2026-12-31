@@ -11,6 +11,7 @@ internal static partial class VideoExporter
         ExportOptions options, ExportRange range, CancellationToken token, Ffmpeg tool)
     {
         if (scene.Alpha != null || !VideoCache.Eligible(options) || !tool.Unchanged()) return;
+        display = display.ForVideo(options.Layers, options.Overlay);
         var timeline = new ExportRange(range.Start - options.Intro - options.Lead.Duration, range.End);
         string codec = options.Encoder == ExportEncoder.Software ? "libx264" : await Probe(tool, options, token);
         var gpu = codec == "h264_nvenc" ? CudaComposition.Plan(video, options, timeline) : null;

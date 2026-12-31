@@ -11,7 +11,7 @@ internal sealed record CudaComposition(VideoClip Clip, int First, int Limit, dou
 {
     public static CudaComposition? Plan(VideoTrack? track, ExportOptions options, ExportRange timeline)
     {
-        if (!options.GpuComposition || track is not { Visible: true, Clips: [var clip] }) return null;
+        if (!options.GpuComposition || options.Layers is { ExtendBackground: false } || track is not { Visible: true, Clips: [var clip] }) return null;
         int fps = options.Fps;
         int At(long ms) => (int)Math.Ceiling((ms / 1000d - timeline.Start) * fps - 1e-8);
         int first = Math.Max((int)Math.Ceiling(options.Intro * fps),
@@ -44,6 +44,7 @@ internal sealed record CudaComposition(VideoClip Clip, int First, int Limit, dou
     public CudaComposition ForTransfer(ExportOptions options, Display display, Artwork art, int count)
     {
         bool compact = First == 0 && Limit == count && count >= options.Fps &&
+            display.Video.Statistics == StatGroups.None && !display.Video.HasMetadata && display.Video.RingPercent == null &&
             options is { Width: 1920, Height: 1080, Overlay: false } && BitConverter.IsLittleEndian &&
             display is { Brightness: 35, Zoom: <= 1 } && (art.BoardFrame?.Width != 1300 || display.WideFrame) &&
             Clip is { Brightness: 100, FadeInMs: 0, FadeOutMs: 0 };

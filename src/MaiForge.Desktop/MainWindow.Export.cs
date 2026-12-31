@@ -188,7 +188,7 @@ public sealed partial class MainWindow
             Card: _videoOverlay || intro.Duration > 0 ? CoverData() : null, Overlay: _videoOverlay,
             Intro: intro.Duration, Trailer: intro.IsPreview, Lead: MovieLead, CountBeats: MovieClock,
             Opening: intro.Settings, GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering,
-            CountIn: _countIn);
+            Layers: OutputLayers, CountIn: _countIn);
     }
 
     private async Task QueueOutput()
@@ -318,7 +318,7 @@ public sealed partial class MainWindow
         var details = Label("", 12);
         var header = Label("", 13, Palette.Text);
         var levels = new StackPanel { Spacing = 4 };
-        Action? updateRange = null, updateIntro = null, updateHeader = null;
+        Action? updateRange = null, updateIntro = null, updateHeader = null, updateLayers = null;
         if (_exportTab == 0)
         {
             body.Children.Add(Heading(Tr("格式")));
@@ -354,9 +354,7 @@ public sealed partial class MainWindow
                 var frames = Options(["30 fps", "60 fps", "120 fps"], _videoFps switch { 0 => 1, 1 => 0, _ => 2 },
                     i => { _videoFps = i switch { 0 => 1, 1 => 0, _ => 2 }; Changed(); });
                 picture.Children.Add(frames);
-                picture.Children.Add(Rule());
-                picture.Children.Add(VideoSwitch(Tr("视频叠层"), _videoOverlay,
-                    value => { _videoOverlay = value; Changed(); }));
+                updateLayers = ConfigureVideoLayers(picture, Changed);
                 updateIntro = ConfigureVideoCover(intro, Changed, () => showPage(0));
             }
             if (_exportTab == 3)
@@ -392,6 +390,7 @@ public sealed partial class MainWindow
         SimaiDocument? shown = null;
         _refreshExport = () =>
         {
+            updateLayers?.Invoke();
             if (BatchVideo)
             {
                 updateIntro?.Invoke();

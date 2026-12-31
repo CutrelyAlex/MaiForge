@@ -35,6 +35,7 @@ internal static partial class VideoExporter
     public static async Task<string> Render(string file, Scene? scene, Display display, Artwork art, VideoTrack? video, string? wave,
         ExportOptions options, ExportRange range, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
+        display = display.ForVideo(options.Layers, options.Overlay);
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         string threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString();
         var padding = options.Intro + options.Lead.Duration;
@@ -228,7 +229,8 @@ internal static partial class VideoExporter
         public SKBitmap Bitmap { get; }
         public Ink Ink { get; }
         public Task Sent { get; set; } = Task.CompletedTask;
-        private SKBitmap? _straight;
+        private SKBitmap? _straight, _square;
+        public SKBitmap Square(int side) => _square ??= new SKBitmap(side, side, SKColorType.Bgra8888, SKAlphaType.Premul);
 
         // Skia draws premultiplied pixels. overlay_cuda expects straight alpha.
         public SKBitmap StraightAlpha(bool compact)
@@ -252,6 +254,7 @@ internal static partial class VideoExporter
         public void Dispose()
         {
             _straight?.Dispose();
+            _square?.Dispose();
             Ink.Dispose();
             Ink.C.Dispose();
             Bitmap.Dispose();
@@ -312,15 +315,19 @@ internal static partial class VideoExporter
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         int count = frameCount ?? range.Frames(fps);
         var card = options.Card;
+        bool cardRight = display.Video.MoveCardRight(scene?.Chart.MajdataAlpha == true);
         using var renderer = card == null ? null : new CoverRenderer(card.Layout);
         var intro = new IntroSequence(options.Intro, options.Trailer ? options.FrameSeconds : null, options.Opening);
         int introFrames = (int)Math.Ceiling(options.Intro * fps);
         var lead = options.Lead;
         double main = range.Start + options.Intro + lead.Duration;
+        bool square = scene != null && !display.Video.ExtendBackground;
+        int side = Math.Min(width, height);
         using var introPv = video == null || (lead.Duration == 0 && (!options.Trailer || introFrames == 0)) ? null : new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var decoder = video == null ? null : new BackgroundReader(width, height, fps, tool);
+        using var cropped = square && video != null ? new BackgroundReader(side, side, fps, tool) : null;
         bool media = art.Media?.HasVideo == true && scene?.Alpha != null;
-        bool animatedBoard = scene?.Alpha?.ChangesFrame == true || media;
+        bool animatedBoard = scene?.Alpha?.ChangesFrame == true || media || cropped != null;
         if (media) art.Media!.Export(fps);
         using var backdrop = decoder == null && !animatedBoard ? new Frame(width, height) : null;
         if (backdrop != null)
@@ -358,20 +365,26 @@ internal static partial class VideoExporter
             else if (lead.Duration > 0 && time < main - .000001 && scene != null)
             {
                 double at = lead.Frozen ? main : time;
-                bool ready = decoder != null && decoder.Read(video!.Sample(at), introPv!, token);
-                lead.Draw(frame.Ink, width, height, scene, display, art, ready ? introPv : art.Background, at, main - time);
-                if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true);
+                var pv = cropped == null ? introPv : frame.Square(side);
+                bool ready = cropped != null ? cropped.Read(BackgroundReader.Fill(video!.Sample(at)), pv!, token)
+                    : decoder != null && decoder.Read(video!.Sample(at), pv!, token);
+                lead.Draw(frame.Ink, width, height, scene, display, art, ready ? pv : art.Background, at, main - time);
+                if (options.Overlay && card != null) renderer!.Draw(frame.Ink, width, height, card, at, art.Background, overlay: true, cardRight: cardRight);
                 lead.DrawFreezeIndicator(frame.Ink, width, height);
             }
             else
             {
                 var sample = video?.Sample(time) ?? default;
                 bool transparent = gpu != null && local >= gpu.First && local < gpu.Limit;
-                bool ready = !transparent && decoder != null && decoder.Read(sample, frame.Bitmap, token,
+                bool ready = !transparent && decoder != null && (cropped ?? decoder).Read(
+                    cropped == null ? sample : BackgroundReader.Fill(sample), cropped == null ? frame.Bitmap : frame.Square(side), token,
                     sequential: sample.Clip is { } clip && time * 1000 < clip.EndMs);
                 void DrawFrame()
                 {
-                    if (animatedBoard)
+                    if (cropped != null)
+                        Playfield.Compose(frame.Ink, width, height, scene!, time, display, art,
+                            ready ? frame.Square(side) : art.Background);
+                    else if (animatedBoard)
                     {
                         if (transparent) frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
                         var pose = scene!.Alpha!.Frame(time);
@@ -399,10 +412,14 @@ internal static partial class VideoExporter
                     else if (ready) frame.Ink.C.DrawBitmap(board!.Bitmap, 0, 0);
                     else Playfield.DrawBase(frame.Ink, width, height, display, art.Background, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time));
 
-                    if (!animatedBoard && scene != null) Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                    if (!animatedBoard && scene != null)
+                    {
+                        Playfield.DrawNotes(frame.Ink, width, height, scene, time, display, art);
+                        Playfield.DrawMetadata(frame.Ink, width, height, scene, time, display);
+                    }
                     // The cover renderer owns mutable font and paint objects.
                     if (options.Overlay && card != null)
-                        lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true);
+                        lock (renderer!) renderer.Draw(frame.Ink, width, height, card, time, art.Background, overlay: true, cardRight: cardRight);
                 }
                 // Overlay decoders are ordered producers, never accessed by frame workers.
                 if (media) { DrawFrame(); queue.Send(local, frame); }

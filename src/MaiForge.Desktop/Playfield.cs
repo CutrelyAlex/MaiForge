@@ -116,7 +116,8 @@ internal sealed partial class Artwork : IDisposable
             foreach (var path in Directory.EnumerateFiles(source, "*.png"))
             {
                 string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-                if (name.Split('_')[0] is not ("star" or "tap" or "hold" or "touch" or "touchhold" or "wifi" or "slide" or "beat")) continue;
+                if (name.Split('_')[0] is not ("star" or "tap" or "hold" or "touch" or "touchhold" or "wifi" or "slide" or "beat")
+                    && !OverlayAssets.Sprites.Contains(name)) continue;
                 if (next.ContainsKey(name)) continue;
                 using var bitmap = SKBitmap.Decode(path);
                 if (bitmap == null) continue;
@@ -132,6 +133,7 @@ internal sealed partial class Artwork : IDisposable
                 Read(folder);
                 if (next.Count == 0) throw new IOException(Tr("目录中未找到可用皮肤。"));
                 if (LocalMedia.Installed("默认") is { } fallback && folder != fallback) Read(fallback);
+                OverlayAssets.LoadJudgements(next, folder == LocalMedia.ClassicSkin());
             }
         }
         catch
@@ -163,9 +165,14 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
     double Speed = 8, double TouchSpeed = 8, int Brightness = 35, double StarLead = 0)
 {
     public LayerOptions Layers { get; init; } = new();
+    public VideoLayers Video { get; init; } = new();
+    public bool HasVideoCard { get; init; }
+    public Display ForVideo(VideoLayers? layers, bool card) => layers == null ? this :
+        this with { Video = layers, HasVideoCard = card, Zoom = 1 };
     [System.Text.Json.Serialization.JsonIgnore] public bool WideFrame { get; init; }
     public float FieldScale(float width, float height, bool alpha = false) =>
-        Math.Min(width, height) * Zoom / (WideFrame ? 1300 : alpha ? 1080 : 1140);
+        Video.RingPercent is { } percent ? Math.Min(width, height) * percent / 96000f
+        : Math.Min(width, height) * Zoom / (WideFrame ? 1300 : alpha ? 1080 : 1140);
 
     // Field units per second. A note grows at the spawn ring, then travels at full size.
     private const float Ring = 4.8f, Travel = 3.5750003f;
@@ -215,7 +222,8 @@ internal static partial class Playfield
         Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false, AlphaTimeline? filterPreview = null)
     {
         using var composite = scene.Alpha == null ? null : art.Media?.Composite(background,
-            Math.Max(1, (int)Math.Ceiling(width)), Math.Max(1, (int)Math.Ceiling(height)), seconds, art.Media.Playing);
+            Math.Max(1, (int)Math.Ceiling(width)), Math.Max(1, (int)Math.Ceiling(height)), seconds, art.Media.Playing,
+            square: !options.Video.ExtendBackground);
         void Render(Ink ink, double at)
         {
             DrawBase(ink, width, height, options, composite ?? background, active, target, videoReady && composite == null, fade, art.BoardFrame,
@@ -224,6 +232,7 @@ internal static partial class Playfield
         }
         if (ScreenFilters.At(filterPreview ?? scene.Alpha, seconds) is { } filters) filters.Draw(d, width, height, Render);
         else Render(d, seconds);
+        DrawMetadata(d, width, height, scene, seconds, options);
     }
 
     private static void Center(SKCanvas c, float width, float height, Display options, bool alpha)
@@ -237,11 +246,28 @@ internal static partial class Playfield
         int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null, AlphaFrame? effect = null)
     {
         var c = d.C;
+        bool circleOnly = !options.Video.ExtendBackground;
         if (!videoReady)
         {
+            float w = width, h = height;
+            if (circleOnly)
+            {
+                c.DrawRect(0, 0, width, height, BackdropPaint);
+                c.Save();
+                c.Translate(width / 2, height / 2);
+                float scale = options.FieldScale(width, height, effect.HasValue);
+                c.Scale(scale);
+                TransformFrame(c, width, height, options, effect, false);
+                using var circle = new SKPath();
+                circle.AddCircle(0, 0, 480);
+                c.ClipPath(circle, SKClipOperation.Intersect, true);
+                c.Translate(-480, -480);
+                w = h = 960;
+            }
             if (effect is { } pose && (pose.PvRotation != 0 || pose.PvX != 0 || pose.PvY != 0 || pose.FullFlip != null))
-                DrawTransformedPv(c, width, height, background, pose);
-            else DrawBackdrop(c, width, height, background);
+                DrawTransformedPv(c, w, h, background, circleOnly ? pose with { FullFlip = null } : pose);
+            else DrawBackdrop(c, w, h, background);
+            if (circleOnly) c.Restore();
         }
         if (videoReady || background != null)
         {
@@ -303,13 +329,16 @@ internal static partial class Playfield
     internal static void DrawNotes(Ink d, float width, float height, Scene scene, double seconds, Display options,
         Artwork art, ISet<string>? selected = null, Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null)
     {
-        Center(d.C, width, height, options, scene.Alpha != null);
         var pose = scene.Alpha?.Frame(seconds);
-        if (scene.Score != null && pose is { } effect) scene.Score.Draw(d, effect.Display, seconds, scene.Impacts);
+        var state = pose?.Display ?? default;
+        if (options.Video.HasCounters || state.ComboAlpha > 0 || state.JudgeInfo > 0 || state.ComboInfo > 0)
+            DrawCounters(d, width, height, scene.Score.At(seconds), options, state, pose.HasValue);
+        Center(d.C, width, height, options, scene.Alpha != null);
         TransformFrame(d.C, width, height, options, pose, true);
         if (scene.Alpha is { HasNoise: true } noise) DrawNoise(d, noise, seconds, (float)options.TouchSpeed, hidden);
         Notes(d, scene, seconds, options, art, selected, hidden, judgement);
         if (options.Layers.Effects) DrawImpacts(d, scene, seconds, hidden);
+        DrawJudgements(d, scene, seconds, art, options.Video, state.JudgeText, hidden);
         d.C.Restore();
         if (scene.Alpha is { HasCaptions: true } alpha) DrawCaptions(d, width, height, alpha, seconds, art);
     }

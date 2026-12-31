@@ -161,9 +161,10 @@ internal sealed class AlphaMediaPlayback : IDisposable
 
     public void Export(int fps) => _fps = Math.Max(1, fps);
 
-    public SKBitmap? Composite(SKBitmap? background, int width, int height, double time, bool playing)
+    public SKBitmap? Composite(SKBitmap? background, int width, int height, double time, bool playing, bool square = false)
     {
         if (!HasVideo) return null;
+        if (square) width = height = Math.Min(width, height);
         SKBitmap? result = null;
         SKCanvas? canvas = null;
         int active = 0;
@@ -191,11 +192,20 @@ internal sealed class AlphaMediaPlayback : IDisposable
                     if (_redraw != null)
                     {
                         channel.Preview ??= new BackgroundPreview(_tool!, _redraw, _error!, _previewWidth);
-                        channel.Preview.Seek(playing ? sample with { SourceTime = Math.Floor(source * 30) / 30 } : sample, playing);
+                        channel.Preview.Seek(playing ? sample with { SourceTime = Math.Floor(source * 30) / 30 } : sample, playing, square);
                         image = channel.Preview.Current;
                     }
                     else
                     {
+                        if (square) sample = BackgroundReader.Fill(sample);
+                        if (channel.Buffer is { } buffer && (buffer.Width != width || buffer.Height != height))
+                        {
+                            channel.Reader?.Dispose();
+                            buffer.Dispose();
+                            channel.Reader = null;
+                            channel.Buffer = null;
+                            channel.Last = null;
+                        }
                         channel.Reader ??= new BackgroundReader(width, height, _fps, _tool!);
                         channel.Buffer ??= new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
                         if (channel.Last != sample && !channel.Reader.Read(sample, channel.Buffer, _stop)) continue;

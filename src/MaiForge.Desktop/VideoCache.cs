@@ -61,6 +61,7 @@ internal static class VideoCache
     internal static Part[] Plan(Scene scene, Display display, Artwork art, VideoTrack? video,
         ExportOptions options, ExportRange timeline, string codec, bool cuda, Ffmpeg tool, CancellationToken token)
     {
+        display = display.ForVideo(options.Layers, options.Overlay);
         var fps = options.Fps;
         var frames = timeline.Frames(fps);
         var media = video?.Clips.Select(c => c.Source).Distinct()
@@ -74,6 +75,10 @@ internal static class VideoCache
             options.Width, options.Height, fps, options.Quality, options.VideoKbps,
             Partial = timeline.Samples * fps % AudioTrack.Rate != 0,
             timeline.First, display, display.WideFrame, skin, Board = ImageKey(art.BoardFrame),
+            Tempo = display.Video.Rhythm ? scene.Chart.Tempo.Changes.Select(t =>
+                new { t.Bpm, Time = scene.Chart.Tempo.SecondsAt(t.Beat) }) : null,
+            Typeface = display.Video.HasMetadata || display.Video.HasCounters || display.Video.Judgements != Judgements.None
+                ? OverlayAssets.Font(display.Video).FamilyName : null,
             Background = ImageKey(background), video, media, InterfaceLanguage.Current,
             // An Alpha change can affect notes before the command or long after it.
             Alpha = scene.Alpha == null ? null : new
@@ -125,6 +130,8 @@ internal static class VideoCache
             parts.Add(new(first, count, Key(new
             {
                 common, first, count, notes, options.Overlay,
+                // Distant edits can change both the running prefix and the denominators.
+                Score = display.Video.HasCounters ? scene.Score.At(from) : default,
                 Card = opening || options.Overlay ? cardKey : null,
                 Intro = opening ? intro : null,
                 Lead = lead ? options.Lead : default, Main = lead ? main : 0

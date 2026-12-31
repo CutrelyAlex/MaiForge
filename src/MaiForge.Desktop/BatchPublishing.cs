@@ -144,6 +144,8 @@ public sealed partial class MainWindow
                         row = new(root, chart.Id, format.Kind, Path.Combine(request.Output, name));
                         var options = format.Still || format.Overlay || format.Video && format.Intro > 0
                             ? format with { Card = MakeCard(request.Layout, doc, chart) } : format;
+                        if (options.Layers is { Rhythm: true } layers)
+                            options = options with { Layers = layers.WithMeter(project.Meter) };
                         var problems = new List<string>();
                         ExportFile? sound = null, image = null;
                         ExportVideo? pv = null;

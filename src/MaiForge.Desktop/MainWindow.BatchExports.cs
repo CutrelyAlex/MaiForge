@@ -70,7 +70,7 @@ public sealed partial class MainWindow
             VideoKbps: _rateMode == 1 ? _videoRate : null, FrameSeconds: _introSource ?? 0,
             Overlay: _videoOverlay, Intro: _introSeconds, Trailer: _introTrailer,
             Lead: WholeLead, CountBeats: CountInActive, CountIn: _countIn, Opening: Opening,
-            GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering));
+            GpuComposition: _settings.GpuComposition, Incremental: _settings.IncrementalRendering, Layers: _videoLayers));
         if (_alsoWave) formats.Add(new(ExportKind.Wav, Mix: mix, FrameSeconds: _introSource ?? 0,
             Intro: _batchVideo ? _introSeconds : 0, Trailer: _batchVideo && _introTrailer,
             Lead: _batchVideo ? WholeLead : default, CountBeats: _batchVideo && CountInActive, CountIn: _countIn, Opening: _batchVideo ? Opening : default));

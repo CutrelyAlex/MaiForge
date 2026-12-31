@@ -100,7 +100,7 @@ internal sealed partial class CoverRenderer : IDisposable
 
     // Layout coordinates are percentages of the actual canvas. Frame and artwork
     // are composited for covers and intros only, never over the playing chart.
-    public void Draw(Ink ink, float width, float height, CoverCard card, double time, SKBitmap? jacket, Action? frame = null, bool overlay = false)
+    public void Draw(Ink ink, float width, float height, CoverCard card, double time, SKBitmap? jacket, Action? frame = null, bool overlay = false, bool cardRight = false)
     {
         var c = ink.C;
         var layout = card.Layout;
@@ -124,7 +124,7 @@ internal sealed partial class CoverRenderer : IDisposable
                     frame!();
                     break;
                 case CoverElement.Card:
-                    DrawCard(ink, width, height, card, jacket, l.Shadow, overlay);
+                    DrawCard(ink, width, height, card, jacket, l.Shadow, overlay, right: cardRight);
                     break;
                 case CoverElement.Image:
                 case CoverElement.Jacket:

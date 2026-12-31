@@ -47,6 +47,10 @@ internal sealed class BackgroundReader(int width, int height, int fps, Ffmpeg to
         ? $"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black"
         : $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}";
 
+    // Square decoding must fill from the source, before any output-aspect crop or letterbox.
+    public static VideoSample Fill(VideoSample sample) => sample.Clip is { Sizing: VideoSizing.Fit } clip
+        ? sample with { Clip = clip with { Sizing = VideoSizing.Fill } } : sample;
+
     public bool Read(VideoSample sample, SKBitmap bitmap, CancellationToken cancel, bool sequential = false)
     {
         cancel.ThrowIfCancellationRequested();
@@ -136,7 +140,7 @@ internal sealed class BackgroundPreview : IDisposable
 {
     private readonly CancellationTokenSource _cancel = new();
     private readonly SemaphoreSlim _request = new(0, 1);
-    private sealed record Request(VideoSample Sample, bool Playing);
+    private sealed record Request(VideoSample Sample, bool Playing, bool Square);
     private Request? _wanted;
     private bool _disposed;
     public Task Completion { get; }
@@ -148,21 +152,26 @@ internal sealed class BackgroundPreview : IDisposable
         Width = width;
         Completion = Task.Run(async () =>
         {
-            using var decoder = new BackgroundReader(width, 540, 30, tool);
+            using var normal = new BackgroundReader(width, 540, 30, tool);
+            using var square = new BackgroundReader(540, 540, 30, tool);
+            var decoder = normal;
             try
             {
                 while (!_cancel.IsCancellationRequested)
                 {
                     await _request.WaitAsync(_cancel.Token);
                     var target = Volatile.Read(ref _wanted)!;
-                    SKBitmap? frame = new(width, 540, SKColorType.Bgra8888, SKAlphaType.Opaque);
+                    var next = target.Square ? square : normal;
+                    if (decoder != next) decoder.Dispose();
+                    decoder = next;
+                    SKBitmap? frame = new(target.Square ? 540 : width, 540, SKColorType.Bgra8888, SKAlphaType.Opaque);
                     try
                     {
                         if (!decoder.Read(target.Sample, frame, _cancel.Token)) { frame.Dispose(); frame = null; }
                         await Dispatcher.UIThread.InvokeAsync(() =>
                         {
                             if (_disposed || target != _wanted && (!target.Playing || _wanted?.Playing != true ||
-                                target.Sample.Clip != _wanted.Sample.Clip)) return;
+                                target.Sample.Clip != _wanted.Sample.Clip || target.Square != _wanted.Square)) return;
                             Current?.Dispose();
                             Current = frame;
                             frame = null;
@@ -182,16 +191,17 @@ internal sealed class BackgroundPreview : IDisposable
         });
     }
 
-    public void Seek(VideoTrack track, double seconds, bool playing)
+    public void Seek(VideoTrack track, double seconds, bool playing, bool square = false)
     {
-        Seek(track.Sample(playing ? Math.Floor(seconds * 30) / 30 : seconds), playing);
+        Seek(track.Sample(playing ? Math.Floor(seconds * 30) / 30 : seconds), playing, square);
     }
 
-    public void Seek(VideoSample sample, bool playing)
+    public void Seek(VideoSample sample, bool playing, bool square = false)
     {
-        var target = new Request(sample, playing);
+        var target = new Request(square ? BackgroundReader.Fill(sample) : sample, playing, square);
         if (target == _wanted) return;
-        if (target.Sample.Clip != _wanted?.Sample.Clip || target.Sample.Black != _wanted?.Sample.Black)
+        if (_wanted == null || target.Sample.Clip != _wanted.Sample.Clip ||
+            target.Sample.Black != _wanted.Sample.Black || square != _wanted.Square)
         {
             Current?.Dispose();
             Current = null;

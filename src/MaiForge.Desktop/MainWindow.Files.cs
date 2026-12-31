@@ -177,7 +177,7 @@ public sealed partial class MainWindow
                 _components.Active is { } tool)
             {
                 preview.Art.SetVideo(new BackgroundPreview(tool, Field.InvalidateVisual, Error, PreviewWidth));
-                preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running);
+                preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running, SquareBackground);
             }
             return;
         }

@@ -41,6 +41,8 @@ public sealed partial class MainWindow
         ? OutputIntro.MediaTime(_outputPosition - OutputStart)
         : OutputLead.Frozen && _band is { } r ? Math.Max(r.Start, _outputPosition) : _outputPosition;
     private int OutputRate => IsGif ? 24 : VideoFps;
+    private bool SquareBackground => MovieView && !_videoLayers.ExtendBackground &&
+        !(OutputIntro.IsPreview && _outputPosition < AfterIntro);
 
     private static Grid Options(string[] labels, int selected, Action<int> changed, int columns = 0)
     {
@@ -141,9 +143,9 @@ public sealed partial class MainWindow
         }
         else if (BatchVideo)
         {
-            if (_batchPreview is { } preview) preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running);
+            if (_batchPreview is { } preview) preview.Art.Video?.Seek(preview.Video, OutputVideoTime, _transport.Running, SquareBackground);
         }
-        else if (!RhythmView) _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running);
+        else if (!RhythmView) _art.Video?.Seek(_editor.Video, OutputVideoTime, _transport.Running, SquareBackground);
         OutputTimeline.InvalidateVisual();
         Field.InvalidateVisual();
     }

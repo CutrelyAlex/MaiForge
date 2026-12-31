@@ -65,7 +65,7 @@ internal sealed partial class CoverRenderer
         ink.Box(0, 0, width, height, (uint)((100 - (layout.Brightness ?? 45)) * 255 / 100 << 24) | 0x0A0414);
     }
 
-    private void DrawCard(Ink ink, float width, float height, CoverCard card, SKBitmap? jacket, bool shadow, bool overlay, int reveal = 19)
+    private void DrawCard(Ink ink, float width, float height, CoverCard card, SKBitmap? jacket, bool shadow, bool overlay, int reveal = 19, bool right = false)
     {
         var image = Jacket(jacket);
         if (_rendered != card || _cardImage == null || reveal != _reveal)
@@ -85,6 +85,7 @@ internal sealed partial class CoverRenderer
         float h = overlay ? Math.Min(height * .32f, width * .31f) : Math.Min(height * (width < height ? .94f : .85f), width * 690 / 420);
         float w = h * 420 / 690;
         float x = overlay ? height * .015f : (width - w) / 2;
+        if (overlay && right) x = width - w - x;
         float y = overlay ? height * .015f : (height - h) / 2;
         if (shadow && reveal >= 10)
         {
