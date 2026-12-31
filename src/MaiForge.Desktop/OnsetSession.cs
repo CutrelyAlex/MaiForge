@@ -7,7 +7,14 @@ namespace MaiForge.Desktop;
 // Listening sources live only for the current decoded recording. They are not project media.
 internal sealed class OnsetSession(AudioTrack music)
 {
-    internal sealed record Stem(AudioTrack Audio, AudioTrack Minus, bool Extracted);
+    internal enum Part { File, Percussion, Drums, Bass, Vocals, Other }
+    internal sealed record Stem(AudioTrack Audio, AudioTrack Minus, Part Kind)
+    {
+        internal bool Extracted => Kind == Part.Percussion;
+        internal bool Separated => Kind >= Part.Drums;
+    }
+    internal RhythmPulse[]? DrumHits;
+    internal bool ShowDrums;
     internal readonly AudioTrack Music = music;
     internal readonly List<Stem> Stems = [];
     internal Stem? Selected;
@@ -56,11 +63,12 @@ internal sealed class OnsetSession(AudioTrack music)
         }
     }
 
-    internal Stem Prepare(AudioTrack? input, CancellationToken cancel, IProgress<int>? progress = null)
+    internal Stem Prepare(AudioTrack? input, CancellationToken cancel, IProgress<int>? progress = null, Part kind = Part.File)
     {
         cancel.ThrowIfCancellationRequested();
         if (input == null)
         {
+            kind = Part.Percussion;
             var pcm = new byte[Music.Pcm.Length];
             Percussion.Extract(MemoryMarshal.Cast<byte, short>(Music.Pcm), MemoryMarshal.Cast<byte, short>(pcm.AsSpan()), cancel, progress);
             input = new("", pcm, AudioTrack.BuildPeaks(pcm));
@@ -75,6 +83,6 @@ internal sealed class OnsetSession(AudioTrack music)
             int sample = music[i] - (i < source.Length ? source[i] : 0);
             output[i] = (short)Math.Clamp(sample, short.MinValue, short.MaxValue);
         }
-        return new(input, new("", diff, AudioTrack.BuildPeaks(diff)), input.Path.Length == 0);
+        return new(input, new("", diff, AudioTrack.BuildPeaks(diff)), kind);
     }
 }

@@ -15,6 +15,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MaiForge.Smoke" />
     <EmbeddedResource Include="BeatThis.xml" LogicalName="MaiForge.BeatThis.xml" />
+    <EmbeddedResource Include="AudioAI/Components.xml" LogicalName="MaiForge.AudioAI.xml" />
+    <EmbeddedResource Include="AudioAI/Worker.py" LogicalName="MaiForge.AudioAI.py" />
     <Content Include="$(BeatModelFile)" Condition="Exists('$(BeatModelFile)')" Link="Assets/BeatThis/beat-this-small0.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime/$(OnnxRuntimeVersion)/LICENSE" Link="Assets/BeatThis/OnnxRuntime.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime/$(OnnxRuntimeVersion)/ThirdPartyNotices.txt" Link="Assets/BeatThis/OnnxRuntime.ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />

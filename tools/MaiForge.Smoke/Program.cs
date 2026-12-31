@@ -236,6 +236,7 @@ internal partial class Program
     {
         if (args is ["--library"]) { CheckLibrary().GetAwaiter().GetResult(); return; }
         if (args is ["--onsets", .. var examples]) { CheckOnsets(examples).GetAwaiter().GetResult(); return; }
+        if (args is ["--audio-ai", .. var aiInputs]) { CheckAudioAi(aiInputs).GetAwaiter().GetResult(); return; }
         if (args is ["--rhythm", .. var models]) { CheckRhythm(models); return; }
         if (args is ["--rhythm-sample", var ffmpeg, var sample, .. var engines])
         {
@@ -292,6 +293,8 @@ internal partial class Program
             {
                 Directory.CreateDirectory("artifacts/ui-check");
                 Environment.SetEnvironmentVariable("MAIFORGE_SETTINGS", Path.GetFullPath("artifacts/ui-check/settings-" + Guid.NewGuid().ToString("N")));
+                if (args is ["--onsets-ui", _, _, _, var aiPython, _, _])
+                    Environment.SetEnvironmentVariable("MAIFORGE_AI_PYTHON", Path.GetFullPath(aiPython));
                 bool setup = args.Contains("--setup");
                 if (!setup)
                 {
