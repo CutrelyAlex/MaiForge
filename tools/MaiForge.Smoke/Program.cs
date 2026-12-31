@@ -190,6 +190,7 @@ internal partial class Program
         var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
         static Scene At100(string body) => new(SimaiDocument.Parse("&first=0.2\n&inote_5=(100)" + body + ",E\n").Difficulties[0]);
+        CheckSlideBrushes(At100);
         var oneHand = new TouchLimits(AllowSharedSlide: true);
         Check(new StudioSettings().Reach is { AllowSharedSlide: false, SharedSlideRange: 2 }, "shared slide opt-in and C boundary");
         var pairs = new[] { "7>1[12:1]*-1[12:1]", "7-2[12:1]*v2[12:1]", "7-3[12:1]*s3[12:1]",
@@ -281,6 +282,44 @@ internal partial class Program
         try { MuriAnalysis.Run(head, true, true, cancelled.Token); throw new Exception("Ignored cancellation"); }
         catch (OperationCanceledException) { }
         Console.WriteLine("Five analysis rules, evidence merging, skips, fan and cancellation OK");
+    }
+
+    private static void CheckSlideBrushes(Func<string, Scene> chart)
+    {
+        static MuriReport Test(Scene scene, int high, int warn) => MuriAnalysis.Run(scene, true, true,
+            limits: new(SlideRiskRadius: high, SlideWarningRadius: warn));
+        static MuriIssue? Early(MuriReport report) => report.Issues.SingleOrDefault(i => i.Kind == MuriKind.内屏);
+        static void Check(bool ok, string name)
+        {
+            if (!ok) throw new InvalidOperationException("Slide contact: " + name);
+        }
+        var skip = chart("{8}1bp5[0.888##0.192],1q5[0.888##0.192],5-1[0.888##0.192]");
+        var turn = chart("{8}4xV27[0.888##0.282],,,1>4[12:1]");
+        var route = skip.Notes.Last().Routes.Single();
+        foreach (var (name, high, warn) in TouchLimits.SlidePresets)
+        {
+            var report = Test(skip, high, warn);
+            var first = Early(report);
+            var second = Early(Test(turn, high, warn));
+            Check(warn == 0 ? first == null : first?.Brush != null && first.Caution == (high < 29), name + " multi-source");
+            Check(warn < 54 ? second == null : second?.Brush != null && second.Caution == (high < 54), name + " turn");
+            Check(report.Progress[route] is [.., { Fraction: 1 }] &&
+                report.Progress[route].Any(h => h.Skipped && h.Pad == "C") == (warn >= 29), name + " skip and progress");
+        }
+        var baseline = Early(Test(skip, 50, 60));
+        Check(baseline is { Caution: false, Brush.Pads: "B5、B1" } && baseline.Explanation.Contains("418 ms") &&
+            baseline.Delta == "-418 ms", "high risk identifies both brushes, keeps signed timing");
+        Check(Early(Test(skip, 0, 28)) == null && Early(Test(skip, 28, 29)) is { Caution: true } &&
+            Early(Test(skip, 29, 29)) is { Caution: false } && Early(Test(skip, 0, 60)) is { Caution: true },
+            "inclusive custom boundaries");
+        var broad = Test(turn, 60, 75);
+        Check(Early(broad) is { Caution: false } hit && hit.Time == broad.Progress[turn.Notes.Last().Routes.Single()][^1].Time,
+            "inner replay cannot duplicate an issue or replace outer timing");
+        foreach (var direct in new[] { "{8}1>3[0.888##0.192],2,3", "{8}1>3[12:1],1>3[0.888##0.192]" })
+            Check(Early(Test(chart(direct), 0, 0)) is { Caution: false, Brush: null }, "point retains " + direct);
+        var wifi = chart("{8}1bw5[12:1],2/8>3[12:1],1,7");
+        Check(Test(wifi, 0, 0).Progress.Values.All(t => t is [.., { Fraction: 1 }]) &&
+            Early(Test(wifi, 65, 75)) == null, "two physical hands, three judgement lanes");
     }
 
     private static void CheckDemo(MuriIssue[] issues)

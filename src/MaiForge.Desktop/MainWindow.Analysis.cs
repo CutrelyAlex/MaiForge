@@ -189,7 +189,8 @@ public sealed partial class MainWindow
             detail = $"{location}\n{item.HandHint ?? item.Reason}";
         }
         else WarningDetail.Text = detail;
-        ToolTip.SetTip(WarningJump, $"{detail}\n{item.Detail}\n{EvidenceText(item)}");
+        ToolTip.SetTip(WarningJump, item.Brush == null ? $"{detail}\n{item.Detail}\n{EvidenceText(item)}" :
+            $"{item.Explanation}\n{item.Detail}\n{EvidenceText(item)}");
         _presenter?.SetWarnings(_warnings.OrderByDescending(w => w.Informational).ThenByDescending(w => w.Caution).SelectMany(w =>
             (w.Participants.Length > 0 ? w.Participants : new[] { w.Target, w.Source }).Distinct()
             .Select(n => new WarningSpan(n.Span.Start - offset, n.Span.Length, w.Caution, w == item, w.Informational))).ToArray());
@@ -320,7 +321,7 @@ public sealed partial class MainWindow
         d.Box(left, Top + 3, 260, 60, 0xFC211B24, 5);
         uint accent = item.Informational ? 0x83CFFFu : item.Caution ? 0xFFB65Eu : 0xFF9199u;
         d.Label(item.Informational ? item.Severity + "   " + WarningTitle(item) : item.Severity + "   " + WarningTitle(item) + "   ·   " + item.Evidence, new(left + 12, Top + 15), 12, accent, SKTextAlign.Left);
-        var detail = item.MovementRoute ?? item.Detail;
+        var detail = item.Brush != null ? item.Reason : item.MovementRoute ?? item.Detail;
         if (detail.Length > 29) detail = detail[..28] + "…";
         d.Label(detail, new(left + 12, Top + 33), 11, 0xF6E8E9, SKTextAlign.Left);
         d.Label(Fmt($"{Clock(item.Time)}   ·   单击定位音符"), new(left + 12, Top + 50), 11, 0xC9BED0, SKTextAlign.Left);

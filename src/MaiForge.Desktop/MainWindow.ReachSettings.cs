@@ -66,6 +66,136 @@ public sealed partial class MainWindow
         }
     };
 
+    private const int ExampleGap = 29;
+    private static Control SlideRadiusSettings(TouchLimits initial,
+        out Func<(int Risk, int Warning)> read, out Action reset)
+    {
+        var presets = TouchLimits.SlidePresets;
+        int risk = initial.SlideRiskRadius, warning = initial.SlideWarningRadius;
+        bool updating = false;
+        var title = SettingTitle(Tr("滑动接触范围"));
+        var selection = Label("", 12, Palette.Accent);
+        var preview = new StudioCanvas
+        {
+            Height = 120, Focusable = false, IsHitTestVisible = false, Tag = "slide-radius-preview",
+            Draw = (d, w, h) => DrawSlideRadii(d, w, h, risk, warning)
+        };
+        var contact = Label("", 12);
+        contact.HorizontalAlignment = HorizontalAlignment.Center;
+        var diagram = Section(preview, contact);
+        diagram.Spacing = 1;
+        var example = new Border
+        {
+            Child = diagram, Background = Palette.Input, CornerRadius = new(7),
+            Padding = new Thickness(4, 4, 4, 8), VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(example, Tr("普通星星示例。手心距 B5 边缘 29，红圈和黄圈分别表示两个接触半径。"));
+        var red = Tr("高风险半径");
+        var yellow = Tr("警告半径");
+        Slider Radius(string tag, string name)
+        {
+            var slider = new Slider
+            {
+                Tag = tag, Minimum = 0, Maximum = TouchLimits.MaxSlideRadius, TickFrequency = 1,
+                IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 5, MinWidth = 60,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            AutomationProperties.SetName(slider, name);
+            return slider;
+        }
+        var inner = Radius("slide-risk-radius", red);
+        var outer = Radius("slide-warning-radius", yellow);
+        var innerValue = Label("", 14, Palette.Danger);
+        var outerValue = Label("", 14, Palette.Warning);
+        string PresetName(string name) => name == "点" && Language == "en-US" ? "Point" : Tr(name);
+        var choices = Options(presets.Select(p => PresetName(p.Name)).ToArray(), -1, i =>
+        {
+            inner.Value = presets[i].Risk;
+            outer.Value = presets[i].Warning;
+        });
+        choices.Tag = "slide-hand-presets";
+        for (int i = 0; i < presets.Length; i++)
+        {
+            var p = presets[i];
+            ToolTip.SetTip(choices.Children[i], $"{red}  {p.Risk}   ·   {yellow}  {p.Warning}");
+        }
+
+        void Set(int high, int warn)
+        {
+            updating = true;
+            inner.Value = risk = high;
+            outer.Value = warning = warn;
+            innerValue.Text = risk.ToString();
+            outerValue.Text = warning.ToString();
+            int match = Array.FindIndex(presets, p => p.Risk == risk && p.Warning == warning);
+            SelectOption(choices, match);
+            selection.Text = match < 0 ? Tr("自定义") : PresetName(presets[match].Name);
+            contact.Text = risk >= ExampleGap ? Tr("红圈触及 B5") :
+                warning >= ExampleGap ? Tr("仅黄圈触及 B5") : Tr("未触及 B5");
+            contact.Foreground = risk >= ExampleGap ? Palette.Danger :
+                warning >= ExampleGap ? Palette.Warning : Palette.Secondary;
+            ToolTip.SetTip(inner, Fmt($"普通星星 {risk}  ·  Wi-Fi {TouchLimits.WifiRadius(risk):0.#}"));
+            ToolTip.SetTip(outer, Fmt($"普通星星 {warning}  ·  Wi-Fi {TouchLimits.WifiRadius(warning):0.#}"));
+            preview.InvalidateVisual();
+            updating = false;
+        }
+        inner.ValueChanged += (_, _) =>
+        {
+            if (updating) return;
+            int value = (int)Math.Round(inner.Value);
+            Set(value, Math.Max(value, warning));
+        };
+        outer.ValueChanged += (_, _) =>
+        {
+            if (updating) return;
+            int value = (int)Math.Round(outer.Value);
+            Set(Math.Min(risk, value), value);
+        };
+        Set(risk, warning);
+        read = () => (risk, warning);
+        reset = () => Set(TouchLimits.DefaultSlideRiskRadius, TouchLimits.DefaultSlideWarningRadius);
+        Grid RadiusRow(string name, Slider slider, TextBlock number) =>
+            Pair(Label(name, 13, number.Foreground), Pair(slider, number, "*,30"), "115,*");
+        var controls = Section(Pair(title, selection, "*,Auto"), choices, RadiusRow(red, inner, innerValue),
+            RadiusRow(yellow, outer, outerValue),
+            Label(Tr("内圈就能让其他星星提前完成时标红，仅外圈能触发时标黄。点模式只检查轨迹中心线和按键。"), 12));
+        controls.Spacing = 5;
+        var row = Pair(controls, example, "*,222");
+        row.Tag = "slide-radii";
+        row.ColumnSpacing = 18;
+        return row;
+    }
+
+    private static void DrawSlideRadii(Ink d, float w, float h, int risk, int warning)
+    {
+        d.C.Clear(SKColors.Transparent);
+        d.C.Save();
+        float scale = Math.Min(w / 290, h / 195);
+        d.C.Translate(w / 2, h / 2);
+        d.C.Scale(scale);
+        // B pads have a radius of 75. The same centre and scale stay fixed while
+        // editing, so both the reach and the overlap can be compared directly.
+        var pad = new SKPoint(-60, 0);
+        var hand = new SKPoint(pad.X + 75 + ExampleGap, 0);
+        d.Ring(pad, 75, 0x402DBFBC);
+        d.Ring(pad, 75, 0x67D7D3, 2);
+        d.Label("B5", pad, 23, 0x99F2EA);
+        if (warning > risk)
+        {
+            d.Ring(hand, warning, 0x40F9B64D);
+            d.Ring(hand, warning, 0xFFC465, 2.6f);
+        }
+        if (risk > 0)
+        {
+            d.Ring(hand, risk, 0x72DD4058);
+            d.Ring(hand, risk, 0xFF798B, 2.6f);
+        }
+        d.Line(hand + new SKPoint(0, -82), hand + new SKPoint(0, 82), 0x559FACCA, 1.5f);
+        d.Ring(hand, 6, 0x202332);
+        d.Ring(hand, 4, 0xF7F9FF);
+        d.C.Restore();
+    }
+
     private TabItem ReachPage(TouchLimits initial, out Func<TouchLimits> read, out Action reset, out Func<bool> validate)
     {
         var limits = initial;
@@ -236,9 +366,11 @@ public sealed partial class MainWindow
         ToolTip.SetTip(tailSevere, Tr("严重撞尾阈值不能大于撞尾阈值。"));
         var tailRows = Section(NumberRow(Tr("撞尾阈值（秒）"), tailWarning), NumberRow(Tr("严重撞尾阈值（秒）"), tailSevere));
         tailRows.Spacing = 6;
+        var radiusSettings = SlideRadiusSettings(initial, out var readRadii, out var resetRadii);
         var movement = Section(
             Pair(SettingTitle(Tr("Touch 快速横扫")), NumberRow(Tr("最大速度（毫米/秒）"), swipeSpeed), "186,*"),
             Rule(), Pair(SettingTitle(Tr("星星途经按键")), tailRows, "186,*"),
+            Rule(), radiusSettings,
             Rule(), shared, sharedRange,
             Rule(), ignoreEx,
             Rule(), detour, detourRow,
@@ -246,19 +378,24 @@ public sealed partial class MainWindow
         movement.Spacing = 7;
         // Leave the right-aligned checkboxes clear of the overlay scrollbar.
         grid.Margin = movement.Margin = new Thickness(0, 0, 14, 0);
-        read = () => new(limits.Warning, limits.Risk,
-            ReadValue(swipeSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double speed) ? speed : TouchLimits.DefaultSwipeSpeed,
-            ReadValue(tailWarning, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double warning) ? warning : TouchLimits.DefaultTailWarningSeconds,
-            ReadValue(tailSevere, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double severe) ? severe : TouchLimits.DefaultTailSevereSeconds,
-            detour.IsChecked == true,
-            ReadValue(detourSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double limit) ? limit : initial.SlideDetourSpeed,
-            ignoreEx.IsChecked == true, shared.IsChecked == true, boundary);
+        read = () =>
+        {
+            var radii = readRadii();
+            return new(limits.Warning, limits.Risk,
+                ReadValue(swipeSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double speed) ? speed : TouchLimits.DefaultSwipeSpeed,
+                ReadValue(tailWarning, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double warning) ? warning : TouchLimits.DefaultTailWarningSeconds,
+                ReadValue(tailSevere, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double severe) ? severe : TouchLimits.DefaultTailSevereSeconds,
+                detour.IsChecked == true,
+                ReadValue(detourSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double limit) ? limit : initial.SlideDetourSpeed,
+                ignoreEx.IsChecked == true, shared.IsChecked == true, boundary, radii.Risk, radii.Warning);
+        };
         reset = () =>
         {
             Refresh(new());
             swipeSpeed.Text = Num((decimal)TouchLimits.DefaultSwipeSpeed);
             tailWarning.Text = Num((decimal)TouchLimits.DefaultTailWarningSeconds);
             tailSevere.Text = Num((decimal)TouchLimits.DefaultTailSevereSeconds);
+            resetRadii();
             shared.IsChecked = false;
             UpdateRange(TouchLimits.DefaultSharedSlideRange);
             SelectOption(range, boundary);

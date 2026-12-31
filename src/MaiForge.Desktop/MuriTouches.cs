@@ -16,8 +16,18 @@ internal sealed record TouchLimits(
     bool AllowSlideDetour = false,
     double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
     bool IgnoreSharedHeadEx = false,
-    bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange)
+    bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange,
+    int SlideRiskRadius = TouchLimits.DefaultSlideRiskRadius,
+    int SlideWarningRadius = TouchLimits.DefaultSlideWarningRadius)
 {
+    internal const int DefaultSlideRiskRadius = 50, DefaultSlideWarningRadius = 60, MaxSlideRadius = 90;
+    internal static readonly (string Name, int Risk, int Warning)[] SlidePresets =
+        [("点", 0, 0), ("指尖", 20, 30), ("小手", 35, 45),
+         ("标准", DefaultSlideRiskRadius, DefaultSlideWarningRadius), ("大手子", 65, 75)];
+    internal static float WifiRadius(int radius) => radius * 100f / DefaultSlideWarningRadius;
+    internal bool ValidSlideRadii => SlideRiskRadius >= 0 && SlideRiskRadius <= SlideWarningRadius &&
+        SlideWarningRadius <= MaxSlideRadius;
+
     internal const int DefaultWarning = 1, DefaultRisk = 2; // B / C
     internal const int DefaultSharedSlideRange = 2; // C, inclusive
     internal const double DefaultSwipeSpeed = 1800;
@@ -34,7 +44,7 @@ internal sealed record TouchLimits(
         SlideDetourSpeed is >= MinSwipeSpeed and <= MaxSwipeSpeed &&
         double.IsFinite(TailWarningSeconds) && TailWarningSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
         double.IsFinite(TailSevereSeconds) && TailSevereSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
-        TailSevereSeconds <= TailWarningSeconds && ValidSharedSlideRange;
+        TailSevereSeconds <= TailWarningSeconds && ValidSharedSlideRange && ValidSlideRadii;
 }
 
 internal sealed partial class MuriAnalysis

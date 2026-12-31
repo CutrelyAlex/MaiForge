@@ -30,12 +30,15 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     Dictionary<string, string>? Shortcuts = null,
     bool ConvertSimaiInput = true, bool CompleteSimai = true, bool BeatGuides = false, bool SkipSimplifyPrompt = false,
     int PreviewPercent = 100, bool IgnoreSharedHeadEx = false,
-    bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange)
+    bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange,
+    int SlideRiskRadius = TouchLimits.DefaultSlideRiskRadius,
+    int SlideWarningRadius = TouchLimits.DefaultSlideWarningRadius)
 {
     internal static readonly int[] PreviewScales = [100, 75, 50];
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
-        AllowSlideDetour, SlideDetourSpeed, IgnoreSharedHeadEx, AllowSharedSlide, SharedSlideRange);
+        AllowSlideDetour, SlideDetourSpeed, IgnoreSharedHeadEx, AllowSharedSlide, SharedSlideRange,
+        SlideRiskRadius, SlideWarningRadius);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
@@ -48,6 +51,9 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             reach = reach with { SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed };
         if (!reach.ValidSharedSlideRange)
             reach = reach with { SharedSlideRange = TouchLimits.DefaultSharedSlideRange };
+        if (!reach.ValidSlideRadii)
+            reach = reach with { SlideRiskRadius = TouchLimits.DefaultSlideRiskRadius,
+                SlideWarningRadius = TouchLimits.DefaultSlideWarningRadius };
         if (!reach.Valid) reach = new();
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
@@ -61,7 +67,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts,
             value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt,
             PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100, reach.IgnoreSharedHeadEx,
-            reach.AllowSharedSlide, reach.SharedSlideRange);
+            reach.AllowSharedSlide, reach.SharedSlideRange, reach.SlideRiskRadius, reach.SlideWarningRadius);
     }
 
     internal void Save()
@@ -446,7 +452,8 @@ public sealed partial class MainWindow
                 TailSevereSeconds = chosen.TailSevereSeconds,
                 AllowSlideDetour = chosen.AllowSlideDetour, SlideDetourSpeed = chosen.SlideDetourSpeed,
                 IgnoreSharedHeadEx = chosen.IgnoreSharedHeadEx,
-                AllowSharedSlide = chosen.AllowSharedSlide, SharedSlideRange = chosen.SharedSlideRange
+                AllowSharedSlide = chosen.AllowSharedSlide, SharedSlideRange = chosen.SharedSlideRange,
+                SlideRiskRadius = chosen.SlideRiskRadius, SlideWarningRadius = chosen.SlideWarningRadius
             };
             try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

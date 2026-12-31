@@ -102,6 +102,33 @@ internal partial class Program
                 {
                     ToggleButton Choice(string name) => modal.GetVisualDescendants().OfType<ToggleButton>()
                         .Single(button => (string?)button.Tag == name);
+                    var hands = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "slide-hand-presets");
+                    Slider Radius(string tag) => modal.GetVisualDescendants().OfType<Slider>().Single(s => s.Tag as string == tag);
+                    var red = Radius("slide-risk-radius");
+                    var yellow = Radius("slide-warning-radius");
+                    Require(hands.Children.Count == 5 && red.Value == 50 && yellow.Value == 60 &&
+                        ((ToggleButton)hands.Children[3]).IsChecked == true, "standard hand " + lang);
+                    hands.GetVisualAncestors().OfType<Grid>().First(g => g.Tag as string == "slide-radii").BringIntoView();
+                    await Task.Delay(100);
+                    snapshot("slide-radii-" + lang, scale);
+                    for (int i = 0; i < hands.Children.Count; i++)
+                    {
+                        var button = (ToggleButton)hands.Children[i];
+                        button.IsChecked = true;
+                        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        var p = TouchLimits.SlidePresets[i];
+                        Require(red.Value == p.Risk && yellow.Value == p.Warning, "hand preset " + p.Name);
+                        if (lang == "zh-CN" && i is 0 or 1 or 4)
+                        {
+                            await Task.Delay(90);
+                            snapshot($"slide-hand-{i}", scale);
+                        }
+                    }
+                    yellow.Value = 27;
+                    Require(red.Value == 27 && hands.Children.OfType<ToggleButton>().All(b => b.IsChecked == false),
+                        "custom hand radius, move inner limit down");
+                    red.Value = 39;
+                    Require(yellow.Value == 39, "move outer limit up");
                     var detour = Choice("slide-detour");
                     var speed = modal.GetVisualDescendants().OfType<TextBox>().Single(t => t.Tag as string == "slide-detour-speed");
                     Require(detour.IsChecked == false && !speed.IsEffectivelyVisible && speed.Text == "1300",
@@ -208,8 +235,12 @@ internal partial class Program
             modal.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 4;
             await Task.Delay(90);
             CheckLabels();
-            Require(modal.GetVisualDescendants().OfType<StudioCanvas>().Count(c => c.Bounds.Width > 70) == 6,
+            Require(modal.GetVisualDescendants().OfType<StudioCanvas>().Count(c => c.Bounds.Width > 70 && c.Tag as string != "slide-radius-preview") == 6,
                 "all six reach examples fit at minimum width");
+            modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "slide-radii").BringIntoView();
+            await Task.Delay(100);
+            CheckLabels();
+            if (next == "en-US") snapshot("compact-radii", scale);
             ActionField("_dismiss");
             await again;
             window.Width = initialSize.Width;
@@ -366,6 +397,38 @@ internal partial class Program
             .GetValue(window)!).Warnings.Length == 0, "shared slide warning cleared in both report and Simai");
         await AdjustReach(false, true);
         Require(Issues() is [{ Kind: MuriKind.多押, Hands: 3 }], "reset restores the same shared slide warning");
+        code.Text = "(100){8}1bp5[0.888##0.192],1q5[0.888##0.192],5-1[0.888##0.192],E";
+        await Task.Delay(460);
+        Call("SetPreview", true);
+        await Task.Delay(180);
+        Call("SetPreview", false);
+        Require(Issues() is [{ Caution: false, Brush.Pads: "B5、B1" }] && tipText.Text!.Contains("极易蹭到"),
+            "standard radius shows the cause of an early slide");
+        async Task ApplyRadii(int high, int warn)
+        {
+            var sheet = (Task)Call("ShowPreferences", 4)!;
+            await Task.Delay(130);
+            Slider GetRadius(string tag) => modal.GetVisualDescendants().OfType<Slider>().Single(s => s.Tag as string == tag);
+            var red = GetRadius("slide-risk-radius");
+            var yellow = GetRadius("slide-warning-radius");
+            var saved = StudioSettings.Load().Reach;
+            Require(red.Value == saved.SlideRiskRadius && yellow.Value == saved.SlideWarningRadius, "reopen custom hand");
+            red.Value = high;
+            yellow.Value = warn;
+            ActionField("_acceptSheet");
+            await sheet;
+            await Task.Delay(180);
+            var applied = StudioSettings.Load().Reach;
+            Require(applied == saved with { SlideRiskRadius = high, SlideWarningRadius = warn }, "persist hand radii");
+        }
+        await ApplyRadii(28, 29);
+        Require(Issues() is [{ Caution: true, Brush.Marginal: true }] && tipText.Text!.Contains("临界擦碰"),
+            "regrade the current report on hand change");
+        await ApplyRadii(0, 0);
+        Require(Issues().Length == 0, "point removes only brush-dependent early finishes");
+        await AdjustReach(false, true);
+        Require(Issues() is [{ Caution: false, Brush.Marginal: false }] && StudioSettings.Load().Reach == new TouchLimits(),
+            "reset restores standard radii and recalculates");
         window.GetType().GetField("_closeAllowed", flags)!.SetValue(window, true);
         var path = Path.Combine(LocalMedia.Root, "settings.json");
         File.WriteAllText(path, """{"Static":0,"Dynamic":1,"MoveDelay":0.55}""");
@@ -377,6 +440,9 @@ internal partial class Program
             "invalid shared slide range resets only the range");
         new StudioSettings(TouchWarning: -1, TouchRisk: 90).Save();
         Require(StudioSettings.Load().Reach == new TouchLimits(), "invalid reach settings");
+        new StudioSettings(SlideRiskRadius: 61, SlideWarningRadius: 31, TouchSwipeSpeed: 1550).Save();
+        Require(StudioSettings.Load().Reach is { SlideRiskRadius: 50, SlideWarningRadius: 60, SwipeSpeed: 1550 },
+            "invalid hand radii reset independently");
         new StudioSettings(Language: "xx").Save();
         Require(StudioSettings.Load().Language == "zh-CN", "unknown language");
         new StudioSettings(MoveDelay: .55m, Language: "en-US", SetupComplete: true).Save();

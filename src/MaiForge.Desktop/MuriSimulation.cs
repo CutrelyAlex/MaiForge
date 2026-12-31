@@ -15,7 +15,7 @@ internal sealed partial class MuriAnalysis
     private readonly Dictionary<string, List<Contact>> _contacts = [];
     private readonly List<Hand> _hands = [];
 
-    private void Simulate()
+    private void Simulate(Scene scene)
     {
         var sharedSweeps = WifiCoverage();
         foreach (var stroke in _strokes)
@@ -46,24 +46,7 @@ internal sealed partial class MuriAnalysis
         IndexTouches();
         CountHands();
         foreach (var contacts in _contacts.Values) contacts.Sort((a,b) => a.Down.CompareTo(b.Down));
-        foreach (var stroke in _strokes)
-        {
-            cancel.ThrowIfCancellationRequested();
-            Judge(stroke);
-        }
-        foreach (var fan in _strokes.Where(s => s.Route.Fan == 0))
-        {
-            var lanes = _strokes.Where(s => s.Note == fan.Note && s.Route.Fan != 2 &&
-                s.Route.Start == fan.Route.Start && s.Route.End == fan.Route.End).ToArray();
-            if (lanes.Length != 3 || lanes.Any(s => !_progress.TryGetValue(s.Route, out var trace) ||
-                    trace.Length == 0 || trace[^1].Fraction < 1)) continue;
-            var last = lanes.MaxBy(s => _progress[s.Route][^1].Time)!;
-            var hit = _progress[last.Route][^1];
-            double expected = lanes.Max(s => s.At(s.Areas[^1].Enter));
-            if (hit.Time >= expected - 42 * Tick - (last.Route.End - expected) / 4 || hit.Source == last.Note.Id) continue;
-            var source = _contacts[hit.Pad].First(c => c.Source.Id == hit.Source).Source;
-            _issues.Add(new(MuriKind.内屏, last.Note, source, hit.Pad, expected, null, hit.Time, "扇形三路提前完成"));
-        }
+        JudgeSlides(scene);
     }
 
     private void AddSweep(Stroke stroke, Visit[] visits, bool physical)

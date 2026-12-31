@@ -14,6 +14,7 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     double? Candidate, double? Actual, string DetailText, int Hands = 0)
 {
     public SimaiNote[] Participants { get; init; } = [];
+    public SlideBrush? Brush { get; init; }
     public bool ReachRisk { get; init; }
     public bool Severe { get; init; }
     public int? SwipeSpeed { get; init; }
@@ -23,10 +24,13 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     public bool Informational { get; init; }
     public FormattableString? Hint { get; init; }
     public string? HandHint => Hint == null ? null : Fmt(Hint);
+    public string Explanation => Brush is not { Pads.Length: > 0 } b ? HandHint ?? Reason :
+        b.Marginal ? Fmt($"临界擦碰 {b.Pads}，{Target.Token} 提前 {Math.Round((Expected - Time) * 1000):0} ms 完成。") :
+        Fmt($"极易蹭到 {b.Pads}，{Target.Token} 提前 {Math.Round((Expected - Time) * 1000):0} ms 完成。");
     public string Detail => Kind != MuriKind.内屏 ? DetailText : DetailText == "扇形三路提前完成"
         ? Tr("扇形三路提前完成") : DetailText.Replace("(跳过)", Tr("(跳过)"));
     public string KindLabel => Detour != null ? Tr("星星暂离") : Tr(Kind.ToString());
-    public bool Caution => !Severe && !Informational && (Kind == MuriKind.撞尾 || Actual == null || Hint != null);
+    public bool Caution => !Severe && !Informational && (Kind == MuriKind.撞尾 || Actual == null || Hint != null || Brush is { Marginal: true });
     public string Severity => Informational ? Tr("手法提示") : Severe ? Tr("严重撞尾") : Caution ? Tr("警告") : Tr("高风险");
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
     public string Evidence => Candidate.HasValue ? Actual.HasValue ? Tr("静态 + 动态") : Tr("静态候选") : Tr("动态模拟");
@@ -41,6 +45,10 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
         MuriKind.外键 => Tr("起滑可能误触按键"),
         MuriKind.撞尾 => Tr("滑动途经按键"),
         MuriKind.叠键 => Tr("同区按键间隔过短"),
+        MuriKind.内屏 when Brush is { Pads.Length: 0 } timing =>
+            timing.Marginal ? Tr("临界擦碰导致星星提前完成") : Tr("滑动极易蹭到其他触区，星星提前完成"),
+        MuriKind.内屏 when Brush is { Marginal: true } edge => Fmt($"临界擦碰 {edge.Pads}，星星提前完成"),
+        MuriKind.内屏 when Brush is { } hit => Fmt($"极易蹭到 {hit.Pads}，星星提前完成"),
         MuriKind.内屏 => Tr("其他动作提前完成星星"),
         _ when Informational => MovementRoute ?? Delta,
         _ when Hint != null => Tr("需要同手兼顾触区"),
@@ -77,7 +85,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
 {
     private const double Tick = 1d / 180, Overlap = 6 * Tick, Window = .2, Available = .15;
     private const double Epsilon = 1e-7;
-    private const float SlideHandRadius = 60;
+    private const float SlideHandRadius = TouchLimits.DefaultSlideWarningRadius;
     private static double Frame(double time) => Math.Ceiling((time - Epsilon) / Tick) * Tick;
     private sealed record Press(SimaiNote Note, string Pad, double Start, double End, bool Touch);
     private sealed record Region(string Pad, SKPoint Center, float Radius);
@@ -107,7 +115,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
         job.CheckPresses(scan, simulate);
         if (simulate)
         {
-            job.Simulate();
+            job.Simulate(scene);
             job.ResolveSharedSlides(scene);
             job.ResolveSlideDetours(scene);
         }

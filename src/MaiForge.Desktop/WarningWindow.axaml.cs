@@ -111,7 +111,7 @@ internal sealed partial class WarningWindow : Window
             {
                 Problems.ScrollIntoView(selected);
                 var loc = selected.Target.Location;
-                Reason.Text = selected.HandHint ?? selected.Reason;
+                Reason.Text = selected.Explanation;
                 Reason.Foreground = selected.Informational ? Palette.Info : selected.Caution ? Palette.Warning : Palette.Danger;
                 Involved.Text = selected.Detail;
                 Evidence.Text = Fmt($"原谱 {loc.Line} 行 {loc.Column} 列   ·   {selected.Evidence}\n{MainWindow.EvidenceText(selected)}");
