@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     // Each simultaneous touch family has one visible head. The source notes remain independent.
     private Dictionary<string, SimaiNote[]> _touchGroups = [];
     private int Rows => _rows.Count;
-    private static readonly string[] LaneNames = ["原曲", "1","2","3","4","5","6","7","8","Touch","TouchHold",
+    private static readonly string[] LaneNames = ["", "1","2","3","4","5","6","7","8","Touch","TouchHold",
         "Tap", "Hold", "Slide", "Touch", "TouchHold"];
 
     private void ArrangeLanes()
@@ -42,6 +42,9 @@ public sealed partial class MainWindow
         ArrangeAlphaLanes(timeline);
         UpdateLaneScroll();
     }
+    private const float LaneNumberCenter = 22.5f;
+    private static readonly SKPath MusicNotes = SKPath.ParseSvgPathData(
+        "M-3.6 -5.8L8 -8V3.4C8 6.4 2 7.1 2 4.4C2 2.6 4 1.6 6.2 1.8V-4.7L-1.8 -3.2V5.4C-1.8 8.4 -8 9 -8 6.4C-8 4.6 -6 3.5 -3.6 3.8Z");
     private static readonly SKPath Speaker = SKPath.ParseSvgPathData("M-8 -3H-5L0 -7V7L-5 3H-8Z");
     private static readonly SKPath SoundOn = SKPath.ParseSvgPathData("M3 -3Q6 0 3 3 M5 -6Q11 0 5 6");
     private static readonly SKPath SoundOff = SKPath.ParseSvgPathData("M3 -3L9 3 M9 -3L3 3");
@@ -147,13 +150,25 @@ public sealed partial class MainWindow
                 _clipSelection is { } clip && ClipLane(clip) == lane);
             d.Box(0, y - h / 2, width, h, focus ? Palette.Rgb(Palette.Tint) : row % 2 == 0 ? Palette.Rgb(Palette.Input) : Palette.Rgb(Palette.Panel));
             d.Line(new(0, y - h / 2), new(width, y - h / 2), Palette.Rgb(Palette.Line), .8f);
-            if (!Types && row is >= 1 and <= 8) d.Box(12, y - font * .6f, 21, font * 1.22f, focus ? Palette.Rgb(Palette.Tint) : Palette.Rgb(Palette.Raised), 3);
-            string label = lane >= PerformanceLane ? AlphaLaneName(lane) : Tr(LaneNames[lane]);
-            if (Types && row != 0 && lane < EventLane && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
             uint textColor = focus ? Palette.Rgb(Palette.Accent) : Palette.Rgb(Palette.Text);
-            if (!DrawCueHeading(d,row,y,font,textColor))
-                d.Label(label, new(row == 0 ? 4 : row is >= 1 and <= 8 && !Types ? 19 : 12, y),
-                    row == 0 ? 10 : font, textColor, SKTextAlign.Left);
+            if (row == 0)
+            {
+                c.Save();
+                c.Translate(LaneNumberCenter, y);
+                c.DrawPath(MusicNotes, d.Color(textColor));
+                c.Restore();
+            }
+            else if (!Types && row <= 8)
+            {
+                d.Box(LaneNumberCenter - 10.5f, y - font * .6f, 21, font * 1.22f, focus ? Palette.Rgb(Palette.Tint) : Palette.Rgb(Palette.Raised), 3);
+                d.Label(LaneNames[lane], new(LaneNumberCenter, y), font, textColor);
+            }
+            else if (!DrawCueHeading(d, row, y, font, textColor))
+            {
+                string label = lane >= PerformanceLane ? AlphaLaneName(lane) : Tr(LaneNames[lane]);
+                if (Types && lane < EventLane && _rows.LastIndexOf(lane) > _rows.IndexOf(lane)) label += " " + (row - _rows.IndexOf(lane));
+                d.Label(label, new(12, y), font, textColor, SKTextAlign.Left);
+            }
             bool off = row == 0 ? !_waveform : _hidden.Contains(lane);
             uint tone = off ? 0xEB9362u : Palette.Rgb(Palette.Muted);
             c.DrawOval(88, y, 6, 3.7f, d.Color(tone, 1.1f));
