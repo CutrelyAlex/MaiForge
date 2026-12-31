@@ -37,6 +37,7 @@ public sealed partial class MainWindow
             }
             if (job.State == ExportState.Completed)
             {
+                if (job.EstimateKey != null && !BatchVideo && _exportTab == 1) _refreshExport?.Invoke();
                 if (job.Options.CopyGif) _ = CopyGifFile(job.Target);
                 else Info(Tr("已导出   ·   ") + job.Target);
             }
@@ -130,8 +131,10 @@ public sealed partial class MainWindow
             composition, end, extras, Doc.MajdataAlpha ? AlphaRoot : null, inputs, options.Package ? CurrentSheet : null);
         try
         {
+            int? estimateKey = options.Kind is ExportKind.Mp4 or ExportKind.Mp4AndWav && options.Range is { } range
+                ? MovieEstimateKey(options, range) : null;
             if (options.Mix is { } mix) options = options with { Mix = mix with { Detail = [.. mix.Detail] } };
-            var job = new ExportJob(snapshot, options, Path.GetFullPath(path));
+            var job = new ExportJob(snapshot, options, Path.GetFullPath(path)) { EstimateKey = estimateKey };
             var existing = job.Outputs.Where(File.Exists).Select(p => ExportFile.Capture(p)!).ToArray();
             if (options.Edit != null && existing.Any(f => f.Path.Equals(options.Edit.Source.Path, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException(Tr("不能覆盖当前工程的源文件。"));
@@ -250,7 +253,8 @@ public sealed partial class MainWindow
         ToolTip.SetTip(name, string.Join(Environment.NewLine, job.Paths));
         var level = job.Options.Edit != null ? Tr("音视频工具") : job.Options.Chart ? Tr("全部难度") : Difficulty(job.Difficulty);
         if (job.State == ExportState.Completed)
-            level += (job.Codec == null ? "" : "  ·  " + job.Codec) + $"  ·  {job.OutputBytes / 1_000_000d:0.###} MB";
+            level += (job.Codec == null ? "" : "  ·  " + job.Codec) +
+                (job.OutputBytes is > 0 and < 1000 ? $"  ·  {job.OutputBytes} B" : $"  ·  {job.OutputBytes / 1_000_000d:0.###} MB");
         var content = Section(Rule(), Pair(title, status, "*,Auto"),
             Pair(Section(Label(level, 11, Palette.Muted), name), actions, "*,Auto"), bar);
         if (job.Error != null)

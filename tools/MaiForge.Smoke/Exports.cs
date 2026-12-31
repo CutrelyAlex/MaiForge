@@ -81,6 +81,23 @@ internal partial class Program
             var chart = doc.Difficulties[0];
             var sample = new ExportRange(.75, 1.25);
             Check(ExportRange.Selection(chart.Notes, 3).End == 2.25 && sample.Frames(24) == 12, "selection tails");
+            var sceneForSize = new Scene(chart);
+            var both = new ExportOptions(ExportKind.Mp4AndWav, Intro: 1.5, Lead: new(2, false),
+                VideoKbps: 8000, AudioKbps: 192, Incremental: false);
+            var sized = ExportSize.Estimate(both, sample, sceneForSize, false, false);
+            Check(sized is { Low: 4.096, High: 4.096, Wave: .768046, Limit: false },
+                "four seconds of MP4 with AAC plus separate stereo PCM including intro and countdown");
+            var capped = ExportSize.Estimate(both with { VideoKbps = null, TargetMegabytes = 5 },
+                sample, sceneForSize, false, false);
+            Check(capped is { Limit: true, High: 5, Wave: .768046 }, "size cap applies to MP4 alone");
+            var silent = both with { Kind = ExportKind.Mp4, Intro = 0, Lead = default };
+            Check(ExportSize.Estimate(silent, sample, sceneForSize, false, false).High == .5 &&
+                ExportSize.Estimate(silent, sample, sceneForSize, true, false).High == .512, "AAC only with audio");
+            var quality = silent with { VideoKbps = null };
+            var cold = ExportSize.Estimate(quality, sample, sceneForSize, false, false);
+            Check(cold.Low < cold.High && !cold.Limit, "cold quality is a range");
+            Check(ExportSize.Estimate(quality, sample, sceneForSize, false, false, previousTotal: 300000)
+                is { Low: .3, High: .3 }, "matching completed export");
             // Frame planning only. No driver, device or benchmark is needed.
             var clip = new MaiForge.Core.VideoClip("pv.mp4", 5000, 100, 200, 1500, MaiForge.Core.VideoTail.Hold) { BlackLeadMs = 100 };
             var single = new MaiForge.Core.VideoTrack([clip]);
@@ -185,10 +202,22 @@ internal partial class Program
                 "background work never enqueues or publishes a movie");
             await ExportAndWait(w, FileAt("primed.mp4"), expected);
             Check(queue.Jobs[^1].Codec?.EndsWith("2/2") == true, "normal export uses the editor pre-render");
+            var reference = queue.Jobs[^1];
+            var measured = Get<long?>("_idleVideoBytes");
+            Check(measured > 0 && reference.EstimateKey == Get<int?>("_idleCompleted"), "idle estimate matches submitted options");
+            var predicted = ExportSize.Estimate(expected, reference.Options.Range!.Value, Get<Scene>("_scene"),
+                true, true, measured);
+            Check(predicted.Low == predicted.High && Math.Abs(predicted.High * 1e6 - reference.OutputBytes) < 150000,
+                "primed estimate within AAC budget and container overhead");
+            Console.WriteLine($"Pre-render estimate {predicted.High:0.###} MB, actual {reference.OutputBytes / 1e6:0.###} MB");
+            var repeatSize = ((string Text, string Tip))Call("MovieSize", reference.Options.Range.Value)!;
+            Check(repeatSize.Tip.Contains("上次导出"), "prefer the completed export over the idle cache");
+            Assign("_videoSize", 0);
+            var changedSize = ((string Text, string Tip))Call("MovieSize", reference.Options.Range.Value)!;
+            Check(!changedSize.Tip.Contains("上次导出") && changedSize.Text.Contains('–'), "new dimensions invalidate measured sizes");
             queue.Clear();
             Assign("_videoEncoder", ExportEncoder.Automatic);
             Assign("_videoFps", 0);
-            Assign("_videoSize", 0);
             await ExportAndWait(w, FileAt("whole.mp4"), new(ExportKind.Mp4, 320, 180, 30, GpuComposition: true));
             Check(queue.Jobs[^1].Codec?.StartsWith("libx264") == true && queue.Jobs[^1].OutputBytes == new FileInfo(FileAt("whole.mp4")).Length,
                 "actual codec and size");
@@ -367,6 +396,8 @@ internal partial class Program
             var pairJob = await pair;
             await queue.Idle;
             Check(pairJob.State == ExportState.Completed && pairJob.Outputs.All(p => new FileInfo(p).Length > 100), "replace MP4 and WAV together");
+            Check(new FileInfo(FileAt("pair.wav")).Length == ExportSize.WaveBytes(sample) &&
+                pairJob.OutputBytes == pairJob.Outputs.Sum(p => new FileInfo(p).Length), "WAV header and pair totals");
             Click(ExportTool(w, "video"));
             await Task.Delay(60);
             snapshot("export-sidebar", scale);

@@ -6,14 +6,46 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    private bool HasAudioOutput => AudioPath != null || OutputMix != null || _alsoWave || OutputIntro.Duration > 0 || UseClock;
-    private double EstimateMB(double seconds)
+    private static string SizeMB(double mb) => mb switch
     {
-        if (_rateMode == 2) return _videoTargetMB ?? 0;
-        double rate = _rateMode == 1 ? _videoRate ?? 0 :
-            8200 * Math.Pow(OutputSize.Width * OutputSize.Height / (1920d * 1080), .85) *
-            Math.Pow(VideoFps / 60d, .75) * Math.Pow(2, (18 - _videoQuality) / 6d);
-        return seconds * (rate + (HasAudioOutput ? _aacKbps : 0)) / 8000;
+        < .001 => "<0.001",
+        < .1 => mb.ToString("0.###"),
+        < 1 => mb.ToString("0.##"),
+        _ => mb.ToString("0.#")
+    };
+
+    private (string Text, string Tip) MovieSize(ExportRange range)
+    {
+        var options = MovieOptions();
+        int key = MovieEstimateKey(options, range);
+        long? previous = _exports.Jobs.LastOrDefault(j => j.EstimateKey == key && j.State == ExportState.Completed)?.OutputBytes;
+        long? cached = _idleCompleted == key ? _idleVideoBytes : null;
+        var size = ExportSize.Estimate(options, range, _scene, OutputTrack != null || AudioPath != null,
+            _editor.Video.Visible || _pendingVideo != null, cached, previous);
+        string Format(double plus)
+        {
+            if (size.Limit) return $"≤ {Math.Ceiling((decimal)(size.High + plus) * 1000) / 1000:0.###} MB";
+            string high = SizeMB(size.High + plus);
+            if (size.High + plus < .001) return high + " MB";
+            string low = size.Low + plus < .001 ? "0" : SizeMB(size.Low + plus);
+            return low == high ? $"≈ {high} MB" : $"≈ {low}–{high} MB";
+        }
+        string tip = size.Limit ? Tr("上限仅适用于 MP4，包含内嵌音频。独立 WAV 另计。")
+            : previous != null ? Tr("参考当前工程在相同设置下的上次导出。")
+            : cached != null ? Tr("根据完整预渲染片段和音频码率估算。")
+            : options.VideoKbps != null ? Tr("按目标码率估算，实际码率可能波动。")
+            : Tr("按音符密度和画面设置估算。背景、特效和编码器会影响实际大小，可能超出范围。");
+        if (options.WritesWave) tip = $"MP4  {Format(0)}\nWAV  {SizeMB(size.Wave)} MB\n" + tip;
+        if (options.Intro + options.Lead.Duration > 0)
+        {
+            var parts = new List<string>();
+            if (options.Intro > 0) parts.Add($"{Tr("片头")} {options.Intro:0.###} s");
+            if (options.Lead.Duration > 0)
+                parts.Add($"{(options.Lead.Frozen ? Tr("起点定格") : Tr("倒数"))} {options.Lead.Duration:0.###} s");
+            parts.Add($"{Tr("正片")} {range.Duration:0.###} s");
+            tip = string.Join("  +  ", parts) + "\n" + tip;
+        }
+        return (Format(size.Wave), tip);
     }
 
     private Control EncodingControls(Action changed)
@@ -41,15 +73,18 @@ public sealed partial class MainWindow
                 if (TryNumber(target.Text, out var mb) && mb is >= .1m and <= 4096m) _videoTargetMB = (double)mb;
                 else _badRate = true;
             }
+            target.Classes.Set("invalidValue", _badRate);
         }
         void Sync()
         {
             quality.IsVisible = _rateMode == 0;
             target.IsVisible = _rateMode != 0;
             encoder.IsEnabled = _rateMode != 2;
+            SelectOption(encoder, (int)(_rateMode == 2 ? ExportEncoder.Software : _videoEncoder));
             target.Text = _rateMode == 1 ? (_videoRate ?? 8000).ToString() : Num((decimal)(_videoTargetMB ?? 20));
             target.PlaceholderText = _rateMode == 1 ? "40 – 80000 kbps" : "0.1 – 4096 MB";
-            ToolTip.SetTip(target, _rateMode == 1 ? target.PlaceholderText : Tr("目标体积包含音频，使用两遍软件编码。"));
+            Describe(target, _rateMode == 1 ? Tr("视频码率") + " · " + target.PlaceholderText
+                : Tr("上限仅适用于 MP4，包含内嵌音频。独立 WAV 另计。") + "  " + target.PlaceholderText);
             Validate();
         }
         Sync();

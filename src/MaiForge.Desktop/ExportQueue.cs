@@ -33,6 +33,20 @@ internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Heig
     public bool Video => Kind is ExportKind.Mp4 or ExportKind.Mp4AndWav or ExportKind.Gif;
     public bool WritesWave => Kind is ExportKind.Wav or ExportKind.Mp4AndWav;
     public bool Package => Chart && Kind != ExportKind.Text;
+    public bool IncludesAudio(bool hasTrack) => WritesWave || Kind == ExportKind.Mp4 &&
+        (hasTrack || Mix != null || Intro > 0 || CountBeats);
+
+    public ExportRange Timeline(ExportRange range) => Intro + Lead.Duration > 0
+        ? new(range.Start - (Intro + Lead.Duration), range.End) : range;
+
+    // Leave 2.5% for muxing and rate-control variation, as in the two-pass encoder.
+    public int? VideoRate(double seconds, bool audio)
+    {
+        if (TargetMegabytes is not { } mb) return VideoKbps;
+        double available = mb * 7800 / seconds - (audio ? AudioKbps : 0);
+        if (available < 40) throw new ArgumentException(Tr("体积上限过小，请提高上限或缩短区间。"));
+        return (int)Math.Min(80000, available);
+    }
 
     public MediaFeature Needs(string? audio, bool pending, bool video)
     {
@@ -42,7 +56,7 @@ internal sealed record ExportOptions(ExportKind Kind, int Width = 1920, int Heig
         var needs = UsesVideo && video ? MediaFeature.Video : MediaFeature.None;
         if (Kind == ExportKind.Gif) return needs | MediaFeature.Gif;
         if (pending && !Still) needs |= MediaFeature.Audio;
-        if (Video) needs |= MediaFeature.H264 | (audio != null || Mix != null || WritesWave || Intro > 0 || CountBeats ? MediaFeature.Aac : MediaFeature.None);
+        if (Video) needs |= MediaFeature.H264 | (IncludesAudio(audio != null) ? MediaFeature.Aac : MediaFeature.None);
         return needs;
     }
 }
@@ -130,6 +144,7 @@ internal sealed class ExportJob(ExportSnapshot snapshot, ExportOptions options, 
     public ExportProgress Progress { get; internal set; }
     public string? Codec { get; internal set; }
     public long OutputBytes { get; internal set; }
+    internal int? EstimateKey { get; init; }
     public string? Error { get; internal set; }
     public bool Active => State is ExportState.Waiting or ExportState.Running;
     public ExportSnapshot? Snapshot { get; private set; } = snapshot;

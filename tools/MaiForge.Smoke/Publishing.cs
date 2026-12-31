@@ -49,7 +49,7 @@ internal partial class Program
             await Task.Delay(60);
             if (!ExportTool(w, id).IsEffectivelyVisible || !pane.IsVisible) throw new Exception(id);
         }
-        Button Tab(string title)
+        ToggleButton Tab(string title)
         {
             w.UpdateLayout();
             return pane.GetVisualDescendants().OfType<ToggleButton>()
@@ -79,7 +79,32 @@ internal partial class Program
         Click(Tab("编码"));
         Click(Tab("kbps"));
         var bitrate = pane.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "40 – 80000 kbps");
+        var summary = pane.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Tag as string == "export-summary");
+        bitrate.Text = "0";
+        if (summary.Text?.Contains(" MB") == true) throw new Exception("Stale bitrate estimate");
         bitrate.Text = "6800";
+        if (summary.Text?.Contains("≈") != true) throw new Exception("Missing bitrate estimate");
+        Click(Tab("MB"));
+        bitrate.Text = "0.1";
+        if (summary.Text?.Contains(" MB") == true) throw new Exception("Infeasible MP4 limit must clear the estimate");
+        bitrate.Text = "20";
+        if (summary.Text?.Contains("≤") != true || Tab("软件编码").IsChecked != true || Tab("软件编码").IsEffectivelyEnabled)
+            throw new Exception("MB must show a cap and the actual two-pass encoder");
+        await Task.Delay(60);
+        snapshot("export-limit", scale);
+        Click(Tab("混音"));
+        var companion = pane.GetVisualDescendants().OfType<CheckBox>().Single(c =>
+            Avalonia.Automation.AutomationProperties.GetName(c) == "同时输出 WAV");
+        Click(companion);
+        if (summary.Text?.Contains("MP4 + WAV") != true || ToolTip.GetTip(summary)?.ToString()?.Contains("MP4  ≤ 20 MB") != true)
+            throw new Exception("Missing companion size or MP4 limit");
+        await Task.Delay(60);
+        snapshot("export-pair-limit", scale);
+        companion.IsChecked = false;
+        companion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click(Tab("编码"));
+        Click(Tab("kbps"));
+        if (Tab("自动编码").IsChecked != true) throw new Exception("Lost automatic encoder selection");
         Click(Tab("画面"));
         Click(Tab("编码"));
         if (bitrate.Text != "6800" || !bitrate.IsEffectivelyVisible) throw new Exception("Lost encoder draft");

@@ -7,18 +7,19 @@ namespace MaiForge.Desktop;
 internal static partial class VideoExporter
 {
     // Idle work never publishes an output, touches the export queue or mixes audio.
-    internal static async Task PreRender(Scene scene, Display display, Artwork art, VideoTrack? video,
+    internal static async Task<long?> PreRender(Scene scene, Display display, Artwork art, VideoTrack? video,
         ExportOptions options, ExportRange range, CancellationToken token, Ffmpeg tool)
     {
-        if (scene.Alpha != null || !VideoCache.Eligible(options) || !tool.Unchanged()) return;
+        if (scene.Alpha != null || !VideoCache.Eligible(options) || !tool.Unchanged()) return null;
         display = display.ForVideo(options.Layers, options.Overlay);
-        var timeline = new ExportRange(range.Start - options.Intro - options.Lead.Duration, range.End);
+        var timeline = options.Timeline(range);
         string codec = options.Encoder == ExportEncoder.Software ? "libx264" : await Probe(tool, options, token);
         var gpu = codec == "h264_nvenc" ? CudaComposition.Plan(video, options, timeline) : null;
-        await RenderCached(null, scene, display, art, video, null, options, timeline, gpu, codec, _ => { }, token, tool);
+        var result = await RenderCached(null, scene, display, art, video, null, options, timeline, gpu, codec, _ => { }, token, tool);
+        return result.VideoBytes;
     }
 
-    private static async Task<(int Reused, int Total)> RenderCached(string? file, Scene scene, Display display,
+    private static async Task<(int Reused, int Total, long? VideoBytes)> RenderCached(string? file, Scene scene, Display display,
         Artwork art, VideoTrack? video, string? wave, ExportOptions options, ExportRange timeline,
         CudaComposition? gpu, string codec, Action<int> progress, CancellationToken token, Ffmpeg tool)
     {
@@ -86,7 +87,7 @@ internal static partial class VideoExporter
                 if (wave != null) args.AddRange(["-map", "1:a:0", "-c:a", "aac", "-b:a", options.AudioKbps + "k"]);
                 // Reserve space for MP4 sample tables up front. Moving them to
                 // the front afterwards rewrites the entire movie on a cache hit.
-                long indexBytes = 16384 + 40L * total + (wave == null ? 0 : 32 * (timeline.Samples / 1024 + 2));
+                long indexBytes = VideoCache.IndexBytes(timeline, options.Fps, wave != null);
                 string staging = Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileName(prefix) + ".mp4");
                 args.AddRange(["-moov_size", indexBytes.ToString(CultureInfo.InvariantCulture),
                     "-movie_timescale", "48000", staging]);
@@ -99,7 +100,9 @@ internal static partial class VideoExporter
                 finally { File.Delete(staging); }
                 progress(100);
             }
-            return (hits, parts.Length);
+            // A disk budget or cancellation can stop idle work part way through.
+            // Never extrapolate from just the opening or the first few seconds.
+            return (hits, parts.Length, file == null && completed == total ? parts.Sum(p => p.Bytes) : null);
         }
         finally
         {

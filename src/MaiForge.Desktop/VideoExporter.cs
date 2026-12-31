@@ -38,17 +38,10 @@ internal static partial class VideoExporter
         display = display.ForVideo(options.Layers, options.Overlay);
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         string threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString();
-        var padding = options.Intro + options.Lead.Duration;
-        var timeline = padding > 0 ? new ExportRange(range.Start - padding, range.End) : range;
-        int? rate = options.VideoKbps;
+        var timeline = options.Timeline(range);
+        int? rate = options.VideoRate(timeline.Duration, wave != null);
         bool gif = options.Kind == ExportKind.Gif;
         int passes = options.TargetMegabytes.HasValue ? 2 : 1;
-        if (options.TargetMegabytes is { } mb)
-        {
-            double available = mb * 7800 / timeline.Duration - (wave == null ? 0 : options.AudioKbps);
-            if (available < 40) throw new ArgumentException(Tr("目标体积不足以容纳输出音频。"));
-            rate = (int)Math.Min(80000, available);
-        }
         string codec = gif || passes == 2 || options.Encoder == ExportEncoder.Software
             ? "libx264" : await Probe(tool, options, token);
         var gpu = codec == "h264_nvenc" && scene != null && scene.Alpha?.TransformsBackground != true && art.Media?.HasVideo != true ? CudaComposition.Plan(video, options, timeline) : null;
@@ -132,7 +125,7 @@ internal static partial class VideoExporter
             }
         }
         if (options.TargetMegabytes is { } target && new FileInfo(file).Length > target * 1_000_000)
-            throw new IOException(Tr("结果超过估算体积，请提高上限或缩短区间。"));
+            throw new IOException(Tr("MP4 超出体积上限，请提高上限或缩短区间。"));
         return gif ? "GIF" : gpu != null ? codec + " · CUDA" : codec;
     }
 

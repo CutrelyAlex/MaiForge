@@ -65,7 +65,6 @@ public sealed partial class MainWindow
                 if (token.IsCancellationRequested) { result?.Dispose(); return; }
                 result?.Preview(PreviewWidth, Field.InvalidateVisual, Error);
                 _art.SetMedia(result);
-                RefreshHeader();
                 Redraw();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -73,10 +72,16 @@ public sealed partial class MainWindow
             {
                 if (token.IsCancellationRequested) return;
                 _alphaMediaError = ex.Message;
-                RefreshHeader();
                 Error(ex.Message);
             }
-            finally { if (_alphaMediaCancel == stop) _alphaMediaCancel = null; }
+            finally
+            {
+                if (_alphaMediaCancel == stop)
+                {
+                    _alphaMediaCancel = null;
+                    if (!token.IsCancellationRequested) RefreshHeader();
+                }
+            }
         }
     }
 

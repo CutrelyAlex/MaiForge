@@ -12,7 +12,15 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _idleStop;
     private long _idleDue;
     private int? _idleCompleted;
+    private long? _idleVideoBytes;
     private bool _idleCleared;
+
+    // In-memory estimate only. The actual cache still verifies media, pixels and
+    // chart contents independently. Do not retain the artwork in job history.
+    private int MovieEstimateKey(ExportOptions options, ExportRange range) =>
+        HashCode.Combine(_scene, _display, _art.BoardFrame, _art.Background, _art.Skin,
+            _editor.Video, options with { Range = range },
+            HashCode.Combine(_track, _art.Media, _art.AlphaImages, InterfaceLanguage.Current, _components.Active));
 
     [StructLayout(LayoutKind.Sequential, Size = 12)]
     private struct PowerStatus { public byte ACLineStatus; }
@@ -89,19 +97,23 @@ public sealed partial class MainWindow
             var display = _display;
             // This cheap check only suppresses duplicate background work. Foreground
             // exports always verify actual pixels, file contents and rendered notes.
-            int request = HashCode.Combine(scene, display, _art.BoardFrame, _art.Background, _art.Skin,
-                track, options, HashCode.Combine(range, InterfaceLanguage.Current, tool));
+            int request = MovieEstimateKey(options, range);
             if (_idleCompleted == request) return;
             using var archive = _archive?.Retain();
             if (!_alphaReady.IsCompleted) return;
             using var art = _art.Snapshot();
             var token = stop.Token;
-            await Task.Run(async () =>
+            var bytes = await Task.Run(async () =>
             {
                 using var files = track == null ? null : ExportVideo.Capture(track).Open();
-                await VideoExporter.PreRender(scene, display, art, track, options, range, token, tool);
+                return await VideoExporter.PreRender(scene, display, art, track, options, range, token, tool);
             }, token);
-            if (!token.IsCancellationRequested) _idleCompleted = request;
+            if (!token.IsCancellationRequested)
+            {
+                _idleCompleted = request;
+                _idleVideoBytes = bytes;
+                if (bytes != null && !BatchVideo && _exportTab == 1) _refreshExport?.Invoke();
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

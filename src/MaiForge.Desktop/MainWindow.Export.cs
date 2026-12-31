@@ -279,6 +279,7 @@ public sealed partial class MainWindow
             }
         }
         var summary = Label("", 12, Palette.Accent);
+        summary.Tag = "export-summary";
         var problem = Label("", 12, Palette.Warning);
         problem.MaxLines = 2;
         problem.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -436,22 +437,25 @@ public sealed partial class MainWindow
                 updateRange?.Invoke();
                 updateIntro?.Invoke();
                 updateHeader?.Invoke();
+                ToolTip.SetTip(summary, null);
                 try
                 {
                     var range = ResolveRange();
                     var seconds = range.Duration + OutputIntro.Duration + OutputLead.Duration;
-                    string size = _exportTab == 2 ? $"  ·  {seconds * 192000 / 1048576:0.0} MiB" : "";
-                    if (_exportTab == 1)
+                    bool loading = _alphaMediaCancel is { IsCancellationRequested: false };
+                    bool unknown = loading || (_rangeMode == 0 && _pendingAudio != null && !IsGif);
+                    summary.Text = unknown ? Tr("载入媒体后计算时长和体积") : Clock(seconds);
+                    if (_exportTab == 1 && _badRate) reason = Tr("请检查输出码率或体积。");
+                    else if (!unknown && _exportTab == 1)
                     {
-                        double mb = EstimateMB(seconds);
-                        size = $"\nMP4{(_alsoWave ? " + WAV" : "")}   ≈ {mb:0.#} MB";
-                        if (_badRate) reason = Tr("请检查输出码率或体积。");
-                        else if (_rateMode == 2 && _videoTargetMB * 7800 / seconds < 40 + (HasAudioOutput ? _aacKbps : 0))
-                            reason = Tr("目标体积不足以容纳输出音频。");
+                        var size = MovieSize(range);
+                        summary.Text += "  ·  " + (_alsoWave ? "MP4 + WAV" : "MP4") + "\n" + size.Text;
+                        ToolTip.SetTip(summary, size.Tip);
                     }
-                    summary.Text = Clock(seconds) + size;
-                    ToolTip.SetTip(summary, _exportTab == 1 ? Tr("估算体积会随画面复杂度变化。") : null);
-                    if ((_exportTab == 2 || _exportTab == 1 && _alsoWave) && AudioPath == null && !_mixAnswer && !_mixNotes)
+                    else if (!unknown && _exportTab == 2)
+                        summary.Text += $"  ·  {SizeMB(ExportSize.WaveBytes(range) / 1e6)} MB";
+                    if ((_exportTab == 2 || _exportTab == 1 && _alsoWave) && AudioPath == null && OutputTrack == null &&
+                        !_mixAnswer && !_mixNotes && !loading)
                         reason = Tr("请载入原曲或开启混音。");
                 }
                 catch (ArgumentException e) { reason = e.Message; summary.Text = ""; }

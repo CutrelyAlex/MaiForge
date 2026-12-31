@@ -17,7 +17,11 @@ internal static class VideoCache
     internal sealed record Part(int First, int Count, string Key)
     {
         public string? FileName { get; set; }
+        public long Bytes { get; set; }
     }
+
+    internal static long IndexBytes(ExportRange timeline, int fps, bool audio) =>
+        16384 + 40L * timeline.Frames(fps) + (audio ? 32 * (timeline.Samples / 1024 + 2) : 0);
 
     internal static bool Eligible(ExportOptions options) =>
         options.Incremental && options.Kind is ExportKind.Mp4 or ExportKind.Mp4AndWav &&
@@ -25,7 +29,7 @@ internal static class VideoCache
 
     internal static bool HasIdleSpace(Part[] parts)
     {
-        long used = parts.Where(p => p.FileName != null).Sum(p => new FileInfo(Path.Combine(Root, p.FileName!)).Length);
+        long used = parts.Sum(p => p.Bytes);
         if (used >= Budget) return false;
         var volume = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Root))!);
         return volume.AvailableFreeSpace >= 1024L * 1024 * 1024;
@@ -160,16 +164,19 @@ internal static class VideoCache
             }
             file.LastWriteTimeUtc = DateTime.UtcNow;
             part.FileName = file.Name;
+            part.Bytes = file.Length;
         }
         return parts.Count(p => p.FileName != null);
     }
 
     internal static void Store(Part part, string path, CancellationToken token)
     {
-        if (new FileInfo(path).Length == 0) throw new InvalidDataException();
+        long bytes = new FileInfo(path).Length;
+        if (bytes == 0) throw new InvalidDataException();
         var name = $"{part.Key}-{FileDigest(path, token)}.mp4";
         File.Move(path, Path.Combine(Root, name), true);
         part.FileName = name;
+        part.Bytes = bytes;
     }
 
     internal static void Prune(bool clear = false)

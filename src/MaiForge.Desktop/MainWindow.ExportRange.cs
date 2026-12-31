@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         1 when Selection.Length > 0 => ExportRange.Selection(Selection, Duration),
         2 => HasLoopRange ? new(_loopA, _loopB) : throw new InvalidOperationException(Tr("请先设置 A/B 区间。")),
         3 => CustomRange(),
-        _ => ExportRange.Whole(OutputScene, OutputTrack)
+        _ => new ExportRange(0, OutputDuration)
     };
 
     private ExportRange CustomRange()

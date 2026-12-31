@@ -76,7 +76,7 @@ internal static class ExportWriter
                 var range = options.Range ?? ExportRange.Whole(scene?.End ??
                     (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max(), track, media?.End ?? 0);
                 string? wave = options.WritesWave ? files[^1] :
-                    options.Kind == ExportKind.Mp4 && (track != null || options.Mix != null || options.Intro > 0 || options.CountBeats) ? Path.Combine(staging, "mix.wav") : null;
+                    options.IncludesAudio(track != null) ? Path.Combine(staging, "mix.wav") : null;
                 if (wave != null)
                 {
                     int weight = options.Video ? 10 : 99;
