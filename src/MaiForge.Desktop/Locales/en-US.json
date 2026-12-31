@@ -1,4 +1,9 @@
 {
+  "实时预览": "Live preview",
+  "预览分辨率": "Preview resolution",
+  "仅调整实时预览的渲染分辨率，不影响导出。": "Changes the live preview resolution only. Export resolution is unchanged.",
+  "正在预热预览特效": "Preparing preview effects",
+  "GPU 预览不可用，请检查显卡驱动。": "GPU preview unavailable. Check your graphics driver.",
   "下载运行环境": "Downloading runtime",
   "运行环境": "Runtime",
   "安装运行环境": "Installing runtime",

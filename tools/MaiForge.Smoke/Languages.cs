@@ -82,6 +82,9 @@ internal partial class Program
                 if (index > 0) snapshot($"settings-{lang}-{index}", scale);
                 if (index == 2)
                 {
+                    var preview = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "preview-resolution");
+                    Require(preview.Children.OfType<ToggleButton>().Select(b => b.Content as string).SequenceEqual(["100%", "75%", "50%"])
+                        && ((ToggleButton)preview.Children[0]).IsChecked == true, "full preview resolution " + lang);
                     var gpu = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "gpu-composition");
                     Require(gpu.IsChecked == false && ToolTip.GetTip(gpu) is string tip && tip.Contains("NVIDIA") &&
                         gpu.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == MaiForge.Core.Messages.Tr("GPU 合成")),
@@ -215,11 +218,15 @@ internal partial class Program
         Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: false, PasteFromEnd: false }, "remember disabled paste and anchor");
         var performance = (Task)Call("ShowPreferences", 2)!;
         await Task.Delay(100);
+        var resolution = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "preview-resolution");
+        var half = (ToggleButton)resolution.Children[2];
+        half.IsChecked = true;
+        half.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "gpu-composition").IsChecked = true;
         modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "idle-pre-render").IsChecked = false;
         ActionField("_acceptSheet");
         await performance;
-        Require(StudioSettings.Load() is { GpuComposition: true, IdlePreRender: false, IncrementalRendering: true },
+        Require(StudioSettings.Load() is { PreviewPercent: 50, GpuComposition: true, IdlePreRender: false, IncrementalRendering: true },
             "remember GPU compositing and idle setting");
         code.Text = "(150){16}1/,E";
         await Task.Delay(500);
@@ -275,7 +282,7 @@ internal partial class Program
         await AdjustReach(true, true);
         Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) && Issues().Length == 2, "cancel reach reset");
         await AdjustReach(false, true);
-        Require(StudioSettings.Load() is { AutoAdvanceAfterPaste: true, PasteFromEnd: true, GpuComposition: false, IncrementalRendering: true, IdlePreRender: true }, "restore defaults");
+        Require(StudioSettings.Load() is { PreviewPercent: 100, AutoAdvanceAfterPaste: true, PasteFromEnd: true, GpuComposition: false, IncrementalRendering: true, IdlePreRender: true }, "restore defaults");
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 1, "restore reach defaults");
         code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
         await Task.Delay(450);

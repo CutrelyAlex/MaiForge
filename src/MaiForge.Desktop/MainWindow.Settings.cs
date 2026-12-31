@@ -28,8 +28,10 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool AutoAdvanceAfterPaste = true, bool PasteFromEnd = true, bool GpuComposition = false,
     bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small,
     Dictionary<string, string>? Shortcuts = null,
-    bool ConvertSimaiInput = true, bool CompleteSimai = true, bool BeatGuides = false, bool SkipSimplifyPrompt = false)
+    bool ConvertSimaiInput = true, bool CompleteSimai = true, bool BeatGuides = false, bool SkipSimplifyPrompt = false,
+    int PreviewPercent = 100)
 {
+    internal static readonly int[] PreviewScales = [100, 75, 50];
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
         AllowSlideDetour, SlideDetourSpeed);
@@ -54,7 +56,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoSaveHistory is >= 1 and <= MaiForgeProjectSession.MaxHistoryLimit ? value.AutoSaveHistory : MaiForgeProjectSession.DefaultHistoryLimit,
             value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender,
             Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts,
-            value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt);
+            value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt,
+            PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100);
     }
 
     internal void Save()
@@ -308,6 +311,13 @@ public sealed partial class MainWindow
             };
             return row;
         }
+        var scales = StudioSettings.PreviewScales;
+        int previewPercent = original.PreviewPercent;
+        var resolution = Options(scales.Select(x => x + "%").ToArray(), Array.IndexOf(scales, previewPercent),
+            i => previewPercent = scales[i]);
+        resolution.Tag = "preview-resolution";
+        var resolutionRow = Pair(Label(Tr("预览分辨率"), 14, Palette.Text), resolution, "*,270");
+        ToolTip.SetTip(resolutionRow, Tr("仅调整实时预览的渲染分辨率，不影响导出。"));
         var gpu = SettingCheck("gpu-composition", Tr("GPU 合成"), original.GpuComposition, experimental: true);
         ToolTip.SetTip(gpu, Tr("自动编码时，使用 NVIDIA 显卡合成单段背景视频与谱面。不支持时自动切回 CPU 合成。"));
         var incremental = SettingCheck("incremental-rendering", Tr("增量渲染"), original.IncrementalRendering);
@@ -338,6 +348,7 @@ public sealed partial class MainWindow
             }
         };
         var performance = SettingPage(Tr("性能"), "M1,16 V11 H5 V16 Z M8,16 V6 H12 V16 Z M15,16 V1 H19 V16 Z",
+            SettingTitle(Tr("实时预览")), resolutionRow, Rule(),
             SettingTitle(Tr("无理检测")),
             Timing(Tr("静态检测时机"), _settings.Static, out var staticTime), Rule(),
             Timing(Tr("动态检测时机"), _settings.Dynamic, out var dynamicTime), Rule(),
@@ -359,6 +370,8 @@ public sealed partial class MainWindow
             var initial = new StudioSettings();
             staticTime.SelectedIndex = (int)initial.Static;
             dynamicTime.SelectedIndex = (int)initial.Dynamic;
+            previewPercent = initial.PreviewPercent;
+            SelectOption(resolution, Array.IndexOf(scales, previewPercent));
             gpu.IsChecked = initial.GpuComposition;
             incremental.IsChecked = initial.IncrementalRendering;
             idle.IsChecked = initial.IdlePreRender;
@@ -416,6 +429,7 @@ public sealed partial class MainWindow
                 Static = (CheckTiming)staticTime.SelectedIndex, Dynamic = (CheckTiming)dynamicTime.SelectedIndex,
                 GpuComposition = gpu.IsChecked == true, IncrementalRendering = incremental.IsChecked == true,
                 IdlePreRender = idle.IsChecked == true,
+                PreviewPercent = previewPercent,
                 RhythmEngine = readEngine(),
                 Shortcuts = readShortcuts().Save(),
                 ConvertSimaiInput = convert, CompleteSimai = complete.IsChecked == true,
@@ -439,6 +453,7 @@ public sealed partial class MainWindow
             return true;
         }, footer: defaults, reverseButtons: true, pageHeight: 672);
         if (saved == null) return;
+        if (saved.PreviewPercent != original.PreviewPercent) Field.InvalidateVisual();
         if (!saved.CompleteSimai) CloseCompletion();
         if (saved.BeatGuides != original.BeatGuides) UpdateCaret();
         if (saved.RhythmEngine != original.RhythmEngine) ForgetRhythm(keepTempoLock: true);

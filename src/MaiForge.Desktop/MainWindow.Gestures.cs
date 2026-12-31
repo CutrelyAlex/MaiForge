@@ -77,6 +77,9 @@ public sealed partial class MainWindow
         PlaybackNeedle.RenderTransform = _playheadOffset;
         Field.Draw = (d, w, h) =>
         {
+            _renderer.Begin(_transport.Running, _settings.PreviewPercent, _layers, _hidden,
+                _affected.Count > 0 ? _affected : _selected);
+            d.Preview = _renderer;
             var frame = FieldFrame(w, h);
             if (HasExportFrame)
             {

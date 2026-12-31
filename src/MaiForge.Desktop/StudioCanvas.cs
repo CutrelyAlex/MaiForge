@@ -44,6 +44,7 @@ internal sealed class StudioCanvas : Control
 internal sealed class Ink(SKCanvas canvas) : IDisposable
 {
     public SKCanvas C { get; } = canvas;
+    internal PreviewRenderer? Preview { get; set; }
     internal SKColorFilter? NoteTint { get; set; }
     internal float NoteOpacity { get; set; } = 1;
     private readonly SKPaint _paint = new() { IsAntialias = true, StrokeCap = SKStrokeCap.Butt, StrokeJoin = SKStrokeJoin.Miter };

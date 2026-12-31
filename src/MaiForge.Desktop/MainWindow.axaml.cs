@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
     private readonly Artwork _art = new();
     private Display _display = new();
     private readonly PlaybackClock _timer;
+    private readonly PreviewRenderer _renderer = new();
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(260) };
     private readonly DispatcherTimer _recovery = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly DispatcherTimer _autosave = new();
@@ -198,6 +199,7 @@ public sealed partial class MainWindow : Window
             _audioInstall?.Cancel();
             StopPressDelay();
             _timer.Stop(); _debounce.Stop(); _autosave.Stop(); _recovery.Stop();
+            _renderer.Dispose();
             _audioCursor.Dispose();
             _batchStop?.Cancel();
             CloseBatchPreview();

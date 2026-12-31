@@ -392,6 +392,7 @@ public sealed partial class MainWindow
         try { await image; }
         catch (Exception ex) { warning = warning == null ? ex.Message : warning + "  ·  " + ex.Message; }
         var opened = new OpenedChart(file, await scene, body, analysis, backdrop);
+        await WarmPreview(opened.Scene);
         LoadSong(editor, session, Path.GetFileName(file), decoded, background, opened);
         if (!detached) RememberChart(file);
         if (session != null && audio != null && session.ProjectFile.AudioFile == null &&
@@ -415,6 +416,21 @@ public sealed partial class MainWindow
         }
         if (warning != null) Error(warning);
         else Info(Tr("已打开 ") + file);
+    }
+
+    private async Task WarmPreview(Scene scene)
+    {
+        if (scene.Alpha?.HasFilters != true) return;
+        void Progress(int value)
+        {
+            WarmupProgress.Value = value;
+            WarmupPercent.Text = value + "%";
+        }
+        WarmupTitle.Text = Tr("正在预热预览特效");
+        Progress(0);
+        PreviewWarmup.IsVisible = true;
+        try { await _renderer.WarmAsync(scene, Progress, Field.InvalidateVisual); }
+        finally { PreviewWarmup.IsVisible = false; }
     }
 
     private void ConfigureAutoSave()

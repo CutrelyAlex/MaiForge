@@ -245,6 +245,7 @@ internal partial class Program
             return;
         }
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        if (args is ["--preview-gpu"]) { CheckPreviewGpu(); return; }
         if (args is ["--library-ui", .. var inputsForLibrary]) { LibraryUi(inputsForLibrary); return; }
         if (args is ["--alpha-perf", .. var paths]) { MeasureAlpha(paths); return; }
         if (args is ["--alpha-frames", var reference, var songs]) { CompareAlphaFrames(reference, songs); return; }

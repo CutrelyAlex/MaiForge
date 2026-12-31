@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // MajdataViewAlpha v0.6.2 AlphaGlassMesh.Build and AlphaGlassMesh.shader.
-// Project the same seeded cells on the CPU. Skia rasterizes their front
-// faces into a floating-point UV map. Bevels are approximated by edge lighting.
+// Both preview and export project the same seeded cells into a floating-point UV map.
 using System.Numerics;
 using SkiaSharp;
 
@@ -10,7 +9,7 @@ namespace MaiForge.Desktop;
 internal static class AlphaGlass
 {
     private sealed record Shard(Vector2 Center, Vector2[] Polygon, float Radius, float Seed);
-    private static readonly Shard[] Cells = Build();
+    private static readonly Shard[] Cells = Build().OrderBy(shard => shard.Seed).ToArray();
 
     private const string Face = """
             uniform float2 dimensions;
@@ -90,14 +89,24 @@ internal static class AlphaGlass
     public static SKBitmap Map(int width, int height, float strength, float phase)
     {
         var map = new SKBitmap(new SKImageInfo(width, height, SKColorType.RgbaF16, SKAlphaType.Premul));
-        using var c = new SKCanvas(map);
+        try
+        {
+            using var c = new SKCanvas(map);
+            Draw(c, width, height, strength, phase);
+            return map;
+        }
+        catch { map.Dispose(); throw; }
+    }
+
+    internal static void Draw(SKCanvas c, int width, int height, float strength, float phase)
+    {
         using var paint = new SKPaint { BlendMode = SKBlendMode.Src };
         c.Clear(SKColors.Transparent);
         float aspect = (float)width / height;
         float scatter = Math.Clamp((strength - .3f) / .7f, 0, 1);
         static float Frac(float x) => x - MathF.Floor(x);
         var effect = Shader.Value;
-        foreach (var shard in Cells.OrderBy(shard => shard.Seed))
+        foreach (var shard in Cells)
         {
             var center = shard.Center * new Vector2(aspect, 1);
             float seed = shard.Seed;
@@ -144,7 +153,6 @@ internal static class AlphaGlass
             c.DrawPath(path, paint);
             paint.Color = SKColors.White;
         }
-        return map;
     }
 
     static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;

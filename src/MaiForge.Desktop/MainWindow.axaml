@@ -495,6 +495,18 @@
       </ScrollViewer>
     </Grid>
   </Border>
+  <Grid x:Name="PreviewWarmup" IsVisible="False" Background="#9906080C">
+    <Border Width="320" Padding="20,17" CornerRadius="10" Background="{DynamicResource Studio.Panel}"
+            BorderBrush="{DynamicResource Studio.Edge}" BorderThickness="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="WarmupTitle" FontSize="14" FontWeight="Medium"/>
+          <TextBlock x:Name="WarmupPercent" Grid.Column="1" Foreground="{DynamicResource Studio.Accent}"/>
+        </Grid>
+        <ProgressBar x:Name="WarmupProgress" Minimum="0" Maximum="100" Height="5" Foreground="{DynamicResource Studio.Accent}"/>
+      </StackPanel>
+    </Border>
+  </Grid>
   <Grid x:Name="ModalLayer" IsVisible="False" Background="#AC06080C"/>
   </Grid>
 </Window>

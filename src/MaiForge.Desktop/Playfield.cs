@@ -222,6 +222,7 @@ internal static partial class Playfield
         Artwork art, SKBitmap? background, float fade = 0, int active = 0, int target = 0, ISet<string>? selected = null,
         Func<SimaiNote, bool>? hidden = null, MuriReport? judgement = null, bool videoReady = false, AlphaTimeline? filterPreview = null)
     {
+        double frameTime = d.Preview?.SampleTime(seconds, scene) ?? seconds;
         using var composite = scene.Alpha == null ? null : art.Media?.Composite(background,
             Math.Max(1, (int)Math.Ceiling(width)), Math.Max(1, (int)Math.Ceiling(height)), seconds, art.Media.Playing,
             square: !options.Video.ExtendBackground);
@@ -231,8 +232,12 @@ internal static partial class Playfield
                 scene.Alpha?.Frame(at, options.Brightness / 100f));
             DrawNotes(ink, width, height, scene, at, options, art, selected, hidden, judgement);
         }
-        if (ScreenFilters.At(filterPreview ?? scene.Alpha, seconds) is { } filters) filters.Draw(d, width, height, Render);
-        else Render(d, seconds);
+        var filters = ScreenFilters.At(filterPreview ?? scene.Alpha, frameTime);
+        if (d.Preview is { } preview)
+            preview.Draw(d, width, height, scene, frameTime, options, art, composite ?? background, active, target,
+                fade, judgement, hidden, filters, Render);
+        else if (filters != null) filters.Draw(d, width, height, Render);
+        else Render(d, frameTime);
         DrawMetadata(d, width, height, scene, seconds, options);
     }
 
