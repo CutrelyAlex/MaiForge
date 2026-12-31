@@ -119,6 +119,8 @@ public sealed partial class MainWindow
         var swipeSpeed = NumberBox(initial.SwipeSpeed);
         var tailWarning = NumberBox(initial.TailWarningSeconds);
         var tailSevere = NumberBox(initial.TailSevereSeconds);
+        var ignoreEx = SettingCheck("ignore-shared-head-ex", Tr("忽略同头星星起滑蹭保护套 Note"), initial.IgnoreSharedHeadEx);
+        ToolTip.SetTip(ignoreEx, Tr("仅忽略同键保护套音符的起滑误触候选。动态确认的提前触发、叠键和撞尾仍会提示。"));
         var detour = SettingCheck("slide-detour", Tr("允许暂时离开星星进行双押"), initial.AllowSlideDetour, experimental: true);
         ToolTip.SetTip(detour, Tr("动态检测时，尝试离开单路星星接两枚 Tap，再回到轨迹。仅在模拟通过后显示手法提示。"));
         var detourSpeed = NumberBox(initial.SlideDetourSpeed);
@@ -171,6 +173,7 @@ public sealed partial class MainWindow
         var movement = Section(
             Pair(SettingTitle(Tr("Touch 快速横扫")), NumberRow(Tr("最大速度（毫米/秒）"), swipeSpeed), "186,*"),
             Rule(), Pair(SettingTitle(Tr("星星途经按键")), tailRows, "186,*"),
+            Rule(), ignoreEx,
             Rule(), detour, detourRow,
             valuesHint);
         movement.Spacing = 7;
@@ -179,13 +182,15 @@ public sealed partial class MainWindow
             ReadValue(tailWarning, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double warning) ? warning : TouchLimits.DefaultTailWarningSeconds,
             ReadValue(tailSevere, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double severe) ? severe : TouchLimits.DefaultTailSevereSeconds,
             detour.IsChecked == true,
-            ReadValue(detourSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double limit) ? limit : initial.SlideDetourSpeed);
+            ReadValue(detourSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double limit) ? limit : initial.SlideDetourSpeed,
+            ignoreEx.IsChecked == true);
         reset = () =>
         {
             Refresh(new());
             swipeSpeed.Text = Num((decimal)TouchLimits.DefaultSwipeSpeed);
             tailWarning.Text = Num((decimal)TouchLimits.DefaultTailWarningSeconds);
             tailSevere.Text = Num((decimal)TouchLimits.DefaultTailSevereSeconds);
+            ignoreEx.IsChecked = false;
             detour.IsChecked = false;
             detourSpeed.Text = Num((decimal)TouchLimits.DefaultSlideDetourSpeed);
             ValidateValues();

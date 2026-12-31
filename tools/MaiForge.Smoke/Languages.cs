@@ -308,6 +308,9 @@ internal partial class Program
         Require(Issues() is [{ Hands: 3, Informational: false }], "original three-hand warning");
         var detourSheet = (Task)Call("ShowPreferences", 4)!;
         await Task.Delay(130);
+        var ignoreEx = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "ignore-shared-head-ex");
+        Require(ignoreEx.IsChecked == false, "EX filter is disabled by default");
+        ignoreEx.IsChecked = true;
         modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "slide-detour").IsChecked = true;
         var detourLimit = modal.GetVisualDescendants().OfType<TextBox>().Single(b => b.Tag as string == "slide-detour-speed");
         detourLimit.Text = "5001";
@@ -317,7 +320,7 @@ internal partial class Program
         ActionField("_acceptSheet");
         await detourSheet;
         await Task.Delay(200);
-        Require(StudioSettings.Load().Reach is { AllowSlideDetour: true, SlideDetourSpeed: 1310, SwipeSpeed: 1400 } &&
+        Require(StudioSettings.Load().Reach is { IgnoreSharedHeadEx: true, AllowSlideDetour: true, SlideDetourSpeed: 1310, SwipeSpeed: 1400 } &&
             Issues() is [{ Informational: true, Detour.Speed: 1300 }] && tipText.Text!.Contains("星星暂离") &&
             tipText.Text.Contains("C → 7 → B5") && !tipText.Text.Contains("横扫"), "apply detour and update current report");
         await AdjustReach(false, true);

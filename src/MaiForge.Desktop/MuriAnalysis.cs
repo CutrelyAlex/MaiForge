@@ -323,6 +323,10 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
                     double gap = Math.Abs(key.Start - enter);
                     if (!head && gap > limits.TailWarningSeconds + Epsilon) continue;
                     if (!scan && !hit) continue;
+                    // Only suppress an unconfirmed start on the same EX button.
+                    // Use early, not hit, so scanning separately keeps dynamic evidence.
+                    if (limits.IgnoreSharedHeadEx && head && !early && s.Note.Branches.Count > 1 &&
+                        Notation.Key(key.Note) == s.Route.StartKey && Notation.Flags(key.Note.Token).HasFlag(NoteFlags.Ex)) continue;
                     // A second slide leaving the same pad on this beat can take the
                     // next press. An isolated early start is still an outer-key risk.
                     bool technique = head && gap <= Available + Epsilon && _strokes.Any(next =>

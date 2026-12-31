@@ -190,6 +190,23 @@ internal partial class Program
         var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
         static Scene At100(string body) => new(SimaiDocument.Parse("&first=0.2\n&inote_5=(100)" + body + ",E\n").Difficulties[0]);
+        const string exHead = "{8}6x-1b[0.888##0.192]*-8[12:1],,,6x-3[12:1]*-3[12:1]";
+        var ignoreEx = new TouchLimits(IgnoreSharedHeadEx: true);
+        foreach (bool simulate in new[] { false, true })
+        {
+            MuriIssue[] Outer(string body, TouchLimits? limits = null) =>
+                MuriAnalysis.Run(At100(body), true, simulate, limits: limits).Issues.Where(i => i.Kind == MuriKind.外键).ToArray();
+            Check(Outer(exHead) is [{ Pad: "A6", Caution: true, Actual: null }] && Outer(exHead, ignoreEx).Length == 0 &&
+                Outer(exHead.Replace("6x-1", "6-1"), ignoreEx).Length == 0, "optional EX filter checks the target head");
+            Check(Outer(exHead.Replace("6x-3", "6-3"), ignoreEx).Length == 1 &&
+                Outer(exHead.Replace("*-8[12:1]", ""), ignoreEx).Length == 1 &&
+                Outer(exHead.Replace("0.888", "0.81"), ignoreEx).Length == 1, "keep plain targets, single starts and early hits");
+        }
+        Check(MuriAnalysis.Run(At100(exHead.Replace("0.888", "0.81")), false, true, limits: ignoreEx).Issues
+                .Any(i => i is { Kind: MuriKind.外键, Actual: not null }) &&
+            MuriAnalysis.Run(Parse(shared + ",,,,,,,,8x"), true, true, limits: ignoreEx).Issues.Count(i => i.Kind == MuriKind.撞尾) == 2 &&
+            MuriAnalysis.Run(Parse(shared + "/5x"), true, true, limits: ignoreEx).Issues is [{ Kind: MuriKind.叠键 }],
+            "EX filter never hides dynamic hits, tail collisions or stacks");
         foreach (var (body, skipped) in new[] { ("{8}1bw5[12:1],2/8>3[12:1],1,7", "A1"),
             ("{8}8bw4[12:1],7/1<6[12:1],8,2", "A8"), ("{4}8w4[12:1],8-2[12:1]*>2[12:1]", "") })
         {

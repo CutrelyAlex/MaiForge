@@ -1179,6 +1179,8 @@
   "一手打 5 号键，另一手同时点中青色连线两端。选择下方字母设置分界，所选示例也计入该等级。": "Hit key 5 with one hand and both mint targets with the other. Pick the first example for each level below.",
   "快速横扫": "Quick swipe",
   "星星暂离": "Slide detour",
+  "忽略同头星星起滑蹭保护套 Note": "Ignore EX brushes at the start of shared-head slides",
+  "仅忽略同键保护套音符的起滑误触候选。动态确认的提前触发、叠键和撞尾仍会提示。": "Only hides potential EX hits on the same key. Confirmed early hits, overlapping notes and tail collisions still appear.",
   "允许暂时离开星星进行双押": "Allow slide detours for simultaneous taps",
   "实验功能": "Experimental",
   "动态检测时，尝试离开单路星星接两枚 Tap，再回到轨迹。仅在模拟通过后显示手法提示。": "Dynamic analysis tests lifting off a single slide for two simultaneous taps and rejoining it. A tip appears only if the simulation succeeds.",

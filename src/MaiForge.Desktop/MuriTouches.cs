@@ -14,7 +14,8 @@ internal sealed record TouchLimits(
     double TailWarningSeconds = TouchLimits.DefaultTailWarningSeconds,
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
     bool AllowSlideDetour = false,
-    double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed)
+    double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
+    bool IgnoreSharedHeadEx = false)
 {
     internal const int DefaultWarning = 1, DefaultRisk = 2; // B / C
     internal const double DefaultSwipeSpeed = 1800;

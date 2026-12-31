@@ -29,12 +29,12 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small,
     Dictionary<string, string>? Shortcuts = null,
     bool ConvertSimaiInput = true, bool CompleteSimai = true, bool BeatGuides = false, bool SkipSimplifyPrompt = false,
-    int PreviewPercent = 100)
+    int PreviewPercent = 100, bool IgnoreSharedHeadEx = false)
 {
     internal static readonly int[] PreviewScales = [100, 75, 50];
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
-        AllowSlideDetour, SlideDetourSpeed);
+        AllowSlideDetour, SlideDetourSpeed, IgnoreSharedHeadEx);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
@@ -57,7 +57,7 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender,
             Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts,
             value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt,
-            PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100);
+            PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100, reach.IgnoreSharedHeadEx);
     }
 
     internal void Save()
@@ -440,7 +440,8 @@ public sealed partial class MainWindow
                 TouchSwipeSpeed = chosen.SwipeSpeed,
                 TailWarningSeconds = chosen.TailWarningSeconds,
                 TailSevereSeconds = chosen.TailSevereSeconds,
-                AllowSlideDetour = chosen.AllowSlideDetour, SlideDetourSpeed = chosen.SlideDetourSpeed
+                AllowSlideDetour = chosen.AllowSlideDetour, SlideDetourSpeed = chosen.SlideDetourSpeed,
+                IgnoreSharedHeadEx = chosen.IgnoreSharedHeadEx
             };
             try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
