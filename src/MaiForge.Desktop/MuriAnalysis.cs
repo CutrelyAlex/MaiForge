@@ -77,6 +77,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
 {
     private const double Tick = 1d / 180, Overlap = 6 * Tick, Window = .2, Available = .15;
     private const double Epsilon = 1e-7;
+    private const float SlideHandRadius = 60;
     private static double Frame(double time) => Math.Ceiling((time - Epsilon) / Tick) * Tick;
     private sealed record Press(SimaiNote Note, string Pad, double Start, double End, bool Touch);
     private sealed record Region(string Pad, SKPoint Center, float Radius);
@@ -107,6 +108,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
         if (simulate)
         {
             job.Simulate();
+            job.ResolveSharedSlides(scene);
             job.ResolveSlideDetours(scene);
         }
         if (scene.Alpha != null && (scan || simulate)) job.AlphaContacts(scene, scan, simulate);
@@ -255,7 +257,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
     private static (Visit[], Visit[]) Sample(SlideRoute route)
     {
         var pts = route.Points;
-        var visits = SampleVisits(pts, route.Fan == 2 ? 60 : 100);
+        var visits = SampleVisits(pts, route.Fan == 2 ? SlideHandRadius : 100);
         var areas = new List<Visit>();
         bool diagonal = route.Parts.Count == 1 && route.Parts[0].Path.StartsWith('-') &&
             Math.Abs(route.Parts[0].Key - route.StartKey) is 3 or 5;

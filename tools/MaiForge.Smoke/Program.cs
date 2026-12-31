@@ -190,6 +190,40 @@ internal partial class Program
         var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
         static Scene At100(string body) => new(SimaiDocument.Parse("&first=0.2\n&inote_5=(100)" + body + ",E\n").Difficulties[0]);
+        var oneHand = new TouchLimits(AllowSharedSlide: true);
+        Check(new StudioSettings().Reach is { AllowSharedSlide: false, SharedSlideRange: 2 }, "shared slide opt-in and C boundary");
+        var pairs = new[] { "7>1[12:1]*-1[12:1]", "7-2[12:1]*v2[12:1]", "7-3[12:1]*s3[12:1]",
+            "7-2[12:1]*>2[12:1]", "7-1[12:1]*-2[12:1]", "8-2[12:1]*-6[12:1]" };
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            var chart = At100($"{{4}}{pairs[i]},{pairs[i][0]}/6");
+            var control = MuriAnalysis.Run(chart, true, true);
+            Check(control.Issues is [{ Kind: MuriKind.多押, Hands: 3 }], "unfiltered pair " + pairs[i]);
+            for (int range = 0; range < pairs.Length; range++)
+            {
+                var result = MuriAnalysis.Run(chart, true, true, limits: oneHand with { SharedSlideRange = range });
+                bool quiet = i < 4 && i <= range;
+                Check(quiet ? result.Issues.Length == 0 && result.Progress.Count == 2 &&
+                    result.Progress.Values.All(t => t is [.., { Fraction: 1 }]) :
+                    result.Issues is [{ Kind: MuriKind.多押, Hands: 3 }], $"shared slide {pairs[i]}, range {range}");
+            }
+        }
+        foreach (int start in Enumerable.Range(1, 8))
+        foreach (int direction in new[] { -1, 1 })
+        {
+            int end = Notation.Wrap(start + 3 * direction);
+            string arc = (direction == 1) == Notation.Top(start) ? ">" : "<";
+            var chart = At100($"{{4}}{start}{arc}{end}[12:1]*-{end}[12:1],{start}/{Notation.Wrap(start - direction)}");
+            Check(MuriAnalysis.Run(chart, false, true, limits: oneHand).Issues is [{ Hands: 3 }] &&
+                MuriAnalysis.Run(chart, false, true, limits: oneHand with { SharedSlideRange = 3 }).Issues.Length == 0,
+                $"rotated and mirrored D boundary from {start} to {end}");
+        }
+        Check(MuriAnalysis.Run(At100("{4}6h[8:1]/" + pairs[0] + ",7/6"), false, true, limits: oneHand).Issues.Length == 0,
+            "one hand covers the shared head and both branches while the other presses 6");
+        foreach (var body in new[] { pairs[0] + ",6", pairs[0] + ",7/6/5", pairs[0] + ",7/6h[4:1]",
+            "7>1[12:1]*-1[8:1],7/6", "7>1[12:1]/7-1[12:1],7/6", "7>1[12:1]*-1[12:1]-4[12:1],7/6" })
+            Check(MuriAnalysis.Run(At100("{4}" + body), true, true, limits: oneHand).Issues.Any(i => i.Kind == MuriKind.多押),
+                "unsupported simultaneous notes keep their warning: " + body);
         const string exHead = "{8}6x-1b[0.888##0.192]*-8[12:1],,,6x-3[12:1]*-3[12:1]";
         var ignoreEx = new TouchLimits(IgnoreSharedHeadEx: true);
         foreach (bool simulate in new[] { false, true })

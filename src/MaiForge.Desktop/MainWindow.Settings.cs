@@ -29,12 +29,13 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     bool IncrementalRendering = true, bool IdlePreRender = true, BeatEngine RhythmEngine = BeatEngine.Small,
     Dictionary<string, string>? Shortcuts = null,
     bool ConvertSimaiInput = true, bool CompleteSimai = true, bool BeatGuides = false, bool SkipSimplifyPrompt = false,
-    int PreviewPercent = 100, bool IgnoreSharedHeadEx = false)
+    int PreviewPercent = 100, bool IgnoreSharedHeadEx = false,
+    bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange)
 {
     internal static readonly int[] PreviewScales = [100, 75, 50];
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
     internal TouchLimits Reach => new(TouchWarning, TouchRisk, TouchSwipeSpeed, TailWarningSeconds, TailSevereSeconds,
-        AllowSlideDetour, SlideDetourSpeed, IgnoreSharedHeadEx);
+        AllowSlideDetour, SlideDetourSpeed, IgnoreSharedHeadEx, AllowSharedSlide, SharedSlideRange);
     internal const decimal DefaultMoveDelay = .4m, MinDelay = .1m, MaxDelay = 5m;
     private static string SettingsPath => Path.Combine(LocalMedia.Root, "settings.json");
 
@@ -45,6 +46,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
         var reach = value.Reach;
         if (reach.SlideDetourSpeed is < TouchLimits.MinSwipeSpeed or > TouchLimits.MaxSwipeSpeed)
             reach = reach with { SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed };
+        if (!reach.ValidSharedSlideRange)
+            reach = reach with { SharedSlideRange = TouchLimits.DefaultSharedSlideRange };
         if (!reach.Valid) reach = new();
         return new(Enum.IsDefined(value.Static) ? value.Static : CheckTiming.Edit,
             Enum.IsDefined(value.Dynamic) ? value.Dynamic : CheckTiming.PlayOrPreview,
@@ -57,7 +60,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             value.AutoAdvanceAfterPaste, value.PasteFromEnd, value.GpuComposition, value.IncrementalRendering, value.IdlePreRender,
             Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts,
             value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt,
-            PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100, reach.IgnoreSharedHeadEx);
+            PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100, reach.IgnoreSharedHeadEx,
+            reach.AllowSharedSlide, reach.SharedSlideRange);
     }
 
     internal void Save()
@@ -441,7 +445,8 @@ public sealed partial class MainWindow
                 TailWarningSeconds = chosen.TailWarningSeconds,
                 TailSevereSeconds = chosen.TailSevereSeconds,
                 AllowSlideDetour = chosen.AllowSlideDetour, SlideDetourSpeed = chosen.SlideDetourSpeed,
-                IgnoreSharedHeadEx = chosen.IgnoreSharedHeadEx
+                IgnoreSharedHeadEx = chosen.IgnoreSharedHeadEx,
+                AllowSharedSlide = chosen.AllowSharedSlide, SharedSlideRange = chosen.SharedSlideRange
             };
             try { Persist(next); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

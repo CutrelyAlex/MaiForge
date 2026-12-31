@@ -15,9 +15,11 @@ internal sealed record TouchLimits(
     double TailSevereSeconds = TouchLimits.DefaultTailSevereSeconds,
     bool AllowSlideDetour = false,
     double SlideDetourSpeed = TouchLimits.DefaultSlideDetourSpeed,
-    bool IgnoreSharedHeadEx = false)
+    bool IgnoreSharedHeadEx = false,
+    bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange)
 {
     internal const int DefaultWarning = 1, DefaultRisk = 2; // B / C
+    internal const int DefaultSharedSlideRange = 2; // C, inclusive
     internal const double DefaultSwipeSpeed = 1800;
     internal const double DefaultSlideDetourSpeed = 1300;
     internal const double MinSwipeSpeed = 100, MaxSwipeSpeed = 5000;
@@ -26,12 +28,13 @@ internal sealed record TouchLimits(
 
     internal static readonly (string First, string Second)[] Examples =
         [("A1", "A2"), ("B1", "B3"), ("C", "A1"), ("B1", "B4"), ("E1", "E3"), ("A1", "A3")];
+    internal bool ValidSharedSlideRange => SharedSlideRange >= 0 && SharedSlideRange < SharedSlideGeometry.Examples.Length;
     internal bool Valid => Warning >= 0 && Warning < Risk && Risk < Examples.Length &&
         double.IsFinite(SwipeSpeed) && SwipeSpeed is >= MinSwipeSpeed and <= MaxSwipeSpeed &&
         SlideDetourSpeed is >= MinSwipeSpeed and <= MaxSwipeSpeed &&
         double.IsFinite(TailWarningSeconds) && TailWarningSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
         double.IsFinite(TailSevereSeconds) && TailSevereSeconds is >= MinTailThreshold and <= MaxTailThreshold &&
-        TailSevereSeconds <= TailWarningSeconds;
+        TailSevereSeconds <= TailWarningSeconds && ValidSharedSlideRange;
 }
 
 internal sealed partial class MuriAnalysis

@@ -129,6 +129,22 @@ internal partial class Program
                     Choice("risk-1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Require(Choice("warning-0").IsChecked == true && Choice("risk-1").IsChecked == true,
                         "red selection keeps ordered limits");
+                    var shared = Choice("shared-slide");
+                    var range = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "shared-slide-range");
+                    Require(shared.IsChecked == false && !range.IsEffectivelyVisible && range.Children.Count == 6 &&
+                        ((ToggleButton)range.Children[2]).IsChecked == true, "shared slide defaults " + lang);
+                    shared.IsChecked = true;
+                    await Task.Delay(150);
+                    CheckLabels();
+                    var scroller = range.GetVisualAncestors().OfType<ScrollViewer>().First();
+                    double top = range.TranslatePoint(default, scroller)!.Value.Y;
+                    Require(top >= -1 && top + range.Bounds.Height <= scroller.Bounds.Height + 1,
+                        "opening the shared slide range scrolls the examples into view");
+                    Require(range.IsEffectivelyVisible && range.GetVisualDescendants().OfType<StudioCanvas>()
+                        .Count(c => c.Bounds.Width > 70) == 6, "six clickable slide diagrams " + lang);
+                    if (lang == "zh-CN") snapshot("shared-slide-enabled", scale);
+                    shared.IsChecked = false;
+                    Require(!range.IsEffectivelyVisible, "hide range when shared slides are off");
                 }
                 if (index == 1)
                 {
@@ -311,6 +327,13 @@ internal partial class Program
         var ignoreEx = modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "ignore-shared-head-ex");
         Require(ignoreEx.IsChecked == false, "EX filter is disabled by default");
         ignoreEx.IsChecked = true;
+        modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "shared-slide").IsChecked = true;
+        var slideRanges = modal.GetVisualDescendants().OfType<Grid>().Single(g => g.Tag as string == "shared-slide-range");
+        var rangeD = (ToggleButton)slideRanges.Children[3];
+        rangeD.IsChecked = true;
+        rangeD.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(((ToggleButton)slideRanges.Children[2]).IsChecked == false && rangeD.IsChecked == true &&
+            modal.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "A–D"), "inclusive D range");
         modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "slide-detour").IsChecked = true;
         var detourLimit = modal.GetVisualDescendants().OfType<TextBox>().Single(b => b.Tag as string == "slide-detour-speed");
         detourLimit.Text = "5001";
@@ -320,18 +343,38 @@ internal partial class Program
         ActionField("_acceptSheet");
         await detourSheet;
         await Task.Delay(200);
-        Require(StudioSettings.Load().Reach is { IgnoreSharedHeadEx: true, AllowSlideDetour: true, SlideDetourSpeed: 1310, SwipeSpeed: 1400 } &&
+        Require(StudioSettings.Load().Reach is { IgnoreSharedHeadEx: true, AllowSharedSlide: true, SharedSlideRange: 3,
+            AllowSlideDetour: true, SlideDetourSpeed: 1310, SwipeSpeed: 1400 } &&
             Issues() is [{ Informational: true, Detour.Speed: 1300 }] && tipText.Text!.Contains("星星暂离") &&
             tipText.Text.Contains("C → 7 → B5") && !tipText.Text.Contains("横扫"), "apply detour and update current report");
         await AdjustReach(false, true);
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues() is [{ Hands: 3, Detour: null }],
             "reset removes detour and restores original warning");
+        code.Text = "(100){4}6h[8:1]/7>1[12:1]*-1[12:1],7/6,E";
+        await Task.Delay(460);
+        Call("SetPreview", true);
+        await Task.Delay(180);
+        Call("SetPreview", false);
+        Require(Issues() is [{ Kind: MuriKind.多押, Hands: 3 }], "shared slide initially needs three hands");
+        var sharedSheet = (Task)Call("ShowPreferences", 4)!;
+        await Task.Delay(130);
+        modal.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "shared-slide").IsChecked = true;
+        ActionField("_acceptSheet");
+        await sharedSheet;
+        await Task.Delay(180);
+        Require(Issues().Length == 0 && ((SimaiPresenter)window.GetType().GetField("_presenter", flags)!
+            .GetValue(window)!).Warnings.Length == 0, "shared slide warning cleared in both report and Simai");
+        await AdjustReach(false, true);
+        Require(Issues() is [{ Kind: MuriKind.多押, Hands: 3 }], "reset restores the same shared slide warning");
         window.GetType().GetField("_closeAllowed", flags)!.SetValue(window, true);
         var path = Path.Combine(LocalMedia.Root, "settings.json");
         File.WriteAllText(path, """{"Static":0,"Dynamic":1,"MoveDelay":0.55}""");
         Require(StudioSettings.Load() == new StudioSettings(CheckTiming.Manual, CheckTiming.Save, .55m), "legacy settings");
         new StudioSettings(TouchSwipeSpeed: 1550, SlideDetourSpeed: 0).Save();
         Require(StudioSettings.Load().Reach is { SwipeSpeed: 1550, SlideDetourSpeed: 1300 }, "invalid detour speed fallback");
+        new StudioSettings(AllowSharedSlide: true, SharedSlideRange: 6, TouchSwipeSpeed: 1550).Save();
+        Require(StudioSettings.Load().Reach is { AllowSharedSlide: true, SharedSlideRange: 2, SwipeSpeed: 1550 },
+            "invalid shared slide range resets only the range");
         new StudioSettings(TouchWarning: -1, TouchRisk: 90).Save();
         Require(StudioSettings.Load().Reach == new TouchLimits(), "invalid reach settings");
         new StudioSettings(Language: "xx").Save();

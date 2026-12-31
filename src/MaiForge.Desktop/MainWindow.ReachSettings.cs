@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Core.Messages;
@@ -41,6 +42,29 @@ public sealed partial class MainWindow
             }
         };
     }
+
+    private static StudioCanvas SharedSlidePreview(SharedSlideGeometry.Example example) => new()
+    {
+        Height = 84, Focusable = false, IsHitTestVisible = false,
+        Draw = (d, w, h) =>
+        {
+            d.C.Save();
+            d.C.Translate(w / 2, h / 2);
+            d.C.Scale(Math.Min(w, h) / 1130);
+            d.Ring(default, 480, 0x586170, 11);
+            for (int i = 1; i <= 8; i++) d.Ring(FieldGeometry.Key(i), 22, 0x8792A1);
+            void Trail(SKPoint[] points, uint color)
+            {
+                using var path = new SKPath();
+                path.AddPoly(points, false);
+                d.C.DrawPath(path, d.Color(color, 32));
+            }
+            Trail(example.Left, 0x58F8E1);
+            Trail(example.Right, 0xFBA55A);
+            d.Ring(example.Left[0], 48, 0xFFDE65);
+            d.C.Restore();
+        }
+    };
 
     private TabItem ReachPage(TouchLimits initial, out Func<TouchLimits> read, out Action reset, out Func<bool> validate)
     {
@@ -119,6 +143,48 @@ public sealed partial class MainWindow
         var swipeSpeed = NumberBox(initial.SwipeSpeed);
         var tailWarning = NumberBox(initial.TailWarningSeconds);
         var tailSevere = NumberBox(initial.TailSevereSeconds);
+        var shared = SettingCheck("shared-slide", Tr("忽略单手可完成的同头双轨多押"), initial.AllowSharedSlide);
+        var rangeTip = Tr("所选档及更近的同头双轨，单手模拟通过后不提示。仍需两手划动的组合保留多押检测。");
+        ToolTip.SetTip(shared, rangeTip);
+        int boundary = initial.SharedSlideRange;
+        var pairs = SharedSlideGeometry.Examples;
+        var letters = pairs.Select((_, i) => Label(((char)('A' + i)).ToString(), 13)).ToArray();
+        var included = Label("", 13, Palette.Accent);
+        void UpdateRange(int index)
+        {
+            boundary = index;
+            included.Text = index == 0 ? "A" : $"A–{letters[index].Text}";
+            for (int i = 0; i < letters.Length; i++)
+                letters[i].Foreground = i <= index ? Palette.Accent : Palette.Secondary;
+        }
+        var range = Options(letters.Select(l => l.Text!).ToArray(), boundary, UpdateRange);
+        range.Tag = "shared-slide-range";
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            var pair = pairs[i];
+            var label = $"{pair.Start}{pair.First} + {pair.Start}{pair.Second}";
+            var caption = Label(label, 12, Palette.Text);
+            caption.HorizontalAlignment = letters[i].HorizontalAlignment = HorizontalAlignment.Center;
+            var card = Section(letters[i], SharedSlidePreview(pair), caption);
+            card.Spacing = 1;
+            var button = (ToggleButton)range.Children[i];
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Padding = new Thickness(1, 5);
+            button.Content = card;
+            AutomationProperties.SetName(button, $"{letters[i].Text}  ·  {label}");
+        }
+        UpdateRange(boundary);
+        var rangeTitle = Section(Label(Tr("宽容范围"), 13), included);
+        rangeTitle.VerticalAlignment = VerticalAlignment.Center;
+        var sharedRange = Pair(rangeTitle, range, "104,*");
+        ToolTip.SetTip(sharedRange, rangeTip);
+        sharedRange.IsVisible = shared.IsChecked == true;
+        shared.IsCheckedChanged += (_, _) =>
+        {
+            sharedRange.IsVisible = shared.IsChecked == true;
+            if (sharedRange.IsVisible)
+                Dispatcher.UIThread.Post(() => sharedRange.BringIntoView(), DispatcherPriority.Loaded);
+        };
         var ignoreEx = SettingCheck("ignore-shared-head-ex", Tr("忽略同头星星起滑蹭保护套 Note"), initial.IgnoreSharedHeadEx);
         ToolTip.SetTip(ignoreEx, Tr("仅忽略同键保护套音符的起滑误触候选。动态确认的提前触发、叠键和撞尾仍会提示。"));
         var detour = SettingCheck("slide-detour", Tr("允许暂时离开星星进行双押"), initial.AllowSlideDetour, experimental: true);
@@ -173,23 +239,29 @@ public sealed partial class MainWindow
         var movement = Section(
             Pair(SettingTitle(Tr("Touch 快速横扫")), NumberRow(Tr("最大速度（毫米/秒）"), swipeSpeed), "186,*"),
             Rule(), Pair(SettingTitle(Tr("星星途经按键")), tailRows, "186,*"),
+            Rule(), shared, sharedRange,
             Rule(), ignoreEx,
             Rule(), detour, detourRow,
             valuesHint);
         movement.Spacing = 7;
+        // Leave the right-aligned checkboxes clear of the overlay scrollbar.
+        grid.Margin = movement.Margin = new Thickness(0, 0, 14, 0);
         read = () => new(limits.Warning, limits.Risk,
             ReadValue(swipeSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double speed) ? speed : TouchLimits.DefaultSwipeSpeed,
             ReadValue(tailWarning, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double warning) ? warning : TouchLimits.DefaultTailWarningSeconds,
             ReadValue(tailSevere, TouchLimits.MinTailThreshold, TouchLimits.MaxTailThreshold, out double severe) ? severe : TouchLimits.DefaultTailSevereSeconds,
             detour.IsChecked == true,
             ReadValue(detourSpeed, TouchLimits.MinSwipeSpeed, TouchLimits.MaxSwipeSpeed, out double limit) ? limit : initial.SlideDetourSpeed,
-            ignoreEx.IsChecked == true);
+            ignoreEx.IsChecked == true, shared.IsChecked == true, boundary);
         reset = () =>
         {
             Refresh(new());
             swipeSpeed.Text = Num((decimal)TouchLimits.DefaultSwipeSpeed);
             tailWarning.Text = Num((decimal)TouchLimits.DefaultTailWarningSeconds);
             tailSevere.Text = Num((decimal)TouchLimits.DefaultTailSevereSeconds);
+            shared.IsChecked = false;
+            UpdateRange(TouchLimits.DefaultSharedSlideRange);
+            SelectOption(range, boundary);
             ignoreEx.IsChecked = false;
             detour.IsChecked = false;
             detourSpeed.Text = Num((decimal)TouchLimits.DefaultSlideDetourSpeed);
