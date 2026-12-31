@@ -12,6 +12,7 @@ internal partial class Program
 
     private static async Task CheckOnsets(string[] files)
     {
+        CheckListening();
         var a = Pulses(150, .235);
         var b = Pulses(150, .435);
         var first = Detect(a);
@@ -56,5 +57,41 @@ internal partial class Program
                 Console.WriteLine($"{chart.Level} {rate}/s: {count}/{target.Length} with {peaks.Length} peaks, F1 {200d * count / (target.Length + peaks.Length):F2}%");
             }
         }
+    }
+
+    private static void CheckListening()
+    {
+        const int samples = AudioTrack.Rate / 2;
+        var signal = new short[samples * 2];
+        for (int i = 0; i < samples; i++) signal[2 * i] = (short)(5000 * Math.Sin(Math.PI * i / 32));
+        signal[samples + 1] = 22000;
+        var transients = new short[signal.Length];
+        Percussion.Extract(signal, transients, default);
+        if (transients[samples + 1] < 15000 || Math.Abs(transients[samples / 2 + 6]) > 500 ||
+            Math.Abs(transients[samples + 3]) > 1500)
+            throw new Exception("Transient separation, stereo phase or alignment");
+
+        AudioTrack Constant(short amplitude) => new("source", MemoryMarshal.AsBytes(
+            Enumerable.Repeat(amplitude, samples * 2).ToArray().AsSpan()).ToArray(), []);
+        var chart = SimaiDocument.Parse("&inote_5=(120){4}1,2,E").Difficulties[0];
+        var song = Constant(1000);
+        var stream = new Transport.PreviewStream(song, chart, 0, 1, ExportRange.Original, false, 0, 0, .1,
+            TimeSignature.CommonTime, guide: new(null, []));
+        var block = new byte[4800 * 4];
+        var output = MemoryMarshal.Cast<byte, short>(block);
+        stream.Guide = new(Constant(-1000), [2400]);
+        stream.Read(block, 0, block.Length);
+        if (output[0] != 1000 || output[384] != 0 || output[1000] != -1000 || output[4802] == -1000)
+            throw new Exception("Guide audio fade or click position");
+        stream.Read(block, 0, block.Length);
+        if (output[0] != -1000 || output[4802] == -1000) throw new Exception("Guide click loop");
+        stream.Guide = new(null, []);
+        stream.Read(block, 0, block.Length);
+        if (output[0] != -1000 || output[4802] != 1000) throw new Exception("Restore original");
+        var final = new Transport.PreviewStream(song, chart, 0, 1, ExportRange.Original, false, 0, 0, 0, TimeSignature.CommonTime);
+        final.Read(block, 0, block.Length);
+        if (!output.SequenceEqual(MemoryMarshal.Cast<byte, short>(song.Pcm.AsSpan(0, block.Length))))
+            throw new Exception("Editor monitoring affected final mix");
+        Console.WriteLine("Percussion separation, stereo, monitoring fade, looping and final mix OK");
     }
 }

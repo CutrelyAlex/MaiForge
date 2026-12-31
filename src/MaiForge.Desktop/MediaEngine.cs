@@ -50,6 +50,9 @@ internal sealed record AudioTrack(string Path, byte[] Pcm, float[] Peaks)
     }
 }
 
+// An editor-only listening bus. Export and final preview never attach one.
+internal sealed record ListeningGuide(AudioTrack? Solo, long[] Clicks);
+
 /// <summary>Device sample count drives both views. A silent clock allows preview without an audio device.</summary>
 internal sealed class Transport : IDisposable
 {
@@ -76,9 +79,14 @@ internal sealed class Transport : IDisposable
         if (_stream != null) _stream.Levels = mix;
     }
 
+    public void SetGuide(ListeningGuide guide)
+    {
+        if (_stream?.Guide != null) _stream.Guide = guide;
+    }
+
     public string? Start(double seconds, double rate, AudioTrack? track, SimaiDifficulty chart, SoundMix levels,
         bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, long? limit = null, IntroSequence intro = default, long mainStart = 0,
-        LeadIn lead = default, ClockCues cues = default, TrimPreview? trim = null)
+        LeadIn lead = default, ClockCues cues = default, TrimPreview? trim = null, ListeningGuide? guide = null)
     {
         Dispose();
         _origin = seconds;
@@ -89,7 +97,7 @@ internal sealed class Transport : IDisposable
         {
             try
             {
-                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter, cues)
+                _stream = new PreviewStream(track, chart, seconds, rate, levels, metronome, delay, loopStart, loopEnd, meter, cues, guide)
                 {
                     Trim = trim, Limit = limit, Intro = intro, MainStart = mainStart, LeadSamples = (long)Math.Round(lead.Duration * AudioTrack.Rate)
                 };
@@ -188,11 +196,20 @@ internal sealed class Transport : IDisposable
         private readonly double _from, _to;
         private int _index, _beatAge = 1200;
         public volatile SoundMix Levels;
+        public volatile ListeningGuide? Guide;
+        private const int FadeFrames = 384;
+        private int _fade, _clickIndex, _clickAge = 720;
+        private byte[] _playing, _previous = [];
+        private long[] _clicks;
 
         public PreviewStream(AudioTrack? track, SimaiDifficulty chart, double seconds, double rate, SoundMix levels,
-            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, ClockCues cues = default)
+            bool metronome, double delay, double loopStart, double loopEnd, TimeSignature meter, ClockCues cues = default,
+            ListeningGuide? guide = null)
         {
             _data = track?.Pcm ?? [];
+            Guide = guide;
+            _playing = guide?.Solo?.Pcm ?? _data;
+            _clicks = guide?.Clicks ?? [];
             _voices = new SoundVoices(chart, delay);
             _from = loopStart * AudioTrack.Rate;
             _to = loopEnd * AudioTrack.Rate;
@@ -222,6 +239,22 @@ internal sealed class Transport : IDisposable
             while (_index < _beats.Length && _beats[_index] < _sample - 2) ++_index;
             _voices.Seek(_sample);
             _beatAge = 1200;
+            SeekClicks();
+        }
+
+        private void SeekClicks()
+        {
+            int first = Array.BinarySearch(_clicks, (long)Math.Ceiling(_sample - .001));
+            _clickIndex = first < 0 ? ~first : first;
+            _clickAge = 720;
+        }
+
+        private static double ReadSample(ReadOnlySpan<short> data, int frame, int channel, double fraction)
+        {
+            if ((uint)frame >= (uint)(data.Length / 2)) return 0;
+            int index = frame * 2 + channel;
+            double sample = data[index];
+            return index + 2 < data.Length ? sample + (data[index + 2] - sample) * fraction : sample;
         }
 
         public int Read(byte[] buffer, int offset, int count)
@@ -257,6 +290,20 @@ internal sealed class Transport : IDisposable
                 _sample += frames;
                 if (_sample >= MainStart) SeekEvents();
             }
+            if (Guide is { } guide)
+            {
+                // Swap sources at the existing sample position without restarting the device.
+                var current = guide.Solo?.Pcm ?? _data;
+                if (current != _playing && _fade == 0)
+                {
+                    _previous = _playing;
+                    _playing = current;
+                    _fade = FadeFrames;
+                }
+                if (guide.Clicks != _clicks) { _clicks = guide.Clicks; SeekClicks(); }
+                source = MemoryMarshal.Cast<byte, short>(_playing);
+            }
+            var previous = MemoryMarshal.Cast<byte, short>(_previous);
             for (int i = 0; i < dest.Length; i += 2, _sample += _rate)
             {
                 if (Limit.HasValue && _sample >= Limit.Value)
@@ -277,20 +324,27 @@ internal sealed class Transport : IDisposable
                 var gains = Levels;
                 double tick = _beatAge < 1200 ? 9000 * gains.Master * Math.Sin(_beatAge * .14) * Math.Exp(-_beatAge / 145d) : 0;
                 if (_beatAge < 1200) ++_beatAge;
+                while (_clickIndex < _clicks.Length && _clicks[_clickIndex] <= _sample)
+                {
+                    _clickIndex++;
+                    _clickAge = 0;
+                }
+                if (_clickAge < 720)
+                {
+                    tick += 8200 * gains.Master * Math.Sin(_clickAge * .32) * Math.Exp(-_clickAge / 104d);
+                    _clickAge++;
+                }
                 double left = tick, right = tick;
                 _voices.Mix(_sample, gains, ref left, ref right);
                 int frame = (int)Math.Floor(_sample);
                 for (int ch = 0; ch < 2; ++ch)
                 {
-                    int index = frame * 2 + ch;
-                    double value = 0;
-                    if (frame >= 0 && frame < source.Length / 2)
-                    {
-                        value = source[index];
-                        if (index + 2 < source.Length) value += (source[index + 2] - value) * (_sample - frame);
-                    }
+                    double value = ReadSample(source, frame, ch, _sample - frame);
+                    if (_fade > 0)
+                        value += (ReadSample(previous, frame, ch, _sample - frame) - value) * _fade / FadeFrames;
                     dest[i + ch] = (short)Math.Clamp(value * gains.Music * gains.Master + (ch == 0 ? left : right), -32768, 32767);
                 }
+                if (_fade > 0 && --_fade == 0) _previous = [];
             }
             return count;
         }
