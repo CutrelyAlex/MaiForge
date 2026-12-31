@@ -21,7 +21,11 @@ public sealed partial class MainWindow
     private void WireLibrary()
     {
         LibraryMode.Click += (_, _) => Guard(ShowLibrary);
-        Closed += (_, _) => _libraryPage?.Stop();
+        Closed += (_, _) =>
+        {
+            _libraryPage?.CancelDownload();
+            _libraryPage?.Stop();
+        };
     }
 
     private void ShowLibrary()
@@ -146,6 +150,7 @@ public sealed partial class MainWindow
         {
             _watch.Stop(); _resize.Stop(); _searchDelay.Stop();
             _session?.Cancel(); _session?.Dispose(); _session = null;
+            SelectMedia(null);
             CancelRemote();
             if (_inspector.Parent is Grid pane) pane.Children.Remove(_inspector);
             _inspector.Content = null;

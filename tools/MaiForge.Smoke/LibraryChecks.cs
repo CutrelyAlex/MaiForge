@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text;
 using MaiForge.Desktop;
 using MaiForge.Simai;
@@ -13,15 +15,48 @@ internal partial class Program
     private sealed class ChartServer : HttpMessageHandler
     {
         internal List<string> Requests { get; } = [];
+        internal bool NoVideo, NoInfo, BadDigest, Truncate, VideoGone;
+        // Synthetic byte streams, never contacts the service or decodes media.
+        internal readonly byte[] Audio = Sample("ID3", 192 * 1024);
+        internal readonly byte[] Video = Sample("....ftyp", 1280 * 1024);
+
+        private static byte[] Sample(string prefix, int length)
+        {
+            var bytes = new byte[length];
+            Encoding.ASCII.GetBytes(prefix).CopyTo(bytes, 0);
+            return bytes;
+        }
+
+        private HttpResponseMessage Info()
+        {
+            object Asset(byte[] bytes) => new
+            {
+                length = bytes.Length,
+                sha256 = BadDigest ? new string('0', 64) : Convert.ToHexStringLower(SHA256.HashData(bytes))
+            };
+            var info = new { resources = new { track = Asset(Audio), video = NoVideo ? null : Asset(Video) } };
+            return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(info)) };
+        }
+
+        private HttpResponseMessage SendBytes(byte[] bytes)
+        {
+            var body = new ByteArrayContent(Truncate ? bytes[..^1] : bytes);
+            body.Headers.ContentLength = bytes.Length;
+            return new(HttpStatusCode.OK) { Content = body };
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var uri = request.RequestUri!;
-            Requests.Add(uri.PathAndQuery);
+            lock (Requests) Requests.Add(uri.PathAndQuery);
             if (uri.Host != "majdata.net" || !uri.AbsolutePath.StartsWith("/api3/api/maichart/"))
                 throw new Exception("Unexpected host or route");
             var response = uri.Segments[^1] switch
             {
+                "info" => NoInfo ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Info(),
+                "track" => SendBytes(Audio),
+                "video" => VideoGone ? new HttpResponseMessage(HttpStatusCode.NotFound) : SendBytes(Video),
                 "list" => new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("[{\"id\":\"" + ChartId + "\",\"title\":\"River\",\"artist\":\"Echo\",\"designer\":\"Second\",\"levels\":[null,\"\",\"8\",null,\"14+\"]}]")
@@ -33,6 +68,11 @@ internal partial class Program
             };
             return Task.FromResult(response);
         }
+    }
+
+    private sealed class TransferProbe(Action<ReferenceProgress> report) : IProgress<ReferenceProgress>
+    {
+        public void Report(ReferenceProgress value) => report(value);
     }
 
     private static async Task CheckLibrary()
@@ -93,12 +133,69 @@ internal partial class Program
             var results = await online.Search("a & b", 1, default);
             Check(results is [{ Source: not null }] && results[0].Level().Id == "5" && server.Requests[0].EndsWith("page=1&search=a%20%26%20b"), "online mapping");
             await online.Thumbnail(ChartId, default);
-            var file = await online.Download(ChartId, root, default);
+            var file = (await online.Download(ChartId, root, default)).File;
             string output = Path.GetDirectoryName(file)!;
             Check(File.ReadAllText(file) == LibraryChart && File.Exists(Path.Combine(output, "bg.jpg")) &&
                 File.ReadAllText(Path.Combine(output, "SOURCE.txt")).Contains(ChartId.ToString()), "reference files");
-            var copy = await online.Download(ChartId, root, default);
+            var copy = (await online.Download(ChartId, root, default)).File;
             Check(file != copy && File.Exists(file) && server.Requests.Count == 6, "download without overwrite or extra media");
+            const ReferenceMedia both = ReferenceMedia.Audio | ReferenceMedia.Video;
+            int Calls(string path) => server.Requests.Count(s => s.EndsWith($"/{ChartId:D}/" + path));
+            string Track(string chart) => Path.Combine(Path.GetDirectoryName(chart)!, "track.mp3");
+            string Video(string chart) => Path.Combine(Path.GetDirectoryName(chart)!, "pv.mp4");
+            var first = await online.Download(ChartId, root, default, ReferenceMedia.Audio);
+            Check(first.Warnings.Length == 0 && File.ReadAllBytes(Track(first.File)).SequenceEqual(server.Audio)
+                && Calls("track") == 1 && Calls("video") == 0 && Calls("info") == 1, "audio only");
+            var saved = new LibraryIndex().Add(first.File, source: ChartId);
+            Check(saved.Find(first.File)?.Media == ReferenceMedia.Audio, "media indexed");
+            File.AppendAllText(first.File, "\n|| local edits");
+            File.WriteAllText(Track(first.File), "my mix");
+            var settings = Path.Combine(Path.GetDirectoryName(first.File)!, ".maiforge", "project.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+            File.WriteAllText(settings, "{}");
+            var reports = new List<ReferenceProgress>();
+            var extra = await online.Supplement(ChartId, first.File, both, default, new TransferProbe(reports.Add));
+            Check(extra.Warnings.Length == 0 && Calls("track") == 1 && Calls("video") == 1 &&
+                reports.Last() == new ReferenceProgress(ReferenceMedia.Video, server.Video.Length, server.Video.Length) &&
+                File.ReadAllBytes(Video(first.File)).SequenceEqual(server.Video) && File.ReadAllText(Track(first.File)) == "my mix" &&
+                File.ReadAllText(settings) == "{}" && File.ReadAllText(first.File).EndsWith("local edits") &&
+                !File.Exists(Video(file)), "progress and supplement target only the selected version");
+            Check(saved.Scan(false, default, out _).Find(first.File)?.Media == both, "scan refreshes media state");
+            int before = server.Requests.Count;
+            await online.Supplement(ChartId, first.File, both, default);
+            Check(server.Requests.Count == before, "all present, no requests");
+            var complete = await online.Download(ChartId, root, default, both);
+            Check(complete.Warnings.Length == 0 && MajdataLibrary.Available(complete.File) == both, "both assets");
+            server.NoVideo = true;
+            var partial = await online.Download(ChartId, root, default, both);
+            Check(partial.Warnings.Length == 1 && MajdataLibrary.Available(partial.File) == ReferenceMedia.Audio &&
+                Calls("video") == 2, "null resource is skipped");
+            server.NoVideo = false;
+            server.VideoGone = true;
+            var gone = await online.Supplement(ChartId, file, ReferenceMedia.Video, default);
+            Check(gone.Warnings.Length == 1 && !File.Exists(Video(file)), "removed from storage");
+            server.VideoGone = false;
+            server.BadDigest = true;
+            var corrupt = await online.Supplement(ChartId, file, ReferenceMedia.Audio, default);
+            Check(corrupt.Warnings.Length == 1 && !File.Exists(Track(file)), "bad SHA-256");
+            server.BadDigest = false;
+            server.Truncate = true;
+            var shortFile = await online.Supplement(ChartId, file, ReferenceMedia.Video, default);
+            Check(shortFile.Warnings.Length == 1 && !File.Exists(Video(file)), "short response");
+            server.Truncate = false;
+            using var cancel = new CancellationTokenSource();
+            var probe = new TransferProbe(p => { if (p.Kind == ReferenceMedia.Video && p.Received > 0) cancel.Cancel(); });
+            try { await online.Supplement(ChartId, file, both, cancel.Token, probe); throw new Exception("Expected mid-stream cancellation"); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            Check(File.Exists(Track(file)) && !File.Exists(Video(file)), "finished sibling kept after cancellation");
+            server.NoInfo = true;
+            var retry = await online.Supplement(ChartId, file, ReferenceMedia.Video, default);
+            Check(retry.Warnings.Length == 0 && MajdataLibrary.Available(file) == both, "video only without manifest");
+            using var stop = new CancellationTokenSource();
+            try { await online.Download(ChartId, root, stop.Token, both, new TransferProbe(p =>
+                { if (p.Received > 0) stop.Cancel(); })); throw new Exception("Expected staged cancellation"); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            Check(!Directory.EnumerateFiles(root, "*.part", SearchOption.AllDirectories).Any(), "no partial files");
             try { await online.Download(ChartId, root, new CancellationToken(true)); throw new Exception("Expected cancellation"); }
             catch (OperationCanceledException) { }
             Check(!Directory.EnumerateDirectories(root, ".reference-*").Any(), "no unfinished reference");

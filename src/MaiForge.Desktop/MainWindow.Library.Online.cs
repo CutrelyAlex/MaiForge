@@ -80,18 +80,12 @@ public sealed partial class MainWindow
         {
             if (_remoteBusy || item.Source is not Guid id) return;
             if (LocalCopy(item) is { } local) { Reveal(local.File); return; }
+            if (_download != null) return;
+            var media = _mediaId == id ? _mediaSelection : ReferenceMedia.None;
             _owner.Run(async () =>
             {
                 if (Index.ReferenceRoot == null) await ChooseReferenceRoot();
-                if (Index.ReferenceRoot is not { } folder) return;
-                _owner.Info(Tr("正在下载参考谱面…"));
-                Remote(async token =>
-                {
-                    string file = await Task.Run(() => _owner.ReferenceLibrary.Download(id, folder, token), token);
-                    await Catalog.Update(index => index.Add(file, source: id));
-                    if (token.IsCancellationRequested) return;
-                    _owner.Info(Tr("已加入本地曲库") + "   ·   " + file);
-                });
+                if (Index.ReferenceRoot is { } folder) StartDownload(item, media, folder, null);
             });
         }
     }

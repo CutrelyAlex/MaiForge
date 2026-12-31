@@ -9,7 +9,7 @@ namespace MaiForge.Desktop;
 
 internal sealed record LibraryFolder(string Path, bool Automatic = true);
 internal sealed record LibraryEntry(string File, LibraryMetadata Metadata, string Stamp, string? Cover,
-    bool Pinned = false, string? Category = null, DateTime? LastOpened = null, bool Missing = false, Guid? Source = null)
+    bool Pinned = false, string? Category = null, DateTime? LastOpened = null, bool Missing = false, Guid? Source = null, ReferenceMedia Media = ReferenceMedia.None)
 {
     [JsonIgnore] public string Title => Metadata.Title ??
         (System.IO.Path.GetFileName(File).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase)
@@ -68,6 +68,7 @@ internal sealed record LibraryIndex
         var entry = LibraryReader.Read(file, old);
         if (opened) entry = entry with { LastOpened = DateTime.UtcNow };
         if (source.HasValue) entry = entry with { Source = source };
+        if (entry.Source.HasValue) entry = entry with { Media = MajdataLibrary.Available(file) };
         var next = replace == null ? this : Remove(replace);
         return next.Put(entry);
     }
@@ -177,7 +178,9 @@ internal static class LibraryReader
         var state = Path.Combine(dir, ".maiforge", "project.json");
         var stamp = Stamp(file);
         if (!zip) stamp += $":{Stamp(state)}:{Directory.GetLastWriteTimeUtc(dir).Ticks}";
-        if (prior is { Missing: false } && LibraryIndex.Paths.Equals(prior.File, file) && prior.Stamp == stamp) return prior;
+        var media = prior?.Source == null ? ReferenceMedia.None : MajdataLibrary.Available(file);
+        if (prior is { Missing: false } && LibraryIndex.Paths.Equals(prior.File, file) && prior.Stamp == stamp)
+            return prior.Media == media ? prior : prior with { Media = media };
         LibraryMetadata metadata;
         string? cover;
         if (zip)
@@ -215,7 +218,7 @@ internal static class LibraryReader
             metadata = SimaiDocument.Index(Bytes(file, MaxChart), alpha);
         }
         return prior == null ? new(file, metadata, stamp, cover) :
-            prior with { File = file, Metadata = metadata, Stamp = stamp, Cover = cover, Missing = false };
+            prior with { File = file, Metadata = metadata, Stamp = stamp, Cover = cover, Missing = false, Media = media };
     }
 }
 

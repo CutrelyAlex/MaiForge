@@ -142,10 +142,17 @@ public sealed partial class MainWindow
             if (Online && _remoteBusy) actions.Children.Add(_owner.Btn(Tr("取消"), CancelRemote));
             int count = _groups.Sum(g => g.Length);
             var stats = Fmt($"{_groups.Length} 首曲目  ·  {count} 份谱面");
+            Control content = Pair(Text(stats, 12, Palette.Muted), actions, "*,Auto");
+            if (_download != null)
+            {
+                _transferLabel = Text(_transferStatus, 12, Palette.Accent);
+                var cancel = _owner.Btn(Tr("取消下载"), CancelDownload);
+                content = Rows("Auto,Auto", Pair(_transferLabel, cancel, "*,Auto"), content);
+            }
             _footer.Child = new Border
             {
                 BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Line, Padding = new Thickness(14, 6),
-                MinHeight = 35, Child = Pair(Text(stats, 12, Palette.Muted), actions, "*,Auto")
+                MinHeight = 35, Child = content
             };
         }
 

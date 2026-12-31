@@ -7,8 +7,8 @@ using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
-// MajdataNet public API. Only request the chart and jacket for a reference copy.
-internal sealed class MajdataLibrary(HttpClient client)
+// Media requests are opt-in per reference. Browsing only fetches metadata and thumbnails.
+internal sealed partial class MajdataLibrary(HttpClient client)
 {
     private const string Endpoint = "https://majdata.net/api3/api/maichart/";
     internal static readonly MajdataLibrary Shared = new(new HttpClient { Timeout = TimeSpan.FromSeconds(25) });
@@ -52,7 +52,9 @@ internal sealed class MajdataLibrary(HttpClient client)
     internal Task<byte[]> Thumbnail(Guid id, CancellationToken token) =>
         Get($"{id:D}/image", LibraryReader.MaxImage, token);
 
-    internal async Task<string> Download(Guid id, string folder, CancellationToken token)
+    internal async Task<ReferenceDownload> Download(Guid id, string folder, CancellationToken token,
+        ReferenceMedia media = ReferenceMedia.None, IProgress<ReferenceProgress>? progress = null,
+        ReferenceAssets? info = null)
     {
         var bytes = await Get($"{id:D}/chart?intent=download", LibraryReader.MaxChart, token);
         var meta = SimaiDocument.Index(bytes);
@@ -80,10 +82,11 @@ internal sealed class MajdataLibrary(HttpClient client)
             await File.WriteAllBytesAsync(Path.Combine(staging, "maidata.txt"), bytes, token);
             if (jacket != null) await File.WriteAllBytesAsync(Path.Combine(staging, "bg.jpg"), jacket, token);
             await File.WriteAllTextAsync(Path.Combine(staging, "SOURCE.txt"), $"https://majdata.net/song?id={id:D}\n", token);
+            var result = await Supplement(id, Path.Combine(staging, "maidata.txt"), media, token, progress, info);
             token.ThrowIfCancellationRequested();
             Directory.Move(staging, dest);
+            return result with { File = Path.Combine(dest, "maidata.txt") };
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
-        return Path.Combine(dest, "maidata.txt");
     }
 }

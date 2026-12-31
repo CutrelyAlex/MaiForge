@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         private readonly ScrollViewer _inspector = new();
         private void Details()
         {
+            SelectMedia(Selected?.Source);
             if (Selected is not { } item)
             {
                 if (_details.Child is Grid old) old.Children.Remove(_inspector);
@@ -120,12 +121,15 @@ public sealed partial class MainWindow
                 ToolTip.SetTip(path, item.File);
                 bottom.Children.Add(Pair(LineIcon(Folder, Palette.Muted, 13), path, "Auto,*"));
             }
-            else bottom.Children.Add(Label(Tr("参考副本包含谱面和封面，不含音视频。"), 12, Palette.Muted));
-            string action = Online ? LocalCopy(item) != null ? Tr("查看本地谱面") : Tr("下载参考谱面") :
+            var local = Online ? LocalCopy(item) : item;
+            if (item.Source != null && !item.Missing && (local == null ||
+                Path.GetFileName(local.File).Equals("maidata.txt", StringComparison.OrdinalIgnoreCase)))
+                bottom.Children.Add(MediaOptions(item, local));
+            string action = Online ? local != null ? Tr("查看本地谱面") : Tr("下载参考谱面") :
                 item.Missing ? Tr("重新定位") : Tr("打开制谱");
             var open = _owner.Btn(action, () => Activate(item), true);
             open.Height = 41;
-            open.IsEnabled = !Online || !_remoteBusy;
+            open.IsEnabled = !Online || !_remoteBusy && (_download == null || local != null);
             if (Online || item.Missing) bottom.Children.Add(open);
             else bottom.Children.Add(Pair(open, Icon(Link, Tr("重新定位"), () => AddFile(item)), "*,Auto"));
             if (_details.Child is Grid previous) previous.Children.Remove(_inspector);

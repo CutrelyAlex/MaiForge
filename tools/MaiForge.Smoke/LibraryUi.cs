@@ -44,7 +44,8 @@ internal partial class Program
                     return index with { Items = index.Items.Select((item, i) =>
                         item with { Pinned = i < 4, Category = categories[i % 3], LastOpened = DateTime.UtcNow.AddHours(-i) }).ToArray() };
                 });
-                using var client = new HttpClient(new ChartServer());
+                using var server = new ChartServer { NoVideo = true };
+                using var client = new HttpClient(server);
                 var w = new MainWindow
                 {
                     WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),
@@ -98,10 +99,35 @@ internal partial class Program
                 await Task.Delay(260);
                 Press(Find("MajdataNet"));
                 await Until(() => host.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "下载参考谱面" && b.IsEnabled));
+                CheckBox Media(string name) => host.GetVisualDescendants().OfType<CheckBox>()
+                    .Single(c => AutomationProperties.GetName(c) == name);
+                await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "未提供"));
+                if (Media("视频").IsEnabled || !Media("音频").IsEnabled) throw new Exception("Absent media still selectable");
+                server.NoVideo = false;
+                Press(Find("搜索"));
+                await Until(() => host.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text?.EndsWith("MiB") == true) == 2);
+                if (Media("音频").IsChecked == true || Media("视频").IsChecked == true) throw new Exception("Media not opt-in");
+                Media("音频").IsChecked = true;
+                await Task.Delay(80);
+                Capture("media");
                 Press(Find("下载参考谱面"));
                 await Until(() => host.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "查看本地谱面" && b.IsEnabled));
+                if (Media("音频").IsEnabled || Media("音频").IsChecked != true || !Media("视频").IsEnabled)
+                    throw new Exception("Downloaded media state");
                 Press(Find("查看本地谱面"));
-                var search = host.GetVisualDescendants().OfType<TextBox>().Single();
+                await Until(() => host.GetVisualDescendants().OfType<Button>().Any(b => AutomationProperties.GetName(b) == "补齐所选媒体"));
+                if (Find("补齐所选媒体").IsEnabled) throw new Exception("No new media selected");
+                Media("视频").IsChecked = true;
+                if (!Find("补齐所选媒体").IsEnabled) throw new Exception("Cannot add video");
+                Press(Find("补齐所选媒体"));
+                await Until(() => Media("视频").IsChecked == true && !Media("视频").IsEnabled &&
+                    !host.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "取消下载"));
+                var copy = Directory.GetFiles(Path.Combine(root.FullName, "downloads"), "maidata.txt", SearchOption.AllDirectories).Single();
+                if (MajdataLibrary.Available(copy) != (ReferenceMedia.Audio | ReferenceMedia.Video)) throw new Exception("Media not saved");
+                // Do not pass test byte streams to the editor's decoders.
+                File.Delete(Path.Combine(Path.GetDirectoryName(copy)!, "track.mp3"));
+                File.Delete(Path.Combine(Path.GetDirectoryName(copy)!, "pv.mp4"));
+                var search = host.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "曲名、曲师、谱师或 BPM");
                 search.Text = "River";
                 await Task.Delay(320);
                 Capture("versions");
