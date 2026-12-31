@@ -98,7 +98,13 @@ internal sealed class SoundVoices
             _limiter = 1;
             return;
         }
-        if (_limiter < 1) _limiter += (1 - _limiter) * Release;
+        if (_limiter < 1)
+        {
+            _limiter += (1 - _limiter) * Release;
+            // Finish release below 1/30 of one PCM step. Otherwise attenuation
+            // persists indefinitely and truncates integer samples after a peak.
+            if (1 - _limiter < 1e-6) _limiter = 1;
+        }
         if (audible > 1)
         {
             double peak = Math.Max(Math.Abs(l), Math.Abs(r));
