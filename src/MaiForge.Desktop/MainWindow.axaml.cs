@@ -30,7 +30,7 @@ public sealed partial class MainWindow : Window
     private string? _background;
     private readonly Artwork _art = new();
     private Display _display = new();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly PlaybackClock _timer;
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(260) };
     private readonly DispatcherTimer _recovery = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly DispatcherTimer _autosave = new();
@@ -133,6 +133,7 @@ public sealed partial class MainWindow : Window
         Func<string, string?>? environment = null)
     {
         _showPicker = showPicker ?? ShowNativePicker;
+        _timer = new PlaybackClock(PlaybackTick);
         try { _settings = StudioSettings.Load(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -160,7 +161,6 @@ public sealed partial class MainWindow : Window
         WireCode();
         WireWorkspaceKeys(this);
         WirePreRender();
-        _timer.Tick += (_, _) => PlaybackTick();
         _recovery.Tick += async (_, _) =>
         {
             if (!_busy && _editJob == null && !_pendingText && _autoWrite.IsCompleted && _session is { HasPendingRecovery: false } s)

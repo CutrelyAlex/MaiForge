@@ -32,7 +32,7 @@ internal partial class Program
         {
             void Set(string name, object value) => typeof(MainWindow).GetField(name,flags)!.SetValue(window, value);
             var transport = (Transport)Field("_transport")!;
-            var ticker = (Avalonia.Threading.DispatcherTimer)Field("_timer")!;
+            var ticker = (PlaybackClock)Field("_timer")!;
             var display = (Display)Field("_display")!;
             var field = window.FindControl<StudioCanvas>("Field")!;
             var draw = field.Draw!;
