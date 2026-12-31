@@ -8,6 +8,29 @@ namespace MaiForge.Tests;
 public sealed class SimaiMetadataReaderTests
 {
     [Fact]
+    public void LibraryKeepsMetadataForUnfinishedCharts()
+    {
+        var result = SimaiDocument.Index(System.Text.Encoding.UTF8.GetBytes(
+            "\uFEFF&title=Song\r\n&artist=Artist\r\n&des=Global\r\n&wholebpm=120\r\n" +
+            "&inote_3=E\r\n&des_5=Guest\r\n&lv_5=14+\r\n&inote_5=|| (999)\r\n(155.50){4}1m,broken"));
+        Assert.True(result.Alpha);
+        Assert.Equal("Song", result.Title);
+        Assert.Equal("Artist", result.Artist);
+        Assert.Collection(result.Difficulties,
+            d => Assert.Equal(new LibraryDifficulty("3", null, "Global", 120m), d),
+            d => Assert.Equal(new LibraryDifficulty("5", "14+", "Guest", 155.5m), d));
+    }
+
+    [Fact]
+    public void LibraryUsesExplicitModeAndRequiresDifficultyHeaders()
+    {
+        var chart = "&inote_5=(90)1m,E"u8.ToArray();
+        Assert.False(SimaiDocument.Index(chart, false).Alpha);
+        Assert.True(SimaiDocument.Index(chart, true).Alpha);
+        Assert.Throws<FormatException>(() => SimaiDocument.Index("&title=Not a chart"u8));
+    }
+
+    [Fact]
     public async Task ReadsSharedHeadersWithoutParsingTheNoteBody()
     {
         using var input = new StringReader("""

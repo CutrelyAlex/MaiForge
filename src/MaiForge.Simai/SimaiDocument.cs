@@ -12,7 +12,7 @@ public sealed record SimaiDiagnostic(SourceSpan Span, SourceLocation Location, s
 public sealed record DraftAnalysis(SimaiDifficulty Preview, IReadOnlyList<SimaiDiagnostic> Errors);
 
 /// <summary>An immutable source snapshot. Only the selected key's original character is rewritten.</summary>
-public sealed class SimaiDocument
+public sealed partial class SimaiDocument
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     internal SourceText Source { get; }
@@ -84,10 +84,9 @@ public sealed class SimaiDocument
         return (partial.Reparse(builder.ToString()), drafts);
     }
 
-    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError, bool majdataAlpha, SimaiDocument? previous = null)
+    private static (List<Header>, Dictionary<string, Header>) ReadHeaders(SourceText source, bool majdataAlpha)
     {
-        ArgumentNullException.ThrowIfNull(text);
-        var source = new SourceText(text);
+        var text = source.Text;
         var headers = new List<Header>();
         var fields = new Dictionary<string, Header>(StringComparer.OrdinalIgnoreCase);
         string headersOnly = majdataAlpha ? AlphaSyntax.HeaderView(text, headersOnly: true) : text;
@@ -107,8 +106,15 @@ public sealed class SimaiDocument
             fields[name] = header;
         }
 
-        string? Read(string key) => fields.TryGetValue(key, out var field) && field.Value.Length > 0
-            ? field.Value : null;
+        return (headers, fields);
+    }
+
+    private static SimaiDocument Read(string text, bool hasUtf8Bom, Action<string, SimaiParseException>? onError, bool majdataAlpha, SimaiDocument? previous = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var source = new SourceText(text);
+        var (headers, fields) = ReadHeaders(source, majdataAlpha);
+        string? Read(string key) => fields.TryGetValue(key, out var field) && field.Value.Length > 0 ? field.Value : null;
 
         decimal? Number(string key)
         {
