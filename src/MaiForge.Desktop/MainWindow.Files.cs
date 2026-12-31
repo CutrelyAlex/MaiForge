@@ -11,14 +11,28 @@ public sealed partial class MainWindow
     private static readonly string[] AudioExtensions = [".wav", ".ogg", ".mp3", ".flac", ".m4a", ".aac", ".opus"];
     private static readonly string[] ImageExtensions = [".jpg", ".png", ".jpeg", ".webp"];
     private static readonly string[] VideoExtensions = [".mp4", ".mkv", ".mov", ".webm", ".avi"];
-    private async Task<bool> CanLeave()
+
+    private async Task<bool> CanLeave(bool closing = false)
     {
         await _autoWrite;
         if (_take.Count > 0) Pause();
         await AwaitEdits();
-        if (!Dirty) return true;
-        int choice = await Dialog(Tr("有未保存的修改"), [Label(Tr("继续前是否保存当前工程？放弃会同时删除本次恢复草稿。"))], Tr("保存"), Tr("放弃修改"), Tr("取消"));
-        if (choice == 1) return await SaveProject(false);
+        var timing = closing ? PendingTiming : null;
+        if (!Dirty && timing == null) return true;
+        var message = closing ? Fmt($"关闭前要保存「{Doc.Metadata.Title ?? SourceLabel}」的修改吗？")
+            : Tr("继续前是否保存当前工程？放弃会同时删除本次恢复草稿。");
+        var details = new List<Control> { Label(message) };
+        if (timing != null)
+            details.Add(timing.Error is { } error ? Label(error, 13, Palette.Danger) : Label(Tr("保存时将一并应用节奏变化。")));
+        if (closing && _session != null) details.Add(Label(Tr("放弃修改会同时删除本次恢复草稿。"), 12));
+        int choice = await Dialog(Tr("有未保存的修改"), [.. details], Tr("保存"), Tr("放弃修改"), Tr("取消"));
+        if (closing) Layout.IsEnabled = false;
+        if (choice == 1)
+        {
+            if (timing?.Error != null) { Error(timing.Error); return false; }
+            timing?.Apply();
+            return await SaveProject(false);
+        }
         if (choice != 2) return false;
         if (_session != null) await _session.DiscardDraftAsync();
         return true;
@@ -29,17 +43,21 @@ public sealed partial class MainWindow
         if (_closeAllowed) return;
         DeferPreRender();
         if (_dismiss != null) { e.Cancel = true; _dismiss(); return; }
+        if (_busy) { e.Cancel = true; return; }
+        // The caption buttons do not take focus. Commit the active field before checking for changes.
+        if (WorkspaceFocus() is Avalonia.Visual focused && InTextBox(focused))
+            TopLevel.GetTopLevel(focused)?.FocusManager?.Focus(null);
         if (_take.Count > 0) Pause();
-        if (_pendingText) Guard(BeginTextEdit);
-        if (_preparingCue == null && !_busy && _autoWrite.IsCompleted && !Dirty && !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
+        if (_preparingCue == null && _autoWrite.IsCompleted && !Dirty && PendingTiming == null &&
+            !_components.Busy && !_exports.Busy && _idleWork.IsCompleted) return;
         e.Cancel = true;
-        if (_busy) return;
         Run(async () =>
         {
             await Task.Yield();
             if (_exports.Busy && await Dialog(Tr("导出任务"), [Label(Tr("仍有任务未完成，退出将取消这些任务。"))],
                 Tr("取消任务并退出"), Tr("继续导出")) != 1) return;
-            if (!await CanLeave()) return;
+            Layout.IsEnabled = false;
+            if (!await CanLeave(closing: true)) return;
             await _idleWork;
             await _exports.Shutdown();
             await _components.Cancel();

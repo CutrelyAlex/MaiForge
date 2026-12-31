@@ -427,6 +427,14 @@ public sealed partial class MainWindow
         _songArt?.InvalidateVisual();
     }
 
+    private sealed record TimingChange(Action Apply, string? Error);
+    private sealed record ProjectInputs(TextBox[] Fields, ComboBox Count, ComboBox Unit)
+    {
+        public TimingChange? Timing { get; set; }
+    }
+    private ProjectInputs? _projectInputs;
+    private TimingChange? PendingTiming => _inspectorPending ? null : _projectInputs?.Timing;
+
     private void SongPanel()
     {
         _songArt = new StudioCanvas { Width = 44, Height = 44, Draw = DrawJacket, Focusable = false };
@@ -524,6 +532,7 @@ public sealed partial class MainWindow
         timing.Children.Insert(3, apply);
         decimal originalFirst = Number(first.Text), originalBpm = Number(bpm.Text);
         int originalCount = count.SelectedIndex, originalUnit = unit.SelectedIndex;
+        var inputs = _projectInputs = new ProjectInputs([title, artist, level, designer, first, bpm], count, unit);
         void UpdatePending()
         {
             int changes = 0;
@@ -540,6 +549,7 @@ public sealed partial class MainWindow
             Mark(count, count.SelectedIndex != originalCount);
             Mark(unit, unit.SelectedIndex != originalUnit);
             string? problem = !validFirst ? Tr("请填写有效的首拍秒数") : !validBpm ? Tr("请检查起始 BPM") : null;
+            inputs.Timing = changes > 0 ? new(Apply, problem) : null;
             apply.IsVisible = changes > 0;
             apply.IsEnabled = changes > 0 && problem == null;
             apply.Content = problem ?? Tr("应用节奏变化");
@@ -556,7 +566,6 @@ public sealed partial class MainWindow
         }
         count.SelectionChanged += (_, _) => UpdatePending();
         unit.SelectionChanged += (_, _) => UpdatePending();
-        _projectInputs = new([title, artist, level, designer, first, bpm], count, unit);
         UpdatePending();
         Add(Heading(Tr("曲目")), song, Heading(Tr("节奏")), timing, Heading(Tr("难度与媒体")), manage);
     }

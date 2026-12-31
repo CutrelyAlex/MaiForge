@@ -361,7 +361,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
+        if (!alphaUi && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--close-ui") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -487,6 +487,12 @@ internal partial class Program
                 {
                     await CheckOnsetUi(w, Snapshot, scale, args.Skip(1).ToArray(), path => nextPath = path);
                     w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
+                if (args.Contains("--close-ui"))
+                {
+                    await CheckClose(w, path => nextPath = path, () => lastRequest);
                     Environment.ExitCode = 0;
                     return;
                 }

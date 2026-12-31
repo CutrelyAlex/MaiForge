@@ -8,8 +8,6 @@ public sealed partial class MainWindow
 {
     private Action? _refreshLanguage;
     private bool _changingLanguage;
-    private sealed record ProjectInputs(TextBox[] Fields, ComboBox Count, ComboBox Unit);
-    private ProjectInputs? _projectInputs;
 
     private static string SkinLabel(string path) => path == LocalMedia.Installed("默认") ? Tr("默认") :
         path == LocalMedia.ClassicSkin() ? Tr("经典") : Path.GetFileName(path);
