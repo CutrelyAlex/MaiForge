@@ -22,6 +22,7 @@ internal static partial class Playfield
         var c = ink.C;
         foreach (var hit in hits)
         {
+            if (hit.Tail?.Mine ?? hit.Source.Mine) continue; // Avoided Mines have no tap or slide impact.
             var category = hit.Tail == null ? Judgements.Regular : Judgements.SlideEnd;
             if ((categories & category) == 0 || hidden?.Invoke(hit.Source) == true) continue;
             float age = (float)((time - hit.Time) / AutoplayScore.Lifetime);

@@ -7,9 +7,13 @@ namespace MaiForge.Desktop;
 
 internal static partial class Playfield
 {
-    private static void DrawCounters(Ink ink, float width, float height, ScoreReading score,
-        Display display, AlphaDisplay state, bool alpha)
+    private static void DrawCounters(Ink ink, float width, float height, Scene scene, double seconds,
+        Display display, AlphaDisplay? chartState = null)
     {
+        // Chart counters render with the playfield. Export statistics render once after filters.
+        bool cornersOnly = !chartState.HasValue;
+        var state = chartState.GetValueOrDefault();
+        var score = scene.Score.At(seconds);
         var layers = display.Video;
         var c = ink.C;
         // The HUD is anchored in output space. Camera rotation, reflection and zoom apply only to the field.
@@ -73,7 +77,7 @@ internal static partial class Playfield
             CenterValue(mode switch { 1 => "COMBO", 13 => "DX SCORE", 2 or 101 or 102 => "SCORE",
                 _ => "ACHIEVEMENT" }, value, state.ComboAlpha);
         }
-        if (layers.Center is { } modeChoice)
+        if (!cornersOnly && layers.Center is { } modeChoice)
         {
             var (title, value) = modeChoice switch
             {
@@ -86,15 +90,50 @@ internal static partial class Playfield
             };
             CenterValue(title, full.Total == 0 ? "–" : value);
         }
+        var groups = layers.Statistics;
+        bool scores = (groups & StatGroups.Scores) != 0, notes = (groups & StatGroups.Notes) != 0,
+            marks = (groups & StatGroups.Marks) != 0;
+        float heightBox = 28 + (scores ? 128 : 0) + (notes ? 266 : 0) + (marks ? 126 : 0);
+        bool left = layers.Corner is CounterPosition.TopLeft or CounterPosition.BottomLeft;
+        bool top = layers.Corner is CounterPosition.TopLeft or CounterPosition.TopRight;
+        float fit = StatScale(w);
+        float bottom = h - 38;
+        if (!top && layers.Rhythm && left != layers.RhythmRight)
+            bottom -= 200 * RhythmScale(w, layers);
+        if (!top && display.HasVideoCard && left)
+        {
+            // Reserve space across the entire chart so the statistics stay still when an event fades.
+            float reserved = 388 + (scene.HasJudgeInfo ? 198 : 0);
+            fit = Math.Min(fit, (bottom - reserved) / heightBox);
+        }
+        float boxTop = top ? 38 : bottom - heightBox * fit;
+
+        // Leave the same column available for SHOWJUDGEINFO / SHOWCOMBOINFO.
+        void PlaceSide(bool judge)
+        {
+            float factor = w < 1600 ? .58f : 1;
+            float span = judge ? 322 : 243;
+            float start = w < 1600 ? 44 : judge ? h / 2 - 166 : h / 2 - 126;
+            float min = display.HasVideoCard && judge != layers.MoveCardRight ? 388 : 20;
+            float max = h - 20;
+            if (layers.Rhythm && judge != layers.RhythmRight)
+                max -= 200 * RhythmScale(w, layers);
+            if (groups != StatGroups.None && judge == left)
+            {
+                if (top) min = boxTop + heightBox * fit + 12;
+                else max = boxTop - 12;
+            }
+            factor = Math.Min(factor, (max - min) / (span + 60));
+            float y = Math.Clamp(start, min + 24 * factor, Math.Max(min + 24 * factor, max - (span + 34) * factor));
+            c.Translate(judge ? 44 : w - 48, y);
+            c.Scale(factor);
+        }
+
         if (state.JudgeInfo > 0)
         {
             Fade(state.JudgeInfo);
-            // On a square canvas the empty corners provide more room than the horizontal margins.
-            bool compact = w < 1600;
             c.Save();
-            float start = display.HasVideoCard ? 412 : compact ? 42 : h / 2 - 166;
-            c.Translate(44, start);
-            if (compact) c.Scale(.58f);
+            PlaceSide(true);
             void Row(string name, int value, float y, uint color)
             {
                 Text(name, 0, y, 23, color, 259);
@@ -115,8 +154,7 @@ internal static partial class Playfield
         {
             Fade(state.ComboInfo);
             c.Save();
-            c.Translate(w - 48, w < 1600 ? 44 : h / 2 - 126);
-            if (w < 1600) c.Scale(.58f);
+            PlaceSide(false);
             Text("COMBO", 0, 0, 26, gold, 300, true);
             Number(n.Total, 0, 74, 88, white, 310);
             ink.Line(new(-325, 139), new(0, 139), 0x44FFFFFF, 2);
@@ -126,24 +164,10 @@ internal static partial class Playfield
             if (state.ComboInfo < 1) c.Restore();
         }
 
-        var groups = layers.Statistics;
-        if (!alpha && groups != StatGroups.None)
+        if (cornersOnly && groups != StatGroups.None)
         {
-            bool scores = groups.HasFlag(StatGroups.Scores), notes = groups.HasFlag(StatGroups.Notes),
-                marks = groups.HasFlag(StatGroups.Marks);
-            float heightBox = 28 + (scores ? 128 : 0) + (notes ? 266 : 0) + (marks ? 126 : 0);
-            bool left = layers.Corner is CounterPosition.TopLeft or CounterPosition.BottomLeft;
-            bool top = layers.Corner is CounterPosition.TopLeft or CounterPosition.TopRight;
-            float fit = StatScale(w);
-            float bottom = h - 38;
-            if (!top && layers.Rhythm && left != layers.RhythmRight)
-            {
-                bottom -= 200 * RhythmScale(w, layers);
-                if (display.HasVideoCard && left)
-                    fit = Math.Min(fit, (bottom - 388) / heightBox);
-            }
             c.Save();
-            c.Translate(left ? 36 : w - 36 - 350 * fit, top ? 38 : bottom - heightBox * fit);
+            c.Translate(left ? 36 : w - 36 - 350 * fit, boxTop);
             c.Scale(fit);
             ink.Box(0, 0, 350, heightBox, 0xCC0C0E18, 18);
             float y = 14;

@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         bool cover = ExportPane.IsVisible && _exportTab == 4;
         bool overlay = MovieView && _videoOverlay;
         var display = MovieView ? _display.ForVideo(OutputLayers, overlay) : _display;
-        bool cardRight = display.Video.MoveCardRight(scene.Chart.MajdataAlpha);
+        bool cardRight = display.Video.MoveCardRight;
         if (MovieView && _band.HasValue && _outputPosition < AfterIntro && OutputIntro.Duration > 0)
         {
             _coverPreview ??= new CoverRenderer(_coverLayout);

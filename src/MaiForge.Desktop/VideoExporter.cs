@@ -315,7 +315,7 @@ internal static partial class VideoExporter
         var (width, height, fps) = (options.Width, options.Height, options.Fps);
         int count = frameCount ?? range.Frames(fps);
         var card = options.Card;
-        bool cardRight = display.Video.MoveCardRight(scene?.Chart.MajdataAlpha == true);
+        bool cardRight = display.Video.MoveCardRight;
         using var renderer = card == null ? null : new CoverRenderer(card.Layout);
         var intro = new IntroSequence(options.Intro, options.Trailer ? options.FrameSeconds : null, options.Opening);
         int introFrames = (int)Math.Ceiling(options.Intro * fps);

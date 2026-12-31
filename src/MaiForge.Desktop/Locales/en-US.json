@@ -1631,7 +1631,6 @@
   "星星尾部判定": "Slide end judgements",
   "至少保留一类判定。星头属于常规判定。": "Keep at least one category enabled. Star heads count as regular judgements.",
   "角落统计": "Corner statistics",
-  "MajdataAlpha 暂不支持角落统计": "Corner statistics are not available for MajdataAlpha yet.",
   "左上": "Top left",
   "右上": "Top right",
   "左下": "Bottom left",

@@ -24,6 +24,8 @@ internal static partial class Playfield
     internal static void DrawMetadata(Ink ink, float width, float height, Scene scene, double seconds, Display display)
     {
         var layers = display.Video;
+        if (layers.Statistics != StatGroups.None)
+            DrawCounters(ink, width, height, scene, seconds, display);
         if (!layers.HasMetadata) return;
         var c = ink.C;
         float scale = Math.Min(width, height) / 1080f;
@@ -31,7 +33,7 @@ internal static partial class Playfield
         bool alpha = scene.Alpha != null;
         float diameter = display.FieldScale(width, height, alpha) * 960 / scale;
         float margin = (w - diameter) / 2;
-        bool stats = !alpha && layers.Statistics != StatGroups.None;
+        bool stats = layers.Statistics != StatGroups.None;
         float rhythmScale = RhythmScale(w, layers);
         c.Save();
         c.Scale(scale);

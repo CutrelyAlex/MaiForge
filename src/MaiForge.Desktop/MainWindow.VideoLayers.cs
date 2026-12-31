@@ -100,8 +100,6 @@ public sealed partial class MainWindow
         }));
 
         panel.Children.Add(Heading(Tr("角落统计")));
-        var unsupported = Label(Tr("MajdataAlpha 暂不支持角落统计"), 12);
-        panel.Children.Add(unsupported);
         var position = Options([Tr("左上"), Tr("右上"), Tr("左下"), Tr("右下")], (int)_videoLayers.Corner, i =>
         {
             _videoLayers = _videoLayers with { Corner = (CounterPosition)i };
@@ -160,9 +158,6 @@ public sealed partial class MainWindow
             reset.Content = $"{ring.Value:0}%";
             reset.IsEnabled = ring.Value != VideoLayers.DefaultRingPercent;
             rhythmPosition.IsVisible = _videoLayers.Rhythm;
-            // Mixed batches retain the standard settings even while previewing an Alpha source.
-            unsupported.IsVisible = alpha;
-            statistics.IsVisible = BatchVideo || !alpha;
             categories.IsVisible = _videoLayers.Judgements != Judgements.None;
             regular.IsEnabled = _lastJudgements != Judgements.Regular;
             tails.IsEnabled = _lastJudgements != Judgements.SlideEnd;

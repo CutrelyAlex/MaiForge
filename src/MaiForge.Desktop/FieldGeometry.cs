@@ -225,6 +225,7 @@ internal sealed class Scene(SimaiDifficulty chart)
 {
     public SimaiDifficulty Chart { get; } = chart;
     public AlphaTimeline? Alpha { get; } = chart.MajdataAlpha ? new(chart) : null;
+    public bool HasJudgeInfo { get; } = chart.MajdataAlpha && chart.Events.Any(e => e.Name == "SHOWJUDGEINFO");
     public double LookAhead(Display display) => Alpha is { ChangesMotion: true }
         ? Alpha.Approach((float)display.Speed, (float)display.TouchSpeed, display.StarSeconds) : display.LookAhead;
     public VisualNote[] Notes { get; } = Build(chart);
@@ -352,7 +353,7 @@ internal sealed class Scene(SimaiDifficulty chart)
                         routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, points, first,
                             spread == 0 ? 2 : f, segment == branch.Segments[0], broken, parts, branch.Mine,
                             segment.Steps.LastOrDefault()?.Skin ?? "",
-                            !n.Carrier && !n.IsFakeSlide && !branch.Mine && f == 0 && ReferenceEquals(segment, branch.Segments[^1])));
+                            !n.Carrier && !n.IsFakeSlide && f == 0 && ReferenceEquals(segment, branch.Segments[^1])));
                     }
                     first = segment.Path[^1] - '0';
                 }

@@ -33,7 +33,7 @@ internal sealed record VideoLayers
     public string Font { get; init; } = "";
     public Judgements Judgements { get; init; }
     public bool HasCounters => Center != null || Statistics != StatGroups.None;
-    public bool MoveCardRight(bool alpha) => !alpha && Statistics != StatGroups.None && Corner == CounterPosition.TopLeft;
+    public bool MoveCardRight => Statistics != StatGroups.None && Corner == CounterPosition.TopLeft;
 
     // Turning off the whole group is separate from editing its enabled categories.
     public VideoLayers SetCategory(Judgements category, bool enabled)
@@ -95,11 +95,13 @@ internal sealed class AutoplayScore
         foreach (var visual in notes)
         {
             var n = visual.Note;
-            if (!n.Mine && !n.IsFakeHead && (visual.Flags & NoteFlags.Headless) == 0)
+            // Avoiding a playable Mine earns full credit. FAKE notes and visual carriers never score.
+            if (!n.Carrier && !n.IsFakeHead && (visual.Flags & NoteFlags.Headless) == 0)
             {
                 int key = Notation.Key(n);
                 var point = key == 0 ? TouchPosition(n) : n.IsDKey ? Polar(Angle(key) - 22.5, 480) : Key(key);
-                var kind = n.Kind is SimaiNoteKind.Slide or SimaiNoteKind.Wifi ? SimaiNoteKind.Tap : n.Kind;
+                var kind = n.Kind is SimaiNoteKind.Slide or SimaiNoteKind.Wifi
+                    ? (key == 0 ? SimaiNoteKind.Touch : SimaiNoteKind.Tap) : n.Kind;
                 hits.Add(new((double)(n.TimeSeconds + (n.HoldLength?.Seconds ?? 0)), n, kind, visual.Flags, point, null));
             }
             // A branch ends once, even when its path is a chain or a three-lane Wi-Fi.

@@ -100,6 +100,11 @@ internal partial class Program
         var breaks = Parse("1b-5[4:1]*-4b[4:1]");
         Check(breaks.Score.Full is { Break: 2, Base: 6500 } && breaks.Score.At(2).Achievement == 101, "branch breaks");
         Check(Parse("2?-6[4:1]").Score.Full is { Total: 1, Slide: 1 }, "no phantom heads");
+        var mines = Parse("1m,2,3m-7[4:1],4-8m[4:1]", true);
+        Check(mines.Score.Full is { Tap: 4, Slide: 2, Total: 6, Dx: 18 } &&
+            mines.Score.At(3).Achievement == 100, "playable Mine heads and tails");
+        Check(Parse("<FAKE*True>1m,2m-6m[4:1]", true).Score.Full.Total == 0, "FAKE Mines");
+        Check(Parse("A1-B5[4:1]", true).Score.Full is { Touch: 1, Slide: 1, Tap: 0 }, "Touch Slide head");
         var settings = new VideoLayers { Center = CenterCounter.Maximum, Judgements = Judgements.Both,
             Statistics = StatGroups.Scores | StatGroups.Notes | StatGroups.Marks };
         Check(settings.SetCategory(Judgements.Regular, false).SetCategory(Judgements.SlideEnd, false).Judgements ==
@@ -123,7 +128,7 @@ internal partial class Program
                 using var renderer = new CoverRenderer(CoverLayout.Default);
                 var details = new CoverCard(CoverLayout.Default, "MaiForge", "Demo", "MASTER", "14", "", 4, "175.5", true);
                 renderer.Draw(ink, width, 1080, details, at, null, overlay: true,
-                    cardRight: style.MoveCardRight(scene.Chart.MajdataAlpha));
+                    cardRight: style.MoveCardRight);
             }
             return bitmap;
         }
@@ -137,8 +142,11 @@ internal partial class Program
         Save(both, FileAt("full-score.png"));
         var alpha = Parse("<SHOWJUDGEINFO*(True)><SHOWCOMBOINFO*(True)>1,2,3", true);
         using var sides = Frame(alpha, .65, new());
-        using var blocked = Frame(alpha, .65, new() { Statistics = StatGroups.Notes });
-        Check(sides.GetPixelSpan().SequenceEqual(blocked.GetPixelSpan()), "no custom Alpha corners");
+        using var corners = Frame(alpha, .65, new() { Statistics = StatGroups.Notes });
+        Check(!sides.GetPixelSpan().SequenceEqual(corners.GetPixelSpan()), "custom Alpha corners");
+        using var avoided = Frame(mines, .04, new() { Judgements = Judgements.Both });
+        using var plain = Frame(mines, .04, new());
+        Check(avoided.GetPixelSpan().SequenceEqual(plain.GetPixelSpan()), "no impact for an avoided Mine");
         Check(sides.Pixels.Where((p, i) => i % 1920 < 420 && p.Red > 190).Count() > 100 &&
             sides.Pixels.Where((p, i) => i % 1920 > 1500 && p.Red > 190).Count() > 100, "both Alpha sides");
         Save(sides, FileAt("alpha-sides.png"));
@@ -186,6 +194,10 @@ internal partial class Program
         Save(column, FileAt("overlay-column.png"));
         using var alphaColumn = Frame(alpha, .65, info, card: true);
         Save(alphaColumn, FileAt("alpha-column.png"));
+        using var stacked = Frame(alpha, .65, info with { Corner = CounterPosition.BottomLeft }, card: true);
+        Check(HasMeter(stacked, 38) && !stacked.GetPixelSpan().SequenceEqual(alphaColumn.GetPixelSpan()),
+            "Alpha counters coexist with the song card and rhythm");
+        Save(stacked, FileAt("alpha-stacked.png"));
         using var standard = Frame(simple, .55, info);
         Check(!infoFrame.GetPixelSpan().SequenceEqual(standard.GetPixelSpan()), "tempo overlay");
         var temp = Directory.CreateTempSubdirectory("MaiForge-Overlay-");

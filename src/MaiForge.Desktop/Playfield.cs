@@ -332,8 +332,8 @@ internal static partial class Playfield
     {
         var pose = scene.Alpha?.Frame(seconds);
         var state = pose?.Display ?? default;
-        if (options.Video.HasCounters || state.ComboAlpha > 0 || state.JudgeInfo > 0 || state.ComboInfo > 0)
-            DrawCounters(d, width, height, scene.Score.At(seconds), options, state, pose.HasValue);
+        if (options.Video.Center != null || state.ComboAlpha > 0 || state.JudgeInfo > 0 || state.ComboInfo > 0)
+            DrawCounters(d, width, height, scene, seconds, options, state);
         Center(d.C, width, height, options, scene.Alpha != null);
         TransformFrame(d.C, width, height, options, pose, true);
         if (scene.Alpha is { HasNoise: true } noise) DrawNoise(d, noise, seconds, (float)options.TouchSpeed, hidden);
