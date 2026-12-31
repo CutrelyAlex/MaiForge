@@ -1,4 +1,7 @@
 {
+  "恢复本页默认值": "Reset this page",
+  "恢复全部设置…": "Reset all settings…",
+  "恢复全部设置": "Reset all settings",
   "实时预览": "Live preview",
   "预览分辨率": "Preview resolution",
   "仅调整实时预览的渲染分辨率，不影响导出。": "Changes the live preview resolution only. Export resolution is unchanged.",

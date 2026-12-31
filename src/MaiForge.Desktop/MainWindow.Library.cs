@@ -88,6 +88,7 @@ public sealed partial class MainWindow
         private readonly Border _sidebar = new(), _details = new(), _footer = new(), _heading = new(), _actions = new();
         private readonly ScrollViewer _results = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         private readonly Grid _grid = new() { ColumnSpacing = 9 };
+        internal void FocusSearch() => _search.Focus();
         private readonly TextBox _search = new() { Height = 34, MaxLength = 240, VerticalContentAlignment = VerticalAlignment.Center };
         private bool Compact => _owner.Bounds.Width < 1220;
 

@@ -105,7 +105,7 @@ internal partial class Program
                 "new value and retention");
             preferences = Call("StudioPreferences");
             await Task.Delay(65);
-            modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值")
+            modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page")
                 .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Apply();
             await preferences;

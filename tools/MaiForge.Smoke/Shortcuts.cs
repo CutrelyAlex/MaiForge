@@ -156,7 +156,8 @@ internal partial class Program
         Call("HideLibrary");
         open = Show();
         await Task.Delay(110);
-        Click("reset");
+        modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page")
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Get<Action>("_dismiss")();
         await open;
         Require(new ShortcutMap(StudioSettings.Load().Shortcuts)[Shortcut.Tap].Symbol == Key.U, "cancel discards reset");
@@ -167,7 +168,8 @@ internal partial class Program
         snapshot("shortcut-compact", scale);
         Require(((Border)modal.Children.Last()).Bounds.Width < 920 && Tagged<Button>("Tap").Bounds.Width > 100,
             "minimum screen");
-        Click("reset");
+        modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page")
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Get<Action>("_acceptSheet")();
         await open;
         Require(StudioSettings.Load().Shortcuts == null, "default settings stored without overrides");

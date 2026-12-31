@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using MaiForge.Core;
 using MaiForge.Simai;
 using static MaiForge.Core.Messages;
@@ -35,6 +36,7 @@ public sealed partial class MainWindow
             signal.TrySetResult(result);
         }
         var close = Btn("×", () => Finish(0));
+        Describe(close, Tr("关闭"));
         close.Classes.Add("flat"); close.FontSize = 18; close.Width = 30;
         var header = Pair(Label(title, 18, Palette.Text), close, "*,Auto");
         body.Children.Add(header);
@@ -82,6 +84,7 @@ public sealed partial class MainWindow
         var oldAccept = _acceptSheet;
         _acceptSheet = () => Finish(1);
         var prev = ModalLayer.Children.LastOrDefault();
+        var returnTo = WorkspaceFocus();
         if (prev != null) prev.IsEnabled = false;
         Layout.IsEnabled = false;
         ModalLayer.IsVisible = true;
@@ -100,8 +103,19 @@ public sealed partial class MainWindow
             else body.Children.Remove(content);
             _dismiss = old;
             _acceptSheet = oldAccept;
-            if (prev != null) { prev.IsEnabled = true; prev.Focus(); }
-            else { ModalLayer.IsVisible = false; Layout.IsEnabled = true; Field.Focus(); }
+            if (prev != null) prev.IsEnabled = true;
+            else { ModalLayer.IsVisible = false; Layout.IsEnabled = true; }
+            if (returnTo is not Control { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } target ||
+                !target.IsAttachedToVisualTree() || (prev != null && target != prev && !prev.IsVisualAncestorOf(target)) ||
+                !target.Focus())
+            {
+                if (prev != null) prev.Focus();
+                else if (LibraryHost.IsVisible) _libraryPage?.FocusSearch();
+                else if (ExportPane.IsVisible && ExportPane.GetVisualDescendants().OfType<TextBox>()
+                    .FirstOrDefault(t => t.IsEffectivelyVisible && t.IsEffectivelyEnabled && !t.IsReadOnly) is { } input)
+                    input.Focus();
+                else Field.Focus();
+            }
         }
     }
     private Task<int> Dialog(string title, Control[] controls, params string[] actions)

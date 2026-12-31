@@ -46,6 +46,26 @@ internal partial class Program
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Require(check.IsVisible && pane.IsVisible, "layout check restored");
         }
+        code.TextArea.Focus();
+        var settings = (Task)Call("ShowPreferences", 1)!;
+        await Task.Delay(120);
+        var delayField = modal.GetVisualDescendants().OfType<TextBox>().Single();
+        delayField.Text = "0.7";
+        delayField.Focus();
+        var resetMenu = modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-menu");
+        var resetAll = (MenuItem)resetMenu.ContextMenu!.Items[0]!;
+        resetAll.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Require(modal.Children.Count == 2, "confirm reset all");
+        ActionField("_dismiss");
+        await Task.Delay(70);
+        Require(delayField.IsFocused && delayField.Text == "0.7", "nested cancel returns focus and keeps draft");
+        resetAll.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        ActionField("_acceptSheet");
+        await Task.Delay(70);
+        Require(delayField.Text == "0.4", "confirmed reset restores draft");
+        ActionField("_dismiss");
+        await settings;
+        Require(code.IsKeyboardFocusWithin, "restore Simai focus");
         var initialSize = window.Bounds.Size;
         var original = code.Text;
         var grid = Find<ComboBox>("GridSize");
@@ -314,7 +334,7 @@ internal partial class Program
             var sheet = (Task)Call("ShowPreferences", 4)!;
             await Task.Delay(100);
             var choice = reset
-                ? modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值")
+                ? modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page")
                 : modal.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Tag as string == "risk-1");
             choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ActionField(cancel ? "_dismiss" : "_acceptSheet");

@@ -34,9 +34,7 @@ public sealed partial class MainWindow
         var sections = new List<(StackPanel Panel, Grid Grid, ShortcutDefinition[] Items)>();
         var empty = Label(Tr("没有匹配的快捷键"), 14, Palette.Muted);
         Shortcut active = Shortcut.None;
-        var restore = Btn(Tr("重置快捷键"), Reset);
-        restore.Tag = "shortcut-reset";
-        var bar = Pair(search, Pair(changed, restore, "Auto,Auto"), "*,Auto");
+        var bar = Pair(search, changed, "*,Auto");
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 12 };
         body.Children.Add(Section(bar, message));
         Grid.SetRow(scroll, 1);

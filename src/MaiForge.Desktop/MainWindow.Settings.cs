@@ -366,48 +366,82 @@ public sealed partial class MainWindow
         var reach = ReachPage(original.Reach, out var readReach, out var resetReach, out var validateReach);
         var components = ComponentSettings(category, original.RhythmEngine, out var readEngine, out var resetEngine, out var unsubscribeBeats);
         var shortcuts = ShortcutPage(original.Shortcuts, out var readShortcuts, out var resetShortcuts, out var endCapture);
+        var componentPage = SettingPage(Tr("组件"), PackageIcon, components);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                SettingPage(Tr("组件"), PackageIcon, components), reach, shortcuts, simai }, SelectedIndex = page,
+                componentPage, reach, shortcuts, simai }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch
         };
         tabs.Classes.Add("preferences");
         tabs.SelectionChanged += (_, _) => { if (tabs.SelectedItem != shortcuts) endCapture(); };
-        var defaults = Btn(Tr("恢复默认值"), () =>
+        var initial = new StudioSettings();
+        var resets = new Dictionary<TabItem, Action>
         {
-            var initial = new StudioSettings();
-            staticTime.SelectedIndex = (int)initial.Static;
-            dynamicTime.SelectedIndex = (int)initial.Dynamic;
-            previewPercent = initial.PreviewPercent;
-            SelectOption(resolution, Array.IndexOf(scales, previewPercent));
-            gpu.IsChecked = initial.GpuComposition;
-            incremental.IsChecked = initial.IncrementalRendering;
-            idle.IsChecked = initial.IdlePreRender;
-            delay.Text = Num(initial.MoveDelay);
-            mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
-            convert = initial.ConvertSimaiInput;
-            SelectOption(widthMode, convert ? 0 : 1);
-            complete.IsChecked = initial.CompleteSimai;
-            guides.IsChecked = initial.BeatGuides;
-            confirm.IsChecked = !initial.SkipSimplifyPrompt;
-            advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
-            pasteFromEnd = initial.PasteFromEnd;
-            SelectOption(pasteOptions, pasteFromEnd ? 0 : 1);
-            autoSave.IsChecked = initial.AutoSaveEnabled;
-            minutes.Text = Num(initial.AutoSaveMinutes);
-            history.Text = Num(initial.AutoSaveHistory);
-            SelectLanguage(initial.Language);
-            appearance = initial.Appearance;
-            SelectOption(themes, (int)appearance);
-            resetReach();
-            resetEngine();
-            resetShortcuts();
+            [general] = () =>
+            {
+                autoSave.IsChecked = initial.AutoSaveEnabled;
+                minutes.Text = Num(initial.AutoSaveMinutes);
+                history.Text = Num(initial.AutoSaveHistory);
+                SelectLanguage(initial.Language);
+                appearance = initial.Appearance;
+                SelectOption(themes, (int)appearance);
+            },
+            [editing] = () =>
+            {
+                delay.Text = Num(initial.MoveDelay);
+                mergeHeads.IsChecked = initial.AutoMergeSlideHeads;
+                advancePaste.IsChecked = initial.AutoAdvanceAfterPaste;
+                pasteFromEnd = initial.PasteFromEnd;
+                SelectOption(pasteOptions, pasteFromEnd ? 0 : 1);
+            },
+            [performance] = () =>
+            {
+                staticTime.SelectedIndex = (int)initial.Static;
+                dynamicTime.SelectedIndex = (int)initial.Dynamic;
+                previewPercent = initial.PreviewPercent;
+                SelectOption(resolution, Array.IndexOf(scales, previewPercent));
+                gpu.IsChecked = initial.GpuComposition;
+                incremental.IsChecked = initial.IncrementalRendering;
+                idle.IsChecked = initial.IdlePreRender;
+            },
+            [componentPage] = resetEngine,
+            [reach] = resetReach,
+            [shortcuts] = resetShortcuts,
+            [simai] = () =>
+            {
+                convert = initial.ConvertSimaiInput;
+                SelectOption(widthMode, convert ? 0 : 1);
+                complete.IsChecked = initial.CompleteSimai;
+                guides.IsChecked = initial.BeatGuides;
+                confirm.IsChecked = !initial.SkipSimplifyPrompt;
+            }
+        };
+        var defaults = Btn(Tr("恢复本页默认值"), () =>
+        {
+            if (tabs.SelectedItem is TabItem current) resets[current]();
         });
+        defaults.Tag = "settings-reset-page";
         defaults.Classes.Add("flat");
-        defaults.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(defaults, Tr("恢复所有设置的默认值，保留已安装的组件。"));
+        var all = new MenuItem { Header = Tr("恢复全部设置…") };
+        var more = new Button
+        {
+            Tag = "settings-reset-menu", Width = 30, Padding = default,
+            Content = LineIcon("M2 6L8 12L14 6", size: 12),
+            ContextMenu = new ContextMenu { Items = { all }, Placement = PlacementMode.Top }
+        };
+        more.Classes.Add("flat");
+        Describe(more, Tr("更多选项"));
+        more.Click += (_, _) => more.ContextMenu.Open(more);
+        all.Click += async (_, _) =>
+        {
+            endCapture();
+            if (await Dialog(Tr("恢复全部设置"), [new TextBlock { Text = Tr("恢复所有设置的默认值，保留已安装的组件。"),
+                TextWrapping = TextWrapping.Wrap }], Tr("重置"), Tr("取消")) == 1)
+                foreach (var reset in resets.Values) reset();
+        };
+        var resetBar = new StackPanel { Orientation = Orientation.Horizontal, Children = { defaults, more } };
         var content = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 14 };
         var bottomRule = Rule();
         Grid.SetRow(tabs, 1);
@@ -464,7 +498,7 @@ public sealed partial class MainWindow
             saved = next;
             unsubscribeBeats();
             return true;
-        }, footer: defaults, reverseButtons: true, pageHeight: 672);
+        }, footer: resetBar, reverseButtons: true, pageHeight: 672);
         if (saved == null) return;
         if (saved.PreviewPercent != original.PreviewPercent) Field.InvalidateVisual();
         if (!saved.CompleteSimai) CloseCompletion();

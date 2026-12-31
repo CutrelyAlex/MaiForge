@@ -1384,7 +1384,7 @@ internal partial class Program
                         "disabled merge keeps independent heads");
                     mergeSheet = (Task)Call("ShowPreferences", 1)!;
                     await Task.Delay(120);
-                    Click(layer.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值"));
+                    Click(layer.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page"));
                     Assert(MergeSwitch().IsChecked == true, "reset restores merging");
                     Get<Action>("_acceptSheet")();
                     await mergeSheet;
@@ -2842,7 +2842,7 @@ internal partial class Program
                 var settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(120);
                 var tabs = modal.GetVisualDescendants().OfType<TabControl>().Single();
-                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 6, "general, editor, performance, component, reach and shortcut pages");
+                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 7, "general, editor, performance, component, reach, shortcut and Simai pages");
                 tabs.SelectedIndex = 2;
                 await Task.Delay(100);
                 var timings = modal.GetVisualDescendants().OfType<ComboBox>().ToArray();
@@ -2864,13 +2864,17 @@ internal partial class Program
                 Assert(StudioSettings.Load() == new StudioSettings(CheckTiming.Manual, CheckTiming.Save, .25m), "persist per-user settings");
                 settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(100);
-                Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值"));
+                Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page"));
                 Get<Action>("_dismiss")();
                 await settings;
                 Assert(StudioSettings.Load().MoveDelay == .25m, "cancel discards changes");
                 settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(100);
-                Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "恢复默认值"));
+                var resetMenu = modal.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-menu");
+                ((MenuItem)resetMenu.ContextMenu!.Items[0]!).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Assert(modal.Children.Count == 2, "reset all requires confirmation");
+                Get<Action>("_acceptSheet")();
+                await Task.Delay(100);
                 Get<Action>("_acceptSheet")();
                 await settings;
                 Assert(StudioSettings.Load() == new StudioSettings() && StudioSettings.Load().MoveDelay == .4m, "restore defaults");
