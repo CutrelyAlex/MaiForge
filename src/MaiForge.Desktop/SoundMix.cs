@@ -20,18 +20,33 @@ internal sealed class SoundVoices
 {
     private readonly SoundEvent[] _events;
     private int _index;
+    private const int FadeFrames = 180;
+    private const double Release = 1d / (AudioTrack.Rate * .040);
+    private double _limiter = 1;
     private readonly List<Voice> _voices = [];
     private record struct Voice(SoundEvent Event, short[] Samples, int Position);
 
     public SoundVoices(SimaiDifficulty chart, double delay)
     {
         _events = SoundPlan.Build(chart, AudioTrack.Rate, delay);
+        // Fade the previous sample just before the next attack of the same
+        // kind. Scheduling this here also makes seeking skip superseded tails.
+        Span<long> next = stackalloc long[LocalMedia.Names.Length];
+        next.Fill(long.MaxValue);
+        for (int i = _events.Length - 1; i >= 0; i--)
+        {
+            var e = _events[i];
+            if (e.Cue == Cue.TouchHold) continue;
+            _events[i] = e with { End = next[(int)e.Cue] };
+            next[(int)e.Cue] = e.Frame;
+        }
         // Populate the cache off the audio callback thread.
         _ = LocalMedia.Answer;
     }
     public void Seek(double frame)
     {
         _index = 0;
+        _limiter = 1;
         _voices.Clear();
         while (_index < _events.Length && _events[_index].Frame < frame)
         {
@@ -51,15 +66,23 @@ internal sealed class SoundVoices
     public void Mix(double frame, SoundMix gains, ref double left, ref double right)
     {
         while (_index < _events.Length && _events[_index].Frame <= frame) Trigger(_events[_index++]);
+        double l = 0, r = 0;
+        float loudest = 0;
+        int audible = 0;
         for (int j = _voices.Count - 1; j >= 0; j--)
         {
             var voice = _voices[j];
             var e = voice.Event;
             if (frame >= e.End) { _voices.RemoveAt(j); continue; }
             float gain = gains.Gain(e.Cue);
-            if (e.Cue == Cue.TouchHold) gain *= (float)Math.Min(1, (e.End - frame) / 180);
-            left += voice.Samples[voice.Position++] * gain;
-            right += voice.Samples[voice.Position++] * gain;
+            if (gain > 0)
+            {
+                loudest = Math.Max(loudest, gain);
+                audible++;
+            }
+            if (e.End - frame < FadeFrames) gain *= (float)((e.End - frame) / FadeFrames);
+            l += voice.Samples[voice.Position++] * gain;
+            r += voice.Samples[voice.Position++] * gain;
             if (voice.Position >= voice.Samples.Length)
             {
                 if (e.Cue != Cue.TouchHold) { _voices.RemoveAt(j); continue; }
@@ -67,5 +90,22 @@ internal sealed class SoundVoices
             }
             _voices[j] = voice;
         }
+
+        // Different cues can still coincide. Allow 3 dB over the loudest cue,
+        // link both channels and release smoothly. Leave music and clicks alone.
+        if (audible == 0)
+        {
+            _limiter = 1;
+            return;
+        }
+        if (_limiter < 1) _limiter += (1 - _limiter) * Release;
+        if (audible > 1)
+        {
+            double peak = Math.Max(Math.Abs(l), Math.Abs(r));
+            double ceiling = 32768 * Math.Min(.96 * gains.Master, Math.Sqrt(2) * loudest);
+            if (peak * _limiter > ceiling) _limiter = ceiling / peak;
+        }
+        left += l * _limiter;
+        right += r * _limiter;
     }
 }

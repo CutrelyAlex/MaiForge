@@ -61,6 +61,24 @@ public static class SoundPlan
                 if (broken) Hit(Cue.BreakSlideEnd, segments[^1].EndSeconds);
             }
         }
-        return events.OrderBy(e => e.Frame).ThenBy(e => e.Cue).ToArray();
+        // Overlapping TouchHolds share one continuous riser. Keep every distinct
+        // head, release and firework, including releases inside a longer hold.
+        var sorted = events.OrderBy(e => e.Frame).ThenBy(e => e.Cue).ToArray();
+        int count = 0, riser = -1;
+        foreach (var e in sorted)
+        {
+            if (e.Cue == Cue.TouchHold)
+            {
+                if (riser >= 0 && e.Frame < sorted[riser].End)
+                {
+                    var active = sorted[riser];
+                    sorted[riser] = active with { End = Math.Max(active.End, e.End) };
+                    continue;
+                }
+                riser = count;
+            }
+            sorted[count++] = e;
+        }
+        return count == sorted.Length ? sorted : sorted[..count];
     }
 }

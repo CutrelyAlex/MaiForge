@@ -44,6 +44,24 @@ public sealed class SoundPlanTests
     }
 
     [Fact]
+    public void OverlappingTouchHoldsShareOneRiserButKeepIndividualHitsAndFireworks()
+    {
+        var events = Plan("A1hf[4:2]/A2h[4:3],B1h[4:1],Chf[4:2],B2h[4:2]", .025);
+        Assert.Equal(new SoundEvent(Cue.TouchHold, 0, 120000), Assert.Single(events, e => e.Cue == Cue.TouchHold));
+        Assert.Equal([48000L, 96000L], events.Where(e => e.Cue == Cue.Firework).Select(e => e.Frame));
+        Assert.Equal(Enumerable.Range(0, 6).Select(i => i * 24000L), events.Where(e => e.Cue == Cue.Touch).Select(e => e.Frame));
+        Assert.Equal(Enumerable.Range(0, 6).Select(i => i * 24000L + 1200), events.Where(e => e.Cue == Cue.Answer).Select(e => e.Frame));
+    }
+
+    [Fact]
+    public void AdjacentAndSeparatedTouchHoldsRestartTheRiser()
+    {
+        var events = Plan("Ch[4:1],A1h[4:1],,B1h[4:1]");
+        Assert.Equal([new SoundEvent(Cue.TouchHold, 0, 24000), new SoundEvent(Cue.TouchHold, 24000, 48000),
+            new SoundEvent(Cue.TouchHold, 72000, 96000)], events.Where(e => e.Cue == Cue.TouchHold));
+    }
+
+    [Fact]
     public void HoldTailAndNextTapShareTheSameSample()
     {
         var events = Plan("1h[4:1],2");
