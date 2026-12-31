@@ -162,7 +162,7 @@ public sealed partial class MainWindow
             }
             else if (_query.Section == LibrarySection.Category)
                 bar.Children.Add(Icon(Remove, Tr("移除分类"), RemoveCategory));
-            _filterButton = Icon(FilterIcon, Tr("筛选"), () => ToggleQueryMenu(true), _query.Filters.Active);
+            _filterButton = FilterButton();
             _sortButton = Icon(SortIcon, Tr("排序"), () => ToggleQueryMenu(false),
                 _query.Order != LibraryOrder.Recent || !_query.Descending);
             bar.Children.Add(_filterButton);

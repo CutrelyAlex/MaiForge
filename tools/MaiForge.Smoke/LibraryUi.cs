@@ -135,6 +135,10 @@ internal partial class Program
                 host.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "搜索曲师").Text = "Ech";
                 await Task.Delay(270);
                 Capture("filters");
+                var filter = Find("筛选");
+                if (!filter.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "4") ||
+                    ToolTip.GetTip(filter) is not string tip || !tip.Contains("MASTER") || !tip.Contains("Second") ||
+                    !tip.Contains("Ech") || !tip.Contains("难度")) throw new Exception("Filter summary incomplete");
                 if (charts.Length == 0 && (host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("ADVANCED  ") == true)
                     || !host.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "2 首曲目  ·  2 份谱面")))
                     throw new Exception("Unmatched level visible in details");
@@ -160,7 +164,15 @@ internal partial class Program
                 Press(Find("筛选"));
                 await Task.Delay(95);
                 Capture("filter-compact");
+                Press(Find("MASTER"));
+                Press(Find("EXPERT"));
                 Press(Find("筛选"));
+                await Task.Delay(50);
+                var active = Find("筛选");
+                if (!active.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "1"))
+                    throw new Exception("Two chart types count as one category");
+                ((MenuItem)active.ContextMenu!.Items[0]!).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                if (Find("筛选").ContextMenu != null) throw new Exception("Quick filter reset failed");
                 w.Width = 1280; w.Height = 760;
                 await Task.Delay(260);
                 Press(Find("MajdataNet"));

@@ -54,6 +54,20 @@ internal sealed class LibraryLevelRange : Panel
         UpdateLabels();
     }
 
+    internal static string Describe(LibraryFilters filters)
+    {
+        static string Level(decimal n) => n is >= 7 and <= 15.6m && n % 1 == .6m
+            ? (n - .6m).ToString("G29", CultureInfo.InvariantCulture) + "+"
+            : n.ToString("G29", CultureInfo.InvariantCulture);
+        return (filters.Minimum, filters.Maximum) switch
+        {
+            (decimal min, decimal max) => Level(min) + " – " + Level(max),
+            (decimal min, _) => "≥ " + Level(min),
+            (_, decimal max) => "≤ " + Level(max),
+            _ => ""
+        };
+    }
+
     private string Label(int index)
     {
         decimal n = _steps[index];

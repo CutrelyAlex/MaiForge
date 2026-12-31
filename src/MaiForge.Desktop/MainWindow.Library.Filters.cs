@@ -30,6 +30,42 @@ public sealed partial class MainWindow
             return button;
         }
 
+        private Button FilterButton()
+        {
+            var filters = _query.Filters;
+            var button = Icon(FilterIcon, Tr("筛选"), () => ToggleQueryMenu(true), filters.Active);
+            string title = Online ? Tr("筛选") + " · " + Tr("当前页") : Tr("筛选");
+            if (!filters.Active) { ToolTip.SetTip(button, title); return button; }
+
+            var lines = new List<string>();
+            void Add(string key, string value) => lines.Add(Tr(key) + "  ·  " + value);
+            static string NamesOf(LibraryNames names) => names.Selected.Length > 0
+                ? string.Join(", ", names.Selected) : names.Text;
+            if (filters.Format != 0) Add("格式", filters.Format == 1 ? Tr("标准 Simai") : "MajdataAlpha");
+            if (filters.Kinds != LibraryKind.Any)
+            {
+                var kinds = Enumerable.Range(2, 6).Select(n => n.ToString())
+                    .Where(id => (filters.Kinds & LibraryFilters.Kind(id)) != 0)
+                    .Select(id => id == "7" ? Tr("其他") : Difficulty(id));
+                Add("谱面类型", string.Join(", ", kinds));
+            }
+            if (filters.HasRange) Add("难度", LibraryLevelRange.Describe(filters));
+            if (filters.Designers.Active) Add("谱师", NamesOf(filters.Designers));
+            if (filters.Artists.Active) Add("曲师", NamesOf(filters.Artists));
+
+            button.Width = double.NaN;
+            button.Content = Inline(LineIcon(FilterIcon, Palette.Accent, 15), Text(lines.Count.ToString(), 13, Palette.Accent, true));
+            ToolTip.SetTip(button, title + Environment.NewLine + string.Join(Environment.NewLine, lines));
+            var clear = new MenuItem { Header = Tr("清除筛选") };
+            clear.Click += (_, _) =>
+            {
+                FilterBy(new());
+                if (_queryMenu.IsVisible && _showingFilters) ShowQueryMenu();
+            };
+            button.ContextMenu = new ContextMenu { Items = { clear } };
+            return button;
+        }
+
         private Control FilterOptions()
         {
             var entries = Online ? _onlineItems : Index.Items.Where(_query.InScope).ToArray();
