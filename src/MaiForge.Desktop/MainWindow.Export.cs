@@ -420,7 +420,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                header.Text = Difficulty(_id) + "   " + Chart.Level;
+                header.Text = _exportTab != 1 && SelectionUsesWholeSong ? Tr("全曲范围") : Difficulty(_id) + "   " + Chart.Level;
                 updateRange?.Invoke();
                 updateIntro?.Invoke();
                 updateHeader?.Invoke();

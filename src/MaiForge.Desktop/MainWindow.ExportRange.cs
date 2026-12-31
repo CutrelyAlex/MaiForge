@@ -11,6 +11,7 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private int _rangeMode;
+    private bool SelectionUsesWholeSong => !BatchVideo && _rangeMode == 1 && Selection.Length == 0;
     private string _customStart = "", _customEnd = "";
     private double? _auditionEnd;
     private ExportRange? _band;

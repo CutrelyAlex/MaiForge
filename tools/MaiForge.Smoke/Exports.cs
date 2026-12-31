@@ -247,10 +247,13 @@ internal partial class Program
             await Task.Delay(90);
             Click(PanelButton("当前选区"));
             Check(!PanelButton("A/B 区间").IsEnabled && ((ExportRange)Call("ResolveRange")!).Start == 0, "empty selection defaults to full song");
+            var rangeButton = Find<Border>("VideoHeader").GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "video-range");
+            Check(rangeButton.Content as string == "全曲范围", "label full range fallback");
             Call("SelectNotes", editor.Document.Difficulties[0].Notes.Take(3).ToArray(), true);
             Call("Seek", .2, true); Call("SetLoop", true); Call("Seek", .6, true); Call("SetLoop", false);
             Get<Action>("_refreshExport")();
-            Check(PanelButton("A/B 区间").IsEnabled && ((ExportRange)Call("ResolveRange")!).End == 2.25, "UI selection");
+            Check(rangeButton.Content as string == "当前选区" && PanelButton("A/B 区间").IsEnabled &&
+                ((ExportRange)Call("ResolveRange")!).End == 2.25, "UI selection");
             Click(PanelButton("A/B 区间"));
             Check(((ExportRange)Call("ResolveRange")!).Start == .2, "A/B import");
             Click(PanelButton("自定义"));
@@ -269,13 +272,15 @@ internal partial class Program
             await Task.Delay(100);
             Check(!Find<Grid>("Overlay").IsVisible, "clean frame hides overlays");
             snapshot("export-range", scale);
-            Check(Get<double>("_outputPosition") == sample.Start - 1.5, "excerpt freeze");
+            string? Hint(double x, double y = 37) => (string?)Call("LeadHint", new Point(x, y));
+            Check(Get<double>("_outputPosition") == sample.Start - 1.5 && Hint(110) == "定格 1.5 s" &&
+                Hint(110, 75) == null && Hint(Find<Control>("OutputTimeline").Bounds.Width - 30) == null, "excerpt freeze");
             Click(PanelButton("片头"));
             w.UpdateLayout();
             var freeze = pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
                 Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("起点定格") == true);
             Click(freeze);
-            Check(Get<double>("_outputPosition") == sample.Start, "disable freeze");
+            Check(Get<double>("_outputPosition") == sample.Start && Hint(110) == null, "disable freeze");
             Click(Find<Button>("OutputPlay"));
             await Task.Delay(740);
             Check(!Get<Transport>("_transport").Running && repeat.IsChecked == true &&
@@ -284,7 +289,7 @@ internal partial class Program
             Click(PanelButton("画面"));
             Click(PanelButton("整曲"));
             Click(PanelButton("片头"));
-            Check(Get<double>("_outputPosition") == -2, "full song countdown");
+            Check(Get<double>("_outputPosition") == -2 && Hint(110) == "倒数 2 s", "full song countdown");
             var count = pane.GetVisualDescendants().OfType<CheckBox>().Single(b =>
                 Avalonia.Automation.AutomationProperties.GetName(b) == "开场数拍");
             Check(count.IsEffectivelyEnabled && ClockCues.For(editor.Document, editor.Document.Difficulties[0]).Count == 4,

@@ -13,6 +13,7 @@ public sealed partial class MainWindow
 {
     // Project seconds, including a virtual pre-roll. Never write the pre-roll to the editor cursor.
     private double _outputPosition;
+    private string? _leadCaption;
     private double? _introSource;
     private double TrailerStart => Math.Clamp(_introSource ?? (BatchVideo ? 0 : _seconds), 0, OutputDuration - .001);
     private bool _leadIn = true, _freezeStart = true, _countBeats;
@@ -98,6 +99,9 @@ public sealed partial class MainWindow
 
     private void SyncOutputRange()
     {
+        var lead = OutputLead;
+        _leadCaption = lead.Duration > 0 ? $"{(lead.Frozen ? Tr("定格") : Tr("倒数"))} {lead.Duration:0.###} s" : null;
+        if (ToolTip.GetTip(OutputTimeline) != null) ToolTip.SetTip(OutputTimeline, null);
         if (RhythmView)
         {
             _band = _track is { Duration: > 0 } audio ? new ExportRange(0, audio.Duration) : null;
@@ -190,6 +194,15 @@ public sealed partial class MainWindow
     private double SourceX(double t) => OutputLeft + (t - SourceLeft) / SourceSpan *
         (OutputTimeline.Bounds.Width - OutputLeft - OutputRight);
 
+    private string? LeadHint(Point p)
+    {
+        if (_leadCaption == null || _band is not { } range || p.Y is < 24 or > 50) return null;
+        double length = OutputTimeline.Bounds.Width - OutputLeft - OutputRight;
+        if (length <= 0 || p.X < OutputLeft || p.X > OutputLeft + length) return null;
+        double seconds = (p.X - OutputLeft) * (range.End - OutputStart) / length - OutputIntro.Duration;
+        return seconds >= 0 && seconds < OutputLead.Duration ? _leadCaption : null;
+    }
+
     private void WireOutput()
     {
         BatchAction.Click += (_, _) => Guard(BatchPromptClick);
@@ -237,8 +250,10 @@ public sealed partial class MainWindow
             else if (edge == Drag.OutPoint) SetExportRange(r.Start, Math.Max(time, r.Start + .001));
             else SeekOutput(waveform ? Math.Max(time, r.Start) : OutputStart + pct * (r.End - OutputStart));
         }
+        OutputTimeline.PointerExited += (_, _) => ToolTip.SetTip(OutputTimeline, null);
         OutputTimeline.PointerPressed += (_, e) =>
         {
+            ToolTip.SetTip(OutputTimeline, null);
             var buttons = e.GetCurrentPoint(OutputTimeline).Properties;
             if (buttons.IsRightButtonPressed && Ranged && _band is { } selected)
             {
@@ -264,7 +279,12 @@ public sealed partial class MainWindow
         {
             var p = e.GetPosition(OutputTimeline);
             if (dragging) Scrub(p);
-            else OutputTimeline.Cursor = Handle(p) switch { null => Cursor.Default, Drag.Move => move, _ => _audioCursor };
+            else
+            {
+                var tip = LeadHint(p);
+                if (!Equals(ToolTip.GetTip(OutputTimeline), tip)) ToolTip.SetTip(OutputTimeline, tip);
+                OutputTimeline.Cursor = Handle(p) switch { null => Cursor.Default, Drag.Move => move, _ => _audioCursor };
+            }
         };
         OutputTimeline.PointerCaptureLost += (_, _) => dragging = false;
         OutputTimeline.PointerReleased += (_, e) =>
@@ -305,7 +325,12 @@ public sealed partial class MainWindow
         if (split > 0) d.Box(OutputLeft, 24, split, 26, 0x674992, 3);
         if (split > 64) d.Label(Tr("片头"), new(OutputLeft + split / 2, 37), 12, 0xF0DAFF);
         if (lead > 0) d.Box(OutputLeft + split, 24, lead, 26, Palette.Rgb(Palette.InfoTint), 3);
-        if (lead > 54) d.Label(OutputLead.Frozen ? Tr("定格") : Tr("倒数"), new(OutputLeft + split + lead / 2, 37), 12, Palette.Rgb(Palette.Info));
+        if (_leadCaption != null && lead > 30)
+        {
+            var caption = lead >= d.TextWidth(_leadCaption, 12) + 10 ? _leadCaption : OutputLead.Frozen ? Tr("定格") : Tr("倒数");
+            if (lead >= d.TextWidth(caption, 12) + 6)
+                d.Label(caption, new(OutputLeft + split + lead / 2, 37), 12, Palette.Rgb(Palette.Info));
+        }
         split += lead;
         if (_trim is { } edit)
         {

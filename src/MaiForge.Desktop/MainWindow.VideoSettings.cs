@@ -123,8 +123,10 @@ public sealed partial class MainWindow
             ToolTip.SetTip(name, name.Text);
             range.Content = batch ? Tr("批量模式") : _rangeMode switch
             {
+                1 when SelectionUsesWholeSong => Tr("全曲范围"),
                 1 => Tr("当前选区"), 2 => Tr("A/B 区间"), 3 => Tr("自定义"), _ => Tr("整曲")
             };
+            if (!batch) ToolTip.SetTip(range, SelectionUsesWholeSong ? Tr("未选择音符时使用全曲，可拖动波形两端调整。") : Tr("范围"));
             format.Content = $"{OutputSize.Height}p · {VideoFps} fps";
             ToolTip.SetTip(format, $"{OutputSize.Width} × {OutputSize.Height}  ·  {VideoFps} fps");
             opening.Content = !WholeMovie ? (_freezeStart ? Tr("起点定格") : Tr("无片头")) :
