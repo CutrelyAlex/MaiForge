@@ -476,7 +476,7 @@ public sealed partial class MainWindow
         {
             Tool.Hold => key + "h" + DurationCode(length, start, false),
             Tool.Touch => zone,
-            Tool.TouchHold => zone + "h" + DurationCode(length, start, false),
+            Tool.TouchHold => zone + "h" + ((length ?? TouchHoldLength.ToDecimal()) == 0 ? "" : DurationCode(length, start, false)),
             Tool.Slide or Tool.Wifi => key + (drawnPath ?? Notation.Path(key, tool == Tool.Wifi ? "w" : _shape, end, _turn))
                 + DurationCode(length, start, true),
             _ => key.ToString()

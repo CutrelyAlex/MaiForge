@@ -9,6 +9,31 @@ public class VisualEditTests
 {
     private static SimaiDocumentEditor Open(string body = "E") => new(SimaiDocument.Parse("&first=0.12\n&inote_5=(120){4}" + body + "\n&inote_6=(200){16}8,E\n"));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InstantTouchHoldsRetainKindHitTimeAndModifiers(bool alpha)
+    {
+        SimaiDifficulty Parse(string body) =>
+            SimaiDocument.Parse($"&inote_5=(120){{4}}{body},E", majdataAlpha: alpha).Difficulties.Single();
+        var chart = Parse("Ch,Ch[1:0],B2hf[4:0],A1h[1280:1]");
+        Assert.All(chart.Notes.Take(3), note =>
+        {
+            Assert.Equal(SimaiNoteKind.TouchHold, note.Kind);
+            Assert.Equal(0m, note.HoldLength?.Seconds);
+            Assert.Equal(note.TimeSeconds, note.EndSeconds);
+        });
+        Assert.Equal("Ch[1:0]", chart.Notes[1].Token);
+        Assert.Equal(.0015625m, chart.Notes[3].HoldLength?.Seconds);
+        string extended = NoteActions.WithDuration(chart.Notes[2], 1);
+        Assert.Equal("B2hf[4:1]", extended);
+        var positive = Parse(extended).Notes.Single();
+        Assert.Equal("B2hf", NoteActions.WithDuration(positive, 0));
+        Assert.Throws<ArgumentException>(() => NoteActions.WithDuration(positive, -1));
+        Assert.Throws<SimaiParseException>(() => Parse("Ch[0:1]"));
+        Assert.Throws<SimaiParseException>(() => Parse("1-5[1:0]"));
+    }
+
     [Fact]
     public void RepairedSnapshotKeepsUnknownFieldsAndOtherDifficulties()
     {

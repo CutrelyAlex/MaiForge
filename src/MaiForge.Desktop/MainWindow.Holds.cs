@@ -11,9 +11,15 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private sealed record HoldDraft(Tool Tool, Beat Start, int Key, string Zone, NoteFlags Flags,
-        double? FieldX, Beat End);
+        double? FieldX, Beat End)
+    {
+        public bool Valid => End.CompareTo(Start) > 0 || Tool == Tool.TouchHold && End == Start;
+    }
 
     private HoldDraft? _hold;
+    // A short TouchHold must not set the shared Slide travel time to zero.
+    private bool _instantTouchHold;
+    private Beat TouchHoldLength => _instantTouchHold ? default : _length;
 
     private HoldDraft? CurrentHold()
     {
@@ -35,8 +41,8 @@ public sealed partial class MainWindow
             else key = Notation.Key(hit.Note);
             start = hit.Note.SlotBeat;
         }
-        return new(tool, start, key, zone, g.Flags, g.OnField ? g.To.X : null,
-            start + (_length != default ? _length : Step));
+        var length = tool == Tool.TouchHold ? TouchHoldLength : _length != default ? _length : Step;
+        return new(tool, start, key, zone, g.Flags, g.OnField ? g.To.X : null, start + length);
     }
 
     private HoldDraft HoldAt(HoldDraft draft, bool field, Point point)
@@ -53,15 +59,15 @@ public sealed partial class MainWindow
     {
         _hold = draft;
         var length = HoldBeats(draft);
-        Info(length > 0 ? Fmt($"长条  {length:0.###} 拍   ·   再次单击确定尾端   ·   右键或 Esc 取消")
-            : Tr("请将尾端移至起点之后   ·   右键或 Esc 取消"), length <= 0);
+        Info(draft.Valid ? Fmt($"长条  {length:0.###} 拍   ·   再次单击确定尾端   ·   右键或 Esc 取消")
+            : Tr("请将尾端移至起点之后   ·   右键或 Esc 取消"), !draft.Valid);
         Redraw();
     }
 
     private void CommitHold(HoldDraft draft)
     {
         decimal length = HoldBeats(draft);
-        if (length <= 0) { PreviewHold(draft); return; }
+        if (!draft.Valid) { PreviewHold(draft); return; }
         Place(draft.Tool, draft.Start, draft.Key, draft.Zone, draft.Flags, _endKey, length);
         _hold = null;
         Redraw();
@@ -87,7 +93,7 @@ public sealed partial class MainWindow
             flags = Notation.Flags(n.Token);
         }
         else return;
-        if (end <= x)
+        if (end < x || end == x && !touch)
         {
             ink.Ring(new(x, y), radius + 1, 0xDDFF6C69, 2);
             ink.Line(new(end, y - radius), new(end, y + radius), 0xDDFF6C69, 2.5f);
@@ -116,12 +122,12 @@ public sealed partial class MainWindow
     {
         var p = draft.Tool == Tool.TouchHold ? Zone(draft.Zone) : Key(draft.Key);
         var length = HoldBeats(draft);
-        if (length <= 0) d.Ring(p, 55, 0xCFFF7D72, 9);
+        if (!draft.Valid) d.Ring(p, 55, 0xCFFF7D72, 9);
         else if (draft.Tool == Tool.TouchHold) Playfield.TouchIcon(d, _art, p, true, false, 1, .68f);
         else Playfield.DrawHold(d, _art, draft.Flags, false, Angle(draft.Key), p,
             Key(draft.Key, _display.Radius(At(draft.End) - At(draft.Start))), 122, 1, false, .62f);
         var at = p.Length < 75 ? new SKPoint(0, 115) : new SKPoint(0, 0);
         d.Box(at.X - 114, at.Y - 28, 228, 56, 0xEE14202A, 8);
-        d.Label(length > 0 ? Fmt($"{length:0.###} 拍") : Tr("无效时长"), at, 38, 0xE4FBFF);
+        d.Label(draft.Valid ? Fmt($"{length:0.###} 拍") : Tr("无效时长"), at, 38, 0xE4FBFF);
     }
 }

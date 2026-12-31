@@ -96,7 +96,9 @@ public static class NoteActions
     public static string WithDuration(SimaiNote note, decimal beats, decimal? waitSeconds = null)
     {
         if (beats < 0 || beats > 10000 || beats == 0 && Notation.IsSlide(note)) throw new ArgumentException(Tr("请填写有效的时长。"));
-        string duration = Notation.Length(Notation.Beats(beats));
+        if (note.Kind == SimaiNoteKind.TouchHold && note.Token.Contains("~["))
+            return Notation.PreserveAttachments(note.Token, t => WithDuration(note with { Token = t }, beats, waitSeconds));
+        string duration = note.Kind == SimaiNoteKind.TouchHold && beats == 0 ? "" : Notation.Length(Notation.Beats(beats));
         if (Notation.IsSlide(note) && waitSeconds.HasValue)
             duration = "[" + Notation.Decimal(waitSeconds.Value) + "##" + duration[1..];
         if (note.Branches.Count > 1 || note.Branches.Any(b => b.Segments.Count > 1))

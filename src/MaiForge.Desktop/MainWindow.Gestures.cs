@@ -270,7 +270,8 @@ public sealed partial class MainWindow
                 if (_hold is { } pending && field)
                 {
                     var end = e.Delta.Y > 0 ? pending.End + Step : pending.End - Step;
-                    if (end.CompareTo(pending.Start) > 0) PreviewHold(pending with { End = end });
+                    var updated = pending with { End = end };
+                    if (updated.Valid) PreviewHold(updated);
                     e.Handled = true;
                     return;
                 }

@@ -122,6 +122,7 @@ public sealed partial class MainWindow
         public static TimeEdit Parse(string raw, TimeUnit unit, decimal bpm)
         {
             raw = raw.Replace('：', ':');
+            if (raw == "0") return new(default, 0, unit);
             if (raw.Contains(':'))
             {
                 if (!Notation.TryRatio(raw, out var ratio)) throw new ArgumentException(RatioHint);
@@ -157,7 +158,10 @@ public sealed partial class MainWindow
                 return;
             }
             int idx = token.Length == 0 ? n.Token.Length : n.Token.IndexOf(token,StringComparison.Ordinal);
-            edit(n.Token.Remove(idx,token.Length).Insert(idx,value.LengthToken(token)));
+            var duration = n.Kind == SimaiNoteKind.TouchHold && value.Seconds == 0
+                ? value.Unit == TimeUnit.Ratio ? "[1:0]" : ""
+                : value.LengthToken(token);
+            edit(n.Token.Remove(idx,token.Length).Insert(idx,duration));
         });
     }
 

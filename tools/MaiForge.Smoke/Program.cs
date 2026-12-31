@@ -1560,6 +1560,36 @@ internal partial class Program
                     Gesture(field, touchCenter, touchCenter);
                     Assert(notes().Single().Token.StartsWith("Ch"), "TouchHold head follows zone");
                     UndoStroke();
+                    var instant = Lane(.5, 10);
+                    Gesture(timeline, instant, instant);
+                    Gesture(timeline, Lane(.3, 10), Lane(.3, 10));
+                    Assert(notes().Count == 0 && Get<object?>("_hold") != null, "negative TouchHold stays pending");
+                    Gesture(timeline, instant, instant);
+                    Assert(notes() is [{ Token: "Ch", TimeSeconds: .5m, EndSeconds: .5m, Kind: SimaiNoteKind.TouchHold }] &&
+                        Get<object?>("_hold") == null, "same beat commits a short TouchHold");
+                    void HoldInput(string value)
+                    {
+                        w.UpdateLayout();
+                        var box = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<TextBox>()
+                            .Single(t => t.Tag as string == "Time.Value");
+                        box.Text = value;
+                        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                    }
+                    HoldInput("1");
+                    Assert(notes().Single().EndSeconds == .9m, "extend a short TouchHold from properties");
+                    HoldInput("1:0");
+                    Assert(notes().Single().Token == "Ch[1:0]", "explicit zero ratio");
+                    HoldInput("1");
+                    HoldInput("0s");
+                    Assert(notes().Single().Token == "Ch", "zero seconds uses short syntax");
+                    for (int undo = 0; undo < 4; undo++) Send(Key.Z, KeyModifiers.Control);
+                    UndoStroke();
+                    Send(Key.R);
+                    HoldInput("0");
+                    Gesture(field, touchCenter, touchCenter);
+                    Gesture(field, touchCenter, touchCenter);
+                    Assert(notes().Single().Token == "Ch" && Get<Beat>("_length") != default, "zero field preset keeps slide time");
+                    UndoStroke();
                     Send(Key.H);
                     Gesture(field, Pad(2), Pad(7));
                     Gesture(field, Pad(7), Pad(7));
@@ -2320,8 +2350,8 @@ internal partial class Program
                 Gesture(timeline, holdEnd, holdEnd, right: true);
                 Assert(editor.Document.Text == old && Get<object?>("_hold") == null, "right click cancels TouchHold");
                 Gesture(timeline, holdStart, holdStart);
-                Gesture(timeline, holdStart, holdStart);
-                Assert(editor.Document.Text == old && Get<object?>("_hold") != null, "nonpositive duration keeps draft");
+                Gesture(timeline, new Point(X(1.65), Y(10)), new Point(X(1.65), Y(10)));
+                Assert(editor.Document.Text == old && Get<object?>("_hold") != null, "negative duration keeps draft");
                 Gesture(timeline, holdEnd, holdEnd);
                 var touchHold = editor.Document.FindNote(editor.Selection!);
                 Assert(touchHold.Kind == SimaiNoteKind.TouchHold && touchHold.HoldLength?.Seconds == .5m, "TouchHold two clicks");

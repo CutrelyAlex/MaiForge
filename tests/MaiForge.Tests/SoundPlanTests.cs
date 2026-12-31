@@ -44,6 +44,14 @@ public sealed class SoundPlanTests
     }
 
     [Fact]
+    public void InstantTouchHoldsTriggerOneHitWithNoRiserOrSeparateTail()
+    {
+        var events = Plan("Chf/B2h[1:0]");
+        Assert.Equal([new SoundEvent(Cue.Answer, 0), new SoundEvent(Cue.Touch, 0),
+            new SoundEvent(Cue.Firework, 0)], events);
+    }
+
+    [Fact]
     public void OverlappingTouchHoldsShareOneRiserButKeepIndividualHitsAndFireworks()
     {
         var events = Plan("A1hf[4:2]/A2h[4:3],B1h[4:1],Chf[4:2],B2h[4:2]", .025);

@@ -273,8 +273,12 @@ public sealed partial class MainWindow
                 if (n.Kind == SimaiNoteKind.TouchHold)
                     DrawTouchHoldBar(d, x, end, y, r, false, headStyle.Rgb);
                 else Playfield.Hold(d, _art, v, new(x, y), new(end, y), 2.1f * r);
-                if (y >= Top && y < height) _holdBodies.Add(new(new(n, x, y, false), end));
-                _hits.Add(new(n, end, y, true));
+                // A coincident tail would steal selection and movement from the head.
+                if (n.Kind != SimaiNoteKind.TouchHold || n.EndSeconds > n.TimeSeconds)
+                {
+                    if (y >= Top && y < height) _holdBodies.Add(new(new(n, x, y, false), end));
+                    _hits.Add(new(n, end, y, true));
+                }
             }
             var center = new SKPoint(x, y);
             if (selected) d.Ring(center, r + 4, 0xC0F6FF, 1.4f);

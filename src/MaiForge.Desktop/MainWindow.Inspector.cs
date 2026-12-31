@@ -197,7 +197,13 @@ public sealed partial class MainWindow
             Add(RowOf(Tr("终点"), KeyGrid(_endKey,i => _endKey = i)),RowOf(Tr("形状"),path), turn,
                 RowOf(Tr("等待"), TimeField(BeatLength(_wait,tempo),tempo,t => _wait = t.Beats)));
         }
-        if (slide || _tool is Tool.Hold or Tool.TouchHold)
+        if (_tool == Tool.TouchHold)
+            Add(RowOf(Tr("时长"),TimeField(BeatLength(TouchHoldLength,tempo),tempo,t =>
+            {
+                _instantTouchHold = t.Beats == default;
+                if (!_instantTouchHold) _length = t.Beats;
+            })));
+        else if (slide || _tool == Tool.Hold)
             Add(RowOf(Tr("时长"),TimeField(BeatLength(_length,tempo),tempo,t => _length = t.Beats,!slide)));
         var advance = new CheckBox { Content = Tr("放置后前进一格"), IsChecked = _advance };
         if (_tool == Tool.Tap) Add(Label(Tr("拖动调整落点，按住 Shift 拖动可连续铺 Tap。"), 12));
