@@ -189,6 +189,20 @@ internal partial class Program
             "arrows can clear before departure and reset on rewind");
         var wifi = MuriAnalysis.Run(Parse("1w5[4:1]"), true, true);
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
+        static Scene At100(string body) => new(SimaiDocument.Parse("&first=0.2\n&inote_5=(100)" + body + ",E\n").Difficulties[0]);
+        foreach (var (body, skipped) in new[] { ("{8}1bw5[12:1],2/8>3[12:1],1,7", "A1"),
+            ("{8}8bw4[12:1],7/1<6[12:1],8,2", "A8"), ("{4}8w4[12:1],8-2[12:1]*>2[12:1]", "") })
+        {
+            var chart = At100(body);
+            var report = MuriAnalysis.Run(chart, true, true);
+            var target = chart.Notes.Single(v => v.Routes.Count is 1 or 2);
+            Check(!report.Issues.Any(i => i.Kind == MuriKind.内屏) && report.Progress.Count == 3 + target.Routes.Count &&
+                report.Progress.Values.All(t => t is [.., { Fraction: 1, Skipped: false }]) &&
+                target.Routes.All(r => report.Progress[r][^1] is var hit && hit.Time >= r.Start && hit.Source == target.Note.Id),
+                "fan hands do not clear neighbouring tails: " + body);
+            Check(skipped == "" ? target.Routes.All(r => report.Progress[r].All(h => !h.Skipped)) :
+                report.Progress[target.Routes.Single()].Any(h => h.Skipped && h.Pad == skipped), "keep valid skips: " + body);
+        }
         const string forkFan = "1w5[4:1]*-5[4:1]";
         MuriReport FanReport(string body) => MuriAnalysis.Run(Parse(body), true, true);
         foreach (int start in Enumerable.Range(1, 8))

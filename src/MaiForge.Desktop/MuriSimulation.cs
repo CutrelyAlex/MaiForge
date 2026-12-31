@@ -177,7 +177,7 @@ internal sealed partial class MuriAnalysis
     {
         var route = s.Route;
         double f = (time - route.Start) / Math.Max(Epsilon, route.End - route.Start);
-        return route.Points[(int)Math.Round(Math.Clamp(f, 0, 1) * (route.Points.Length - 1))];
+        return s.Motion[(int)Math.Round(Math.Clamp(f, 0, 1) * (s.Motion.Length - 1))];
     }
 
     private static bool Together(Stroke first, Stroke second, double time)

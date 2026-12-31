@@ -81,7 +81,7 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
     private sealed record Press(SimaiNote Note, string Pad, double Start, double End, bool Touch);
     private sealed record Region(string Pad, SKPoint Center, float Radius);
     private sealed record Visit(string Pad, double Enter, double Leave, double Closest, float Distance);
-    private sealed record Stroke(SimaiNote Note, SlideRoute Route, Visit[] Visits, Visit[] Areas, bool Last)
+    private sealed record Stroke(SimaiNote Note, SlideRoute Route, SKPoint[] Motion, Visit[] Visits, Visit[] Areas, bool Last)
     {
         public double At(double fraction) => Route.Start + fraction * (Route.End - Route.Start);
     }
@@ -207,7 +207,16 @@ internal sealed partial class MuriAnalysis(CancellationToken cancel, TouchLimits
                     route.Fan, scene.Alpha == null ? null : route.Points);
                 if (!cache.TryGetValue(key, out var data)) cache[key] = data = Sample(route);
                 bool last = i == v.Routes.Count - 1 || v.Routes[i + 1].First || route.Fan != 2;
-                _strokes.Add(new(n, route, data.Visits, data.Areas, last));
+                var motion = route.Points;
+                var visits = data.Visits;
+                // The three guide paths define judgement order. Only the two hands
+                // produce contacts, both for static checks and during playback.
+                if (scene.Alpha == null && route.Fan != 2 && IsStraightFan(route))
+                {
+                    if (route.Fan == 0) visits = [];
+                    else (motion, visits) = WifiHand(v.Routes[i - route.Fan], route.Fan);
+                }
+                _strokes.Add(new(n, route, motion, visits, data.Areas, last));
             }
         }
     }

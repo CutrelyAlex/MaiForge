@@ -6,6 +6,25 @@ namespace MaiForge.Desktop;
 
 internal sealed partial class MuriAnalysis
 {
+    private readonly Dictionary<(int Start, int Side), (SKPoint[] Points, Visit[] Visits)> _wifiHands = [];
+
+    private static bool IsStraightFan(SlideRoute route) => route is { First: true, Parts.Count: 1 } &&
+        Math.Abs(route.StartKey - route.Parts[0].Key) == 4;
+
+    // Scene stores left / centre / right in order. Aim between each outer
+    // lane and the centre (D5 and D6 for 1w5), using the centre's time grid.
+    private (SKPoint[] Points, Visit[] Visits) WifiHand(SlideRoute centre, int side)
+    {
+        var key = (centre.StartKey, side);
+        if (_wifiHands.TryGetValue(key, out var hand)) return hand;
+        var start = Key(centre.StartKey);
+        var end = Polar(Angle(centre.Parts[0].Key) + side * 22.5, 480);
+        var points = new SKPoint[centre.Points.Length];
+        for (int p = 0; p < points.Length; p++)
+            points[p] = start + ScalePoint(end - start, (float)p / (points.Length - 1));
+        return _wifiHands[key] = (points, SampleVisits(points, 100));
+    }
+
     // Test the two hand motions alone. Neither a candidate's own sweep nor an
     // unrelated tap may help prove that the fan completes a whole branch.
     private Dictionary<SlideRoute, Visit[]> WifiCoverage()
@@ -15,36 +34,19 @@ internal sealed partial class MuriAnalysis
         var branches = Enumerable.Range(0, _strokes.Count)
             .Where(i => _strokes[i].Route is { First: true, Fan: 2 })
             .ToLookup(i => (_strokes[i].Note.Beat, _strokes[i].Note.Stagger, _strokes[i].Route.StartKey));
-        var cache = new Dictionary<(int, int), Visit[]>();
         for (int i = 1; i + 1 < _strokes.Count; i++)
         {
             var fan = _strokes[i];
             var r = fan.Route;
-            if (r is not { Fan: 0, First: true, Parts.Count: 1 } || !fan.Last ||
-                Math.Abs(r.StartKey - r.Parts[0].Key) != 4) continue;
+            if (r.Fan != 0 || !fan.Last || !IsStraightFan(r)) continue;
             var candidates = branches[(fan.Note.Beat, fan.Note.Stagger, r.StartKey)];
             if (!candidates.Any()) continue;
             cancel.ThrowIfCancellationRequested();
-            // Scene builds each fan in left / middle / right order. The hands
-            // aim between the middle and outer destinations (D5/D6 for 1w5).
             var trial = new MuriAnalysis(cancel, limits) { _noise = _noise };
-            Visit[] Sweep(int side)
-            {
-                var key = (r.StartKey, side);
-                if (!cache.TryGetValue(key, out var visits))
-                {
-                    var start = Key(r.StartKey);
-                    var end = Polar(Angle(r.Parts[0].Key) + side * 22.5, 480);
-                    var points = new SKPoint[r.Points.Length];
-                    for (int p = 0; p < points.Length; p++)
-                        points[p] = start + ScalePoint(end - start, (float)p / (points.Length - 1));
-                    cache[key] = visits = SampleVisits(points, 100);
-                }
-                trial.AddSweep(fan, visits, physical: true);
-                return visits;
-            }
-            var left = Sweep(-1);
-            var right = Sweep(1);
+            var left = WifiHand(r, -1).Visits;
+            var right = WifiHand(r, 1).Visits;
+            trial.AddSweep(fan, left, physical: true);
+            trial.AddSweep(fan, right, physical: true);
             foreach (var list in trial._contacts.Values) list.Sort((a, b) => a.Down.CompareTo(b.Down));
             bool Complete(Stroke stroke, out double finish)
             {
