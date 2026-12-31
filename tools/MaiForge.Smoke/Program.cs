@@ -235,6 +235,7 @@ internal partial class Program
     static void Main(string[] args)
     {
         if (args is ["--library"]) { CheckLibrary().GetAwaiter().GetResult(); return; }
+        if (args is ["--onsets", .. var examples]) { CheckOnsets(examples).GetAwaiter().GetResult(); return; }
         if (args is ["--rhythm", .. var models]) { CheckRhythm(models); return; }
         if (args is ["--rhythm-sample", var ffmpeg, var sample, .. var engines])
         {
