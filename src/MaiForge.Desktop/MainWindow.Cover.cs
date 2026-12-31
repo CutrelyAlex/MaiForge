@@ -351,7 +351,7 @@ public sealed partial class MainWindow
             fields.Children.Add(RowOf("RGB  #", hex));
         }
         if (layer.Kind is CoverElement.Text or CoverElement.Card)
-            fields.Children.Add(CoverCheck(Tr("阴影"), layer.Shadow, v => Edit(l => l with { Shadow = v })));
+            fields.Children.Add(VideoSwitch(Tr("阴影"), layer.Shadow, v => Edit(l => l with { Shadow = v })));
         if (layer.Kind == CoverElement.Image)
             fields.Children.Add(Btn(Tr("更换图片"), () => Run(async () =>
             {
@@ -383,7 +383,7 @@ public sealed partial class MainWindow
             UpdatePreviewAspect();
             changed();
         });
-        var transparent = CoverCheck(Tr("透明背景"), _coverLayout.Transparent,
+        var transparent = VideoSwitch(Tr("透明背景"), _coverLayout.Transparent,
             value => SetCoverLayout(_coverLayout with { Transparent = value }));
         transparent.IsEnabled = !_coverJpeg;
         ToolTip.SetTip(transparent, Tr("透明 PNG 隐藏谱面帧，保留上方图层。"));
@@ -427,7 +427,7 @@ public sealed partial class MainWindow
         };
         bool jacketBackground = _coverLayout.UsesCard && !_coverLayout.UsesFrame;
         if (jacketBackground && !TransparentCover)
-            body.Children.Add(CoverCheck(Tr("模糊背景"), _coverLayout.Blur, v => SetCoverLayout(_coverLayout with { Blur = v })));
+            body.Children.Add(VideoSwitch(Tr("模糊背景"), _coverLayout.Blur, v => SetCoverLayout(_coverLayout with { Blur = v })));
         if (!TransparentCover)
         {
             int fallback = jacketBackground ? 45 : _display.Brightness;

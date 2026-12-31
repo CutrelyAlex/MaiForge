@@ -228,9 +228,12 @@
       <Setter Property="MinWidth" Value="34"/>
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Name="Track" Width="34" Height="19" Background="{DynamicResource Studio.Edge}" CornerRadius="10" Padding="3">
-            <Border Name="Thumb" Width="13" Height="13" Background="{DynamicResource Studio.Panel}" CornerRadius="7" HorizontalAlignment="Left"/>
-          </Border>
+          <Grid ColumnDefinitions="*,Auto" Background="Transparent">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalContentAlignment="Center"/>
+            <Border Grid.Column="1" Name="Track" Width="34" Height="19" Background="{DynamicResource Studio.Edge}" CornerRadius="10" Padding="3">
+              <Border Name="Thumb" Width="13" Height="13" Background="{DynamicResource Studio.Panel}" CornerRadius="7" HorizontalAlignment="Left"/>
+            </Border>
+          </Grid>
         </ControlTemplate>
       </Setter>
     </Style>

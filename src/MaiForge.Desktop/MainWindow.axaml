@@ -226,7 +226,7 @@
                   </Grid>
                 </ToggleButton>
                 <StackPanel IsVisible="{Binding IsChecked, ElementName=ZoneMenu}" Width="192" Spacing="1" Margin="7,0,7,3">
-                  <CheckBox x:Name="Judgement" Content="{DynamicResource 'ui.启用判定区'}" IsChecked="True" FontSize="12"/>
+                  <CheckBox x:Name="Judgement" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.启用判定区'}" IsChecked="True" FontSize="12"/>
                   <StackPanel IsEnabled="{Binding IsChecked, ElementName=Judgement}">
                     <CheckBox x:Name="ZoneLabels" Content="{DynamicResource 'ui.显示判定区标志'}" FontSize="12"/>
                     <Grid ColumnDefinitions="Auto,*,32" ColumnSpacing="5">
@@ -236,8 +236,8 @@
                     </Grid>
                   </StackPanel>
                   <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="0,2"/>
-                  <CheckBox x:Name="KeyNumbers" Content="{DynamicResource 'ui.显示键位数字'}" FontSize="12"/>
-                  <CheckBox x:Name="HitEffects" Content="{DynamicResource 'ui.黄色命中特效'}" IsChecked="True" FontSize="12"/>
+                  <CheckBox x:Name="KeyNumbers" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.显示键位数字'}" FontSize="12"/>
+                  <CheckBox x:Name="HitEffects" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.黄色命中特效'}" IsChecked="True" FontSize="12"/>
                 </StackPanel>
                 <Border Height="1" Background="{DynamicResource Studio.Edge}" Margin="5,0"/>
                 <ToggleButton Classes="flat" x:Name="GuideMenu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -249,7 +249,7 @@
                   </Grid>
                 </ToggleButton>
                 <StackPanel IsVisible="{Binding IsChecked, ElementName=GuideMenu}" Width="192" Margin="7,0,7,3">
-                  <CheckBox x:Name="Guides" Content="{DynamicResource 'ui.启用参考线'}" FontSize="12"/>
+                  <CheckBox x:Name="Guides" Classes="videoSwitch" HorizontalAlignment="Stretch" Content="{DynamicResource 'ui.启用参考线'}" FontSize="12"/>
                   <Grid ColumnDefinitions="*,*" IsEnabled="{Binding IsChecked, ElementName=Guides}">
                     <CheckBox x:Name="GuideRings" Content="{DynamicResource 'ui.同心圆'}" IsChecked="True" FontSize="12"/>
                     <CheckBox x:Name="GuideRays" Content="{DynamicResource 'ui.径向线'}" IsChecked="True" Grid.Column="1" FontSize="12"/>
@@ -353,7 +353,8 @@
           <TextBlock x:Name="Timecode" Margin="9,0,0,0" FontFamily="Consolas" Classes="mint" FontSize="16"/>
           <TextBlock x:Name="Total" FontFamily="Consolas" Classes="dim"/>
         </StackPanel>
-        <StackPanel Classes="bar" Grid.Column="1" HorizontalAlignment="Center" Spacing="3">
+        <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center" Margin="3,0">
+        <StackPanel x:Name="PlaybackButtons" Classes="bar" Spacing="3">
           <ToggleButton x:Name="Record" Classes="flat transport" AutomationProperties.Name="{DynamicResource 'ui.实时录入'}">
             <PathIcon Width="11" Height="11" Data="M6 0A6 6 0 1 0 6 12A6 6 0 1 0 6 0Z"/>
           </ToggleButton>
@@ -380,7 +381,8 @@
           </Button>
           <ComboBox x:Name="Speed" Width="78" ToolTip.Tip="{DynamicResource 'ui.预览倍速'}"/>
         </StackPanel>
-        <StackPanel Grid.Column="2" Classes="bar">
+        </Viewbox>
+        <StackPanel x:Name="SoundButtons" Grid.Column="2" Classes="bar">
           <Border x:Name="WarningNav" IsVisible="False" Background="{DynamicResource Studio.Input}" CornerRadius="5" Padding="1,0">
             <StackPanel Classes="bar" Spacing="0">
               <Button x:Name="EarlierWarning" Classes="flat" Width="22" Padding="0" AutomationProperties.Name="{DynamicResource 'ui.上一个无理'}">
@@ -392,8 +394,14 @@
               </Button>
             </StackPanel>
           </Border>
-          <ToggleButton x:Name="Answer" Classes="flat" Content="{DynamicResource 'ui.正解音'}" IsChecked="True"/>
-          <ToggleButton x:Name="Tick" Classes="flat" Content="{DynamicResource 'ui.节拍'}"/>
+          <ToggleButton x:Name="Answer" Classes="flat transport" IsChecked="True"
+                        AutomationProperties.Name="{DynamicResource 'ui.正解音'}" ToolTip.Tip="{DynamicResource 'ui.正解音'}">
+            <PathIcon Width="18" Height="17" Data="M6 1H8Q8 3 12 4V7Q9 6 8 5V14C8 19 0 19 0 15C0 12 4 11 6 12Z M10 12L12 10L14 12L19 7L21 9L14 16Z"/>
+          </ToggleButton>
+          <ToggleButton x:Name="Tick" Classes="flat transport"
+                        AutomationProperties.Name="{DynamicResource 'ui.节拍器'}" ToolTip.Tip="{DynamicResource 'ui.节拍器'}">
+            <PathIcon Width="17" Height="17" Data="M1 20L6 1H13L14 5L12.5 7L11.5 3H7.5L4 16H15L14 12L15.5 10L18 20Z M8 15L13 8L12 7L14 4L15 5L18 1L20 2L17 6L18 7L16 10L15 9L11 15Z"/>
+          </ToggleButton>
           <Border Padding="6,0,8,0" Background="{DynamicResource Studio.Input}" CornerRadius="5" Height="30" VerticalAlignment="Center">
             <StackPanel Classes="bar" Spacing="5">
               <Button x:Name="Mute" Classes="flat" Width="21" Padding="1" ToolTip.Tip="{DynamicResource 'ui.原曲静音 / 恢复'}" AutomationProperties.Name="{DynamicResource 'ui.切换原曲静音'}">

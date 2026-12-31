@@ -107,7 +107,6 @@ public sealed partial class MainWindow
         double width = TransportBar.Bounds.Width;
         FitWarningNav();
         AxisTitle.IsVisible = Timeline.IsVisible && width >= 1110;
-        Answer.IsVisible = Tick.IsVisible = width >= 1130;
     }
 
     private void AddDockCommands(MenuItem menu)

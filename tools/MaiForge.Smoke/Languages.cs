@@ -244,6 +244,27 @@ internal partial class Program
             window.Height = 580;
             await Task.Delay(180);
             snapshot("compact-" + next, scale);
+            var warningNav = Find<Border>("WarningNav");
+            bool wasVisible = warningNav.IsVisible;
+            foreach (int width in new[] { 1280, 1130, 920 })
+            foreach (bool show in new[] { true, false })
+            {
+                window.Width = width;
+                warningNav.IsVisible = show;
+                Call("FitWarningNav");
+                window.UpdateLayout();
+                if (width == 920 && show) snapshot("warnings-compact-" + next, scale);
+                var answer = Find<ToggleButton>("Answer");
+                var tick = Find<ToggleButton>("Tick");
+                var speed = Find<ComboBox>("Speed");
+                Control after = show ? warningNav : answer;
+                Require(answer.IsEffectivelyVisible && tick.IsEffectivelyVisible && answer.Content is PathIcon &&
+                    tick.Content is PathIcon && ToolTip.GetTip(tick) as string == MaiForge.Core.Messages.Tr("节拍器") &&
+                    speed.TranslatePoint(new Point(speed.Bounds.Width, 0), window)!.Value.X <= after.TranslatePoint(default, window)!.Value.X,
+                    $"compact transport {next}, warnings {show}");
+            }
+            warningNav.IsVisible = wasVisible;
+            Call("FitWarningNav");
             var commands = Find<Menu>("Commands");
             var menuEnd = commands.TranslatePoint(new Point(commands.Bounds.Width, 0), window)!.Value.X;
             var songStart = Find<TextBlock>("SongName").TranslatePoint(default, window)!.Value.X;
@@ -349,7 +370,7 @@ internal partial class Program
         await AdjustReach(true, true);
         Require(StudioSettings.Load().Reach == new TouchLimits(0, 1) && Issues().Length == 2, "cancel reach reset");
         await AdjustReach(false, true);
-        Require(StudioSettings.Load() is { PreviewPercent: 100, AutoAdvanceAfterPaste: true, PasteFromEnd: true, GpuComposition: false, IncrementalRendering: true, IdlePreRender: true }, "restore defaults");
+        Require(StudioSettings.Load() is { PreviewPercent: 50, AutoAdvanceAfterPaste: false, PasteFromEnd: false, GpuComposition: true, IncrementalRendering: true, IdlePreRender: false }, "page reset preserves other settings");
         Require(StudioSettings.Load().Reach == new TouchLimits() && Issues().Length == 1, "restore reach defaults");
         code.Text = "(150){16}1-5[4:1],,,,,,,,5,E";
         await Task.Delay(450);

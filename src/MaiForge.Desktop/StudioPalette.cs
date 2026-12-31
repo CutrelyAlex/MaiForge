@@ -59,5 +59,19 @@ internal static class Palette
             item.Brush.Color = Color.FromUInt32(0xff000000 | rgb);
             app.Resources["Studio." + item.Name] = item.Brush;
         }
+
+        // Keep Fluent's native check, keyboard focus and right-to-left layout.
+        foreach (string state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+        {
+            var fill = state switch { "Disabled" => Disabled, "PointerOver" => Accent, "Pressed" => Outline, _ => Primary };
+            foreach (string value in new[] { "Checked", "Indeterminate" })
+            {
+                app.Resources["CheckBoxCheckBackgroundFill" + value + state] = fill;
+                app.Resources["CheckBoxCheckBackgroundStroke" + value + state] = fill;
+                app.Resources["CheckBoxCheckGlyphForeground" + value + state] = state == "Disabled" ? Panel : OnPrimary;
+            }
+            app.Resources["SliderThumbBackground" + state] = fill;
+            app.Resources["SliderTrackValueFill" + state] = fill;
+        }
     }
 }

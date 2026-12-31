@@ -148,9 +148,13 @@ public sealed partial class MainWindow
     private void FitWarningNav()
     {
         double width = TransportBar.Bounds.Width;
-        bool compact = WarningNav.IsVisible && width < 1250;
+        bool compact = width < 1020 || WarningNav.IsVisible && width < 1250;
         Total.IsVisible = width >= (WarningNav.IsVisible ? 1340 : 1240);
-        Volume.Width = compact ? 55 : 84;
+        bool tight = WarningNav.IsVisible && width < 1020;
+        PlaybackButtons.Spacing = tight ? 1 : 3;
+        SoundButtons.Spacing = tight ? 1 : 5;
+        Less.Width = More.Width = tight ? 24 : 30;
+        Volume.Width = tight ? 45 : compact ? 55 : 84;
         VolumeText.IsVisible = !compact;
         OpenWarnings.Content = compact ? Tr("无理") : Fmt($"无理 {_warnings.Length}");
         bool narrow = CodePane.Bounds.Width is > 0 and < 222;
