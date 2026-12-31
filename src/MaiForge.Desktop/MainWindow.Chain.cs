@@ -18,6 +18,7 @@ public sealed partial class MainWindow
         public NoteFlags Flags;
         public readonly List<(string Path, Beat Length)> Steps = [];
         public readonly List<SKPoint[]> Routes = [];
+        public (int Start, string Path, SKPoint[] Points)? HoverRoute;
         public int LastKey => Steps.Count == 0 ? Head : Steps[^1].Path[^1] - '0';
         public bool Shared;
         public Beat Length = length, Wait = wait;
@@ -41,15 +42,22 @@ public sealed partial class MainWindow
     private void ChainPanel(Chain chain)
     {
         decimal bpm = WriteBpm(chain.Beat);
-        var shapes = Enumerable.Range(0, Notation.Shapes.Length).Where(i => Notation.Shapes[i] != "w").ToArray();
-        var path = Choice(shapes.Select(i => ShapeNames[i]).ToArray(), Array.FindIndex(shapes, i => Notation.Shapes[i] == chain.Shape));
+        var shapes = Notation.Shapes.Where(s => s != "w").ToArray();
+        var path = Choice(shapes.Select(ShapeTitle).ToArray(), Array.IndexOf(shapes, chain.Shape));
+        WireShapePreview(path, shapes, (shape, _) =>
+        {
+            // The next endpoint is still open. Show a legal example without adding a step.
+            int start = chain.LastKey == 0 ? _key : chain.LastKey;
+            int end = Notation.Wrap(start + (shape is "^" or "v" ? 3 : 4));
+            return KeyPreview(start, Notation.Path(start, shape, end, chain.Turn));
+        });
         var turn = Choice([Tr("自动"), "1", "2", "3", "4", "5", "6", "7", "8"], chain.Turn);
         var turnRow = RowOf(Tr("V 折点"), turn);
         turnRow.IsVisible = chain.Shape == "V";
         path.SelectionChanged += (_, _) =>
         {
             if (path.SelectedIndex < 0) return;
-            chain.Shape = Notation.Shapes[shapes[path.SelectedIndex]];
+            chain.Shape = shapes[path.SelectedIndex];
             turnRow.IsVisible = chain.Shape == "V";
             Field.InvalidateVisual();
         };
@@ -114,7 +122,7 @@ public sealed partial class MainWindow
         string path = drawnPath ?? Notation.Path(chain.LastKey, chain.Shape, to, chain.Turn);
         var length = chain.Length;
         if (length.CompareTo(default) <= 0) throw new ArgumentException(Tr("时长必须大于零。"));
-        chain.Routes.Add(Route(chain.LastKey, path));
+        chain.Routes.Add(KeyPreview(chain.LastKey, path));
         chain.Steps.Add((path, length));
         chain.Hover = 0;
         UpdateChain(chain);
@@ -163,12 +171,14 @@ public sealed partial class MainWindow
         if (start == 0 && _gesture is { OnField: true } g) start = KeyAt(Local(g.From));
         if (start == 0) return;
         foreach (var route in chain.Routes) Paint(route, 0x258CB5);
-        if (chain.Hover != 0 && _gesture is not { Mode: Drag.Draw })
+        if (_shapePreview == null && chain.Hover != 0 && _gesture is not { Mode: Drag.Draw })
         {
             try
             {
                 var path = Notation.Path(start, chain.Shape, chain.Hover, chain.Turn);
-                Paint(Route(start, path), Playfield.Mint);
+                if (chain.HoverRoute is not { } hover || hover.Start != start || hover.Path != path)
+                    chain.HoverRoute = (start, path, KeyPreview(start, path));
+                Paint(chain.HoverRoute.Value.Points, Playfield.Mint);
             }
             catch (ArgumentException) { d.Ring(Key(chain.Hover), 43, Playfield.Coral, 6); }
         }

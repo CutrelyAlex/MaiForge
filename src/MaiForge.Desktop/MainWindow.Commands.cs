@@ -269,6 +269,11 @@ public sealed partial class MainWindow
             return;
         }
         if (_streamPicker?.IsOpen == true) return;
+        if (_openShapeBox is { IsDropDownOpen: true } picker)
+        {
+            if (e.Key == Key.Escape) { picker.IsDropDownOpen = false; e.Handled = true; }
+            return;
+        }
         if (TempoPopup.IsVisible && e.Key is Key.Enter or Key.Escape)
         {
             e.Handled = true;

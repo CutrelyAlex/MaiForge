@@ -155,15 +155,22 @@ internal static class FieldGeometry
         return result.ToArray();
     }
 
-    internal static SKPoint[] AlphaPreview(string expression)
+    internal static SKPoint[] AlphaPreview(string expression, int fan = 0)
     {
         if (!SlidePathParser.TryParsePath(expression + "[4:1]", out var parsed)) return [];
         try
         {
-            var points = AlphaPathGeometry.Build(parsed).Select(point => new SKPoint(point.X * 100, -point.Y * 100)).ToList();
+            var points = AlphaPoints(parsed, fan).Select(point => new SKPoint(point.X * 100, -point.Y * 100)).ToList();
             return points.Count > 1 ? Resample(points) : [];
         }
         catch (FormatException) { return []; }
+    }
+
+    private static List<System.Numerics.Vector3> AlphaPoints(SlidePathData parsed, int fan)
+    {
+        var path = parsed.segments[0];
+        if (fan != 0) path.end.position = Notation.Wrap(path.end.position + fan);
+        return AlphaPathGeometry.Build(parsed);
     }
 
     public static SKPoint[] AlphaRoute(SlideSegment segment, int fan, List<RoutePart> parts)
@@ -177,8 +184,7 @@ internal static class FieldGeometry
             if (!SlidePathParser.TryParsePath(expression + "[4:1]", out var parsed))
                 throw new FormatException(expression);
             var path = parsed.segments[0];
-            if (fan != 0) path.end.position = Notation.Wrap(path.end.position + fan);
-            foreach (var point in AlphaPathGeometry.Build(parsed))
+            foreach (var point in AlphaPoints(parsed, fan))
             {
                 SKPoint xy = new(point.X * 100, -point.Y * 100);
                 if (points.Count > 0) length += (xy - points[^1]).Length;

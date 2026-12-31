@@ -2,8 +2,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using MaiForge.Simai;
 using SkiaSharp;
 using static MaiForge.Desktop.FieldGeometry;
@@ -14,7 +12,8 @@ namespace MaiForge.Desktop;
 public sealed partial class MainWindow
 {
     private bool _applyingProperty, _stepping;
-    private (int Start, string Path)? _shapePreview;
+    private ComboBox? _openShapeBox;
+    private (ComboBoxItem Option, SKPoint[][] Routes)? _shapePreview;
 
     private Grid WithSteps(TextBox box, string label, bool duration = false)
     {
@@ -56,68 +55,71 @@ public sealed partial class MainWindow
         Field.InvalidateVisual();
     }
 
-    private void WireShapePreview(ComboBox box, Func<(int Start, int End, int Turn)> read)
+    private SKPoint[] KeyPreview(int start, string path, int fan = 0) =>
+        Doc.MajdataAlpha ? AlphaPreview(start + path, fan) : Route(start, path, fan);
+
+    private void WireShapePreview(ComboBox box, string[] shapes, Func<string, int, SKPoint[]> route,
+        Action<string>? validate = null, Func<(int Start, int End, int Turn)>? keys = null)
     {
-        var choices = ShapeNames.Select(name => new ComboBoxItem { Content = name }).ToArray();
+        var choices = box.Items.Select(label => new ComboBoxItem { Content = label }).ToArray();
         int selected = box.SelectedIndex;
         box.ItemsSource = choices;
         box.SelectedIndex = selected;
         for (int i = 0; i < choices.Length; ++i)
         {
-            string shape = Notation.Shapes[i];
+            string shape = shapes[i];
             var option = choices[i];
             void Show()
             {
-                if (!box.IsDropDownOpen) return;
-                var (start, end, turn) = read();
+                if (!box.IsDropDownOpen || !option.IsEnabled || _shapePreview?.Option == option) return;
                 try
                 {
-                    _shapePreview = (start, Notation.Path(start, shape, end, turn));
+                    SKPoint[][] routes = shape == "w" ? [route(shape, -1), route(shape, 0), route(shape, 1)] : [route(shape, 0)];
+                    if (routes.Any(points => points.Length < 2)) { ClearShapePreview(); return; }
+                    _shapePreview = (option, routes);
                     Field.InvalidateVisual();
                 }
-                catch (ArgumentException ex)
+                catch (Exception ex) when (ex is ArgumentException or FormatException)
                 {
                     ClearShapePreview();
-                    Info(ex.Message, true);
                 }
             }
             option.PointerEntered += (_, _) => Show();
             option.GotFocus += (_, _) => Show();
-            option.PointerExited += (_, _) => ClearShapePreview();
+            option.PointerExited += (_, _) => { if (_shapePreview?.Option == option) ClearShapePreview(); };
         }
-        (int Start, int End, int Turn)? validated = null;
+        void Close()
+        {
+            if (_openShapeBox != box) return;
+            _openShapeBox = null;
+            ClearShapePreview();
+        }
+        // A selected segment is immutable. Placement can reuse a picker after changing keys.
+        (int, int, int)? validated = null;
         box.DropDownOpened += (_, _) =>
         {
-            var value = read();
-            if (validated == value) return;
+            _openShapeBox = box;
+            var value = keys?.Invoke() ?? default;
+            if (validate == null || validated == value) return;
             validated = value;
-            var (start, end, turn) = value;
             for (int i = 0; i < choices.Length; ++i)
             {
-                try
-                {
-                    Notation.Path(start, Notation.Shapes[i], end, turn);
-                    choices[i].IsEnabled = true;
-                    ToolTip.SetTip(choices[i], null);
-                }
-                catch (ArgumentException e)
-                {
-                    choices[i].IsEnabled = false;
-                    ToolTip.SetTip(choices[i], e.Message);
-                }
+                string? reason = null;
+                try { validate(shapes[i]); }
+                catch (Exception ex) when (ex is ArgumentException or FormatException) { reason = ex.Message; }
+                choices[i].IsEnabled = reason == null;
+                ToolTip.SetTip(choices[i], reason);
             }
         };
-        box.DropDownClosed += (_, _) => ClearShapePreview();
-        box.DetachedFromVisualTree += (_, _) => ClearShapePreview();
+        box.DropDownClosed += (_, _) => Close();
+        box.DetachedFromVisualTree += (_, _) => Close();
         ToolTip.SetTip(box, Tr("悬停预览形状，单击确认"));
     }
 
-    private void DrawShapePreview(Ink d, int first, string shape)
+    private void DrawShapePreview(Ink d, SKPoint[][] routes)
     {
-        int spread = shape.Contains('w') ? 1 : 0;
-        for (int fan = -spread; fan <= spread; fan++)
+        foreach (var route in routes)
         {
-            var route = Route(first, shape, fan);
             using var path = new SKPath();
             path.AddPoly(route, false);
             d.C.DrawPath(path, d.Color(0xDF13212B, 44));

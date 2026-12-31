@@ -194,8 +194,13 @@ public sealed partial class MainWindow
         if (!shapes.Contains(data.Shape)) shapes = [..shapes, data.Shape];
         var pathBox = SelectOption(shapes.Select(ShapeTitle).ToArray(), Array.IndexOf(shapes,data.Shape),
             j => Edit(model.Modify(index,shape:shapes[j])));
-        if (!model.Extended) WireShapePreview(pathBox, () => (int.Parse(data.Start), int.Parse(data.End),
-            int.TryParse(data.Via, out int turn) ? turn : 0));
+        WireShapePreview(pathBox, shapes, (shape, fan) =>
+        {
+            if (model.Extended) return AlphaPreview(data.Start + part.PathSymbol(shape), fan);
+            int start = int.Parse(data.Start);
+            var tail = Notation.Path(start, shape, int.Parse(data.End), int.TryParse(data.Via, out int turn) ? turn : 0);
+            return Route(start, tail, fan);
+        }, shape => model.Modify(index, shape:shape));
         var tempo = LengthTempo(model.Parts[model.Owner(index)].Data.Duration,bpm);
         var length = TimeField(model.Timing(index).Duration,tempo,
             t => Edit(model.Retime(index,bpm,duration:t.Seconds,seconds:t.AsSeconds,exactBeats:t.Beats)), false);

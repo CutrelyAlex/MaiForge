@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MaiForge.Desktop;
@@ -12,6 +13,132 @@ using SkiaSharp;
 
 internal partial class Program
 {
+    private static async Task CheckShapePreview(MainWindow window, Action<string> snapshot)
+    {
+        var panel = window.FindControl<StackPanel>("Inspector")!;
+        var field = window.FindControl<StudioCanvas>("Field")!;
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        object? Call(string method, params object?[] args) => window.GetType().GetMethod(method, flags)!.Invoke(window, args);
+        object? Read(string name) => window.GetType().GetField(name, flags)!.GetValue(window);
+        SKPoint[][]? Preview() => (Read("_shapePreview") as (ComboBoxItem, SKPoint[][])?)?.Item2;
+        // Send moves through the window's hit tester. Raising PointerEntered on a detached item would pass too.
+        using var pointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
+        var mouse = Activator.CreateInstance(typeof(MouseDevice), pointer)!;
+        var root = typeof(TopLevel).GetProperty("InputRoot", flags | System.Reflection.BindingFlags.Public)!.GetValue(window)!;
+        var process = root.GetType().GetMethod("HandleInput", flags | System.Reflection.BindingFlags.Public)!;
+        ulong stamp = 0;
+        void Input(Point at, RawPointerEventType kind = RawPointerEventType.Move) =>
+            process.Invoke(root, [Activator.CreateInstance(typeof(RawPointerEventArgs), mouse, ++stamp, root, kind, at,
+                kind == RawPointerEventType.LeftButtonDown ? RawInputModifiers.LeftMouseButton : RawInputModifiers.None)]);
+        int frames = 0;
+        var draw = field.Draw!;
+        field.Draw = (ink, w, h) => { frames++; draw(ink, w, h); };
+        async Task<ComboBox> Open()
+        {
+            window.UpdateLayout();
+            var box = panel.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemCount >= 12);
+            box.IsDropDownOpen = true;
+            await Task.Delay(85);
+            return box;
+        }
+        async Task<Point> Hover(ComboBox box, int i)
+        {
+            box.ScrollIntoView(i);
+            window.UpdateLayout();
+            var item = (ComboBoxItem)box.ContainerFromIndex(i)!;
+            var at = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window)!.Value;
+            int before = frames;
+            Input(at);
+            await Task.Delay(75);
+            if (!item.IsPointerOver || frames == before || Preview() == null)
+                throw new Exception($"No field redraw on hover: {item.Content}, {at}, hit={item.IsPointerOver}");
+            return at;
+        }
+        void Cancel(ComboBox box)
+        {
+            box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            if (box.IsDropDownOpen || Preview() != null) throw new Exception("Escape left a preview");
+            Input(new Point(10, 10));
+        }
+        foreach (var (alpha, token, part, expected) in new[]
+        {
+            (false, "2-6[8:3]", 0, "2p6[8:3]"),
+            (true, "2-6[8:3]", 0, "2p6[8:3]"),
+            (true, "B1-B4[4:1]", 0, "B1pB4[4:1]"),
+            (false, "6>6[4:1]-2[4:1]*-1[4:1]-3[4:1]", 3, "6>6[4:1]-2[4:1]*-1[4:1]p3[4:1]"),
+            (true, "1Q8K5[8:1]", 0, "1p5[8:1]"),
+            (true, "1~[5-7[8:1]]", 0, "1~[5p7[8:1]]")
+        })
+        {
+            var doc = SimaiDocument.Parse("&inote_5=(150){4}" + token + ",E", majdataAlpha:alpha);
+            var editor = new SimaiDocumentEditor(doc);
+            Call("ResetSong",editor,null,"Simai",null,null);
+            Call("SelectNotes",new[]{doc.Difficulties.Single().Notes.Single()},true);
+            window.UpdateLayout();
+            if (part != 0) panel.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "Slide.Part." + part)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var box = await Open();
+            if (alpha)
+            {
+                int custom = box.ItemCount - 1;
+                await Hover(box,custom);
+                if (token.StartsWith("2-") && !Preview()!.Single().SequenceEqual(FieldGeometry.AlphaPreview("2CK6")))
+                    throw new Exception("SlideCode preview did not use the new center node");
+                if (token.StartsWith("B1"))
+                {
+                    await Hover(box,17);
+                    if (!Preview()!.Single().SequenceEqual(FieldGeometry.AlphaPreview("B1>>B4")))
+                        throw new Exception("Touch multi-loop geometry did not match");
+                }
+            }
+            await Hover(box, 5);
+            var route = Preview()!.Single();
+            if (alpha && token.StartsWith("2-")) snapshot("alpha-shape-hover");
+            await Hover(box, 6);
+            if (route.SequenceEqual(Preview()!.Single())) throw new Exception("Switching p to q kept the old route");
+            Input(new Point(10,10));
+            if (Preview() != null) throw new Exception("Leaving the menu kept a preview");
+            if (token.StartsWith("2-"))
+            {
+                await Hover(box,11);
+                if (Preview() is not [_,_,_]) throw new Exception("Wifi needs three paths");
+            }
+            Cancel(box);
+            if (editor.CanUndo || editor.Document.Text != doc.Text || editor.Selection == null)
+                throw new Exception("Hover or cancellation changed the chart/selection");
+            box = await Open();
+            var click = await Hover(box,5);
+            Input(click, RawPointerEventType.LeftButtonDown);
+            Input(click, RawPointerEventType.LeftButtonUp);
+            await Task.Delay(60);
+            var chart = editor.Document.Difficulties.Single();
+            if (Preview() != null || chart.Notes.Single().Token != expected ||
+                !route.SequenceEqual(new Scene(chart).Notes.Single().Routes[part].Points))
+                throw new Exception($"Preview did not match committed path: {token} -> {chart.Notes.Single().Token}");
+            Call("History",false);
+            if (editor.CanUndo || editor.Document.Text != doc.Text) throw new Exception("Expected one undo step");
+            Console.WriteLine($"Shape preview and commit OK: alpha={alpha} {token}");
+        }
+        Call("SetTool", Tool.Slide);
+        var placement = await Open();
+        await Hover(placement,5);
+        Cancel(placement);
+        Call("StartChain");
+        var chain = Read("_chain")!;
+        Call("AddChainStep", chain, 2, 6, true, (NoteFlags)0, null);
+        var next = await Open();
+        await Hover(next,5);
+        var expectedNext = new Scene(SimaiDocument.Parse("&inote_5=(150){4}6p2[4:1],E", majdataAlpha:true)
+            .Difficulties.Single()).Notes.Single().Routes.Single().Points;
+        if (!Preview()!.Single().SequenceEqual(expectedNext)) throw new Exception("Wrong next segment from key 6");
+        Cancel(next);
+        if (Read("_chain") != chain || (string)Call("ChainToken",chain)! != "2-6[4:1]")
+            throw new Exception("Cancelling preview lost or altered a chain");
+        Call("CancelGesture");
+        field.Draw = draw;
+        Console.WriteLine("Placement and chain preview OK");
+    }
+
     private static async Task CheckCarrierEditor(MainWindow window, StackPanel rail, SimaiDocumentEditor editor,
         Func<Point,SKPoint> local, Action<string> snapshot)
     {

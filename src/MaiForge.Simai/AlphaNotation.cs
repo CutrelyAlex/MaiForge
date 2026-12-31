@@ -8,6 +8,16 @@ public static class AlphaNotation
 {
     public sealed record Step(int Offset, int Length, AlphaPathStep Data, int Branch)
     {
+        // Keep the preview and committed path in sync, including default pivots and new SlideCode nodes.
+        public string PathSymbol(string shape, string? via = null, string? end = null, string? nodes = null)
+        {
+            var p = Data;
+            string symbol = shape == "SC" ? (nodes ?? (p.Shape == "SC" ? NodeText(p) : "C")) + "K" : shape;
+            if (shape is "V" or "P" or "Q") symbol += via ?? (p.Via == "" ? (shape == "V" ? "3" : "0") : p.Via);
+            if (shape == "V" && p.MiddleSkin.Length != 0) symbol += "~[" + p.MiddleSkin + "]";
+            return symbol + (end ?? p.End);
+        }
+
         public string Rewrite(string token, string? shape = null, string? via = null, string? end = null,
             string? time = null, string? modifiers = null, string? nodes = null, string? skin = null)
         {
@@ -19,11 +29,7 @@ public static class AlphaNotation
             if (split < 0 || split > p.Modifiers.Length) throw new FormatException(token);
             if (shape == null && via == null && end == null && nodes == null && skin == null && modifiers == null)
                 return time == null ? token : token.Remove(flags + split, p.Duration.Length).Insert(flags + split, time);
-            shape ??= p.Shape;
-            string symbol = shape == "SC" ? (nodes ?? NodeText(p)) + "K" : shape;
-            if (shape is "V" or "P" or "Q") symbol += via ?? (p.Via == "" ? (shape == "V" ? "3" : "0") : p.Via);
-            if (shape == "V" && p.MiddleSkin.Length != 0) symbol += "~[" + p.MiddleSkin + "]";
-            symbol += end ?? p.End;
+            string symbol = PathSymbol(shape ?? p.Shape, via, end, nodes);
             skin ??= p.Skin;
             if (skin.Length != 0) symbol += "~[" + skin + "]";
             if (modifiers == null || modifiers == p.Modifiers)

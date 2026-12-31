@@ -181,7 +181,10 @@ public sealed partial class MainWindow
         {
             string shape = _tool == Tool.Wifi ? "w" : _shape;
             var path = Choice(ShapeNames, Array.IndexOf(Notation.Shapes,shape));
-            WireShapePreview(path, () => (_key, _endKey, _turn));
+            int StartKey() => _star?.Key ?? _key;
+            string Tail(string candidate) => Notation.Path(StartKey(), candidate, _endKey, _turn);
+            WireShapePreview(path, Notation.Shapes, (candidate, fan) => KeyPreview(StartKey(), Tail(candidate), fan),
+                candidate => Tail(candidate), () => (StartKey(), _endKey, _turn));
             var turn = RowOf(Tr("V 折点"),KeyGrid(_turn,i => _turn = i));
             turn.IsVisible = shape == "V";
             path.SelectionChanged += (_, _) =>

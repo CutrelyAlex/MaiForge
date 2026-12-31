@@ -98,19 +98,19 @@ public sealed partial class MainWindow
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault(),
                 OutputView || _pendingText ? null : _filterPreview);
             var draft = CurrentHold();
-            var handles = ActiveCodeHandles();
+            var handles = _shapePreview == null ? ActiveCodeHandles() : [];
             if (NoiseOverlay || handles.Length > 0 || g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
             {
                 d.C.Save();
                 d.C.Translate(w / 2, h / 2);
                 d.C.Scale(_display.FieldScale(w, h, _scene.Alpha != null));
                 Playfield.TransformFrame(d.C, w, h, _display, _scene.Alpha?.Frame(_seconds), true);
-                if (_shapePreview is { } preview) DrawShapePreview(d, preview.Start, preview.Path);
                 if (draft != null) DrawFieldHold(d, draft);
                 if (_alphaStart != null) DrawAlphaDraft(d);
                 if (handles.Length > 0) DrawCodeHandles(d, handles, g);
                 if (_star is { } star) Playfield.Star(d, Key(star.Key), 45, Playfield.Ice);
                 if (_chain != null) DrawChain(d, _chain);
+                if (_shapePreview is { } preview) DrawShapePreview(d, preview.Routes);
                 if (NoiseOverlay) DrawNoiseSelection(d);
                 else if (g is { Mode: Drag.Draw }) DrawFreehand(d, g);
                 else if (g is { OnField: true, Mode: Drag.Place } && _tool == Tool.Touch)

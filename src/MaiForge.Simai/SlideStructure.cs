@@ -65,7 +65,6 @@ public sealed class SlideStructure
                 int.TryParse(via ?? p.Via, out var turn) ? turn : 0);
             if (path[0] == 'V') via = path[1].ToString();
         }
-        if (shape == "SC" && p.Shape != "SC") nodes = "C";
         return Check(part.Rewrite(Token, shape:shape, via:via, end:end, nodes:nodes));
     }
 

@@ -255,7 +255,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--onsets-ui"))
+        if (!alphaUi && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -356,6 +356,13 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (args.Contains("--shape-ui"))
+                {
+                    await CheckShapePreview(w, name => Snapshot(name,scale));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--onsets-ui"))
                 {
                     await CheckOnsetUi(w, Snapshot, scale, args.Skip(1).ToArray(), path => nextPath = path);
@@ -2490,7 +2497,8 @@ internal partial class Program
                 var hoverPointer = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), PointerType.Mouse, true);
                 option.RaiseEvent(new PointerEventArgs(InputElement.PointerEnteredEvent, option, hoverPointer, w, new Point(0,0), 1,
                     new PointerPointProperties(0, PointerUpdateKind.Other), 0));
-                Assert(Get<(int, string)?>("_shapePreview") == (2, "p6") && CurrentNote().Token == selected.Token, "shape hover without commit");
+                Assert(Get<(ComboBoxItem, SkiaSharp.SKPoint[][])?>("_shapePreview")?.Item1 == option &&
+                    CurrentNote().Token == selected.Token, "shape hover without commit");
                 await Task.Delay(90);
                 Snapshot("shape-hover", scale);
                 shapeList.IsDropDownOpen = false;
