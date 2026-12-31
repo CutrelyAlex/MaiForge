@@ -87,6 +87,7 @@ Mac 上用 `⌘` 代替 `Ctrl`，用 `⌥` 代替 `Alt`，全屏预览用 `⌃�
 
 ---
 
-**致谢** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)
+**致谢** · [MajSimai](https://github.com/TeamMajdata/MajSimai) · [MiaCode](https://github.com/Team-MiaCode/MiaCode) · [MajdataEdit-NeoX](https://github.com/re-poem/MajdataEdit-NeoX) · [MaiMuriDX](https://github.com/Minepig/MaiMuriDX) ·  [MajdataViewAlpha](https://github.com/Jian04/MajdataViewAlpha)
+
 
 原创代码采用 [GPL-3.0-only](LICENSE)。部分皮肤、音效和封面素材的独立再分发许可尚未核实，不在代码许可范围内，详见[素材说明](assets/NOTICE.md)。
