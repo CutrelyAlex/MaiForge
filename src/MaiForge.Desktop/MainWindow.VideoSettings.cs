@@ -2,7 +2,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using static MaiForge.Core.Messages;
@@ -40,34 +39,6 @@ public sealed partial class MainWindow
         button.Content = Pair(Pair(icon, Label(Tr("批量模式"), 13, Palette.Text), "Auto,*"),
             Pair(Label(action, 12), LineIcon("M9 6L15 12 9 18", size: 10), "Auto,Auto"), "*,Auto");
         Describe(button, batch ? action : Tr("批量模式"));
-        return button;
-    }
-
-    private Button VideoDestination(out Action<string> update)
-    {
-        var path = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-        var folder = LineIcon("M3 6V4H10L12 7H21V10 M3 6V20H19L22 10H6L3 20", size: 15);
-        var button = Btn("", () => Run(PickExportPath));
-        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        button.Background = Palette.Input;
-        button.Padding = new Thickness(9, 5);
-        button.Content = Pair(Pair(folder, path, "Auto,*"), LineIcon("M9 6L15 12 9 18", size: 11), "*,Auto");
-        var copy = new MenuItem { Header = Tr("复制") };
-        copy.Click += (_, _) => Run(async () =>
-        {
-            if (Clipboard != null) await Clipboard.SetTextAsync(Destination(OutputKind));
-        });
-        button.ContextMenu = new ContextMenu { Items = { copy } };
-        string? last = null;
-        update = full =>
-        {
-            if (last == full) return;
-            last = full;
-            string relative = Path.GetRelativePath(OutputDirectory, full);
-            path.Text = Path.IsPathRooted(relative) || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                ? full : "outputs / " + relative.Replace(Path.DirectorySeparatorChar.ToString(), " / ");
-            Describe(button, Tr("选择位置") + "  ·  " + full);
-        };
         return button;
     }
 

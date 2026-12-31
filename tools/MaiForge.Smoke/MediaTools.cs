@@ -160,7 +160,8 @@ internal partial class Program
             async Task UseReference(string path)
             {
                 pick(path);
-                Click("选择对齐文件");
+                pane.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "alignment-path")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 for (int i = 0; i < 80 && Get<bool>("_busy"); i++) await Task.Delay(25);
                 await Task.Delay(50);
             }

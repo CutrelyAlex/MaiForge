@@ -188,7 +188,6 @@ public sealed partial class MainWindow
             box.TextChanging += (_, _) => save(box.Text ?? "");
             return box;
         }
-        var source = new TextBox { Text = path, IsReadOnly = true, PlaceholderText = Tr("选择素材") };
         var result = Label("", 12, Palette.Accent);
         result.MaxLines = 3;
         result.IsVisible = false;
@@ -198,22 +197,17 @@ public sealed partial class MainWindow
         var prepend = FieldBox(inputs.Prepend, v => inputs.Prepend = v);
         Action reload = () => { };
         Action sync = () => { };
-        panel.Children.Add(Heading(Tr("选择素材")));
-        panel.Children.Add(Pair(source, Btn(Tr("选择"), () => Run(async () =>
+        panel.Children.Add(PathPicker("media-path", batch ? Tr("选择视频目录") : Tr("选择素材"), () => path, async () =>
         {
             var file = batch ? await ChooseFolder(Tr("选择视频目录")) :
                 await ChooseFile(Tr("选择素材"), video ? VideoExtensions : AudioExtensions);
             if (file == null) return;
             begin.Text = "0";
             end.Text = "";
-            source.Text = path = inputs.Source = file;
-            ToolTip.SetTip(source, path);
-            source.CaretIndex = file.Length;
+            path = inputs.Source = file;
             result.IsVisible = false;
             reload();
-        })), "*,Auto"));
-        source.CaretIndex = path?.Length ?? 0;
-        ToolTip.SetTip(source, path);
+        }, out _));
         var unit = Options([Tr("秒"), Tr("拍"), RatioUnit], inputs.Units, v =>
         {
             if (TryNumber(begin.Text, out var a) && a is >= 0 and <= 86400)

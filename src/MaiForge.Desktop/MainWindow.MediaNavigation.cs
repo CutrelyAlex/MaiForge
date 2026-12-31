@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using static MaiForge.Core.Messages;
@@ -29,6 +30,45 @@ public sealed partial class MainWindow
     {
         AutomationProperties.SetName(item, text);
         ToolTip.SetTip(item, text);
+    }
+
+    private Button PathPicker(string tag, string action, Func<string?> readPath, Func<Task> choose,
+        out Action refresh, string? hint = null)
+    {
+        var label = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.LeadingCharacterEllipsis };
+        var folder = LineIcon("M3 6V4H10L12 7H21V10 M3 6V20H19L22 10H6L3 20", size: 16);
+        var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch };
+        button.Tag = tag;
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.Background = Palette.Input;
+        button.Padding = new Thickness(9, 5);
+        button.Content = Pair(Pair(folder, label, "Auto,*"), LineIcon("M9 6L15 12 9 18", size: 11), "*,Auto");
+        var copy = new MenuItem { Header = Tr("复制") };
+        copy.Click += (_, _) => Run(async () =>
+        {
+            if (Clipboard != null && readPath() is { Length: > 0 } full) await Clipboard.SetTextAsync(full);
+        });
+        button.ContextMenu = new ContextMenu { Items = { copy } };
+        string? last = null;
+        void Update()
+        {
+            string? full = readPath();
+            if (last == full && !string.IsNullOrEmpty(label.Text)) return;
+            last = full;
+            copy.IsEnabled = !string.IsNullOrEmpty(full);
+            if (string.IsNullOrEmpty(full)) label.Text = action;
+            else
+            {
+                string file = Path.TrimEndingDirectorySeparator(full);
+                var parent = Path.GetFileName(Path.GetDirectoryName(file));
+                label.Text = string.IsNullOrEmpty(parent) ? file : parent + " / " + Path.GetFileName(file);
+            }
+            Describe(button, string.Join(Environment.NewLine, new[] { action, full, hint }.Where(s => !string.IsNullOrEmpty(s))));
+        }
+        button.Click += (_, _) => Run(async () => { await choose(); Update(); });
+        refresh = Update;
+        Update();
+        return button;
     }
 
     private Control MediaNavigation(out Control title)

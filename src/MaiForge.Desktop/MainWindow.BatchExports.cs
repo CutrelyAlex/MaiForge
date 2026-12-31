@@ -337,21 +337,17 @@ public sealed partial class MainWindow
             name.Focus();
         });
         body.Children.Add(Pair(tokens, insert, "*,Auto"));
-        var destinationBox = new TextBox { Text = BatchDirectory, IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12 };
-        destinationBox.CaretIndex = BatchDirectory.Length;
-        ToolTip.SetTip(destinationBox, BatchDirectory);
-        var output = Btn(Tr("输出目录"), () => Run(async () =>
+        var output = PathPicker("batch-path", Tr("选择输出目录"), () => BatchDirectory, async () =>
         {
             var path = await ChooseFolder(Tr("选择输出目录"), _batchOutput ?? OutputDirectory);
             if (path == null) return;
             _batchOutput = Path.GetFullPath(path);
-            RebuildBatch();
-        }));
+        }, out _);
         var scan = Btn(Tr("检查清单"), () => _ = CheckBatch(false), true);
         var cancel = Btn(Tr("取消"), () => _batchStop?.Cancel());
         var reason = Label("", 11, Palette.Warning);
         var batchMode = BatchEntry();
-        Footer(Section(batchMode, Rule(), Pair(destinationBox, output, "*,Auto"), Pair(reason, new StackPanel
+        Footer(Section(batchMode, Rule(), output, Pair(reason, new StackPanel
             { Orientation = Orientation.Horizontal, Children = { scan, cancel } }, "*,Auto")));
         _refreshBatch = () =>
         {

@@ -283,20 +283,7 @@ public sealed partial class MainWindow
         var problem = Label("", 12, Palette.Warning);
         problem.MaxLines = 2;
         problem.TextTrimming = TextTrimming.CharacterEllipsis;
-        Action<string> updatePath;
-        Control destination;
-        if (_exportTab == 1) destination = VideoDestination(out updatePath);
-        else
-        {
-            var location = new TextBox { IsReadOnly = true, PlaceholderText = Tr("请先选择输出位置"), FontSize = 12,
-                Padding = new Thickness(6, 3), MinHeight = 27 };
-            destination = Pair(location, Btn(Tr("选择位置"), () => Run(PickExportPath)), "*,Auto");
-            updatePath = path =>
-            {
-                if (location.Text != path) { location.Text = path; location.CaretIndex = path.Length; }
-                ToolTip.SetTip(location, path);
-            };
-        }
+        var destination = PathPicker("export-path", Tr("选择位置"), () => Destination(OutputKind), PickExportPath, out var updatePath);
         var submit = Btn(Tr("导出"), () => Run(QueueOutput), true);
         submit.MinHeight = 31;
         submit.MinWidth = 98;
@@ -400,7 +387,7 @@ public sealed partial class MainWindow
                 updateHeader?.Invoke();
                 return;
             }
-            updatePath(Destination(OutputKind));
+            updatePath();
             string? reason = Drafts.Count > 0 ? Tr("请先修正以下难度的草稿 ") + string.Join("、", Drafts.Keys.Select(Difficulty)) : null;
             if (_exportTab == 0)
             {

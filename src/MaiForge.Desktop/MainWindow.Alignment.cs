@@ -98,24 +98,22 @@ public sealed partial class MainWindow
             _mediaInputs[_mediaMode] = inputs = new MediaInputs(original, clip, false);
         var reference = inputs.Source;
         panel.Children.Add(Heading(Tr("对齐参考")));
-        if (File.Exists(reference)) panel.Children.Add(FileLabel(reference));
-        else panel.Children.Add(Label(Tr("请选择带原声的视频或对应音频。"), 13, Palette.Warning));
-        var choose = Btn(Tr("选择对齐文件"), () => Run(async () =>
+        if (!File.Exists(reference)) panel.Children.Add(Label(Tr("请选择带原声的视频或对应音频。"), 13, Palette.Warning));
+        panel.Children.Add(PathPicker("alignment-path", Tr("选择对齐文件"), () => reference, async () =>
         {
             var file = await ChooseFile(Tr("选择对齐文件"), [.. VideoExtensions, .. AudioExtensions]);
             if (file == null || ExportPane.Child != grid) return;
             inputs.Source = file;
             if (clip.Origin == null && file == clip.Source) inputs.Compensation = "0";
             BuildMediaPanel();
-        }));
-        ToolTip.SetTip(choose, Tr("只用音轨计算偏移，保留当前视频画面。"));
+        }, out _, Tr("只用音轨计算偏移，保留当前视频画面。")));
         var restore = Btn(clip.Origin == null ? Tr("使用片段音轨") : Tr("使用视频原件"), () =>
         {
             _mediaInputs.Remove(_mediaMode);
             BuildMediaPanel();
         });
         restore.IsEnabled = File.Exists(original);
-        panel.Children.Add(Pair(choose, restore));
+        panel.Children.Add(restore);
         var compensation = new TextBox { Text = inputs.Compensation, Tag = "alignment-offset" };
         var correction = Pair(Label(Tr("裁切补偿") + " / ms"), compensation, "*,106");
         correction.IsVisible = clip.Origin != null || reference != clip.Source;

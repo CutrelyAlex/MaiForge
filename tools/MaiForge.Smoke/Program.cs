@@ -3090,9 +3090,9 @@ internal partial class Program
                 Click(ExportTool(w, "chart"));
                 await Task.Delay(80);
                 Click(exports.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Content as string == "ADX"));
-                Assert(exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==
-                    Path.Combine(Environment.CurrentDirectory, "outputs", "折光练习", "折光练习.adx")), "project-specific destination");
-                var pick = exports.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "选择位置");
+                var pick = exports.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "export-path");
+                bool DestinationIs(string path) => ToolTip.GetTip(pick) is string hint && hint.EndsWith(path, StringComparison.Ordinal);
+                Assert(DestinationIs(Path.Combine(Environment.CurrentDirectory, "outputs", "折光练习", "折光练习.adx")), "project-specific destination");
                 Click(pick);
                 await Task.Delay(100);
                 Assert(exports.IsVisible && !modal.IsVisible && lastRequest is FilePickerSaveOptions { DefaultExtension: "adx" } saveOptions &&
@@ -3101,7 +3101,7 @@ internal partial class Program
                 nextPath = adx;
                 Click(pick);
                 await Task.Delay(100);
-                Assert(exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text == adx), "existing file selectable");
+                Assert(DestinationIs(adx), "existing file selectable");
                 var replace = (Task)Call("QueueOutput")!;
                 await Task.Delay(90);
                 Click(modal.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "取消"));
@@ -3110,7 +3110,7 @@ internal partial class Program
                 nextPath = chosen;
                 Click(pick);
                 await Task.Delay(110);
-                Assert(exports.IsVisible && !modal.IsVisible && exports.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text == chosen + ".adx") &&
+                Assert(exports.IsVisible && !modal.IsVisible && DestinationIs(chosen + ".adx") &&
                     !File.Exists(chosen + ".adx"), "extension added before export");
                 Snapshot("adx", scale);
                 await (Task)Call("QueueOutput")!;

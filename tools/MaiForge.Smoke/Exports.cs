@@ -354,12 +354,14 @@ internal partial class Program
             Click(PanelButton("自定义"));
             Click(ExportTool(w, "audio"));
             await Task.Delay(80);
-            Check(pane.GetVisualDescendants().OfType<TextBox>().Any(b => b.Text ==
-                Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot", "Snapshot.wav")), "default export destination");
+            var destination = pane.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "export-path");
+            Check(ToolTip.GetTip(destination) is string hint && hint.Contains(
+                Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot", "Snapshot.wav")) &&
+                destination.ContextMenu?.Items.Count == 1, "default destination and copy command");
             Check((string)Call("Destination", ExportKind.Folder)! == Path.Combine(Environment.CurrentDirectory, "outputs", "Snapshot"),
                 "folder export does not repeat project name");
             choose(FileAt("alone.wav"));
-            Click(PanelButton("选择位置"));
+            Click(destination);
             await Task.Delay(60);
             Click(PanelButton("导出"));
             await Task.Delay(70);
