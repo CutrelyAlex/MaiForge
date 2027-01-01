@@ -230,7 +230,7 @@ internal static partial class Playfield
         void Render(Ink ink, double at)
         {
             DrawBase(ink, width, height, options, composite ?? background, active, target, videoReady && composite == null, fade, art.BoardFrame,
-                scene.Alpha?.Frame(at, options.Brightness / 100f));
+                scene.Alpha?.Frame(at, options.Brightness / 100f), scene.FireworkAt(at, hidden));
             DrawNotes(ink, width, height, scene, at, options, art, selected, hidden, judgement);
         }
         var filters = ScreenFilters.At(filterPreview ?? scene.Alpha, frameTime);
@@ -259,7 +259,8 @@ internal static partial class Playfield
     }
 
     internal static void DrawBase(Ink d, float width, float height, Display options, SKBitmap? background,
-        int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null, AlphaFrame? effect = null)
+        int active = 0, int target = 0, bool videoReady = false, float fade = 0, SKImage? frame = null, AlphaFrame? effect = null,
+        Firework? firework = null)
     {
         var c = d.C;
         bool circleOnly = !options.Video.ExtendBackground;
@@ -311,6 +312,7 @@ internal static partial class Playfield
             c.DrawRect(0, 0, width, height, paint);
         }
         Center(c, width, height, options, effect.HasValue);
+        var fieldMatrix = firework.HasValue && effect.HasValue ? c.TotalMatrix : default;
         TransformFrame(c, width, height, options, effect, false);
         var state = effect?.Display;
         if (state?.Line is { } style)
@@ -319,8 +321,20 @@ internal static partial class Playfield
             options = options with { Layers = options.Layers with { Skin = skin } };
             if (style != 3) frame = null;
         }
-        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF, state?.LineOpacity ?? 1,
-            state?.Zones(options.Zones) ?? (options.Zones ? 1 : 0));
+        Guides(d, options, active, target, state?.Zones(options.Zones) ?? (options.Zones ? 1 : 0));
+        if (firework is { } burst)
+        {
+            // Apply the note camera only to the burst. The skin stays above it.
+            c.Save();
+            if (effect.HasValue)
+            {
+                c.SetMatrix(fieldMatrix);
+                TransformFrame(c, width, height, options, effect, true);
+            }
+            burst.Draw(c, options.WideFrame ? 650 : 540);
+            c.Restore();
+        }
+        Board(d, options, active, target, frame, effect?.LineColor ?? 0xFFFFFF, state?.LineOpacity ?? 1);
         if (state?.Expansion is { } amount && amount != 0)
         {
             c.RotateDegrees(22.5f * amount);
@@ -370,7 +384,7 @@ internal static partial class Playfield
         ink.C.DrawPath(path, ink.Color(color, radius * .17f));
     }
 
-    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line, float opacity, float zones)
+    private static void Guides(Ink d, Display options, int active, int target, float zones)
     {
         var c = d.C;
         var layers = options.Layers;
@@ -401,7 +415,12 @@ internal static partial class Playfield
         if (options.Guides && layers.Rays)
             for (int j = 0; j < 16; ++j)
                 for (int r = 25; r < 475; r += 21) d.Line(Polar(j * 22.5, r), Polar(j * 22.5, r + 8), 0x77949BB0, 2);
+    }
 
+    private static void Board(Ink d, Display options, int active, int target, SKImage? frame, uint line, float opacity)
+    {
+        var c = d.C;
+        var layers = options.Layers;
         if (opacity > 0 && opacity < 1)
         {
             using var alphaPaint = new SKPaint { Color = SKColors.White.WithAlpha((byte)(opacity * 255)) };

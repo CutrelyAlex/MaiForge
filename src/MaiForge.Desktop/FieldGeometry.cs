@@ -272,6 +272,9 @@ internal sealed class Scene(SimaiDifficulty chart)
     private AutoplayScore? _autoplay;
     private AutoplayScore CreateScore() => new(Notes);
     public Impact[] Impacts { get; } = Impact.Build(chart);
+    private readonly Impact[] _fireworks = Firework.Index(chart);
+    public Firework? FireworkAt(double at, Func<SimaiNote, bool>? hidden = null) =>
+        Firework.Sample(_fireworks, at, hidden);
     public SimaiNote[] PlaybackOrder { get; } = chart.Notes.OrderBy(n => n.TimeSeconds).ToArray();
     private readonly double _end = (double)chart.Notes.Select(n => n.EndSeconds).DefaultIfEmpty().Max();
     public double End => Alpha == null ? _end : Math.Max(_end, Math.Max(Math.Max(Alpha.NoiseEnd, Alpha.VisualEnd),

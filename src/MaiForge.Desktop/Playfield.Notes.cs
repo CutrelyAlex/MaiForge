@@ -225,10 +225,10 @@ internal static partial class Playfield
     private static void Notes(Ink d, Scene scene, double seconds, Display options, Artwork art, ISet<string>? selected,
         Func<SimaiNote, bool>? hidden, MuriReport? judgement)
     {
-        // Include firework decay and allow for the float clock used by note heads.
+        // Allow for the float clock used by note heads.
         double slack = (1 + Math.Abs(seconds) + options.LookAhead) * 2e-7;
         var alpha = scene.Alpha;
-        var list = alpha != null ? scene.Visible(seconds, options) : scene.Candidates(seconds - .12 - slack, seconds + scene.LookAhead(options) + slack);
+        var list = alpha != null ? scene.Visible(seconds, options) : scene.Candidates(seconds - slack, seconds + scene.LookAhead(options) + slack);
         for (int i = list.Length - 1; i >= 0; i--)
         {
             var v = list[i];
@@ -264,19 +264,12 @@ internal static partial class Playfield
             int key = Notation.Key(n);
             double lead = (float)n.TimeSeconds - (float)seconds;
             double remaining = n.HoldLength == null ? lead : (double)n.EndSeconds - seconds;
-            if (remaining < -.12 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
+            if (remaining < 0 || v.Flags.HasFlag(NoteFlags.Headless) || hidden?.Invoke(n) == true) continue;
             var motion = alpha?.Motion(n, seconds, (float)options.Speed, (float)options.TouchSpeed);
             if (motion is { Scale: <= 0 } || motion == null && lead > (key == 0 ? options.TouchApproach : options.Approach)) continue;
             var angle = Angle(key) - (n.IsDKey ? 22.5f : 0);
             var p = key == 0 ? TouchPosition(n) : Polar(angle, motion?.Radius ?? options.Radius(lead));
             uint color = Tint(v);
-            if (remaining < 0)
-            {
-                float fraction = (float)(-remaining / .12);
-                if (v.Flags.HasFlag(NoteFlags.Firework))
-                    for (int k = 0; k < 16; k++) d.Ring(p + Polar(k * 22.5, 42 + fraction * 66), 7, k % 2 == 0 ? Mint : Coral);
-                continue;
-            }
             if (selected?.Contains(n.Id) == true)
                 for (int k = 0; k < 4; k++)
                 {

@@ -338,6 +338,7 @@ internal partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--fireworks"]) { CheckFireworks().GetAwaiter().GetResult(); return; }
         if (args is ["--sound-mix"]) { CheckSoundMix(); return; }
         if (args is ["--overlays", .. var charts]) { CheckOverlays(charts).GetAwaiter().GetResult(); return; }
         if (args is ["--library"]) { CheckLibrary().GetAwaiter().GetResult(); return; }

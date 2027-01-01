@@ -63,6 +63,17 @@ internal partial class Program
         var standard = new Scene(SimaiDocument.Parse("&inote_5=(120){4}1,2,3,4,E").Difficulties.Single());
         Playfield.Draw(ink, 320, 240, standard, .2, display, art);
         Check(renderer.Failure == null && target.Bytes.Distinct().Count() > 8, "standard Simai");
+        var burst = new Scene(SimaiDocument.Parse("&inote_5=(120){4}<ROTATE*(True,45,4:1)>B2f,E",
+            majdataAlpha: true).Difficulties.Single());
+        byte[] FireworkFrame(double time)
+        {
+            Playfield.Draw(ink, 320, 240, burst, time, display, art);
+            Check(renderer.Failure == null, renderer.Failure ?? "");
+            return target.Bytes;
+        }
+        var bloom = FireworkFrame(.3);
+        Check(!bloom.AsSpan().SequenceEqual(FireworkFrame(1.2)) && bloom.AsSpan().SequenceEqual(FireworkFrame(.3)),
+            "Alpha firework seek on GPU");
         var card = new CoverCard(CoverLayout.Default, "Test", "", "EXPERT", "12", "", 1, "120", true);
         using var cover = new CoverRenderer(card.Layout);
         renderer.Begin(true, 100, null, hidden, selected);

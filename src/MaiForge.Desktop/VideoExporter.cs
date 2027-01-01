@@ -384,6 +384,13 @@ internal static partial class VideoExporter
                         Playfield.Compose(frame.Ink, width, height, scene, time, display, art,
                             ready || transparent ? source : art.Background, videoReady: (ready || transparent) && !copy);
                     }
+                    else if (scene?.FireworkAt(time) is { } burst)
+                    {
+                        // Only active bursts need a fresh layer between the background and the skin.
+                        if (transparent) frame.Ink.C.Clear(SKColors.Black.WithAlpha((byte)Math.Round(255 * (1 - sample.Light))));
+                        Playfield.DrawBase(frame.Ink, width, height, display, ready || transparent ? null : art.Background,
+                            videoReady: ready || transparent, frame: art.BoardFrame, effect: scene.Alpha?.Frame(time), firework: burst);
+                    }
                     else if (transparent)
                     {
                         if (sample.Light >= 1) board!.Bitmap.GetPixelSpan().CopyTo(frame.Bitmap.GetPixelSpan());

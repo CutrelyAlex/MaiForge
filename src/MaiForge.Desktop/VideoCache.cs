@@ -119,7 +119,9 @@ internal static class VideoCache
             if (opening) to = Math.Max(to, afterIntro);
             if (lead && options.Lead.Frozen) to = Math.Max(to, main);
             double slack = .01 + Math.Max(Math.Abs(from), Math.Abs(to)) * 2e-7;
-            from -= .23 + slack; // includes impact and firework decay
+            // A burst can start in the previous part and outlive the short hit effects.
+            var firework = scene.FireworkAt(from);
+            from -= .23 + slack;
             to += display.LookAhead + slack;
             var notes = new List<object>();
             foreach (var v in scene.Candidates(from, to))
@@ -133,7 +135,7 @@ internal static class VideoCache
             }
             parts.Add(new(first, count, Key(new
             {
-                common, first, count, notes, options.Overlay,
+                common, first, count, notes, firework, options.Overlay,
                 // Distant edits can change both the running prefix and the denominators.
                 Score = display.Video.HasCounters ? scene.Score.At(from) : default,
                 Card = opening || options.Overlay ? cardKey : null,
