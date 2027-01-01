@@ -23,6 +23,7 @@ public sealed partial class MainWindow
         public VideoClip? Video;
         public CodeHandle? Handle;
         public Point To = From;
+        public bool Dragged => Math.Abs(From.X - To.X) + Math.Abs(From.Y - To.Y) > 4;
         public bool Paint = Mods.HasFlag(KeyModifiers.Shift);
         public List<string> TouchZones { get; } = [];
         public int MarkerIndex = -1;
@@ -73,6 +74,9 @@ public sealed partial class MainWindow
     private void WireGestures()
     {
         Timeline.Draw = DrawTimeline;
+        PlacementOverlay.Draw = DrawPlacementHover;
+        BreakLock.IsCheckedChanged += (_, _) => RefreshPlacementHover();
+        ExLock.IsCheckedChanged += (_, _) => RefreshPlacementHover();
         PlaybackCursor.Margin = new Thickness(Gutter, 0, 0, 0);
         PlaybackNeedle.RenderTransform = _playheadOffset;
         Field.Draw = (d, w, h) =>
@@ -95,11 +99,13 @@ public sealed partial class MainWindow
             int active = _chain?.LastKey ?? _star?.Key ?? 0;
             var g = _gesture;
             if (g is { OnField: true, Handle: null } && _tool is not (Tool.Touch or Tool.TouchHold)) active = KeyAt(Local(g.To));
-            Playfield.Draw(d, w, h, _scene, _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0), _display, _art,
+            var frameTime = _seconds + (_transport.Running && _auditionEnd == null ? _offsetMs / 1000 : 0);
+            Playfield.Draw(d, w, h, _scene, frameTime, _display, _art,
                 _preview ? null : _affected.Count > 0 ? _affected : _selected, active, _preview ? null : _chain != null ? static _ => true :
                 _shapePreview == null ? Hidden : n => Hidden(n) || _selected.Contains(n.Id),
                 _pendingText ? null : _dynamicCheck.Report, _preview ? null : Selection.FirstOrDefault(),
                 OutputView || _pendingText ? null : _filterPreview);
+            if (_hoverKey != 0) DrawHoverKey(d, w, h, frameTime);
             var draft = CurrentHold();
             var handles = _shapePreview == null ? ActiveCodeHandles() : [];
             if (NoiseOverlay || handles.Length > 0 || g is { OnField: true } || _star.HasValue || _chain != null || draft != null || _shapePreview != null || _alphaStart != null)
@@ -141,6 +147,7 @@ public sealed partial class MainWindow
             surface.PointerPressed += (_, e) => Guard(() => Press(surface, field, e));
             surface.PointerMoved += (_, e) =>
             {
+                if (!field && _gesture == null) SetTimelinePointer(e.GetPosition(surface), e.KeyModifiers);
                 if (_noise is { } noise)
                 {
                     var point = e.GetPosition(surface);
@@ -241,16 +248,18 @@ public sealed partial class MainWindow
                 _gesture = null;
                 e.Pointer.Capture(null);
                 Guard(() => Release(g));
+                if (!field) SetTimelinePointer(e.GetPosition(surface), e.KeyModifiers);
                 Redraw();
                 e.Handled = true;
             };
             surface.PointerExited += (_, _) =>
             {
-                if (!field) { _overAudio = false; SetRulerPointer(null); HoverWarning(null); HoverCue(null); }
+                if (!field) { SetTimelinePointer(null); _overAudio = false; SetRulerPointer(null); HoverWarning(null); HoverCue(null); }
                 else if (_chain != null) { _chain.Hover = 0; Field.InvalidateVisual(); }
             };
             surface.PointerCaptureLost += (_, _) =>
             {
+                if (!field) SetTimelinePointer(null);
                 surface.Cursor = null;
                 if (_gesture is { Mode: Drag.Draw } && field) { CancelStroke(); return; }
                 if (_gesture?.OnField == field) { StopPressDelay(); _gesture = null; }
@@ -300,17 +309,7 @@ public sealed partial class MainWindow
 
     private Hit? Pick(Point point, bool field)
     {
-        if (!field)
-        {
-            var endpoint = _hits.Where(h => Math.Abs(h.X - point.X) < Math.Clamp(RowHeight * .35, 10, 16)
-                    && Math.Abs(h.Y - point.Y) < Math.Max(3, RowHeight * .5))
-                .OrderBy(h => Math.Abs(h.X - point.X) + Math.Abs(h.Y - point.Y))
-                .ThenByDescending(h => _selected.Contains(h.Note.Id)).Cast<Hit?>().FirstOrDefault();
-            if (endpoint != null) return endpoint;
-            return _holdBodies.Where(b => b.Head.X <= point.X && point.X <= b.End && Math.Abs(b.Head.Y - point.Y) < RowHeight * .5)
-                .OrderBy(b => Math.Abs(b.Head.Y - point.Y)).ThenByDescending(b => _selected.Contains(b.Head.Note.Id))
-                .Select(b => (Hit?)b.Head).FirstOrDefault();
-        }
+        if (!field) return PickTimeline(point);
         var p = Local(point);
         Hit? nearest = null;
         double best = double.PositiveInfinity;
@@ -363,6 +362,7 @@ public sealed partial class MainWindow
     private void Press(StudioCanvas surface, bool field, PointerPressedEventArgs e)
     {
         var p = e.GetPosition(surface);
+        SetTimelinePointer(null);
         if (!field) SetRulerPointer(null);
         double origin = _origin;
         int marker = -1;
@@ -554,20 +554,9 @@ public sealed partial class MainWindow
             else if (_tool != Tool.Select)
             {
                 var tool = PlacementTool(field, p.Y);
-                mode = Drag.Place;
-                if (!right && _star == null && _chain == null && hit is { } target)
-                {
-                    // Tail handles take priority, including an unselected note under its own drawing tool.
-                    if (target.Tail && SameKind(tool, target.Note) &&
-                        (!field || _selected.Contains(target.Note.Id) || !e.KeyModifiers.HasFlag(Primary)))
-                    {
-                        SelectNotes([target.Note]);
-                        mode = Drag.Stretch;
-                    }
-                    else if (!SameKind(tool, target.Note) && _selected.Contains(target.Note.Id) &&
-                        !(tool == Tool.Touch && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
-                        mode = target.Tail ? Drag.Stretch : Drag.Move;
-                }
+                mode = PlacementDrag(tool, field, hit, e.KeyModifiers);
+                if (mode == Drag.Stretch && hit is { } target && SameKind(tool, target.Note))
+                    SelectNotes([target.Note]);
             }
             else if (hit.HasValue)
             {
@@ -605,7 +594,7 @@ public sealed partial class MainWindow
             return;
         }
         var a = g.From; var b = g.To;
-        bool drag = Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 4;
+        bool drag = g.Dragged;
         var area = new Rect(a, b).Normalize();
         int first = g.OnField ? KeyAt(Local(a)) : !Types && Row(a.Y) is >= 1 and <= 8 ? Row(a.Y) : _key;
         int end = g.OnField ? KeyAt(Local(b)) : !Types && Row(b.Y) is >= 1 and <= 8 ? Row(b.Y) : _endKey;
@@ -756,13 +745,8 @@ public sealed partial class MainWindow
                         return;
                     }
                 }
-                if (!drag && !g.OnField) end = tool == Tool.Wifi ? Notation.Wrap(first + 4) : _endKey;
                 decimal? length = null;
-                if (!g.OnField && drag && slide)
-                {
-                    var diff = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - _wait.ToDecimal();
-                    if (diff > 0) length = Math.Round(diff, 6);
-                }
+                if (!g.OnField && slide) (end, length) = TimelineSlide(tool, first, start, g);
                 Place(tool, start, first, _zone, g.Flags, end, length);
                 return;
             case Drag.Move when note != null:

@@ -41,9 +41,11 @@ public sealed partial class MainWindow
             else key = Notation.Key(hit.Note);
             start = hit.Note.SlotBeat;
         }
-        var length = tool == Tool.TouchHold ? TouchHoldLength : _length != default ? _length : Step;
-        return new(tool, start, key, zone, g.Flags, g.OnField ? g.To.X : null, start + length);
+        return new(tool, start, key, zone, g.Flags, g.OnField ? g.To.X : null, start + InitialHoldLength(tool));
     }
+
+    private Beat InitialHoldLength(Tool tool) =>
+        tool == Tool.TouchHold ? TouchHoldLength : _length != default ? _length : Step;
 
     private HoldDraft HoldAt(HoldDraft draft, bool field, Point point)
     {

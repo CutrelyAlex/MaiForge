@@ -414,7 +414,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--touch-hold-ui") && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--close-ui") && !args.Contains("--updates-ui") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
+        if (!alphaUi && !args.Contains("--hover-ui") && !args.Contains("--touch-hold-ui") && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--close-ui") && !args.Contains("--updates-ui") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -518,6 +518,13 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (args.Contains("--hover-ui"))
+                {
+                    await CheckPlacementHover(w, name => Snapshot(name, scale));
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--touch-hold-ui"))
                 {
                     Call("SetTool", Tool.TouchHold);

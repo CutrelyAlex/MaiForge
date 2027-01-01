@@ -29,6 +29,43 @@ public sealed partial class MainWindow
         _ => false
     };
 
+    // The hover and the following press must agree on whether the user is editing an existing note.
+    private Drag PlacementDrag(Tool tool, bool field, Hit? hit, KeyModifiers mods)
+    {
+        if (_star != null || _chain != null || hit is not { } target) return Drag.Place;
+        bool selected = _selected.Contains(target.Note.Id);
+        if (SameKind(tool, target.Note))
+            return target.Tail && (!field || selected || !mods.HasFlag(Primary)) ? Drag.Stretch : Drag.Place;
+        if (!selected || tool == Tool.Touch && mods.HasFlag(KeyModifiers.Shift)) return Drag.Place;
+        return target.Tail ? Drag.Stretch : Drag.Move;
+    }
+
+    // This also runs during pointer motion. Keep hit testing allocation-free and prefer
+    // selected endpoints on a tie, then consider the bodies of long notes.
+    private Hit? PickTimeline(Point point)
+    {
+        Hit? nearest = null;
+        double best = double.PositiveInfinity;
+        double dx = Math.Clamp(RowHeight * .35, 10, 16), dy = RowHeight * .5;
+        void Consider(Hit hit, double distance)
+        {
+            if (distance > best || distance == best && nearest is { } prior &&
+                (_selected.Contains(prior.Note.Id) || !_selected.Contains(hit.Note.Id))) return;
+            best = distance;
+            nearest = hit;
+        }
+        foreach (var hit in _hits)
+        {
+            double x = Math.Abs(hit.X - point.X), y = Math.Abs(hit.Y - point.Y);
+            if (x < dx && y < dy) Consider(hit, x + y);
+        }
+        if (nearest != null) return nearest;
+        foreach (var body in _holdBodies)
+            if (body.Head.X <= point.X && point.X <= body.End && Math.Abs(body.Head.Y - point.Y) < dy)
+                Consider(body.Head, Math.Abs(body.Head.Y - point.Y));
+        return nearest;
+    }
+
     private Hit? PickTouch(Point point)
     {
         var at = Local(point);
@@ -118,6 +155,16 @@ public sealed partial class MainWindow
 
     private int TargetRow(int lane) => Types ? _rows.IndexOf(lane) + 1 : lane;
 
+    private (int End, decimal? Length) TimelineSlide(Tool tool, int first, Beat start, Gesture? gesture)
+    {
+        if (gesture is not { Dragged: true } g)
+            return (tool == Tool.Wifi ? Notation.Wrap(first + 4) : _endKey, null);
+        int row = Row(g.To.Y);
+        var finish = SnapAt(g.ToTime(g.To.X));
+        var length = ((decimal)At(finish) - (decimal)At(start)) * Chart.Tempo.BpmAt(start) / 60 - _wait.ToDecimal();
+        return (!Types && row is >= 1 and <= 8 ? row : _endKey, length > 0 ? Math.Round(length, 6) : null);
+    }
+
     // Preview and commit use the very same snapped beats, including reverse strokes and BPM changes.
     private IEnumerable<(Beat Beat, int Key)> TapTargets(Gesture g)
     {
@@ -144,21 +191,31 @@ public sealed partial class MainWindow
 
     private void DrawTapPreview(Ink ink, Gesture gesture, float radius)
     {
-        var variant = gesture.Flags.HasFlag(NoteFlags.Break) ? "_break" : "";
-        bool touch = PlacementTool(false, gesture.From.Y) == Tool.Touch;
+        var tool = PlacementTool(false, gesture.From.Y);
         foreach (var (beat, key) in TapTargets(gesture))
         {
-            if (touch)
-            {
-                Playfield.TouchIcon(ink, _art, new(X(At(beat)), Y(Types ? TargetRow(14) : 9)), false, false, radius * .012f, .62f);
-                continue;
-            }
-            var center = new SKPoint(X(At(beat)), Y(Types ? TargetRow(11) : key));
-            if (!Playfield.Sprite(ink, _art, "tap" + variant, center, radius / 44, opacity: .62f))
-                ink.Ring(center, radius, 0x995FEACF, 2);
-            if (gesture.Flags.HasFlag(NoteFlags.Ex))
-                Playfield.Sprite(ink, _art, "tap_ex", center, radius / 44, opacity: .62f,
-                    tint: Playfield.ExTint(gesture.Flags));
+            var row = tool == Tool.Touch ? Types ? TargetRow(14) : 9 : Types ? TargetRow(11) : key;
+            DrawPlacementHead(ink, tool, new(X(At(beat)), Y(row)), radius, gesture.Flags, .62f);
         }
+    }
+
+    private void DrawPlacementHead(Ink ink, Tool tool, SKPoint center, float radius, NoteFlags flags, float opacity)
+    {
+        if (tool == Tool.Touch)
+        {
+            Playfield.TouchIcon(ink, _art, center, false, false, radius * .012f, opacity, gap: radius * .43f);
+            return;
+        }
+        bool slide = tool is Tool.Slide or Tool.Wifi;
+        string kind = slide ? "star" : "tap";
+        var variant = flags.HasFlag(NoteFlags.Break) ? "_break" : "";
+        if (!Playfield.Sprite(ink, _art, kind + variant, center, radius / 44, opacity: opacity))
+        {
+            if (slide) Playfield.Star(ink, center, radius * 1.14f, Playfield.Ice);
+            else ink.Ring(center, radius, 0x995FEACF, 2);
+        }
+        if (flags.HasFlag(NoteFlags.Ex))
+            Playfield.Sprite(ink, _art, kind + "_ex", center, radius / 44, opacity: opacity,
+                tint: Playfield.ExTint(flags, slide: slide));
     }
 }

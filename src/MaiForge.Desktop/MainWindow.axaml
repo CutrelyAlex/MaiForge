@@ -442,6 +442,7 @@
     </Border>
     <Grid Grid.Row="1" x:Name="TimelinePane" ColumnDefinitions="*,Auto">
       <local:StudioCanvas x:Name="Timeline" AutomationProperties.Name="{DynamicResource 'ui.时间轴与波形'}"/>
+      <local:StudioCanvas x:Name="PlacementOverlay" IsVisible="False" IsHitTestVisible="False" Focusable="False" Opacity="0.58"/>
       <Button x:Name="OnsetMenu" Classes="flat" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
               Width="39" Height="20" MinHeight="0" MinWidth="0" Margin="37,21,0,0" Padding="0">
         <StackPanel Orientation="Horizontal" Spacing="4" IsHitTestVisible="False">

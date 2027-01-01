@@ -26,10 +26,7 @@ public sealed partial class MainWindow
                 float guideEnd = sx;
                 if (!Types && n.Branches.Count > 1)
                     guideEnd = X((double)n.Branches.Max(b => b.Segments[0].StartSeconds));
-                float left = x + radius + (Types ? 15 : 3);
-                float first = left + Math.Max(0, MathF.Ceiling((Gutter - left) / 5)) * 5;
-                for (float t = first; t < Math.Min(width, guideEnd - 1); t += 5)
-                    d.Ring(new(t, sy), 1, color);
+                DrawSlideWait(d, x, sy, guideEnd, radius, width, color);
             }
             if (Types && branchIndex > 0)
                 d.Label(n.Token[..1], new(x + radius + 5, sy), 10, color, SKTextAlign.Left);
@@ -78,8 +75,7 @@ public sealed partial class MainWindow
                 var hit = _hits[i];
                 if (i == _hits.Count - 1)
                 {
-                    d.Box(hit.X - 3, hit.Y - r - 1, 6, 2 * r + 2, 0x111923);
-                    d.Box(hit.X - 1.8f, hit.Y - r, 3.6f, 2 * r, color);
+                    DrawSlideTail(d, hit.X, hit.Y, r, color);
                     continue;
                 }
                 d.C.Save();
@@ -91,6 +87,20 @@ public sealed partial class MainWindow
                 d.C.Restore();
             }
         }
+    }
+
+    private void DrawSlideWait(Ink d, float x, float y, float end, float radius, float width, uint color)
+    {
+        float left = x + radius + (Types ? 15 : 3);
+        float first = left + Math.Max(0, MathF.Ceiling((Gutter - left) / 5)) * 5;
+        for (float t = first; t < Math.Min(width, end - 1); t += 5)
+            d.Ring(new(t, y), 1, color);
+    }
+
+    private static void DrawSlideTail(Ink d, float x, float y, float r, uint color)
+    {
+        d.Box(x - 3, y - r - 1, 6, 2 * r + 2, 0x111923);
+        d.Box(x - 1.8f, y - r, 3.6f, 2 * r, color);
     }
 
     private void DrawTrackStrip(Ink d, SKPoint from, SKPoint to, float radius, float width, uint color, string variant, bool selected)

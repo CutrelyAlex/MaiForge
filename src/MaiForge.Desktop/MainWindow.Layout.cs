@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         ByKey.IsVisible = ByType.IsVisible = timeline;
         FitTransport();
         if (timeline) Timeline.InvalidateVisual();
-        else { PlaybackCursor.IsVisible = TempoPopup.IsVisible = false; SetRulerPointer(null); }
+        else { PlaybackCursor.IsVisible = TempoPopup.IsVisible = false; SetRulerPointer(null); SetTimelinePointer(null); }
         Field.InvalidateVisual();
     }
 

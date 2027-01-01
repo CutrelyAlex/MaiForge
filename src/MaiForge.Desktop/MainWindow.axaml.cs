@@ -230,6 +230,7 @@ public sealed partial class MainWindow : Window
         owner.GotFocus += (_, _) => RefreshModifierLights();
         owner.Deactivated += (_, _) =>
         {
+            SetTimelinePointer(null);
             _held.Clear();
             RefreshModifierLights();
             ClearFreehandHint();
@@ -380,6 +381,7 @@ public sealed partial class MainWindow : Window
         if (moving) _playheadOffset.X = X(_seconds) - Gutter - 5;
         if (playbackTick && moving && PlaybackCursor.IsVisible) return;
         PlaybackCursor.IsVisible = moving;
+        RefreshPlacementHover();
         Timeline.InvalidateVisual();
     }
     private void UpdateCursor(bool follow = true, bool playbackTick = false)
@@ -442,11 +444,13 @@ public sealed partial class MainWindow : Window
         {
             OnsetMenu.Margin = new Thickness(37, Ruler + (AudioHeight - 20) / 2, 0, 0);
             UpdateLaneScroll();
+            RefreshPlacementHover();
         };
         LaneScroll.ValueChanged += (_, _) =>
         {
             _hits.Clear();
             _holdBodies.Clear();
+            RefreshPlacementHover();
             Timeline.InvalidateVisual();
         };
         JumpNotes.Click += (_, _) => LaneScroll.Value = 0;

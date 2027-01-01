@@ -270,6 +270,11 @@ public sealed partial class MainWindow
         var mods = placing ? HeldModifiers : KeyModifiers.None;
         BreakLock.Classes.Set("momentary", mods.HasFlag(Primary));
         ExLock.Classes.Set("momentary", mods.HasFlag(KeyModifiers.Alt));
+        if (_timelinePointer.HasValue)
+        {
+            _timelineMods = HeldModifiers | (_timelineMods & KeyModifiers.Shift);
+            RefreshPlacementHover();
+        }
     }
 
     private void Keys(object? sender, KeyEventArgs e)

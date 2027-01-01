@@ -81,6 +81,7 @@ public sealed partial class MainWindow
         LaneScroll.Value = Math.Clamp(row * RowHeight - offset, 0, LaneScroll.Maximum);
         _hits.Clear();
         _holdBodies.Clear();
+        RefreshPlacementHover();
         Timeline.InvalidateVisual();
     }
 
@@ -236,7 +237,7 @@ public sealed partial class MainWindow
             }
             DrawAlphaLanes(d, width, height);
         }
-        float radius = Math.Min(14, rh * .31f);
+        float radius = TimelineRadius;
         foreach (var v in _scene.Candidates(Time(Gutter - 21), Time(width + 21)))
         {
             var n = v.Note;
