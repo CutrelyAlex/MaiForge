@@ -9,7 +9,34 @@ namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    internal AppUpdates Updates { get; set; } = AppUpdates.Shared;
+    private readonly AppUpdates _updates;
+    private CancellationTokenSource? _startupCheck;
+    private AppRelease? _availableRelease;
+
+    internal async Task CheckStartupUpdate()
+    {
+        if (_startupCheck != null) return;
+        using var stop = _startupCheck = new CancellationTokenSource();
+        try
+        {
+            var release = await Task.Run(() => _updates.Check(stop.Token), stop.Token);
+            if (!stop.IsCancellationRequested) ShowUpdateButton(release);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            // The manual check offers diagnostics and retry. Startup must stay silent.
+            Trace.TraceWarning("Startup update check: {0}", ex.Message);
+        }
+        finally { _startupCheck = null; }
+    }
+
+    private void ShowUpdateButton(AppRelease release)
+    {
+        _availableRelease = release.Version > AppUpdates.Current && release.Package != null ? release : null;
+        UpdateVersion.Text = _availableRelease == null ? null : $"v{release.Version}";
+        UpdateAvailable.IsVisible = _availableRelease != null;
+    }
 
     private Control VersionCard(Version version, string caption)
     {
@@ -21,14 +48,19 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private async Task CheckUpdates()
+    private Task CheckUpdates() => ShowUpdates(null);
+
+    private async Task ShowUpdates(AppRelease? known)
     {
+        _startupCheck?.Cancel();
         Pause();
         while (true)
         {
             try
             {
-                var release = await UpdateProgress(null, (_, token) => Updates.Check(token));
+                var release = known ?? await UpdateProgress(null, (_, token) => _updates.Check(token));
+                known = null;
+                ShowUpdateButton(release);
                 if (release.Version <= AppUpdates.Current)
                 {
                     await Dialog(Tr("检查更新"), [VersionCard(AppUpdates.Current, Tr("当前已是最新版本。"))], Tr("关闭"));
@@ -125,7 +157,7 @@ public sealed partial class MainWindow
     {
         string? target = parent ?? await ChooseFolder(Tr("选择新版本安装位置"));
         if (target == null) return;
-        using var stage = await UpdateProgress(package, (progress, token) => Updates.Prepare(package, target, progress, token));
+        using var stage = await UpdateProgress(package, (progress, token) => _updates.Prepare(package, target, progress, token));
         if (parent == null)
         {
             var directory = stage.InstallSeparately();

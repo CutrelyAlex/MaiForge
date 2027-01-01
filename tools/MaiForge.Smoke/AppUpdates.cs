@@ -16,7 +16,8 @@ internal partial class Program
         internal readonly Version Next = new(AppUpdates.Current.Major, AppUpdates.Current.Minor + 10, 0);
         internal Version? Version;
         internal bool BadDigest, Missing, Stall, Preview, Offline;
-        internal int Downloads;
+        internal int Checks, Downloads;
+        internal TaskCompletionSource Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal byte[] Data = new byte[1147283];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -25,6 +26,8 @@ internal partial class Program
             var tag = "v" + (Version ?? Next);
             if (uri == AppUpdates.Latest)
             {
+                Interlocked.Increment(ref Checks);
+                await Gate.Task.WaitAsync(token);
                 if (request.Headers.UserAgent.Count == 0) throw new Exception("GitHub requires a User-Agent");
                 var packages = new[] { "macos-arm64", "macos-x64", "win-x64" };
                 var json = JsonSerializer.Serialize(new
@@ -46,30 +49,14 @@ internal partial class Program
         }
     }
 
-    private static async Task CheckAppUpdates(MainWindow window, Action<string> pick, Action<string> snapshot, string? localZip)
+    private static async Task CheckAppUpdates(MainWindow window, ReleaseFixture fixture, AppUpdates updates,
+        Action<string> pick, Action<string> snapshot, string? localZip)
     {
         static void Check(bool ok, string reason)
         {
             if (!ok) throw new Exception("Updates: " + reason);
         }
-        using var fixture = new ReleaseFixture();
-        using var client = new HttpClient(fixture);
-        var updates = window.Updates = new AppUpdates(client);
-        foreach (var platform in new[] { "win-x64", "macos-x64", "macos-arm64" })
-        {
-            var result = await updates.Check(default, platform);
-            Check(result.Package?.Entry == $"MaiForge-{fixture.Next}-{platform}.zip", "selected " + platform);
-        }
-        fixture.Preview = true;
-        try { await updates.Check(default); throw new Exception("prerelease accepted"); }
-        catch (InvalidDataException) { }
-        fixture.Preview = false;
-        fixture.Missing = true;
-        Check((await updates.Check(default)).Package == null, "no matching asset");
-        fixture.Missing = false;
-        fixture.Version = new(0, 0, 0);
-        Check((await updates.Check(default)).Package == null, "no downgrade");
-        fixture.Version = AppUpdates.Current;
+        var button = window.FindControl<Button>("UpdateAvailable")!;
         var modal = window.FindControl<Grid>("ModalLayer")!;
         var library = window.FindControl<Border>("LibraryHost")!;
         var layout = window.FindControl<Control>("Layout")!;
@@ -95,14 +82,54 @@ internal partial class Program
             if (click) Find()!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         Task Done() => Wait(() => !(bool)typeof(MainWindow).GetField("_busy", flags)!.GetValue(window)! && !modal.IsVisible && layout.IsEnabled);
+        await Wait(() => fixture.Checks == 1);
+        Check(!button.IsVisible && !modal.IsVisible && layout.IsEnabled, "slow startup request blocked the editor");
+        fixture.Gate.SetResult();
+        await Wait(() => button.IsEffectivelyVisible && button.Bounds.Width > 0);
+        Check(window.FindControl<TextBlock>("UpdateVersion")!.Text == "v" + fixture.Next &&
+            !modal.IsVisible && layout.IsEnabled && fixture.Downloads == 0, "silent startup prompt");
+        snapshot("updates-startup");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Press("更新到新版本", false);
+        await Press("取消");
+        await Done();
+        Check(fixture.Checks == 1 && button.IsVisible && fixture.Downloads == 0, "reuse startup release");
+        foreach (var platform in new[] { "win-x64", "macos-x64", "macos-arm64" })
+        {
+            var result = await updates.Check(default, platform);
+            Check(result.Package?.Entry == $"MaiForge-{fixture.Next}-{platform}.zip", "selected " + platform);
+        }
+        fixture.Version = new(0, 0, 0);
+        Check((await updates.Check(default)).Package == null, "no downgrade");
+        fixture.Version = AppUpdates.Current;
         Run();
         await Wait(() => Has("当前已是最新版本"));
         await Press("关闭");
         await Done();
+        Check(!button.IsVisible, "manual check clears stale release");
         fixture.Version = null;
+        fixture.Preview = true;
+        try { await updates.Check(default); throw new Exception("prerelease accepted"); }
+        catch (InvalidDataException) { }
+        await window.CheckStartupUpdate();
+        fixture.Preview = false;
+        fixture.Missing = true;
+        Check((await updates.Check(default)).Package == null, "no matching asset");
+        await window.CheckStartupUpdate();
+        fixture.Missing = false;
+        fixture.Offline = true;
+        await window.CheckStartupUpdate();
+        Check(!button.IsVisible && !modal.IsVisible && layout.IsEnabled, "offline or unavailable startup");
+        fixture.Offline = false;
+        fixture.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int prior = fixture.Checks;
+        var pending = window.CheckStartupUpdate();
+        await Wait(() => fixture.Checks > prior);
         fixture.Offline = true;
         Run();
         await Wait(() => Has("无法连接到 GitHub"));
+        await Wait(() => pending.IsCompleted);
+        fixture.Gate.SetResult();
         fixture.Offline = false;
         await Press("重试");
         await Press("更新到新版本", false);
@@ -113,7 +140,7 @@ internal partial class Program
         snapshot("updates-confirm");
         await Press("取消");
         await Done();
-        Check(fixture.Downloads == 0, "no download before confirmation");
+        Check(button.IsVisible && fixture.Downloads == 0, "manual refresh, no download before confirmation");
         var root = Directory.CreateTempSubdirectory("MaiForge-Updates-");
         try
         {
@@ -167,6 +194,6 @@ internal partial class Program
             Check(!File.Exists(Path.Combine(root.FullName, "unexpected")), "escaped extraction folder");
         }
         finally { root.Delete(true); }
-        Console.WriteLine("Updates OK: stable releases, three platforms, manual confirmation, retry, cancellation, SHA-256, extraction and rollback");
+        Console.WriteLine("Updates OK: silent startup, cached prompt, manual refresh, three platforms, confirmation, retry, cancellation, SHA-256, extraction and rollback");
     }
 }

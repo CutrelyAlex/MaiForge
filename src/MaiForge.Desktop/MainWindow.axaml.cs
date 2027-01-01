@@ -128,11 +128,12 @@ public sealed partial class MainWindow : Window
         _ => Tr("难度 ") + id
     };
 
-    public MainWindow() : this(null) { }
+    public MainWindow() : this(null, updates: AppUpdates.Shared) { }
 
     internal MainWindow(Func<PickerOptions, Task<string?>>? showPicker, ComponentInstaller? installer = null,
-        Func<string, string?>? environment = null)
+        Func<string, string?>? environment = null, AppUpdates? updates = null)
     {
+        _updates = updates ?? AppUpdates.Shared;
         _showPicker = showPicker ?? ShowNativePicker;
         _timer = new PlaybackClock(PlaybackTick);
         try { _settings = StudioSettings.Load(); }
@@ -189,10 +190,12 @@ public sealed partial class MainWindow : Window
             else Run(SetupWizard);
             if (StagedUpdate.Failed) Run(() => Dialog(Tr("更新失败"),
                 [Label(Tr("已恢复之前的版本。请关闭其他 MaiForge 窗口后重试。"))], Tr("关闭")));
+            if (updates != null) _ = CheckStartupUpdate();
         };
         Closing += ClosingEditor;
         Closed += (_, _) =>
         {
+            _startupCheck?.Cancel();
             ClearOnsets();
             ClearAnalysis();
             ForgetRhythm();

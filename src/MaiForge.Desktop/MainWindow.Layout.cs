@@ -20,6 +20,10 @@ public sealed partial class MainWindow
 
     private void WireCaption()
     {
+        UpdateAvailable.Click += (_, _) =>
+        {
+            if (_availableRelease is { } release) Run(() => ShowUpdates(release));
+        };
         if (OperatingSystem.IsMacOS())
         {
             ExtendClientAreaToDecorationsHint = false;

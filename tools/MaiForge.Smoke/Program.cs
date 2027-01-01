@@ -473,8 +473,11 @@ internal partial class Program
                 }
                 var downloads = new TestDownload(args.SkipWhile(s => s != "--setup").Skip(1).FirstOrDefault());
                 using var client = new HttpClient(downloads);
+                var releases = args.Contains("--updates-ui") ? new ReleaseFixture() : null;
+                using var updateClient = releases == null ? null : new HttpClient(releases);
+                var updates = updateClient == null ? null : new AppUpdates(updateClient);
                 var w = new MainWindow(SelectPath, setup ? new ComponentInstaller(client, ComponentPackage.Current) : null,
-                    setup ? _ => null : null)
+                    setup ? _ => null : null, updates)
                 {
                     WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-11000, -11000),
                     ShowInTaskbar = false, ShowActivated = false
@@ -571,9 +574,9 @@ internal partial class Program
                     Environment.ExitCode = 0;
                     return;
                 }
-                if (args.Contains("--updates-ui"))
+                if (releases != null)
                 {
-                    await CheckAppUpdates(w, path => nextPath = path, name => Snapshot(name, scale), args.ElementAtOrDefault(1));
+                    await CheckAppUpdates(w, releases, updates!, path => nextPath = path, name => Snapshot(name, scale), args.ElementAtOrDefault(1));
                     w.Close();
                     Environment.ExitCode = 0;
                     return;

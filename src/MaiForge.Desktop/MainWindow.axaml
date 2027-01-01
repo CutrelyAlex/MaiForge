@@ -38,6 +38,15 @@
           <TextBlock x:Name="SongName" Grid.Column="1" TextTrimming="CharacterEllipsis" Classes="dim"/>
         </Grid>
         <StackPanel Grid.Column="2" Classes="bar" HorizontalAlignment="Right" Spacing="0" WindowDecorationProperties.ElementRole="User">
+          <Button x:Name="UpdateAvailable" IsVisible="False" Margin="0,0,8,0" Padding="9,2" CornerRadius="13"
+                  Background="{DynamicResource Studio.Tint}" BorderBrush="{DynamicResource Studio.Outline}"
+                  Foreground="{DynamicResource Studio.Accent}" AutomationProperties.Name="{DynamicResource 'ui.发现新版本'}"
+                  ToolTip.Tip="{DynamicResource 'ui.更新到新版本'}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="M7 0L13 6L11.6 7.4L8 3.8V11H6V3.8L2.4 7.4L1 6Z M0 13H14V15H0Z"/>
+              <TextBlock x:Name="UpdateVersion" FontSize="12" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Button>
           <Button x:Name="MinimizeWindow" Classes="flat caption" AutomationProperties.Name="{DynamicResource 'ui.最小化'}" ToolTip.Tip="{DynamicResource 'ui.最小化'}">
             <PathIcon Width="11" Height="1" Data="M0 0H11V1H0Z"/>
           </Button>
