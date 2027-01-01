@@ -70,9 +70,7 @@ internal sealed partial class MuriAnalysis
                     if (stroke.Route.Fan != 2 || !Complete(stroke, out double hit) || hit < previous - Epsilon) break;
                     previous = hit;
                     if (!stroke.Last) continue;
-                    double expected = stroke.At(stroke.Areas[^1].Enter);
-                    double tolerance = 42 * Tick + Math.Min(22d / 60, (stroke.Route.End - expected) / 4);
-                    if (Math.Abs(hit - expected) > tolerance + Epsilon) break;
+                    if (!TailInWindow(stroke, hit)) break;
                     // Only remove the extra action. Keep all heads, judgements,
                     // arrow traces and collision checks, including explicit '/'.
                     for (int k = first; k <= j; k++) sweeps[_strokes[k].Route] = [];

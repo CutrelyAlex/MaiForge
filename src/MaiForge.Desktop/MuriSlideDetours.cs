@@ -180,8 +180,6 @@ internal sealed partial class MuriAnalysis
             trace[next].Skipped || trace[next].Time < back - Epsilon ||
             trace[next].Source != stroke.Note.Id || trace[^1].Source != stroke.Note.Id ||
             trace[^1].Time <= hit || trace[^1].Fraction != 1) return null;
-        double expected = stroke.At(stroke.Areas[^1].Enter);
-        double tolerance = 42 * Tick + Math.Min(22d / 60, (r.End - expected) / 4);
-        return Math.Abs(trace[^1].Time - expected) <= tolerance + Epsilon ? trace : null;
+        return TailInWindow(stroke, trace[^1].Time) ? trace : null;
     }
 }

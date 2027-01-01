@@ -55,6 +55,99 @@ internal static class SharedSlideGeometry
 
 internal sealed partial class MuriAnalysis
 {
+    private static bool TailInWindow(Stroke stroke, double hit)
+    {
+        double expected = stroke.At(stroke.Areas[^1].Enter);
+        double tolerance = 42 * Tick + Math.Min(22d / 60, (stroke.Route.End - expected) / 4);
+        return Math.Abs(hit - expected) <= tolerance + Epsilon;
+    }
+
+    // Only '*' branches from the same playable head are candidates. Keep each
+    // timed chain intact and leave Wi-Fi and its covered lanes to WifiCoverage.
+    private void CoverSharedBranches(Dictionary<SlideRoute, Visit[]> sweeps)
+    {
+        foreach (var head in _strokes.Where(s => s.Note.Branches.Count >= 3).GroupBy(s => s.Note.Id))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var strokes = head.ToArray();
+            if (strokes.Any(s => s.Route.Fan != 2 || sweeps.ContainsKey(s.Route))) continue;
+            int first = 0;
+            var branches = new List<Stroke[]>();
+            for (int i = 0; i < strokes.Length; i++)
+            {
+                if (!strokes[i].Last) continue;
+                branches.Add(strokes[first..(i + 1)]);
+                first = i + 1;
+            }
+            foreach (var simultaneous in branches.GroupBy(b => b[0].Route.Start))
+            {
+                if (simultaneous.Count() < 3) continue;
+                // Prefer long paths. Stable ordering and deduplication prevent a
+                // repeated short prefix from deciding which motions are tried.
+                var candidates = simultaneous.GroupBy(Key)
+                    .OrderByDescending(g => g.First()[^1].Route.End)
+                    .ThenBy(g => g.Key, StringComparer.Ordinal)
+                    .Select(g => g.First()).ToArray();
+                if (candidates.Length < 3) continue;
+                if (FindCoveringPair(candidates) is not { } pair) continue;
+                foreach (var branch in simultaneous)
+                {
+                    if (branch == pair.First || branch == pair.Second) continue;
+                    // Suppress physical inputs only. JudgeSlides will replay every
+                    // original route with the selected hands and the rest of the chart.
+                    foreach (var s in branch) sweeps[s.Route] = [];
+                }
+            }
+        }
+
+        static string Key(Stroke[] branch) => string.Join('|', branch.Select(s =>
+            FormattableString.Invariant($"{string.Concat(s.Route.Parts.Select(p => p.Path))}:{s.Route.End:R}")));
+    }
+
+    private (Stroke[] First, Stroke[] Second)? FindCoveringPair(Stroke[][] branches)
+    {
+        // A missing sensor rules out the pair without a timed replay.
+        ulong required = 0;
+        var touched = new ulong[branches.Length];
+        for (int i = 0; i < branches.Length; i++)
+        foreach (var s in branches[i])
+        {
+            foreach (var area in s.Areas) required |= Sensors.Bit(area.Pad);
+            foreach (var visit in s.Visits) touched[i] |= Sensors.Bit(visit.Pad);
+        }
+        // Bound speculative replays on unusually dense input. If no pair is
+        // proved, keep the ordinary hand count and all original contacts.
+        int remaining = 256;
+        for (int a = 0; a < branches.Length - 1; a++)
+        for (int b = a + 1; b < branches.Length; b++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (((touched[a] | touched[b]) & required) != required) continue;
+            if (remaining-- == 0) return null;
+            var trial = new MuriAnalysis(cancel, limits);
+            foreach (var s in branches[a]) trial.AddSweep(s, s.Visits, physical: true);
+            foreach (var s in branches[b]) trial.AddSweep(s, s.Visits, physical: true);
+            foreach (var contacts in trial._contacts.Values) contacts.Sort((x, y) => x.Down.CompareTo(y.Down));
+            if (branches.All(trial.ClearsBranch)) return (branches[a], branches[b]);
+        }
+        return null;
+    }
+
+    private bool ClearsBranch(Stroke[] branch)
+    {
+        double previous = branch[0].Route.Start;
+        foreach (var s in branch)
+        {
+            cancel.ThrowIfCancellationRequested();
+            Judge(s);
+            if (!_progress.TryGetValue(s.Route, out var hits) || hits.Length != s.Areas.Length ||
+                hits[^1].Fraction != 1 || hits[0].Time < previous - Epsilon ||
+                hits.Any(h => h.Skipped || h.Source != s.Note.Id)) return false;
+            previous = hits[^1].Time;
+        }
+        return TailInWindow(branch[^1], previous);
+    }
+
     private void ResolveSharedSlides(Scene scene)
     {
         if (!limits.AllowSharedSlide || scene.Alpha != null || _issues.Count == 0) return;
@@ -106,8 +199,7 @@ internal sealed partial class MuriAnalysis
             trial.Judge(s);
             if (!trial._progress.TryGetValue(s.Route, out var trace) || trace.Length != s.Areas.Length ||
                 trace[^1].Fraction != 1 || trace[^1].Source != s.Note.Id || trace[^1].Time < s.Route.Start) return false;
-            double expected = s.At(s.Areas[^1].Enter);
-            return Math.Abs(trace[^1].Time - expected) <= 42 * Tick + Math.Min(22d / 60, (s.Route.End - expected) / 4) + Epsilon;
+            return TailInWindow(s, trace[^1].Time);
         }
         if (!Complete(a) || !Complete(b)) return false;
         double from = Frame((double)a.Note.TimeSeconds - 15 * Tick), until = Frame(a.Route.End + 3 * Tick);

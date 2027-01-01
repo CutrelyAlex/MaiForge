@@ -18,6 +18,7 @@ internal sealed partial class MuriAnalysis
     private void Simulate(Scene scene)
     {
         var sharedSweeps = WifiCoverage();
+        if (scene.Alpha == null) CoverSharedBranches(sharedSweeps);
         foreach (var stroke in _strokes)
         {
             cancel.ThrowIfCancellationRequested();
@@ -156,25 +157,44 @@ internal sealed partial class MuriAnalysis
         _progress[r] = trace.ToArray();
     }
 
-    private static SKPoint Position(Stroke s, double time)
+    private static int MotionIndex(Stroke s, double time)
     {
         var route = s.Route;
         double f = (time - route.Start) / Math.Max(Epsilon, route.End - route.Start);
-        return s.Motion[(int)Math.Round(Math.Clamp(f, 0, 1) * (s.Motion.Length - 1))];
+        return (int)Math.Round(Math.Clamp(f, 0, 1) * (s.Motion.Length - 1));
     }
+
+    private static SKPoint Position(Stroke s, double time) => s.Motion[MotionIndex(s, time)];
 
     private static bool Together(Stroke first, Stroke second, double time)
     {
-        var p = Position(first, time);
-        var q = Position(second, time);
-        if ((p - q).Length > 20) return false;
-        // Very slow routes can stay on the same sample for an entire tick.
-        // Compare a nonzero direction and never merge the two branches of a fan.
         if (first.Route.Fan != second.Route.Fan) return false;
-        var u = Position(first, time + Math.Max(Tick, (first.Route.End - first.Route.Start) * .02)) - p;
-        var v = Position(second, time + Math.Max(Tick, (second.Route.End - second.Route.Start) * .02)) - q;
+        int i = MotionIndex(first, time), j = MotionIndex(second, time);
+        if ((first.Motion[i] - second.Motion[j]).Length > 20) return false;
+        // FieldGeometry samples every five units. Use the same local chord on
+        // short and long arcs, even when one tick would not move a slow star.
+        static SKPoint Direction(SKPoint[] path, int index)
+        {
+            int end = Math.Min(index + 4, path.Length - 1);
+            return path[end] - path[Math.Max(0, end - 4)];
+        }
+        var u = Direction(first.Motion, i);
+        var v = Direction(second.Motion, j);
         if (u.Length < Epsilon || v.Length < Epsilon) return false;
-        return u.X * v.X + u.Y * v.Y >= .99863 * u.Length * v.Length;
+        if (u.X * v.X + u.Y * v.Y < .99863 * u.Length * v.Length) return false;
+        // A shared tangent alone cannot prove that two simultaneous branches
+        // stay together. Check their common time span, including the shorter tail.
+        if (first.Note == second.Note && first.Route.Fan == 2)
+        {
+            double end = Math.Min(first.Route.End, second.Route.End);
+            int steps = Math.Max(MotionIndex(first, end) - i, MotionIndex(second, end) - j);
+            for (int k = steps; k > 0; k -= 4)
+            {
+                double at = time + (end - time) * k / steps;
+                if ((Position(first, at) - Position(second, at)).Length > 20) return false;
+            }
+        }
+        return true;
     }
 
     // Two synchronized fans may share the outside strokes. Require a one-hand
@@ -227,7 +247,12 @@ internal sealed partial class MuriAnalysis
             {
                 if (h.Slide is { } stroke)
                 {
-                    if (!slides.Any(s => Together(stroke, s, time))) slides.Add(stroke);
+                    int match = slides.FindIndex(s => Together(stroke, s, time));
+                    if (match < 0) slides.Add(stroke);
+                    // A short prefix can match either side of a later fork.
+                    // Keep the longer motion so it cannot merge both sides.
+                    else if (slides[match].Note == stroke.Note && slides[match].Route.End < stroke.Route.End)
+                        slides[match] = stroke;
                 }
                 else
                 {

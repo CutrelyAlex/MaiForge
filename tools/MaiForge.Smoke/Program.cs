@@ -191,6 +191,7 @@ internal partial class Program
         Check(wifi.Progress.Count == 3 && wifi.Issues.Length == 0, "fan uses two hands");
         static Scene At100(string body) => new(SimaiDocument.Parse("&first=0.2\n&inote_5=(100)" + body + ",E\n").Difficulties[0]);
         CheckSlideBrushes(At100);
+        CheckSharedBranches();
         var oneHand = new TouchLimits(AllowSharedSlide: true);
         Check(new StudioSettings().Reach is { AllowSharedSlide: false, SharedSlideRange: 2 }, "shared slide opt-in and C boundary");
         var pairs = new[] { "7>1[12:1]*-1[12:1]", "7-2[12:1]*v2[12:1]", "7-3[12:1]*s3[12:1]",
@@ -282,6 +283,56 @@ internal partial class Program
         try { MuriAnalysis.Run(head, true, true, cancelled.Token); throw new Exception("Ignored cancellation"); }
         catch (OperationCanceledException) { }
         Console.WriteLine("Five analysis rules, evidence merging, skips, fan and cancellation OK");
+    }
+
+    private static void CheckSharedBranches()
+    {
+        static MuriReport Replay(string body, int bpm = 150, bool scan = true)
+        {
+            var chart = SimaiDocument.Parse($"&inote_5=({bpm}){{16}}{body},E").Difficulties.Single();
+            return MuriAnalysis.Run(new Scene(chart), scan, true);
+        }
+        static void Check(bool value, string name)
+        {
+            if (!value) throw new InvalidOperationException("Shared branches: " + name);
+        }
+
+        // A long arc and its prefix have identical motion even when their
+        // durations differ by a factor of ten. A separate tap fits the free hand.
+        foreach (string arcs in new[] { "8>2>4<6<8>2[4:5]*>1[8:1]", "8>1[8:1]*>2>4<6<8>2[4:5]" })
+            Check(Replay(arcs + ",,,,4").Issues.Length == 0, "same local direction " + arcs);
+
+        const string paths = ">2>4<6<8>2[4:5]*>2[4:1]*>2[4:1]*>4[2:1]*>6[4:3]*>8[1:1]*>1[8:1]*>2[4:1]*>3[8:3]" +
+            "*>4[2:1]*>5[8:5]*>6[4:3]*>7[8:7]*>8[1:1]*>8>1[8:9]*-2-4-6-8-2[4:5]*-2[4:1]*-2-4[2:1]" +
+            "*-2-4-6[4:3]*-2-4-6-8[1:1]*-2-4-6-8-2[4:5]";
+        foreach (int bpm in new[] { 120, 150, 180, 200 })
+        foreach (string pattern in new[] { paths, string.Join('*', paths.Split('*').Reverse()) })
+        {
+            var result = Replay("8x" + pattern, bpm);
+            Check(result.Issues.Length == 0 && result.Progress.Count == 21 &&
+                result.Progress.Values.All(t => t is [.., { Fraction: 1, Skipped: false }]),
+                $"all 21 tails survive at {bpm} BPM");
+        }
+        // Three distinct initial directions. The arc and chord share ordered
+        // sensors, leaving a second hand for the opposite chord.
+        const string triple = "8>2[4:1]*-2[4:1]*-6[4:1]";
+        foreach (string body in new[] { triple, "8-6[4:1]*>2[4:1]*-2[4:1]", "8>2[4:1]>4[4:1]*-2[4:1]-4[4:1]*-6[4:1]" })
+        {
+            var result = Replay(body, scan: false);
+            Check(result.Issues.Length == 0 && result.Progress.Count == body.Count(c => c == '[') &&
+                result.Progress.Values.All(t => t is [.., { Fraction: 1 }] && t.All(h => !h.Skipped)),
+                "two paths cover each segment " + body);
+        }
+        foreach (string body in new[] { "8>2[4:1]*-4[4:1]*-6[4:1]", "8>2[4:1]*-2[4:4]*-6[4:1]",
+            "8>2[4:1]*>2[4:4]*-6[4:1]", "8>2[4:4]*-2[0.8##1.6]*-6[4:4]",
+            "8>2[4:1]>4[4:1]*-2[4:1]-5[4:1]*-6[4:2]", "8-2[4:1]*-2-4[2:1]*-2-8[2:1]*-6[4:2]",
+            "8-2-4[2:1]*-2-8[2:1]*-2[4:1]*-6[4:2]", triple + ",,,,4", triple + ",,,,5h[4:3]" })
+            Check(Replay(body).Issues.Any(i => i is { Kind: MuriKind.多押, Hands: >= 3, Informational: false }),
+                "preserve independent actions or incompatible timing " + body);
+        Check(Replay(triple + "/8").Issues is [{ Kind: MuriKind.叠键 }] &&
+            Replay(triple + ",,,,,,,,2").Issues.Count(i => i.Kind == MuriKind.撞尾) == 2 &&
+            Replay(triple + ",,,,C").Issues is [{ Kind: MuriKind.多押, Informational: true }],
+            "independent presses, both tail checks and Touch technique still apply");
     }
 
     private static void CheckSlideBrushes(Func<string, Scene> chart)
