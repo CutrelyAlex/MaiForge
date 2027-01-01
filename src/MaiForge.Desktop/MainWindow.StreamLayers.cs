@@ -9,14 +9,13 @@ using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using MaiForge.Core;
 using MaiForge.Simai;
-using MaiForge.Simai.Alpha;
 using static MaiForge.Core.Messages;
 
 namespace MaiForge.Desktop;
 
 public sealed partial class MainWindow
 {
-    // A null scope means the whole chart, including shared display and media commands.
+    // The scope selects source streams, independently of the effect on the rendered frame.
     private SortedSet<int>? _layers;
     private bool _autoLayer;
     private int[] _layerStarts = [];
@@ -26,9 +25,10 @@ public sealed partial class MainWindow
     private string AllLayers => LocalizedAlpha("全部流","All layers","全レイヤー");
     private string LayerLabel => LocalizedAlpha("流图层","Stream layers","ストリームレイヤー");
     private bool InLayer(int id) => _layers == null || _layers.Contains(id);
-    private static bool LocalCue(string name) => name == "NOISE" ||
-        AlphaCommandGrammar.TryFind(name,out var spec) && spec?.category == AlphaCommandCategory.Note;
-    private bool InLayerCue(AlphaEvent e) => _layers == null || InLayer(e.Stream) && LocalCue(e.Name);
+    // The overlay wrapper belongs to the main stream but encloses another stream's text.
+    // Protect it and chart directives even when the main stream is selected.
+    private static bool StreamCue(AlphaEvent e) => !e.Name.StartsWith('@');
+    private bool InLayerCue(AlphaEvent e) => _layers == null || InLayer(e.Stream) && StreamCue(e);
     private void RequireAllLayers()
     {
         if (_layers != null) throw new InvalidOperationException(LocalizedAlpha(
@@ -50,6 +50,8 @@ public sealed partial class MainWindow
     {
         SetLayerScope([id]);
         Seek((double)_streamStarts[id]);
+        if (_assigned.Count == 0 && Chart.Layer(id).Events.FirstOrDefault(e => e.Stream == id && StreamCue(e)) is { } first)
+            RevealAlphaRow(RowOfCue(first));
     }
 
     private void ApplyLayerScope(int[]? ids,bool keepOpen,bool created = false)
@@ -122,7 +124,7 @@ public sealed partial class MainWindow
             if (ids.Contains(0))
             {
                 int start = chart.BodySpan.Start;
-                foreach (var e in chart.Events.Where(e => e.Stream == 0 && !LocalCue(e.Name)).OrderBy(e => e.Span.Start))
+                foreach (var e in chart.Events.Where(e => e.Stream == 0 && !StreamCue(e)).OrderBy(e => e.Span.Start))
                 {
                     AddRange(start,e.Span.Start);
                     start = e.Span.End;
@@ -134,7 +136,7 @@ public sealed partial class MainWindow
                 if (id == 0) continue;
                 var layer = chart.Layer(id);
                 int start = layer.BodySpan.Start;
-                foreach (var e in layer.Events.Where(e => !LocalCue(e.Name)).OrderBy(e => e.Span.Start))
+                foreach (var e in layer.Events.Where(e => !StreamCue(e)).OrderBy(e => e.Span.Start))
                 {
                     AddRange(start,e.Span.Start);
                     start = e.Span.End;
@@ -209,7 +211,7 @@ public sealed partial class MainWindow
             else selected.UnionWith(Enumerable.Range(0,_streamStarts.Length));
         });
         var notes = chart.Notes.ToLookup(n => n.Stream);
-        var events = chart.Events.Where(e => !e.Name.StartsWith('@')).ToLookup(e => e.Stream);
+        var events = chart.Events.Where(StreamCue).ToLookup(e => e.Stream);
         var order = group ?? [0,.._streamsByStart];
         var captions = new Dictionary<int,(string Caption,string Search)>();
         (string Caption,string Search) Summary(int id)

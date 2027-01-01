@@ -20,7 +20,8 @@ public sealed partial class MainWindow
     private AlphaInterval IntervalOf(AlphaEvent e) => _scene.Alpha?.Interval(e) ?? default;
     private AlphaEvent CueOwner(AlphaEvent e) => _scene.Alpha?.Owner(e) ?? e;
     private int RowOfCue(AlphaEvent e) => _cueRow.TryGetValue(CueOwner(e),out int row) ? row : _rows.IndexOf(AlphaLane(e.Name))+1;
-    private static string CueTarget(AlphaEvent e) => LocalCue(e.Name) && e.Value.Contains('=')
+    private static string CueTarget(AlphaEvent e) => e.Value.Contains('=') &&
+        AlphaCommandGrammar.TryFind(e.Name, out var spec) && spec is { SupportsTargets: true }
         ? string.Join("/", AlphaArguments.Targets(e.Value).Select(p => OptionName(p.Target))) : "";
     private static bool Expandable(int lane) => lane is >= EventLane and <= MediaLane && lane != NoiseLane;
 
@@ -72,9 +73,18 @@ public sealed partial class MainWindow
 
     private void ToggleTrack(int lane)
     {
-        if (!_openTracks.Add(lane)) _openTracks.Remove(lane);
+        bool opening = _openTracks.Add(lane);
+        if (!opening) _openTracks.Remove(lane);
         ArrangeLanes();
-        RevealAlphaRow(_rows.IndexOf(lane)+1);
+        int heading = _rows.IndexOf(lane) + 1;
+        RevealAlphaRow(heading);
+        if (opening && heading > 0 && LaneScroll.ViewportSize > 0)
+        {
+            // Show the new children without scrolling their heading out of view.
+            double top = (heading - 1) * RowHeight;
+            double bottom = (_rows.LastIndexOf(lane) + 1) * RowHeight;
+            LaneScroll.Value = Math.Max(LaneScroll.Value, Math.Min(top, bottom - LaneScroll.ViewportSize));
+        }
         Timeline.InvalidateVisual();
     }
 

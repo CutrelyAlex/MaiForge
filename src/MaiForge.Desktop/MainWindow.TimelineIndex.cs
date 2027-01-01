@@ -98,8 +98,8 @@ public sealed partial class MainWindow
         {
             rows.Add(PerformanceLane);
             foreach (var note in lanes[PerformanceLane]) assigned[note.Id] = rows.Count;
-            for (int lane = EventLane; lane <= MediaLane; lane++)
-                if (layers == null || lane is EventLane or MotionLane or StyleLane or NoiseLane) rows.Add(lane);
+            // Every stream can author any cue, including effects that act on the entire frame.
+            for (int lane = EventLane; lane <= MediaLane; lane++) rows.Add(lane);
         }
         return new(rows, assigned, stack, touchGroups);
     }

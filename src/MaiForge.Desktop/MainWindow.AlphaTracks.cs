@@ -311,11 +311,7 @@ public sealed partial class MainWindow
         BeforeEdit();
         Beat beat = at ?? CursorBeat;
         int layer = stream ?? _alphaStream;
-        if (!command.StartsWith('@'))
-        {
-            CheckStream(layer,beat);
-            if (command.StartsWith('<') && !LocalCue(command[1..command.IndexOf('*')])) RequireAllLayers();
-        }
+        if (!command.StartsWith('@')) CheckStream(layer,beat);
         int lane = AlphaLaneNameOf(command);
         if (LaneProtected(lane)) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         EditCue((doc, chart) => ChartEdit.InsertAlpha(doc, chart, beat, command, layer),
@@ -336,7 +332,6 @@ public sealed partial class MainWindow
             var list = only == null ? group.Items : menu.Items;
             void AddCommand(string label, string command, int? stream = null)
             {
-                if (_layers != null && command.StartsWith('<') && !LocalCue(label)) return;
                 stream ??= preferredStream;
                 var button = new MenuItem { Header = CueName(label), IsEnabled = !LaneProtected(AlphaLaneNameOf(command)) };
                 ToolTip.SetTip(button, command.StartsWith('<') ? CueHelp(label) + "\n" + command : command);

@@ -796,6 +796,52 @@ internal partial class Program
                     if (scopeEditor.Document.Text != scopeDoc.Text || Get<int>("_alphaStream") != 3)
                         throw new Exception("Filtered placement undo");
                     Console.WriteLine("Layer picker, visual and text isolation, multiselect, clear, placement and undo OK");
+                    // A stream can contain only frame-wide cues. Source ownership still
+                    // determines which commands its timeline and text editor can change.
+                    var effectsDoc = SimaiDocument.Parse("&inote_5=(120){4}<INVERT*(True,1)>1," +
+                        "@*{4}<TRAIL*(True,0.3,4:1)><RIPPLE*(8:1,0,8:1,0.2)>,<ZOOM*(0,0,4:1,0.1)><JLINE*(FFBE48,4:1)>,,*@" +
+                        "@*{4}<TEXT*(\"Caption\",2)><AUDIO*(False)>,,*@,E", majdataAlpha:true);
+                    var effectsEditor = new SimaiDocumentEditor(effectsDoc);
+                    Call("ResetSong", effectsEditor, null, "Layer effects", null, null);
+                    var effectsChart = effectsDoc.Difficulties.Single();
+                    void CheckCueScope(params int[] layers)
+                    {
+                        var expected = effectsChart.Events.Where(e => layers.Contains(e.Stream) && !e.Name.StartsWith('@')).ToArray();
+                        var actual = Get<Dictionary<AlphaEvent,int>>("_cueRow");
+                        if (!actual.Keys.ToHashSet().SetEquals(expected) || actual.Values.Any(row => row < 1 || row > rows.Count))
+                            throw new Exception("Cue tracks disagree with selected streams");
+                        foreach (var cue in effectsChart.Events)
+                            if (code.TextArea.ReadOnlySectionProvider.CanInsert(cue.Span.Start - effectsChart.BodySpan.Start + 1) !=
+                                expected.Contains(cue)) throw new Exception("Wrong write scope for " + cue.Name);
+                    }
+                    Call("SoloLayer", 1);
+                    CheckCueScope(1);
+                    Call("GroupTracks", true);
+                    CheckCueScope(1);
+                    Call("ToggleTrack", 22);
+                    CheckCueScope(1);
+                    if (rows.Count(r => r == 22) != 3) throw new Exception("Missing filter subtracks");
+                    Call("ToggleTrack", 22);
+                    Call("GroupTracks", false);
+                    Call("InsertAlphaCommand", "<INVERT*(True,1)>", new Beat(2,1), null);
+                    if (effectsEditor.Document.Difficulties.Single().Events.Count(e => e.Name == "INVERT" && e.Stream == 1) != 1)
+                        throw new Exception("Filtered insertion missed its source stream");
+                    Call("History", false);
+                    if (effectsEditor.Document.Text != effectsDoc.Text) throw new Exception("Filtered cue undo");
+                    Call("SelectEvent", effectsEditor.Document.Difficulties.Single().Events.Single(e => e.Name == "RIPPLE"));
+                    Call("ChangeCueGroup", .5d);
+                    if (effectsEditor.Document.Difficulties.Single().Events.Single(e => e.Name == "RIPPLE") is not { Stream: 1, Seconds: 1m })
+                        throw new Exception("Filtered move missed its source stream");
+                    Call("History", false);
+                    Call("SetLayerScope", new int[]{1,2});
+                    CheckCueScope(1,2);
+                    Call("SetLayerScope", new int[]{0});
+                    CheckCueScope(0);
+                    Call("SetLayerScope", Array.Empty<int>());
+                    CheckCueScope();
+                    Call("SetLayerScope", (object?)null);
+                    if (Get<Dictionary<AlphaEvent,int>>("_cueRow").Count != 7) throw new Exception("Filter scope mutated cached cues");
+                    Console.WriteLine("Frame-wide cue tracks, source isolation, insertion and undo OK");
                     var largeLayers = new SimaiDocumentEditor(SimaiDocument.Parse("&inote_5=(120){4}1,2,3,4,E\n||"+new string('a',80000),majdataAlpha:true));
                     Call("ResetSong",largeLayers,null,"New layer",null,null);
                     Call("Seek",.5d,true);

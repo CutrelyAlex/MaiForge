@@ -271,8 +271,8 @@ public sealed partial class MainWindow
         int[] lanes = remove.Select(e => AlphaLane(e.Name)).Concat(additions.Select(p => AlphaLaneNameOf(p.Token)))
             .Concat(clips.Concat(replacements).Select(ClipLane)).Distinct().ToArray();
         if (lanes.Length == 0) return;
-        if (_layers != null && (clips.Length + replacements.Length != 0 || remove.Any(e => !InLayerCue(e)) ||
-            additions.Any(p => p.Token.StartsWith('<') && !LocalCue(p.Token[1..p.Token.IndexOf('*')])))) RequireAllLayers();
+        if (_layers != null && (clips.Length + replacements.Length != 0 || remove.Any(e => !InLayerCue(e))))
+            RequireAllLayers();
         if (lanes.Any(LaneProtected)) throw new InvalidOperationException(Tr("目标轨道已锁定。"));
         foreach (var p in additions) CheckStream(p.Stream,p.Beat);
         var sheet = _editor.Sheet;
