@@ -58,56 +58,41 @@ internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
         // The stage clip stays centred even for an outer Touch.
         canvas.Scale(radius / 500);
         canvas.ClipPath(Sprites.Stage, SKClipOperation.Intersect, true);
-        canvas.Translate(Center.X * 500 / radius, Center.Y * 500 / radius);
+        var origin = new SKPoint(Center.X * 500 / radius, Center.Y * 500 / radius);
+        canvas.Translate(origin.X, origin.Y);
         using var paint = new SKPaint();
         float t = Age;
 
-        // The two short colour pulses precede the main burst. Keep the centre
-        // clear as the wave passes so approaching notes are easy to read.
-        if (t < .89f)
+        // Keep the hit visible through the translucent spokes. Only the radial
+        // envelope moves, so the screen dots don't spin or grow with the burst.
+        if (t < .42f)
         {
-            float glow = .10f * (1 - Smooth(.167f, .883f, t)) + .55f * (1 - Smooth(.067f, .167f, t));
-            Stamp(Sprites.Glow, 240 + 36 * Smooth(0, .3f, t), glow);
-            Stamp(Sprites.Core, 48 + 72 * Smooth(0, .1f, t), .90f * (1 - Smooth(.1f, .27f, t)));
+            Stamp(Sprites.Glow, 155 + 102 * Smooth(0, .28f, t), .30f * (1 - Smooth(.05f, .42f, t)));
+            Stamp(Sprites.Core, 42 + 74 * Smooth(0, .17f, t), .72f * (1 - Smooth(.14f, .38f, t)));
         }
-        if (t <= .1f) return;
+        if (t <= .075f) return;
 
-        // MajdataView's main sprite starts at 100 ms. Its expanding inner mask
-        // passes the stage edge earlier for a centre note than an outer one.
-        float fade = 1 - Smooth(.5f, (float)Duration, t);
-        if (fade < .01f) return;
-        float scale = t switch
-        {
-            < 4f / 30 => Hermite((t - .1f) * 30, 0, .6f, 0, .3125f),
-            < 7f / 30 => Hermite((t - 4f / 30) * 10, .6f, 1.25f, .9375f, .217f),
-            _ => Hermite((t - 7f / 30) / 1.1f, 1.25f, 5, 2.38f, 0)
-        };
-        float extent = 500 * scale / MathF.Sqrt(fade);
-        float spin = Math.Max(0, t - 4f / 30) * 66.46f;
-        canvas.RotateDegrees(spin + Phase % 24);
-        if (extent * .17f < 500 + Center.Length * 500 / radius)
-        {
-            // Identical geometry in each sector lets the palette advance
-            // every 400 ms without jumping the paths or the small sparks.
-            canvas.Save();
-            canvas.RotateDegrees(-24 * MathF.Floor(t * 2.5f));
-            Stamp(Sprites.Bloom, extent, .56f * fade);
-            canvas.Restore();
-        }
+        float outer = Math.Min(1320, (t - .075f) * 3450);
+        float inner = 1100 * Smooth(.20f, 1.24f, t);
+        if (inner - 140 >= 500 + origin.Length || outer < 1) return;
+        float opacity = .29f * Smooth(.075f, .16f, t) * (1 - Smooth(.52f, (float)Duration, t));
+        if (opacity < 1f / 255) return;
 
-        if (t >= .65f) return;
-        float light = .56f * Smooth(.115f, .2f, t) * (1 - Smooth(.24f, .65f, t));
-        float spread = 1 - MathF.Pow(1 - (t - .1f) / .55f, 3);
-        for (int i = 0; i < Sprites.Sparks.Length; i++)
-        {
-            float size = (8 + 6 * MathF.Sin(13 * t + i * 7)) * (1 - Smooth(.38f, .65f, t));
-            if (size < 1) continue;
-            var p = Sprites.Sparks[i];
-            float distance = 110 + spread * (300 + 55 * MathF.Cos(5 * i));
-            paint.Color = SKColors.White.WithAlpha((byte)(255 * light));
-            canvas.DrawImage(Sprites.Star, SKRect.Create(p.X * distance - size, p.Y * distance - size,
-                2 * size, 2 * size), Linear, paint);
-        }
+        // Fade at the stage rim even when the firework is centred on an outer sensor.
+        float rotation = Phase % 24;
+        canvas.RotateDegrees(rotation);
+        var stage = SKMatrix.CreateRotationDegrees(-rotation).MapPoint(new SKPoint(-origin.X, -origin.Y));
+        using var edge = SKShader.CreateRadialGradient(stage, 500,
+            [SKColors.White, SKColors.White, new SKColor(0x55FFFFFF), SKColors.Transparent],
+            [0, .80f, .92f, 1], SKShaderTileMode.Clamp);
+        using var envelope = SKShader.CreateRadialGradient(default, outer,
+            [SKColors.Transparent, SKColors.White, SKColors.White, SKColors.Transparent],
+            [Math.Max(0, (inner - 140) / outer), Math.Max(.001f, inner / outer), .86f, 1], SKShaderTileMode.Clamp);
+        using var mask = SKShader.CreateCompose(envelope, edge, SKBlendMode.DstIn);
+        using var rays = SKShader.CreateCompose(Sprites.Bloom, mask, SKBlendMode.DstIn);
+        paint.Shader = rays;
+        paint.Color = SKColors.White.WithAlpha((byte)(255 * opacity));
+        canvas.DrawRect(new SKRect(-outer, -outer, outer, outer), paint);
 
         void Stamp(SKImage image, float half, float opacity)
         {
@@ -123,27 +108,14 @@ internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
         return u * u * (3 - 2 * u);
     }
 
-    private static float Hermite(float t, float start, float end, float incoming, float outgoing) =>
-        float.Lerp(start, end, t * t * (3 - 2 * t)) + t * (1 - t) * float.Lerp(incoming, -outgoing, t);
-
     private static readonly SKSamplingOptions Linear = new(SKFilterMode.Linear);
 
-    // Shared immutable textures. Bake the feathering and individual streaks
-    // once, without per-frame filters or render targets.
     private static class Sprites
     {
         public static readonly SKPath Stage = new();
-        public static readonly SKImage Bloom = Build(1024, DrawBloom);
-        public static readonly SKImage Glow = Light(384, [0xD2FFE9F2, 0xA4FFBCF4, 0x507ABFFF, 0x2C72F7EF, 0x0072F7EF]);
-        public static readonly SKImage Core = Light(192, [0xFFFFFFFF, 0xFCFFFDE3, 0xB8FFBE8E, 0x48FF87C9, 0x00FF87C9]);
-        public static readonly SKImage Star = Build(64, (c, p) =>
-        {
-            using var star = SKPath.ParseSvgPathData("M0 -1 Q.075 -.075 .85 0 Q.075 .075 0 1 Q-.075 .075 -.85 0 Q-.075 -.075 0 -1Z");
-            p.Color = SKColors.White;
-            c.DrawPath(star, p);
-        });
-        public static readonly SKPoint[] Sparks = Enumerable.Range(0, 14)
-            .Select(i => Polar(i * 137.508 + 9 * Math.Sin(i), 1)).ToArray();
+        public static readonly SKShader Bloom = BuildRays();
+        public static readonly SKImage Glow = Light(384, [0xFFFFAE56, 0xD9FF7271, 0x89F55882, 0x495892EF, 0x005892EF]);
+        public static readonly SKImage Core = Light(192, [0xFFFFF1BC, 0xEBFFD26B, 0x92FF993F, 0x32FF7933, 0x00FF7933]);
 
         static Sprites() => Stage.AddCircle(0, 0, 500);
 
@@ -172,44 +144,38 @@ internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
         private static SKShader Gradient(uint[] colors, float[] stops) =>
             SKShader.CreateRadialGradient(default, 1, Array.ConvertAll(colors, x => new SKColor(x)), stops, SKShaderTileMode.Clamp);
 
-        private static void DrawBloom(SKCanvas c, SKPaint p)
+        private static SKShader BuildRays()
         {
-            // Five pastel tones, three cycles. Empty space between trails
-            // preserves the background even at the peak of the burst.
-            uint[] palette = [0xFF9295, 0xFFDC74, 0x81F7BE, 0x78C5FF, 0xE699FF];
-            foreach (uint rgb in palette)
+            // A burst at the rim can reach the opposite side of the stage.
+            const float radius = 1000;
+            const int size = 1536;
+            using var image = Build(size, (canvas, paint) =>
             {
-                using var plume = Gradient([0xF0FFFFFF, 0xDD000000 | rgb, 0x65000000 | rgb, rgb],
-                    [0, .13f, .45f, 1]);
-                p.Shader = plume;
-                for (int j = 0; j < 3; j++)
+                uint[] colors = [0xFFFF5D25, 0xFFFFCF28, 0xFF00B9FF, 0xFFFF3588, 0xFFD3F137];
+                for (int i = 0; i < 15; i++)
                 {
-                    c.Save();
-                    c.RotateDegrees(j * 120);
-                    Stroke(.52f, .33f, .087f, 0, 88);
-                    Stroke(.55f, .29f, .021f, 0, 255);
-                    Stroke(.46f, .24f, .013f, -5, 203);
-                    Stroke(.59f, .18f, .016f, 5, 189);
-                    Stroke(.42f, .20f, .009f, 9, 143);
-                    Stroke(.70f, .094f, .012f, -9, 175);
-                    Stroke(.79f, .027f, .017f, 0, 235);
-                    Stroke(.67f, .021f, .015f, -5, 212);
-                    Stroke(.76f, .017f, .013f, 5, 192);
-                    c.Restore();
+                    paint.Color = new SKColor(colors[i % colors.Length]);
+                    canvas.DrawArc(new SKRect(-1, -1, 1, 1), i * 24 - 5.5f, 11, true, paint);
                 }
-                c.RotateDegrees(24);
-            }
 
-            void Stroke(float at, float length, float width, float degrees, byte alpha)
-            {
-                c.Save();
-                c.RotateDegrees(degrees);
-                c.Translate(at, 0);
-                c.Scale(length, width);
-                p.Color = SKColors.White.WithAlpha(alpha);
-                c.DrawCircle(0, 0, 1, p);
-                c.Restore();
-            }
+                // Cut staggered holes in the colour, leaving the spaces between
+                // spokes fully transparent. The pattern is baked once per process.
+                paint.BlendMode = SKBlendMode.DstOut;
+                paint.Color = SKColors.White;
+                const float pitch = .012f;
+                for (int row = -84; row <= 84; row++)
+                for (int column = -84; column <= 84; column++)
+                {
+                    float x = (column + .5f * (row & 1)) * pitch, y = row * pitch;
+                    float r = MathF.Sqrt(x * x + y * y);
+                    float dot = Smooth(.14f, .275f, r) * (1 - Smooth(.275f, .40f, r))
+                              + Smooth(.46f, .60f, r) * (1 - Smooth(.60f, .76f, r));
+                    if (dot > .05f) canvas.DrawCircle(x, y, pitch * .47f * dot, paint);
+                }
+            });
+            float scale = 2 * radius / size;
+            return image.ToShader(SKShaderTileMode.Decal, SKShaderTileMode.Decal, Linear,
+                SKMatrix.CreateScaleTranslation(scale, scale, -radius, -radius));
         }
     }
 }

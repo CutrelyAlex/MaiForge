@@ -39,6 +39,19 @@ internal partial class Program
         }
         var plain = Draw(center, 1.34);
         var bloom = Draw(center, .3);
+        // The outer ring should contain translucent rays with clear gaps and no white sparks.
+        int coloured = 0;
+        for (int y = 100; y < 540; y++)
+        for (int x = 100; x < 540; x++)
+        {
+            int distance = (x - 320) * (x - 320) + (y - 320) * (y - 320);
+            if (distance is < 10000 or > 48400) continue;
+            var pixel = bitmap.GetPixel(x, y);
+            int peak = Math.Max(pixel.Green, Math.Max(pixel.Red, pixel.Blue));
+            Check(peak <= 105, "translucent rays without bright particles");
+            if (peak > 50) coloured++;
+        }
+        Check(coloured is > 20000 and < 65000, $"halftone rays and gaps ({coloured})");
         Check(!bloom.AsSpan().SequenceEqual(plain) && !Draw(center, .8).AsSpan().SequenceEqual(bloom) &&
             Draw(center, .3).AsSpan().SequenceEqual(bloom), "seek and fade");
         Check(Draw(center, .3, true).AsSpan().SequenceEqual(plain), "hidden stream");
@@ -86,13 +99,13 @@ internal partial class Program
         {
             var tool = await Ffmpeg.Probe(ffmpeg, ToolSource.Managed, default);
             var dir = Directory.CreateDirectory("artifacts/ui-check/fireworks").FullName;
-            string video = Path.Combine(dir, "fireworks-soft.mp4");
-            string frame = Path.Combine(dir, "bloom-soft.png");
+            string video = Path.Combine(dir, "fireworks-arcade.mp4");
+            string frame = Path.Combine(dir, "bloom-arcade.png");
             File.Delete(video);
             File.Delete(frame);
             art.LoadSkin(LocalMedia.Installed("默认"));
             var demo = Parse(",Cf,,1,5,B2f,,3,Chf[4:2],,,4/8,,A7f,,,");
-            string wave = Path.Combine(dir, "fireworks-soft.wav");
+            string wave = Path.Combine(dir, "fireworks-arcade.wav");
             try
             {
                 Transport.WriteMix(wave, null, demo.Chart, 8, SoundMix.Default with { Answer = 0 }, default);
@@ -103,7 +116,7 @@ internal partial class Program
             await MediaProcessing.Run(tool, ["-ss", "0.8", "-i", video, "-frames:v", "1", frame], default);
             using var encoded = SKBitmap.Decode(frame);
             int tinted = encoded.Pixels.Count(p => Math.Max(p.Red, p.Blue) - Math.Min(p.Red, p.Blue) > 24);
-            Check(tinted is > 1000 and < 90000, $"soft colour trails in exported frame ({tinted})");
+            Check(tinted is > 30000 and < 150000, $"translucent colour rays in exported frame ({tinted})");
             Console.WriteLine(video);
         }
         Console.WriteLine("Firework timing, layers, seek and cache OK");
