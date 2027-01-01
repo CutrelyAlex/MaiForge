@@ -140,6 +140,34 @@ internal partial class Program
             "independent head / tail rendering");
         using var both = Frame(simple, 1.04, settings);
         Save(both, FileAt("full-score.png"));
+        var radial = Parse("Ch[4:1],1/5/A3/B8/D7/E4");
+        foreach (int percent in new[] { 85, 100 })
+        {
+            var style = new VideoLayers { Judgements = Judgements.Regular, RingPercent = percent };
+            using var sample = Frame(radial, .56, style, 1080);
+            Save(sample, FileAt($"judgements-{percent}.png"));
+
+            // A two-tone sprite makes orientation testable without an installed skin.
+            using var marker = new SKBitmap(120, 40);
+            marker.Erase(SKColors.Red);
+            marker.Erase(SKColors.Blue, new SKRectI(0, 20, 120, 40));
+            using var image = SKImage.FromBitmap(marker);
+            using var testArt = new Artwork();
+            testArt.Skin["judge_text_cperfect"] = image;
+            using var bitmap = new SKBitmap(960, 960);
+            using var canvas = new SKCanvas(bitmap);
+            using var ink = new Ink(canvas);
+            Playfield.Draw(ink, 960, 960, radial, .56, new Display().ForVideo(style, false), testArt);
+            SKColor At(double angle, double radius, double along = 0)
+            {
+                var p = FieldGeometry.Polar(angle, radius) + FieldGeometry.Polar(angle + 90, along);
+                return bitmap.GetPixel(480 + (int)Math.Round(p.X * percent / 100), 480 + (int)Math.Round(p.Y * percent / 100));
+            }
+            foreach (var (angle, radius) in new[] { (112.5, 376), (22.5, 293), (-112.5, 118), (180, 330), (45, 206), (-90, -100) })
+                Check(At(angle, radius + 16) == SKColors.Red && At(angle, radius - 16) == SKColors.Blue,
+                    $"radial judgement {angle} at {percent}%");
+            Check(At(180, 346, 106) == SKColors.Red && At(180, 346, 116) != SKColors.Red, "Touch judgement width");
+        }
         var alpha = Parse("<SHOWJUDGEINFO*(True)><SHOWCOMBOINFO*(True)>1,2,3", true);
         using var sides = Frame(alpha, .65, new());
         using var corners = Frame(alpha, .65, new() { Statistics = StatGroups.Notes });

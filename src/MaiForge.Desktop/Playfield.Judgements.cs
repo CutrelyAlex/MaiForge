@@ -56,14 +56,17 @@ internal static partial class Playfield
             }
             else
             {
-                bool touch = hit.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold;
-                width = touch ? 128 : 150;
+                // All distances are in field units (diameter 960). The note camera
+                // already scales these with the board in both preview and export.
+                width = hit.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold ? 222 : 208;
                 sprite = hit.Flags.HasFlag(NoteFlags.Break) ? "judge_text_break" : "judge_text_cperfect";
-                c.Translate(hit.At.X * .79f, hit.At.Y * .79f);
-                if (!touch)
+                float radius = hit.At.Length;
+                if (radius < .001f)
+                    c.Translate(0, 100); // C has no radial direction. Keep the hit point clear.
+                else
                 {
-                    float angle = MathF.Atan2(hit.At.Y, hit.At.X) * 180 / MathF.PI;
-                    c.RotateDegrees(angle + (hit.At.Y > 0 ? -90 : 90));
+                    c.RotateDegrees(MathF.Atan2(hit.At.Y, hit.At.X) * 180 / MathF.PI + 90);
+                    c.Translate(0, -Math.Max(0, radius - 104));
                 }
             }
             if (art.Skin.TryGetValue(sprite, out var image))
@@ -100,10 +103,17 @@ internal static partial class Playfield
             paint.Color = new SKColor(0xFFFCBE29).WithAlpha(alpha);
             canvas.DrawPath(ribbon, paint);
         }
-        void Line(string text, float y, float size)
+        void Line(string text, float y, float size, float regularWidth)
         {
             font.Size = size;
-            font.Size *= Math.Min(1, 141 / font.MeasureText(text));
+            if (tail) font.Size *= Math.Min(1, 141 / font.MeasureText(text));
+            else
+            {
+                // Match the two lines' proportions even with a narrow system font.
+                font.Embolden = true;
+                font.ScaleX = 1;
+                font.ScaleX = regularWidth / Math.Max(1, font.MeasureText(text));
+            }
             paint.Style = SKPaintStyle.StrokeAndFill;
             paint.StrokeWidth = size * .23f;
             paint.Color = new SKColor(broken ? 0xFFEF421A : 0xFF15101A).WithAlpha(alpha);
@@ -112,7 +122,7 @@ internal static partial class Playfield
             paint.Color = new SKColor(tail ? 0xFFFFFFFF : 0xFFFFF56F).WithAlpha(alpha);
             canvas.DrawText(text, 0, y, SKTextAlign.Center, font, paint);
         }
-        Line("CRITICAL", -4, 16);
-        Line("PERFECT", 19, 24);
+        Line("CRITICAL", -4, 16, 76);
+        Line("PERFECT", 19, tail ? 24 : 28, 140);
     }
 }
