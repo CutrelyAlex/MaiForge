@@ -100,6 +100,7 @@ public sealed partial class MainWindow
         if (n.Carrier) CarrierProperties(n,v => Edit(v));
         var beat = CommitBox(Num(n.SlotBeat.ToDecimal()), raw =>
             MoveNotes([n], [n.Position() with { Beat = Notation.Beats(Number(raw)) }], Tr("移动选区")));
+        beat.Tag = "Slide.Beat";
         var position = Inline(Tr("拍位"), WithSteps(beat,Tr("拍位")), 32);
         Control wait = n.Carrier ? Label(LocalizedAlpha("立即启动", "Immediate", "即時開始"),12) :
             Inline(Tr("等待"), TimeField(new(null,path.WaitSeconds),bpm,t => Edit(model.Retime(index,bpm,wait:t.Seconds))),30);

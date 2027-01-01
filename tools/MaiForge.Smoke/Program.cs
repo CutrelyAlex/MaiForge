@@ -1539,11 +1539,13 @@ internal partial class Program
                     Assert(moved.Document.Text == moveSource, "undo drag and merge together");
                     Call("SelectNotes", new[] { moved.Document.FindNote("5:1") }, true);
                     var startBeat = Find<StackPanel>("Inspector").GetVisualDescendants().OfType<TextBox>()
-                        .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "起拍");
+                        .Single(b => b.Tag as string == "Slide.Beat");
                     startBeat.Text = "0";
+                    startBeat.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                    w.UpdateLayout();
                     Assert(moved.Document.Text.Contains("1w5[4:1]*-5[4:1]") &&
                         Find<StackPanel>("Inspector").GetVisualDescendants().OfType<Button>()
-                            .Any(b => b.Content as string == "编辑分段与分支"), "property move refreshes the shared head inspector");
+                            .Any(b => b.Tag as string == "Slide.Part.1"), "property move refreshes the shared head inspector");
                     Call("History", false);
                     var rotate = new SimaiDocumentEditor(SimaiDocument.Parse("&first=1\n&inote_5=(150){16}1w5[4:1]/2-6[4:1],E"));
                     Call("ResetSong", rotate, null, "框体移动", null, null);
