@@ -171,6 +171,7 @@ internal sealed record Display(bool Zones = true, bool Guides = false, float Zoo
     public Display ForVideo(VideoLayers? layers, bool card) => layers == null ? this :
         this with { Video = layers, HasVideoCard = card, Zoom = 1 };
     [System.Text.Json.Serialization.JsonIgnore] public bool WideFrame { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool ReverseTouchHold { get; init; }
     public float FieldScale(float width, float height, bool alpha = false) =>
         Video.RingPercent is { } percent ? Math.Min(width, height) * percent / 96000f
         : Math.Min(width, height) * Zoom / (WideFrame ? 1300 : alpha ? 1080 : 1140);

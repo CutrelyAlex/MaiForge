@@ -62,6 +62,25 @@ internal partial class Program
         Check(Part("Cf", 1) != Part("C", 1) && Part("Cf", 1) != Part("B2f", 1) &&
             Part("Cf", 2) == Part("C", 2), "cross-part cache invalidation");
 
+        var ring = Parse("Ch[4:2]");
+        var initial = Draw(ring, 0);
+        var quarter = Draw(ring, .25);
+        var threeQuarters = Draw(ring, .75);
+        int changed = 0;
+        for (int i = 0; i < quarter.Length; i++)
+            if (initial[i] != quarter[i])
+            {
+                Check(i / 4 % 640 >= 320 && i / 4 / 640 < 320, "first quarter fills clockwise from the top");
+                changed++;
+            }
+        Check(changed > 100 && !quarter.AsSpan().SequenceEqual(threeQuarters), "growing Touch Hold ring");
+        var key = Part("Ch[4:2]", 0);
+        display = display with { ReverseTouchHold = true };
+        Check(Draw(ring, .25).AsSpan().SequenceEqual(threeQuarters) &&
+            Draw(ring, .75).AsSpan().SequenceEqual(quarter), "legacy Touch Hold ring drains");
+        Check(key != Part("Ch[4:2]", 0), "Touch Hold animation invalidates rendered video");
+        display = display with { ReverseTouchHold = false };
+
         string ffmpeg = Environment.GetEnvironmentVariable("MAIFORGE_FFMPEG") ?? Path.Combine(LocalMedia.Root, "tools", "ffmpeg.exe");
         if (File.Exists(ffmpeg))
         {

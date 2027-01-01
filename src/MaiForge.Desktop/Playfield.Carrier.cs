@@ -60,17 +60,7 @@ internal static partial class Playfield
             bool hold = n.Kind == SimaiNoteKind.TouchHold;
             float gap = hold ? 0 : Math.Clamp(42 - 100 * MathF.Exp(3.2f * (progress-1) - .85f), 0, 40);
             TouchIcon(d, art, head, hold, v.Each, 1, 1, gap, skin);
-            if (hold && progress > 0)
-            {
-                using var mask = new SKPath();
-                mask.MoveTo(head);
-                mask.ArcTo(SKRect.Create(head.X-155, head.Y-155, 310, 310), -90, 359.99f * progress, false);
-                mask.Close();
-                d.C.Save();
-                d.C.ClipPath(mask);
-                Sprite(d, art, "touchhold_border", head);
-                d.C.Restore();
-            }
+            if (hold) TouchHoldRing(d, art, head, progress, options.ReverseTouchHold);
         }
         else
         {

@@ -180,8 +180,7 @@ public sealed partial class MainWindow : Window
             Guard(LoadCoverSettings);
             Guard(LoadSoundSettings);
             Guard(() => _art.LoadSkin(LocalMedia.StartupSkin()));
-            BreakIcon.InvalidateVisual();
-            ExIcon.InvalidateVisual();
+            RefreshSkinIcons();
             Reload();
             SetTool(Tool.Select);
             _recovery.Start();
@@ -503,7 +502,8 @@ public sealed partial class MainWindow : Window
             Error(Tr("无法载入圆框图片，已恢复默认圆框。"));
         }
         _batchPreview?.Art.ShareBoardFrame(_art);
-        _display = display with { Layers = layers, WideFrame = _art.BoardFrame?.Width == 1300 };
+        _display = display with { Layers = layers, WideFrame = _art.BoardFrame?.Width == 1300,
+            ReverseTouchHold = _settings.ReverseTouchHold };
         SyncLayers();
         ZoomReset.Content = $"{display.Zoom:P0}";
         Field.InvalidateVisual();

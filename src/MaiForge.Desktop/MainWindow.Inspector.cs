@@ -143,7 +143,7 @@ public sealed partial class MainWindow
         if (n?.Decoration != null) { AlphaNotePanel(n); LinkedSourcePanel(n); return; }
         if (n != null)
         {
-            Add(Pair(ToolIcons.Create(NoteTool(n.Kind)), Pair(Label(n.Kind.ToString(),15,Palette.Text),
+            Add(Pair(ToolIcons.Create(NoteTool(n.Kind), _art), Pair(Label(n.Kind.ToString(),15,Palette.Text),
                 LocateSource(n.Span)), "24,*"), MarkerButtons(n));
             void Edit(string token) => Change([n], [n.At(token)], Tr("修改属性"));
             var zone = Notation.Zone(n);
@@ -319,7 +319,7 @@ public sealed partial class MainWindow
             var counts = new WrapPanel();
             foreach (var group in notes.GroupBy(n => n.Kind).OrderBy(g => g.Key))
             {
-                var icon = new Viewbox { Child = ToolIcons.Create(NoteTool(group.Key)), Width = 15, Height = 15 };
+                var icon = new Viewbox { Child = ToolIcons.Create(NoteTool(group.Key), _art), Width = 15, Height = 15 };
                 var count = Pair(icon, Label(group.Count().ToString(), 12), "15,Auto");
                 count.Margin = new Thickness(0, 0, 10, 0);
                 ToolTip.SetTip(count, _names[(int)NoteTool(group.Key)]);

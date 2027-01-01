@@ -26,7 +26,7 @@ public sealed partial class MainWindow
             Avalonia.Automation.AutomationProperties.SetName(button,kind.ToString());
             button.Margin = new Thickness(2);
             button.Height = 30;
-            button.Content = Pair(ToolIcons.Create(NoteTool(kind)),new TextBlock
+            button.Content = Pair(ToolIcons.Create(NoteTool(kind), _art),new TextBlock
             {
                 Text = kind.ToString(), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             },"24,*");

@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         }
         string title = n.Carrier ? AlphaToolLabel("Carrier") : n.Kind.ToString();
         var source = LocateSource(n.Span);
-        Add(Pair(Pair(ToolIcons.Create(NoteTool(n.Kind)), Label(title + "    " + Clock((double)n.TimeSeconds), 14, Palette.Text), "22,*"), source, "*,98"),
+        Add(Pair(Pair(ToolIcons.Create(NoteTool(n.Kind), _art), Label(title + "    " + Clock((double)n.TimeSeconds), 14, Palette.Text), "22,*"), source, "*,98"),
             MarkerButtons(n));
         if (n.Carrier) CarrierProperties(n,v => Edit(v));
         var beat = CommitBox(Num(n.SlotBeat.ToDecimal()), raw =>

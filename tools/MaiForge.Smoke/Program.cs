@@ -363,7 +363,7 @@ internal partial class Program
         bool editorPerf = mediaPerf || coldPerf || args is ["--alpha-editor-perf" or "--alpha-playback-perf" or "--interaction-perf", _];
         bool alphaUi = args is ["--alpha-ui"] || editorPerf;
         SimaiDocument demo = null!;
-        if (!alphaUi && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--close-ui") && !args.Contains("--updates-ui") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
+        if (!alphaUi && !args.Contains("--touch-hold-ui") && !args.Contains("--overlays-ui") && !args.Contains("--rhythm-ui") && !args.Contains("--export-ui") && !args.Contains("--shortcuts") && !args.Contains("--close-ui") && !args.Contains("--updates-ui") && !args.Contains("--onsets-ui") && !args.Contains("--shape-ui") && !args.Contains("--simai-ui"))
         {
             CheckAnalysis();
             CheckFrameRanges();
@@ -464,6 +464,34 @@ internal partial class Program
                     w.Icon == null || Find<Image>("BrandMark").Source == null)
                     throw new Exception("Missing application title, icon or toolbar mark");
                 Console.WriteLine("field " + field.Bounds + " axis " + timeline.Bounds + " status " + status.Text);
+                if (args.Contains("--touch-hold-ui"))
+                {
+                    Call("SetTool", Tool.TouchHold);
+                    await Task.Delay(100);
+                    if (Get<List<ToggleButton>>("_buttons")[(int)Tool.TouchHold].Content is not StudioCanvas ||
+                        Find<Viewbox>("ActiveToolIcon").Child is not StudioCanvas) throw new Exception("Touch Hold tool skin");
+                    Snapshot("touch-hold-tool", scale);
+                    var sheet = Find<Grid>("ModalLayer");
+                    foreach (bool enable in new[] { true, false })
+                    {
+                        var edit = (Task)Call("ShowPreferences", 7)!;
+                        await Task.Delay(120);
+                        var check = sheet.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Tag as string == "reverse-touch-hold");
+                        if (check.IsChecked != !enable) throw new Exception("Touch Hold default or restore");
+                        if (enable) check.IsChecked = true;
+                        else sheet.GetVisualDescendants().OfType<Button>().Single(b => b.Tag as string == "settings-reset-page")
+                            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                        if (!enable) Snapshot("touch-hold-settings", scale);
+                        Get<Action>("_acceptSheet")();
+                        await edit;
+                        if (StudioSettings.Load().ReverseTouchHold != enable || Get<Display>("_display").ReverseTouchHold != enable)
+                            throw new Exception("Touch Hold setting mismatch");
+                    }
+                    Console.WriteLine("Touch Hold settings, reset and tool skin OK");
+                    w.Close();
+                    Environment.ExitCode = 0;
+                    return;
+                }
                 if (args.Contains("--overlays-ui"))
                 {
                     await CheckOverlayUi(w, name => Snapshot(name, scale));
@@ -2889,7 +2917,7 @@ internal partial class Program
                 var settings = (Task)Call("StudioPreferences")!;
                 await Task.Delay(120);
                 var tabs = modal.GetVisualDescendants().OfType<TabControl>().Single();
-                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 7, "general, editor, performance, component, reach, shortcut and Simai pages");
+                Assert(tabs.SelectedIndex == 0 && tabs.ItemCount == 8, "settings pages including Easter eggs");
                 tabs.SelectedIndex = 2;
                 await Task.Delay(100);
                 var timings = modal.GetVisualDescendants().OfType<ComboBox>().ToArray();

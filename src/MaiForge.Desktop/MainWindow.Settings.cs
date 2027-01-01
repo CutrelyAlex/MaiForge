@@ -32,7 +32,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
     int PreviewPercent = 100, bool IgnoreSharedHeadEx = false,
     bool AllowSharedSlide = false, int SharedSlideRange = TouchLimits.DefaultSharedSlideRange,
     int SlideRiskRadius = TouchLimits.DefaultSlideRiskRadius,
-    int SlideWarningRadius = TouchLimits.DefaultSlideWarningRadius)
+    int SlideWarningRadius = TouchLimits.DefaultSlideWarningRadius,
+    bool ReverseTouchHold = false)
 {
     internal static readonly int[] PreviewScales = [100, 75, 50];
     internal const int DefaultAutoSaveMinutes = 2, MaxAutoSaveMinutes = 999;
@@ -67,7 +68,8 @@ internal sealed record StudioSettings(CheckTiming Static = CheckTiming.Edit, Che
             Enum.IsDefined(value.RhythmEngine) ? value.RhythmEngine : BeatEngine.Small, value.Shortcuts,
             value.ConvertSimaiInput, value.CompleteSimai, value.BeatGuides, value.SkipSimplifyPrompt,
             PreviewScales.Contains(value.PreviewPercent) ? value.PreviewPercent : 100, reach.IgnoreSharedHeadEx,
-            reach.AllowSharedSlide, reach.SharedSlideRange, reach.SlideRiskRadius, reach.SlideWarningRadius);
+            reach.AllowSharedSlide, reach.SharedSlideRange, reach.SlideRiskRadius, reach.SlideWarningRadius,
+            value.ReverseTouchHold);
     }
 
     internal void Save()
@@ -378,10 +380,15 @@ public sealed partial class MainWindow
         var components = ComponentSettings(category, original.RhythmEngine, out var readEngine, out var resetEngine, out var unsubscribeBeats);
         var shortcuts = ShortcutPage(original.Shortcuts, out var readShortcuts, out var resetShortcuts, out var endCapture);
         var componentPage = SettingPage(Tr("组件"), PackageIcon, components);
+        var reverseTouchHold = SettingCheck("reverse-touch-hold", Tr("Touch Hold 反转"), original.ReverseTouchHold);
+        ToolTip.SetTip(reverseTouchHold, Tr("让进度环从满圈开始逆时针收回。"));
+        var extras = SettingPage(Tr("彩蛋设置"),
+            "M10 1 C6 1 2 9 2 13 A8 8 0 0 0 18 13 C18 9 14 1 10 1 Z M3 10 L6 12 L10 9 L14 12 L17 10",
+            reverseTouchHold);
         var tabs = new TabControl
         {
             TabStripPlacement = Dock.Left, Items = { general, editing, performance,
-                componentPage, reach, shortcuts, simai }, SelectedIndex = page,
+                componentPage, reach, shortcuts, simai, extras }, SelectedIndex = page,
             Padding = default, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch
         };
@@ -420,6 +427,7 @@ public sealed partial class MainWindow
             [componentPage] = resetEngine,
             [reach] = resetReach,
             [shortcuts] = resetShortcuts,
+            [extras] = () => reverseTouchHold.IsChecked = initial.ReverseTouchHold,
             [simai] = () =>
             {
                 convert = initial.ConvertSimaiInput;
@@ -485,6 +493,7 @@ public sealed partial class MainWindow
                 GpuComposition = gpu.IsChecked == true, IncrementalRendering = incremental.IsChecked == true,
                 IdlePreRender = idle.IsChecked == true,
                 PreviewPercent = previewPercent,
+                ReverseTouchHold = reverseTouchHold.IsChecked == true,
                 RhythmEngine = readEngine(),
                 Shortcuts = readShortcuts().Save(),
                 ConvertSimaiInput = convert, CompleteSimai = complete.IsChecked == true,
@@ -511,6 +520,7 @@ public sealed partial class MainWindow
             return true;
         }, footer: resetBar, reverseButtons: true, pageHeight: 672);
         if (saved == null) return;
+        if (saved.ReverseTouchHold != original.ReverseTouchHold) SetDisplay(_display);
         if (saved.PreviewPercent != original.PreviewPercent) Field.InvalidateVisual();
         if (!saved.CompleteSimai) CloseCompletion();
         if (saved.BeatGuides != original.BeatGuides) UpdateCaret();

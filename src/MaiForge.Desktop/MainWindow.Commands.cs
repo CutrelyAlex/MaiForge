@@ -21,6 +21,14 @@ public sealed partial class MainWindow
     private static readonly Shortcut[] ToolShortcuts = [Shortcut.Select, Shortcut.Tap, Shortcut.Hold, Shortcut.Slide,
         Shortcut.Wifi, Shortcut.Touch, Shortcut.TouchHold, Shortcut.Erase, Shortcut.Pan];
     private bool _beforeFull;
+    private void RefreshSkinIcons()
+    {
+        BreakIcon.InvalidateVisual();
+        ExIcon.InvalidateVisual();
+        if (_buttons[(int)Tool.TouchHold].Content is StudioCanvas icon) icon.InvalidateVisual();
+        if (ActiveToolIcon.Child is StudioCanvas active) active.InvalidateVisual();
+    }
+
     private void WireCommands()
     {
         foreach (var tool in Enum.GetValues<Tool>())
@@ -30,7 +38,7 @@ public sealed partial class MainWindow
                 Width = 36,
                 Height = 28,
                 Padding = new Thickness(0),
-                Content = ToolIcons.Create(tool)
+                Content = ToolIcons.Create(tool, _art)
             };
             button.Classes.Add("flat");
             button.Click += (_, _) => SetTool(tool);
@@ -163,7 +171,7 @@ public sealed partial class MainWindow
         RefreshAlphaTools();
         _tool = tool;
         for (int i = 0; i < _buttons.Count; i++) _buttons[i].IsChecked = (int)tool == i;
-        ActiveToolIcon.Child = ToolIcons.Create(tool);
+        ActiveToolIcon.Child = ToolIcons.Create(tool, _art);
         ToolLabel.Text = _names[(int)tool];
         if (tool != Tool.Select)
         {

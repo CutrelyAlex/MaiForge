@@ -78,7 +78,7 @@ internal static class VideoCache
             typeof(VideoCache).Module.ModuleVersionId, tool, codec, cuda,
             options.Width, options.Height, fps, options.Quality, options.VideoKbps,
             Partial = timeline.Samples * fps % AudioTrack.Rate != 0,
-            timeline.First, display, display.WideFrame, skin, Board = ImageKey(art.BoardFrame),
+            timeline.First, display, display.WideFrame, display.ReverseTouchHold, skin, Board = ImageKey(art.BoardFrame),
             Tempo = display.Video.Rhythm ? scene.Chart.Tempo.Changes.Select(t =>
                 new { t.Bpm, Time = scene.Chart.Tempo.SecondsAt(t.Beat) }) : null,
             Typeface = display.Video.HasMetadata || display.Video.HasCounters || display.Video.Judgements != Judgements.None

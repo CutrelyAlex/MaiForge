@@ -116,23 +116,32 @@ internal static partial class Playfield
         }
     }
 
-    private static void Touch(Ink d, Artwork art, VisualNote v, SKPoint at, double lead, double duration, double remaining)
+    private static void Touch(Ink d, Artwork art, VisualNote v, SKPoint at, double lead, double duration, double remaining, bool reverse)
     {
         float alpha = (float)Math.Clamp((1 - lead / duration) * 5, 0, 1);
         float gap = (float)Math.Clamp(42 - 100 * Math.Exp(-4 * lead / duration - .85), 0, 40);
         bool hold = v.Note.Kind == SimaiNoteKind.TouchHold;
         TouchIcon(d, art, at, hold, v.Each, 1, alpha, gap, v.Note.Decoration?.Skin);
         if (hold && lead <= 0 && v.Note.HoldLength is { Seconds: > 0 } time)
+            TouchHoldRing(d, art, at, 1 - remaining / (double)time.Seconds, reverse);
+    }
+
+    private static void TouchHoldRing(Ink d, Artwork art, SKPoint at, double progress, bool reverse)
+    {
+        // Skia sweeps clockwise in screen coordinates. The optional legacy animation drains the same arc.
+        float fraction = (float)Math.Clamp(reverse ? 1 - progress : progress, 0, 1);
+        if (fraction <= 0) return;
+        d.C.Save();
+        if (fraction < 1)
         {
-            float sweep = (float)Math.Clamp(360 * remaining / (double)time.Seconds, 0, 360);
             using var clip = new SKPath();
             clip.MoveTo(at);
-            clip.ArcTo(SKRect.Create(at.X - 155, at.Y - 155, 310, 310), -90, Math.Min(359.99f, sweep), false);
+            clip.ArcTo(SKRect.Create(at.X - 155, at.Y - 155, 310, 310), -90, 360 * fraction, false);
             clip.Close();
-            d.C.Save(); d.C.ClipPath(clip);
-            if (!Sprite(d, art, "touchhold_border", at)) d.Ring(at, 84, Mint, 8);
-            d.C.Restore();
+            d.C.ClipPath(clip, SKClipOperation.Intersect, true);
         }
+        if (!Sprite(d, art, "touchhold_border", at)) d.Ring(at, 84, Mint, 8);
+        d.C.Restore();
     }
 
     internal static void TouchIcon(Ink d, Artwork art, SKPoint at, bool hold, bool each, float scale, float alpha = 1, float gap = 0, string? skin = null)
@@ -286,7 +295,8 @@ internal static partial class Playfield
                 key > 0 && n.HoldLength == null && !v.Flags.HasFlag(NoteFlags.Ex));
             if (key == 0 && !Notation.IsSlide(n))
             {
-                Touch(d, art, v, p, motion?.TouchLead ?? lead, motion?.TouchDuration ?? options.TouchApproach, remaining);
+                Touch(d, art, v, p, motion?.TouchLead ?? lead, motion?.TouchDuration ?? options.TouchApproach,
+                    remaining, options.ReverseTouchHold);
                 continue;
             }
             float scale = motion?.Scale ?? options.Growth(lead);

@@ -12,8 +12,18 @@ internal static class ToolIcons
         + "M12 9L13 11L15 12L13 13L12 15L11 13L9 12L11 11Z M7 2L8 4 M17 2L16 4 M2 17L4 16 M20 8L22 7 M7 22L8 20 M17 22L16 20 M2 7L4 8 M20 16L22 17";
     public const string Ex = "M12 1L21 5V12Q20 18 12 23Q4 18 3 12V5Z M12 6L7 8V12L12 18L17 12V8Z";
 
-    public static Canvas Create(Tool tool)
+    public static Control Create(Tool tool, Artwork art)
     {
+        if (tool == Tool.TouchHold)
+            return new StudioCanvas
+            {
+                Width = 24, Height = 24, Focusable = false, IsHitTestVisible = false,
+                Draw = (ink, w, h) =>
+                {
+                    ink.C.Clear(SkiaSharp.SKColors.Transparent);
+                    Playfield.TouchIcon(ink, art, new(w / 2, h / 2), true, false, Math.Min(w, h) / 138);
+                }
+            };
         var canvas = new Canvas { Width = 24, Height = 24, IsHitTestVisible = false };
         const string white = "#EEF7FF", pink = "#FF4BA6", cyan = "#25C1FA", neutral = "#D4DBE8";
         void Draw(string path, string? fill, string stroke, double width)
@@ -52,13 +62,6 @@ internal static class ToolIcons
             case Tool.Touch:
                 Band("M7 2.5H17L12 8Z M21.5 7V17L16 12Z M7 21.5H17L12 16Z M2.5 7V17L8 12Z", "#00D4FF", 1.3);
                 Draw("M12 10.8A1.2 1.2 0 1 1 12 13.2A1.2 1.2 0 1 1 12 10.8Z", cyan, white, .7);
-                break;
-            case Tool.TouchHold:
-                Draw("M14 3H21V10Z", "#FF602E", white, 1.1);
-                Draw("M21 14V21H14Z", "#FFE12C", white, 1.1);
-                Draw("M10 21H3V14Z", "#22CE89", white, 1.1);
-                Draw("M3 10V3H10Z", "#169EFF", white, 1.1);
-                Draw("M12 9L15 12L12 15L9 12Z", "#35475A", white, 1.2);
                 break;
             case Tool.Erase:
                 Draw("M3 14L13.5 3.5Q15 2 16.5 3.5L21 8Q22.5 9.5 21 11L11 21H8Z", "#667A94", neutral, 1.6);
