@@ -80,9 +80,8 @@ public static class NoteActions
         foreach (var group in notes.GroupBy(n => (n.Stream, n.Beat, Key: Notation.Zone(n))))
         {
             if (!group.All(Notation.IsSlide)) throw new ArgumentException(Tr("请仅选择同拍、同起点的星星。"));
-            var first = group.First();
-            string tail = string.Concat(group.Skip(1).Select(n => "*" + n.Token[Notation.PathParts().Match(n.Token).Index..]));
-            yield return first.At(first.Token + tail);
+            var token = group.Select(n => n.Token).Aggregate(SlideEditing.AppendBranches);
+            yield return group.First().At(token);
         }
     }
 

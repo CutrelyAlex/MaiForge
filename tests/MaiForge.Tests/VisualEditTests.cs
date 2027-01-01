@@ -100,6 +100,22 @@ public class VisualEditTests
         Assert.Equal(branch.Segments.ToArray(), merged.Branches[^1].Segments.ToArray());
     }
 
+    [Theory]
+    [InlineData("5-8[4:1]/5bx>8[4:1]", "5bx-8[4:1]*>8[4:1]")]
+    [InlineData("5bx>8[4:1]/5-8[4:1]", "5bx>8[4:1]*-8[4:1]")]
+    [InlineData("5-8[4:1]b/5b>8[0.25##8:1]/5xw1[8:1]b", "5bx-8[4:1]b*>8[0.25##8:1]*w1[8:1]b")]
+    [InlineData("5-8[4:1]/5>8[4:1]b", "5-8[4:1]*>8[4:1]b")]
+    public void ManualMergeCombinesHeadFlagsAndPreservesBranches(string source, string expected)
+    {
+        var editor = Open(source + ",E");
+        var before = editor.Document.Text;
+        var notes = editor.Document.Difficulties[0].Notes;
+        Assert.True(editor.Change("5", notes, NoteActions.Merge(notes), "合并同头星"));
+        Assert.Equal(expected, Assert.Single(editor.Document.Difficulties[0].Notes).Token);
+        Assert.True(editor.Undo());
+        Assert.Equal(before, editor.Document.Text);
+    }
+
     [Fact]
     public void NewBranchDoesNotCollapseExplicitStackedHeads()
     {

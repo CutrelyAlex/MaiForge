@@ -23,7 +23,7 @@ public static class SlideEditing
         return head == null ? null : (head, head.At(AppendBranches(head.Token, slide.Token)));
     }
 
-    private static string AppendBranches(string head, string added)
+    internal static string AppendBranches(string head, string added)
     {
         // The shared button inherits Break/EX. Keep each path's own break suffix,
         // wait and segment timings verbatim, including any existing branches.
