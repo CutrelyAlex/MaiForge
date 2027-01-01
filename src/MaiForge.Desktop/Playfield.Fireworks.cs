@@ -10,8 +10,7 @@ namespace MaiForge.Desktop;
 // Everything is sampled from chart time, including when rendering out of order.
 internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
 {
-    // The rainbow fades last. Subsequent transparent emitter frames need no drawing.
-    private const double Duration = 1.1;
+    private const double Duration = 4d / 3;
 
     public static Impact[] Index(SimaiDifficulty chart)
     {
@@ -28,7 +27,7 @@ internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
         }
         if (triggers.Count == 0) return [];
         // Rasterise once during scene preparation, away from the first hit.
-        _ = Sprites.Stars;
+        _ = Sprites.Bloom;
         return triggers.OrderBy(h => h.Time).ToArray();
     }
 
@@ -56,90 +55,104 @@ internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
 
     public void Draw(SKCanvas canvas, float radius)
     {
+        // The stage clip stays centred even for an outer Touch.
         canvas.Scale(radius / 500);
         canvas.ClipPath(Sprites.Stage, SKClipOperation.Intersect, true);
         canvas.Translate(Center.X * 500 / radius, Center.Y * 500 / radius);
         using var paint = new SKPaint();
         float t = Age;
-        float remaining = Math.Clamp(1 - t / (float)Duration, 0, 1);
-        float expansion = 1 - MathF.Pow(Math.Max(0, 1 - t / .215f), 2.5f);
-        float fade = Math.Clamp(remaining / .4f, 0, 1);
-        // Advance the five colours one sector at a time without jumping the spokes.
-        float rotation = 35 * t;
-        Stamp(Sprites.Fan, 500 * expansion, rotation - 24 * MathF.Floor(t * 9),
-            .82f * fade * Math.Min(1, t * 10));
-        Stamp(Sprites.Ring, 370 + 130 * (1 - remaining * remaining), rotation,
-            (MathF.Exp(-24 * t) + .26f * MathF.Sin(t * MathF.PI)) * fade);
-        if (t < .35f)
+
+        // The two short colour pulses precede the main burst. Keep the centre
+        // clear as the wave passes so approaching notes are easy to read.
+        if (t < .89f)
         {
-            Stamp(Sprites.Ring, 255 * (1 - MathF.Exp(-17 * t)), -rotation, Math.Min(1, 1.75f * MathF.Exp(-17 * t)));
-            Stamp(Sprites.Flash, 65 + 155 * expansion, 0, MathF.Exp(-15 * t));
+            float glow = .10f * (1 - Smooth(.167f, .883f, t)) + .55f * (1 - Smooth(.067f, .167f, t));
+            Stamp(Sprites.Glow, 240 + 36 * Smooth(0, .3f, t), glow);
+            Stamp(Sprites.Core, 48 + 72 * Smooth(0, .1f, t), .90f * (1 - Smooth(.1f, .27f, t)));
         }
-        for (int i = 0; i < 5; ++i)
+        if (t <= .1f) return;
+
+        // MajdataView's main sprite starts at 100 ms. Its expanding inner mask
+        // passes the stage edge earlier for a centre note than an outer one.
+        float fade = 1 - Smooth(.5f, (float)Duration, t);
+        if (fade < .01f) return;
+        float scale = t switch
         {
-            float age = t - Math.Max(0, i - 2) * .1f;
-            if (age <= 0 || age > .85f) continue;
-            float scale = age < .21f ? MathF.Pow(age / .21f, 1.65f) : MathF.Exp(-10 * (age - .21f));
-            Stamp(Sprites.Rays, (213 + 14 * i) * scale, Phase + 71 * i + (i % 2 == 0 ? 43 : -43) * age,
-                .9f * (1 - age) * fade);
-        }
-        canvas.RotateDegrees(Phase);
-        foreach (var star in Sprites.Stars)
+            < 4f / 30 => Hermite((t - .1f) * 30, 0, .6f, 0, .3125f),
+            < 7f / 30 => Hermite((t - 4f / 30) * 10, .6f, 1.25f, .9375f, .217f),
+            _ => Hermite((t - 7f / 30) / 1.1f, 1.25f, 5, 2.38f, 0)
+        };
+        float extent = 500 * scale / MathF.Sqrt(fade);
+        float spin = Math.Max(0, t - 4f / 30) * 66.46f;
+        canvas.RotateDegrees(spin + Phase % 24);
+        if (extent * .17f < 500 + Center.Length * 500 / radius)
         {
-            float age = (t - star.Birth) * 2;
-            if (age is < 0 or >= 1) continue;
-            float life = 1 - age;
-            float size = 37.5f * life * life;
-            if (size < .6f) continue;
-            float distance = star.Start + star.Drift * (1 - life * life * life);
-            var center = new SKPoint(star.Direction.X * distance, star.Direction.Y * distance);
-            paint.Color = SKColors.White.WithAlpha((byte)(255 * Math.Min(1, life * 3)));
-            canvas.DrawImage(star.Sprite, SKRect.Create(center.X - size, center.Y - size, 2 * size, 2 * size), Linear, paint);
+            // Identical geometry in each sector lets the palette advance
+            // every 400 ms without jumping the paths or the small sparks.
+            canvas.Save();
+            canvas.RotateDegrees(-24 * MathF.Floor(t * 2.5f));
+            Stamp(Sprites.Bloom, extent, .56f * fade);
+            canvas.Restore();
         }
 
-        void Stamp(SKImage image, float half, float degrees, float opacity)
+        if (t >= .65f) return;
+        float light = .56f * Smooth(.115f, .2f, t) * (1 - Smooth(.24f, .65f, t));
+        float spread = 1 - MathF.Pow(1 - (t - .1f) / .55f, 3);
+        for (int i = 0; i < Sprites.Sparks.Length; i++)
+        {
+            float size = (8 + 6 * MathF.Sin(13 * t + i * 7)) * (1 - Smooth(.38f, .65f, t));
+            if (size < 1) continue;
+            var p = Sprites.Sparks[i];
+            float distance = 110 + spread * (300 + 55 * MathF.Cos(5 * i));
+            paint.Color = SKColors.White.WithAlpha((byte)(255 * light));
+            canvas.DrawImage(Sprites.Star, SKRect.Create(p.X * distance - size, p.Y * distance - size,
+                2 * size, 2 * size), Linear, paint);
+        }
+
+        void Stamp(SKImage image, float half, float opacity)
         {
             if (half < .5f || opacity < 1f / 255) return;
-            canvas.Save();
-            canvas.RotateDegrees(degrees);
-            paint.Color = SKColors.White.WithAlpha((byte)(255 * Math.Min(1, opacity)));
+            paint.Color = SKColors.White.WithAlpha((byte)(255 * opacity));
             canvas.DrawImage(image, new SKRect(-half, -half, half, half), Linear, paint);
-            canvas.Restore();
         }
     }
 
+    private static float Smooth(float start, float end, float t)
+    {
+        float u = Math.Clamp((t - start) / (end - start), 0, 1);
+        return u * u * (3 - 2 * u);
+    }
+
+    private static float Hermite(float t, float start, float end, float incoming, float outgoing) =>
+        float.Lerp(start, end, t * t * (3 - 2 * t)) + t * (1 - t) * float.Lerp(incoming, -outgoing, t);
+
     private static readonly SKSamplingOptions Linear = new(SKFilterMode.Linear);
 
-    // One shared set of immutable procedural sprites for the GPU and export workers.
+    // Shared immutable textures. Bake the feathering and individual streaks
+    // once, without per-frame filters or render targets.
     private static class Sprites
     {
-        internal readonly record struct Spark(float Birth, float Start, float Drift, SKPoint Direction, SKImage Sprite);
         public static readonly SKPath Stage = new();
-        public static readonly SKImage Fan = Build(1024, DrawFan);
-        public static readonly SKImage Ring = Build(768, DrawRing);
-        public static readonly SKImage Rays = Build(512, DrawRays);
-        public static readonly SKImage Flash = Build(128, (c, p) =>
+        public static readonly SKImage Bloom = Build(1024, DrawBloom);
+        public static readonly SKImage Glow = Light(384, [0xD2FFE9F2, 0xA4FFBCF4, 0x507ABFFF, 0x2C72F7EF, 0x0072F7EF]);
+        public static readonly SKImage Core = Light(192, [0xFFFFFFFF, 0xFCFFFDE3, 0xB8FFBE8E, 0x48FF87C9, 0x00FF87C9]);
+        public static readonly SKImage Star = Build(64, (c, p) =>
         {
-            using var flash = Gradient([0xFFFFFFFF, 0xFFFFF8CF, 0xAAFFD363, 0x00FF995A], [0, .12f, .37f, 1]);
-            p.Shader = flash;
+            using var star = SKPath.ParseSvgPathData("M0 -1 Q.075 -.075 .85 0 Q.075 .075 0 1 Q-.075 .075 -.85 0 Q-.075 -.075 0 -1Z");
+            p.Color = SKColors.White;
+            c.DrawPath(star, p);
+        });
+        public static readonly SKPoint[] Sparks = Enumerable.Range(0, 14)
+            .Select(i => Polar(i * 137.508 + 9 * Math.Sin(i), 1)).ToArray();
+
+        static Sprites() => Stage.AddCircle(0, 0, 500);
+
+        private static SKImage Light(int size, uint[] colors) => Build(size, (c, p) =>
+        {
+            using var glow = Gradient(colors, [0, .16f, .38f, .66f, 1]);
+            p.Shader = glow;
             c.DrawCircle(0, 0, 1, p);
         });
-        public static readonly Spark[] Stars = new Spark[50];
-
-        static Sprites()
-        {
-            Stage.AddCircle(0, 0, 500);
-            SKImage[] sparkles = [Sparkle(0xFF85E9), Sparkle(0x86F6FF), Sparkle(0xFFBF67), Sparkle(0xADFF80)];
-            for (int i = 0; i < Stars.Length; i++)
-            {
-                bool outer = i >= 25;
-                int index = i % 25;
-                float r = outer ? 400 : 200;
-                Stars[i] = new(.02f + index * (outer ? .02f : .01f), r * (.95f + .05f * MathF.Sin(i * 17)),
-                    26 + 12 * MathF.Cos(i * 5), Polar(i * 137.508 + 9 * Math.Sin(i), 1),
-                    sparkles[(outer ? 2 : 0) + index % 2]);
-            }
-        }
 
         private static SKImage Build(int size, Action<SKCanvas, SKPaint> render)
         {
@@ -159,68 +172,44 @@ internal readonly record struct Firework(SKPoint Center, float Age, float Phase)
         private static SKShader Gradient(uint[] colors, float[] stops) =>
             SKShader.CreateRadialGradient(default, 1, Array.ConvertAll(colors, x => new SKColor(x)), stops, SKShaderTileMode.Clamp);
 
-        private static void DrawFan(SKCanvas c, SKPaint p)
+        private static void DrawBloom(SKCanvas c, SKPaint p)
         {
-            uint[] palette = [0xFF5625, 0xFFCF16, 0xA9DB17, 0x009CFE, 0xFF3599];
-            var bounds = new SKRect(-1, -1, 1, 1);
-            for (int i = 0; i < palette.Length; i++)
+            // Five pastel tones, three cycles. Empty space between trails
+            // preserves the background even at the peak of the burst.
+            uint[] palette = [0xFF9295, 0xFFDC74, 0x81F7BE, 0x78C5FF, 0xE699FF];
+            foreach (uint rgb in palette)
             {
-                uint rgb = palette[i];
-                using var band = Gradient([0x00FFFFFF, 0xA0000000 | rgb, 0xFF000000 | rgb, 0xA0000000 | rgb, rgb],
-                    [0, .22f, .56f, .83f, 1]);
-                p.Shader = band;
-                for (int j = 0; j < 3; j++) c.DrawArc(bounds, 120 * j + i * 24, 12.1f, true, p);
-            }
-            using var white = Gradient([0x00FFFFFF, 0x4AFFF3BD, 0x28F1FFFF, 0x82FFFFFF, 0x00FFFFFF],
-                [0, .2f, .45f, .8f, 1]);
-            p.Shader = white;
-            for (int i = 0; i < 15; ++i) c.DrawArc(bounds, i * 24 + 12, 12, true, p);
-            p.Shader = null;
-            p.Color = new SKColor(0x72FFFFFF);
-            for (int i = 0; i < 15; i++)
-            {
-                for (int j = 0; j < 23; j++)
+                using var plume = Gradient([0xF0FFFFFF, 0xDD000000 | rgb, 0x65000000 | rgb, rgb],
+                    [0, .13f, .45f, 1]);
+                p.Shader = plume;
+                for (int j = 0; j < 3; j++)
                 {
-                    float r = .18f + .032f * j;
-                    float dot = .009f * MathF.Sin(j * MathF.PI / 23);
-                    for (float y = .013f; y < r * .20f; y += .026f) c.DrawCircle(r, y, dot, p);
+                    c.Save();
+                    c.RotateDegrees(j * 120);
+                    Stroke(.52f, .33f, .087f, 0, 88);
+                    Stroke(.55f, .29f, .021f, 0, 255);
+                    Stroke(.46f, .24f, .013f, -5, 203);
+                    Stroke(.59f, .18f, .016f, 5, 189);
+                    Stroke(.42f, .20f, .009f, 9, 143);
+                    Stroke(.70f, .094f, .012f, -9, 175);
+                    Stroke(.79f, .027f, .017f, 0, 235);
+                    Stroke(.67f, .021f, .015f, -5, 212);
+                    Stroke(.76f, .017f, .013f, 5, 192);
+                    c.Restore();
                 }
                 c.RotateDegrees(24);
             }
-        }
 
-        private static void DrawRing(SKCanvas c, SKPaint p)
-        {
-            using var halo = Gradient([0x00FF79BC, 0x36FF95EC, 0x91FFB55B, 0xFFFFFFFF, 0x8BF4FF9F, 0x3466FFFD, 0x00B880FF],
-                [0, .65f, .80f, .85f, .87f, .92f, 1]);
-            p.Shader = halo;
-            c.DrawCircle(0, 0, 1, p);
-        }
-
-        private static void DrawRays(SKCanvas c, SKPaint p)
-        {
-            using var sun = Gradient([0xFFFFFECB, 0xF3FFDF66, 0x88FF9959, 0x00FF6E38], [0, .18f, .54f, 1]);
-            p.Shader = sun;
-            using var ray = SKPath.ParseSvgPathData("M0 0 L.95 -.04 L1 0 L.95 .04 Z M0 0 L.68 .13 L.67 .155 Z");
-            for (int i = 0; i < 12; ++i)
+            void Stroke(float at, float length, float width, float degrees, byte alpha)
             {
-                c.DrawPath(ray, p);
-                c.RotateDegrees(30);
+                c.Save();
+                c.RotateDegrees(degrees);
+                c.Translate(at, 0);
+                c.Scale(length, width);
+                p.Color = SKColors.White.WithAlpha(alpha);
+                c.DrawCircle(0, 0, 1, p);
+                c.Restore();
             }
         }
-
-        private static SKImage Sparkle(uint rgb) => Build(96, (c, p) =>
-        {
-            using var glow = Gradient([0xFFFFFFFF, 0xDF000000 | rgb, rgb], [0, .16f, .90f]);
-            p.Shader = glow;
-            c.DrawCircle(0, 0, 1, p);
-            p.Shader = null;
-            using var star = SKPath.ParseSvgPathData("M0 -1 Q.075 -.075 .85 0 Q.075 .075 0 1 Q-.075 .075 -.85 0 Q-.075 -.075 0 -1Z");
-            p.Color = new SKColor(0xFF000000 | rgb);
-            c.DrawPath(star, p);
-            c.Scale(.65f);
-            p.Color = SKColors.White;
-            c.DrawPath(star, p);
-        });
     }
 }

@@ -72,7 +72,7 @@ internal partial class Program
             return target.Bytes;
         }
         var bloom = FireworkFrame(.3);
-        Check(!bloom.AsSpan().SequenceEqual(FireworkFrame(1.2)) && bloom.AsSpan().SequenceEqual(FireworkFrame(.3)),
+        Check(!bloom.AsSpan().SequenceEqual(FireworkFrame(1.34)) && bloom.AsSpan().SequenceEqual(FireworkFrame(.3)),
             "Alpha firework seek on GPU");
         var card = new CoverCard(CoverLayout.Default, "Test", "", "EXPERT", "12", "", 1, "120", true);
         using var cover = new CoverRenderer(card.Layout);

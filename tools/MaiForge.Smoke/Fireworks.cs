@@ -17,7 +17,7 @@ internal partial class Program
         var center = Parse("Cf");
         var hold = Parse("Chf[4:2]");
         Check(center.FireworkAt(-.001) == null && center.FireworkAt(0) is { Age: 0 } &&
-            center.FireworkAt(1.11) == null, "Touch hit and decay");
+            center.FireworkAt(1.34) == null, "Touch hit and decay");
         Check(hold.FireworkAt(.999) == null && hold.FireworkAt(1) is { Age: 0 } &&
             Parse("Chf[1:0]").FireworkAt(0) is { Age: 0 }, "TouchHold release");
         Check(Parse("C").FireworkAt(.1) == null && Parse("<FAKE*True>Cf", true).FireworkAt(.1) == null &&
@@ -37,7 +37,7 @@ internal partial class Program
             Playfield.Draw(ink, 640, 640, scene, time, display, art, hidden: hidden ? _ => true : null);
             return bitmap.Bytes;
         }
-        var plain = Draw(center, 1.2);
+        var plain = Draw(center, 1.34);
         var bloom = Draw(center, .3);
         Check(!bloom.AsSpan().SequenceEqual(plain) && !Draw(center, .8).AsSpan().SequenceEqual(bloom) &&
             Draw(center, .3).AsSpan().SequenceEqual(bloom), "seek and fade");
@@ -67,18 +67,24 @@ internal partial class Program
         {
             var tool = await Ffmpeg.Probe(ffmpeg, ToolSource.Managed, default);
             var dir = Directory.CreateDirectory("artifacts/ui-check/fireworks").FullName;
-            string video = Path.Combine(dir, "fireworks.mp4");
-            string frame = Path.Combine(dir, "bloom.png");
+            string video = Path.Combine(dir, "fireworks-soft.mp4");
+            string frame = Path.Combine(dir, "bloom-soft.png");
             File.Delete(video);
             File.Delete(frame);
             art.LoadSkin(LocalMedia.Installed("默认"));
             var demo = Parse(",Cf,,1,5,B2f,,3,Chf[4:2],,,4/8,,A7f,,,");
-            await VideoExporter.Render(video, demo, display with { Layers = new() }, art, null, null, options,
-                new(0, 8), _ => { }, default, tool);
+            string wave = Path.Combine(dir, "fireworks-soft.wav");
+            try
+            {
+                Transport.WriteMix(wave, null, demo.Chart, 8, SoundMix.Default with { Answer = 0 }, default);
+                await VideoExporter.Render(video, demo, display with { Layers = new() }, art, null, wave, options,
+                    new(0, 8), _ => { }, default, tool);
+            }
+            finally { File.Delete(wave); }
             await MediaProcessing.Run(tool, ["-ss", "0.8", "-i", video, "-frames:v", "1", frame], default);
             using var encoded = SKBitmap.Decode(frame);
-            Check(encoded.Pixels.Count(p => Math.Max(p.Red, p.Blue) - Math.Min(p.Red, p.Blue) > 50) > 20000,
-                "cached board contains colour bands");
+            int tinted = encoded.Pixels.Count(p => Math.Max(p.Red, p.Blue) - Math.Min(p.Red, p.Blue) > 24);
+            Check(tinted is > 1000 and < 90000, $"soft colour trails in exported frame ({tinted})");
             Console.WriteLine(video);
         }
         Console.WriteLine("Firework timing, layers, seek and cache OK");
