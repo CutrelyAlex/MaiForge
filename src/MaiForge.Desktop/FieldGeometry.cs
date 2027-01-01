@@ -200,7 +200,7 @@ internal static class FieldGeometry
 
 internal readonly record struct RoutePart(string Path, int Key, double Fraction);
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
-    IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "", bool JudgedTail = false);
+    IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "", bool JudgedTail = false, bool Continues = false);
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes)
 {
     public bool DoubleStar { get; init; } = Note.Branches.Count > 1;
@@ -353,10 +353,11 @@ internal sealed class Scene(SimaiDifficulty chart)
                                 geometries[key] = path = (FieldGeometry.AlphaRoute(segment, f, parts), parts);
                             (points, parts) = path;
                         }
+                        bool last = ReferenceEquals(segment, branch.Segments[^1]);
                         routes.Add(new((double)segment.StartSeconds, (double)segment.EndSeconds, points, first,
-                            spread == 0 ? 2 : f, segment == branch.Segments[0], broken, parts, branch.Mine,
+                            spread == 0 ? 2 : f, ReferenceEquals(segment, branch.Segments[0]), broken, parts, branch.Mine,
                             segment.Steps.LastOrDefault()?.Skin ?? "",
-                            !n.Carrier && !n.IsFakeSlide && f == 0 && ReferenceEquals(segment, branch.Segments[^1])));
+                            JudgedTail: !n.Carrier && !n.IsFakeSlide && f == 0 && last, Continues: !last));
                     }
                     first = segment.Path[^1] - '0';
                 }

@@ -161,6 +161,27 @@ internal static partial class Playfield
         if (!Sprite(d, art, "touch_point" + (hold ? "" : suffix), at, scale, opacity: alpha)) d.Ring(at, 9 * scale, Ice);
     }
 
+    private static (int First, int Count, double Stride) ArrowRun(int start, int end, bool joinedStart, bool joinedEnd)
+    {
+        // Samples are 5 field units apart. Leave room for the 51-unit arrow and
+        // the board dot on both sides of a join, regardless of timing syntax.
+        const int margin = 11, stride = 9;
+        if (end - start < 2) return default;
+        if (!joinedStart && !joinedEnd)
+        {
+            // Preserve the original spacing and end cutoff for a standalone slide.
+            return end < 8 ? default : (5, 1 + (end - 8) / stride, stride);
+        }
+
+        // Fit whole arrows between the margins without leaving a larger gap at one end.
+        int first = start + (joinedStart ? margin : 5);
+        int last = end - margin;
+        int span = last - first;
+        if (span < stride - 1) return ((start + end) / 2, 1, 0);
+        int steps = (int)Math.Round(span / (double)stride);
+        return (first, steps + 1, span / (double)steps);
+    }
+
     private static void Slide(Ink d, Artwork art, VisualNote v, SlideRoute route, double seconds, Display options, float cleared, AlphaTimeline? alpha)
     {
         var pts = route.Points;
@@ -205,15 +226,25 @@ internal static partial class Playfield
         }
         if (!wifi && pathStyle.Opacity > 0)
         {
-            for (int j = 5; j < pts.Length - 3; j += 9)
+            int start = 0, clearBefore = (int)(arrows * (pts.Length - 1));
+            string sprite = "slide" + suffix;
+            for (int part = 0; part < route.Parts.Count; part++)
             {
-                if (j < (int)(arrows * (pts.Length - 1))) continue;
-                var delta = pts[j + 1] - pts[j - 1];
-                float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
-                using var layer = new AlphaLayer(d, pts[j], pathStyle, single:true);
-                if (!Sprite(d, art, "slide" + suffix, pts[j], 1, degrees + 180, opacity))
-                    foreach (int side in new[] { -1, 1 })
-                        d.Line(pts[j] + Polar(degrees + side * 112, 34), pts[j] + Polar(degrees, 12), color, 16);
+                bool last = part == route.Parts.Count - 1;
+                int end = last ? pts.Length - 1 : (int)Math.Round(route.Parts[part].Fraction * (pts.Length - 1));
+                var run = ArrowRun(start, end, part != 0 || !route.First, !last || route.Continues);
+                start = end;
+                for (int i = 0; i < run.Count; i++)
+                {
+                    int j = run.First + (int)Math.Round(i * run.Stride);
+                    if (j < clearBefore) continue;
+                    var delta = pts[j + 1] - pts[j - 1];
+                    float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
+                    using var layer = new AlphaLayer(d, pts[j], pathStyle, single:true);
+                    if (!Sprite(d, art, sprite, pts[j], 1, degrees + 180, opacity))
+                        foreach (int side in new[] { -1, 1 })
+                            d.Line(pts[j] + Polar(degrees + side * 112, 34), pts[j] + Polar(degrees, 12), color, 16);
+                }
             }
         }
         if (seconds < hit || !route.First && seconds < route.Start) return;
