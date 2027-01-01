@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.2">v0.6.2 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>下载 Windows / macOS 版</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.3">v0.6.3 更新说明</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">反馈问题</a>
 </p>
 
 ![在时间轴选中 2 号键滑向 6 号键的星星，框体、Simai 和左侧属性同步定位](.github/images/workspace.png)
