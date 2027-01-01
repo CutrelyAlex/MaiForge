@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.3">What’s new in v0.6.3</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
+  <a href="https://github.com/CutrelyAlex/MaiForge/releases/latest"><strong>Download for Windows / macOS</strong></a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/releases/tag/v0.6.4">What’s new in v0.6.4</a>　·　<a href="https://github.com/CutrelyAlex/MaiForge/issues">Report an issue</a>
 </p>
 
 ![Selecting the slide from key 2 to key 6 in the timeline highlights the same note on the playfield, in Simai, and in Properties](.github/images/workspace-en.png)
@@ -26,6 +26,8 @@ Drag a panel’s six-dot handle to rearrange the workspace or pull it outside th
 After you finish or skip setup, MaiForge opens the **Library** by default. Choose **Add chart** for a single chart or click **+** next to **Folder** to scan a directory. Double-click a song to start editing.
 
 To try the editor, choose **App & Help → Setup wizard → Practice chart** and press <kbd>Space</kbd> to hear the notes. You can edit charts without FFmpeg. When you import music, process video or export MP4, follow the prompt to install FFmpeg or select a local copy.
+
+At startup, MaiForge checks GitHub for stable releases in the background. When an update is available for your platform, click the version button in the upper right to review the release notes. The download starts only after you confirm.
 
 ## Create and save a chart
 
