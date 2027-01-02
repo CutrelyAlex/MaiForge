@@ -972,6 +972,8 @@
   "建议同手覆盖 {0}，另一手负责 {1}": "Cover {0} with one hand and {1} with the other.",
   "同手覆盖 {0}，另一手负责 {1}，保持 {2} 长按": "Cover {0} with one hand and {1} with the other. Keep holding {2}.",
   "模拟占手超过两只": "Needs over two hands",
+  "点按松手期间短暂超过两手": "Briefly needs a third hand during tap release",
+  "同头滑轨分叉前需兼顾按键": "Press while tracing two slides before they split",
   "扇形三路提前完成": "All three fan paths finished early",
   "(跳过)": "(skipped)",
   "背景图片无法解码。": "Unable to decode the background image.",

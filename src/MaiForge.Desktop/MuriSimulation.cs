@@ -9,7 +9,9 @@ namespace MaiForge.Desktop;
 
 internal sealed partial class MuriAnalysis
 {
-    private sealed record Contact(SimaiNote Source, double Down, double Up, bool Sweep, bool Physical);
+    private sealed record Contact(SimaiNote Source, double Down, double Up, bool Sweep, bool Physical, double? Launch);
+    // Keep occupancy on the chart clock. Only sensor contacts and the displayed
+    // simulation tick are rounded, so moving &first cannot change a tap's age.
     private sealed record Hand(SimaiNote Source, double Start, double End, string Pad, Stroke? Slide, bool Touch,
         TouchChord? Chord = null);
     private readonly Dictionary<string, List<Contact>> _contacts = [];
@@ -27,7 +29,7 @@ internal sealed partial class MuriAnalysis
             AddSweep(stroke, visits ?? stroke.Visits, physical: r.Fan != 0);
             // The virtual centre lane judges the fan but is not an extra hand.
             if (r.Fan != 0)
-                _hands.Add(new(stroke.Note, Frame(r.Start), Frame(r.End), $"A{r.StartKey}", stroke, false));
+                _hands.Add(new(stroke.Note, r.Start, r.End, $"A{r.StartKey}", stroke, false));
         }
         foreach (var keys in _keys.Values)
         {
@@ -35,12 +37,10 @@ internal sealed partial class MuriAnalysis
             {
                 cancel.ThrowIfCancellationRequested();
                 if (k.Note.Kind is SimaiNoteKind.Touch or SimaiNoteKind.TouchHold) continue;
-                _contacts.TryGetValue(k.Pad, out var contacts);
-                bool covered = contacts?.Any(c => c.Sweep && c.Physical && c.Source != k.Note &&
-                    Math.Abs(c.Down - k.Start) <= Tick + Epsilon) == true;
+                double release = PressRelease(k);
                 AddContact(k.Pad, k.Note, k.Start, k.End + 3 * Tick);
-                if (!covered) _hands.Add(new(k.Note, Frame(k.Start), Frame(k.Start + 3 * Tick), k.Pad, null, false));
-                double start = Frame(k.Start + 6d / 60), end = Frame(k.End - 12d / 60);
+                if (release > k.Start + Epsilon) _hands.Add(new(k.Note, k.Start, release, k.Pad, null, false));
+                double start = k.Start + 6d / 60, end = k.End - 12d / 60;
                 if (start < end - Epsilon) _hands.Add(new(k.Note, start, end, k.Pad, null, false));
             }
         }
@@ -50,17 +50,40 @@ internal sealed partial class MuriAnalysis
         JudgeSlides(scene);
     }
 
+    private double PressRelease(Press key)
+    {
+        double end = key.Start + 3 * Tick;
+        if (!_contacts.TryGetValue(key.Pad, out var contacts)) return end;
+        foreach (var c in contacts)
+        {
+            if (!c.Sweep || !c.Physical || c.Source == key.Note) continue;
+            // Only a real first stroke can take over a preceding tap. Keep the
+            // hand until launch, even when both actions land on the same tick.
+            if (key.Note.Kind == SimaiNoteKind.Tap && c.Launch is double launch)
+            {
+                if (launch <= key.Start && key.Start - launch <= Tick + Epsilon) return key.Start;
+                if (launch > key.Start) end = Math.Min(end, launch);
+            }
+            else if (Math.Abs(c.Down - key.Start) <= Tick + Epsilon) return key.Start;
+        }
+        return end;
+    }
+
     private void AddSweep(Stroke stroke, Visit[] visits, bool physical)
     {
         foreach (var visit in visits)
         {
             double extra = visit.Leave == 1 && stroke.Last ? 3 * Tick : 0;
+            bool launch = physical && stroke.Note is { Kind: SimaiNoteKind.Slide, Carrier: false } &&
+                stroke.Route is { First: true, Fan: 2 } && visit.Enter == 0 &&
+                visit.Pad == $"A{stroke.Route.StartKey}";
             AddContact(visit.Pad, stroke.Note, stroke.At(visit.Enter), stroke.At(visit.Leave) + extra,
-                sweep: true, physical: physical);
+                sweep: true, physical: physical, launch: launch);
         }
     }
 
-    private void AddContact(string pad, SimaiNote source, double start, double end, bool sweep = false, bool physical = true)
+    private void AddContact(string pad, SimaiNote source, double start, double end, bool sweep = false, bool physical = true,
+        bool launch = false)
     {
         if (!_contacts.TryGetValue(pad, out var list)) _contacts[pad] = list = [];
         var down = Frame(start);
@@ -71,11 +94,12 @@ internal sealed partial class MuriAnalysis
             while (_noise.TryGetOverlap(sensor, down, up, out var blocked, out var resume))
             {
                 double stop = Math.Min(Frame(blocked), up);
-                if (stop > down + Epsilon) list.Add(new(source, down, stop, sweep, physical));
+                if (stop > down + Epsilon) list.Add(new(source, down, stop, sweep, physical, launch ? start : null));
+                launch = false;
                 down = Math.Max(Frame(resume), resume);
             }
         }
-        if (up > down + Epsilon) list.Add(new(source, down, up, sweep, physical));
+        if (up > down + Epsilon) list.Add(new(source, down, up, sweep, physical, launch ? start : null));
     }
 
     // A release and a new press may share a frame. Evaluate transitions, not the
@@ -166,28 +190,34 @@ internal sealed partial class MuriAnalysis
 
     private static SKPoint Position(Stroke s, double time) => s.Motion[MotionIndex(s, time)];
 
-    private static bool Together(Stroke first, Stroke second, double time)
+    private static bool Aligned(Stroke first, Stroke second, double time, int span = 4)
     {
         if (first.Route.Fan != second.Route.Fan) return false;
         int i = MotionIndex(first, time), j = MotionIndex(second, time);
         if ((first.Motion[i] - second.Motion[j]).Length > 20) return false;
         // FieldGeometry samples every five units. Use the same local chord on
         // short and long arcs, even when one tick would not move a slow star.
-        static SKPoint Direction(SKPoint[] path, int index)
+        static SKPoint Direction(SKPoint[] path, int index, int span)
         {
-            int end = Math.Min(index + 4, path.Length - 1);
-            return path[end] - path[Math.Max(0, end - 4)];
+            int end = Math.Min(index + span, path.Length - 1);
+            return path[end] - path[Math.Max(0, end - span)];
         }
-        var u = Direction(first.Motion, i);
-        var v = Direction(second.Motion, j);
+        var u = Direction(first.Motion, i, span);
+        var v = Direction(second.Motion, j, span);
         if (u.Length < Epsilon || v.Length < Epsilon) return false;
-        if (u.X * v.X + u.Y * v.Y < .99863 * u.Length * v.Length) return false;
+        return u.X * v.X + u.Y * v.Y >= .99863 * u.Length * v.Length;
+    }
+
+    private static bool Together(Stroke first, Stroke second, double time)
+    {
+        if (!Aligned(first, second, time)) return false;
         // A shared tangent alone cannot prove that two simultaneous branches
         // stay together. Check their common time span, including the shorter tail.
         if (first.Note == second.Note && first.Route.Fan == 2)
         {
             double end = Math.Min(first.Route.End, second.Route.End);
-            int steps = Math.Max(MotionIndex(first, end) - i, MotionIndex(second, end) - j);
+            int steps = Math.Max(MotionIndex(first, end) - MotionIndex(first, time),
+                MotionIndex(second, end) - MotionIndex(second, time));
             for (int k = steps; k > 0; k -= 4)
             {
                 double at = time + (end - time) * k / steps;
@@ -195,6 +225,47 @@ internal sealed partial class MuriAnalysis
             }
         }
         return true;
+    }
+
+    private sealed record Fork(Hand First, Hand Second, double Split);
+
+    private IEnumerable<Fork> SharedStarts()
+    {
+        // A shared head must agree in both chart time and launch time. Ignore
+        // later crossings, fan guides and starts of subsequent chain segments.
+        var starts = _hands.Index().Where(p => p.Item.Slide?.Route is { First: true, Fan: 2 })
+            .GroupBy(p => (p.Item.Source.TimeSeconds, p.Item.Start, p.Item.Pad));
+        foreach (var group in starts)
+        {
+            if (group.Count() != 2) continue;
+            // The simulation adds each branch's timed segments consecutively.
+            // Only follow matching segment boundaries from the original pair.
+            int left = group.First().Index, right = group.Last().Index;
+            var prefix = new List<(Hand First, Hand Second)>();
+            while (right < _hands.Count)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var first = _hands[left++];
+                var second = _hands[right++];
+                if (first.Slide is not { Route.Fan: 2 } a || second.Slide is not { Route.Fan: 2 } b ||
+                    first.Start != second.Start || prefix.Count > 0 && (a.Route.First || b.Route.First)) break;
+                double start = first.Start, end = Math.Min(first.End, second.End);
+                // Use the immediate tangent here. Looking four samples ahead
+                // would count a second hand before the paths actually diverge.
+                int steps = Math.Max(MotionIndex(a, end), MotionIndex(b, end));
+                int i = 0;
+                while (i < steps && Aligned(a, b, start + (end - start) * i / steps, span: 1)) i++;
+                if (i > 0) prefix.Add((first, second));
+                if (i < steps)
+                {
+                    double split = start + (end - start) * i / steps;
+                    foreach (var pair in prefix) yield return new(pair.First, pair.Second, split);
+                    break;
+                }
+                // Identical paths (including a shorter prefix) need no warning.
+                if (a.Last || b.Last || first.End != second.End) break;
+            }
+        }
     }
 
     // Two synchronized fans may share the outside strokes. Require a one-hand
@@ -232,22 +303,33 @@ internal sealed partial class MuriAnalysis
     {
         var active = new List<Hand>();
         var ordered = _hands.OrderBy(x => x.Start).ToArray();
+        var starts = ordered.ToLookup(h => h.Start);
+        var forks = SharedStarts().ToDictionary<Fork, Hand>(f => f.Second, ReferenceEqualityComparer.Instance);
+        var splits = forks.Values.ToLookup(f => f.Split);
         var reported = new Dictionary<string, MuriIssue>();
-        foreach (var group in ordered.GroupBy(x => x.Start))
+        // Re-evaluate sustained presses at a fork even without a new note.
+        foreach (double at in starts.Select(g => g.Key).Union(splits.Select(g => g.Key)).Order())
         {
             cancel.ThrowIfCancellationRequested();
-            double time = group.Key;
-            active.RemoveAll(x => x.End <= time + Epsilon);
+            var group = starts[at];
+            double time = Frame(at);
+            active.RemoveAll(x => x.End <= at + Epsilon);
             active.AddRange(group.Where(h => h.Chord == null));
             var chords = group.Where(h => h.Chord != null).ToArray();
             if (active.Count <= 2 && chords.Length == 0) continue;
             var slides = new List<Stroke>();
-            ulong required = 0, buttons = 0;
+            ulong required = 0, buttons = 0, firm = 0, firmButtons = 0;
+            bool sharedStart = false;
             foreach (var h in active)
             {
                 if (h.Slide is { } stroke)
                 {
-                    int match = slides.FindIndex(s => Together(stroke, s, time));
+                    if (forks.TryGetValue(h, out var fork) && at < fork.Split - Epsilon)
+                    {
+                        sharedStart = true;
+                        continue;
+                    }
+                    int match = slides.FindIndex(s => !ReferenceEquals(s, fork?.First.Slide) && Together(stroke, s, at));
                     if (match < 0) slides.Add(stroke);
                     // A short prefix can match either side of a later fork.
                     // Keep the longer motion so it cannot merge both sides.
@@ -256,17 +338,24 @@ internal sealed partial class MuriAnalysis
                 }
                 else
                 {
-                    required |= Sensors.Bit(h.Pad);
-                    if (!h.Touch) buttons |= Sensors.Bit(h.Pad);
+                    ulong bit = Sensors.Bit(h.Pad);
+                    required |= bit;
+                    if (!h.Touch) buttons |= bit;
+                    // A release can be shortened. A new press on the same pad
+                    // must still contribute to the firm set.
+                    if (h.Source.Kind == SimaiNoteKind.Tap && at >= h.Start + Tick - Epsilon) continue;
+                    firm |= bit;
+                    if (!h.Touch) firmButtons |= bit;
                 }
             }
             var demands = chords.SelectMany(h => h.Chord!.Demands).ToArray();
             var members = chords.SelectMany(h => h.Chord!.Members).ToArray();
-            var target = chords.LastOrDefault() ?? group.Last();
+            var target = chords.LastOrDefault() ?? group.LastOrDefault() ?? splits[at].Last().Second;
             var notes = active.Select(h => h.Source).Concat(members.Select(m => m.Note)).Distinct().ToArray();
             int available = 2 - slides.Count;
             bool shared = required == 0 && demands.Length == 0 && SharedFans(slides);
-            if (!shared && demands.Length == 0 && BitOperations.PopCount(required) <= available) continue;
+            bool beforeSplit = sharedStart && slides.Count == 1 && (required != 0 || demands.Length != 0);
+            if (!shared && !beforeSplit && demands.Length == 0 && BitOperations.PopCount(required) <= available) continue;
             bool holds = notes.Count(n => n.Kind == SimaiNoteKind.TouchHold) >= 2;
             bool quiet = TryCover(demands, required, available, limits.Warning, out var plan, buttons);
             bool reachable = quiet || TryCover(demands, required, available, limits.Risk, out plan, buttons);
@@ -321,15 +410,23 @@ internal sealed partial class MuriAnalysis
             foreach (var k in members)
                 if (times.TryGetValue(k.Pad, out double down))
                     AddContact(k.Pad, k.Note, down, down + 3 * Tick);
-            if (quiet) continue;
+            if (quiet && !beforeSplit) continue;
+            HandWarning warning = quiet ? HandWarning.SharedStart : HandWarning.None;
+            // Only downgrade if dropping tap release tails alone makes the
+            // remaining actions feasible. Two occupied slide hands leave zero.
+            if (!informational && !reachable && firmButtons != buttons && available >= 0 &&
+                (firm == 0 && demands.Length == 0 || TryCover(demands, firm, available, limits.Risk, out _, firmButtons)))
+                warning = HandWarning.TapRelease;
             int count = informational ? 2 : reachable ? slides.Count + plan.Hands :
                 Math.Max(3, slides.Count + BitOperations.PopCount(buttons) + (members.Length == 0 ? 0 : 1));
             string detail = string.Join(" + ", notes.Select(n => n.Token));
-            double onset = target.Slide?.Route.Start ?? (double)target.Source.TimeSeconds;
+            double onset = splits.Contains(at) ? at : target.Slide?.Route.Start ?? (double)target.Source.TimeSeconds;
             var issue = new MuriIssue(MuriKind.多押, target.Source, notes[0], target.Pad, onset, null, time, detail, count)
             {
                 Participants = notes, Hint = hint, Informational = informational, SwipeRoute = swipeRoute, SwipeSpeed = swipeSpeed,
-                ReachRisk = !informational && !reachable && available > 0 && BitOperations.PopCount(buttons) <= available
+                HandRisk = warning,
+                ReachRisk = warning == HandWarning.None && !informational && !reachable &&
+                    available > 0 && BitOperations.PopCount(buttons) <= available
             };
             // Head contact and sustained pressure can expose the same conflict.
             // Keep the strongest evidence for that set of simultaneous notes.

@@ -192,6 +192,7 @@ internal partial class Program
         static Scene At100(string body) => new(SimaiDocument.Parse("&first=0.2\n&inote_5=(100)" + body + ",E\n").Difficulties[0]);
         CheckSlideBrushes(At100);
         CheckSharedBranches();
+        CheckHandCounts();
         var oneHand = new TouchLimits(AllowSharedSlide: true);
         Check(new StudioSettings().Reach is { AllowSharedSlide: false, SharedSlideRange: 2 }, "shared slide opt-in and C boundary");
         var pairs = new[] { "7>1[12:1]*-1[12:1]", "7-2[12:1]*v2[12:1]", "7-3[12:1]*s3[12:1]",
@@ -392,6 +393,7 @@ internal partial class Program
         if (args is ["--fireworks"]) { CheckFireworks().GetAwaiter().GetResult(); return; }
         if (args is ["--slide-gaps"]) { CheckSlideGaps(); return; }
         if (args is ["--slide-geometry"]) { CheckSlideGeometry(); return; }
+        if (args is ["--muri"]) { CheckAnalysis(); return; }
         if (args is ["--sound-mix"]) { CheckSoundMix(); return; }
         if (args is ["--overlays", .. var charts]) { CheckOverlays(charts).GetAwaiter().GetResult(); return; }
         if (args is ["--library"]) { CheckLibrary().GetAwaiter().GetResult(); return; }

@@ -28,8 +28,8 @@ internal sealed partial class MuriAnalysis
         double previousEnd = _lastSweepEnd, nextStart = double.PositiveInfinity;
         foreach (var h in ordered)
         {
-            if (h.End <= time + Epsilon) previousEnd = Math.Max(previousEnd, h.End);
-            else if (h.Start > time + Epsilon) { nextStart = h.Start - Tick; break; }
+            if (h.End <= time + Epsilon) previousEnd = Math.Max(previousEnd, Frame(h.End));
+            else if (h.Start > time + Epsilon) { nextStart = Frame(h.Start) - Tick; break; }
         }
         from = Math.Max(from, previousEnd);
         to = Math.Min(to, nextStart);

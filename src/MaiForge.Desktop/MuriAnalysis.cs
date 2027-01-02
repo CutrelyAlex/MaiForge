@@ -9,6 +9,7 @@ using static MaiForge.Core.Messages;
 namespace MaiForge.Desktop;
 
 internal enum MuriKind { 外键, 撞尾, 叠键, 内屏, 多押, Mine, 噪域 }
+internal enum HandWarning { None, TapRelease, SharedStart }
 
 internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Source, string Pad, double Expected,
     double? Candidate, double? Actual, string DetailText, int Hands = 0)
@@ -16,6 +17,7 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     public SimaiNote[] Participants { get; init; } = [];
     public SlideBrush? Brush { get; init; }
     public bool ReachRisk { get; init; }
+    public HandWarning HandRisk { get; init; }
     public bool Severe { get; init; }
     public int? SwipeSpeed { get; init; }
     public string? SwipeRoute { get; init; }
@@ -30,7 +32,8 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
     public string Detail => Kind != MuriKind.内屏 ? DetailText : DetailText == "扇形三路提前完成"
         ? Tr("扇形三路提前完成") : DetailText.Replace("(跳过)", Tr("(跳过)"));
     public string KindLabel => Detour != null ? Tr("星星暂离") : Tr(Kind.ToString());
-    public bool Caution => !Severe && !Informational && (Kind == MuriKind.撞尾 || Actual == null || Hint != null || Brush is { Marginal: true });
+    public bool Caution => !Severe && !Informational && (Kind == MuriKind.撞尾 || Actual == null ||
+        Hint != null || HandRisk != HandWarning.None || Brush is { Marginal: true });
     public string Severity => Informational ? Tr("手法提示") : Severe ? Tr("严重撞尾") : Caution ? Tr("警告") : Tr("高风险");
     public double Time => Kind == MuriKind.内屏 ? Actual!.Value : Expected;
     public string Evidence => Candidate.HasValue ? Actual.HasValue ? Tr("静态 + 动态") : Tr("静态候选") : Tr("动态模拟");
@@ -51,6 +54,8 @@ internal sealed record MuriIssue(MuriKind Kind, SimaiNote Target, SimaiNote Sour
         MuriKind.内屏 when Brush is { } hit => Fmt($"极易蹭到 {hit.Pads}，星星提前完成"),
         MuriKind.内屏 => Tr("其他动作提前完成星星"),
         _ when Informational => MovementRoute ?? Delta,
+        _ when HandRisk == HandWarning.TapRelease => Tr("点按松手期间短暂超过两手"),
+        _ when HandRisk == HandWarning.SharedStart => Tr("同头滑轨分叉前需兼顾按键"),
         _ when Hint != null => Tr("需要同手兼顾触区"),
         _ when ReachRisk => Tr("超出设定的单手跨度"),
         _ => Tr("模拟占手超过两只")
