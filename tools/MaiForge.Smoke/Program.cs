@@ -1371,7 +1371,12 @@ internal partial class Program
                     if (breakLight.Classes.Contains("momentary") || exLight.Classes.Contains("momentary") ||
                         (NoteFlags)Call("Modifiers", KeyModifiers.Shift)! != NoteFlags.None)
                         throw new Exception("Sticky modifiers or Shift interference");
-                    if (OperatingSystem.IsMacOS() && (Find<Button>("CloseWindow").IsVisible ||
+                    if (OperatingSystem.IsMacOS() && (!w.ExtendClientAreaToDecorationsHint ||
+                        !w.IsExtendedIntoWindowDecorations ||
+                        Math.Abs(w.ExtendClientAreaTitleBarHeightHint - Find<Border>("FileBar").Bounds.Height) > 1 ||
+                        Find<Image>("BrandMark").TranslatePoint(default, w) is not { X: >= 80 } ||
+                        Find<Button>("CloseWindow").IsVisible || Find<Button>("MinimizeWindow").IsVisible ||
+                        Find<Button>("MaximizeWindow").IsVisible ||
                         (NoteFlags)Call("Modifiers", KeyModifiers.Control)! != NoteFlags.None ||
                         !MaiForge.Core.Messages.Tr("保存工程     Ctrl+S").EndsWith("⌘S")))
                         throw new Exception("macOS caption or shortcut conflict");
@@ -1758,7 +1763,8 @@ internal partial class Program
                 }
                 CheckTransport();
                 var caption = new[] { Find<Button>("MinimizeWindow"), Find<Button>("MaximizeWindow"), Find<Button>("CloseWindow") };
-                Assert(caption.All(b => b.IsEffectivelyVisible && b.Bounds.Width >= 44), "caption buttons visible");
+                Assert(OperatingSystem.IsMacOS() ? caption.All(b => !b.IsVisible) :
+                    caption.All(b => b.IsEffectivelyVisible && b.Bounds.Width >= 44), "platform caption buttons");
                 var menuBar = Find<Menu>("Commands");
                 var viewMenu = menuBar.Items.OfType<MenuItem>().Single(m => m.Header as string == "视图");
                 var layoutMenu = viewMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "布局");

@@ -26,8 +26,8 @@ public sealed partial class MainWindow
         };
         if (OperatingSystem.IsMacOS())
         {
-            ExtendClientAreaToDecorationsHint = false;
-            ExtendClientAreaTitleBarHeightHint = -1;
+            // Keep the native traffic lights in the extended title bar.
+            CaptionBrandMenu.Margin = new Thickness(MacCaptionInset, 0, 0, 0);
             MinimizeWindow.IsVisible = MaximizeWindow.IsVisible = CloseWindow.IsVisible = false;
             Code.FontFamily = new FontFamily("Menlo,PingFang SC,Hiragino Sans");
             Timecode.FontFamily = Total.FontFamily = new FontFamily("Menlo");
@@ -52,6 +52,8 @@ public sealed partial class MainWindow
         _refreshLanguage += UpdateCaption;
         UpdateCaption();
     }
+
+    internal const double MacCaptionInset = 84;
 
     private static MenuItem CheckMenuItem(string title, out TextBlock check)
     {

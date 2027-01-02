@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         void FitCaption()
         {
             // Keep the title centered when possible, but give longer menu labels priority.
-            double menuWidth = Commands.Bounds.Right + 24;
+            double menuWidth = CaptionBrandMenu.Margin.Left + Commands.Bounds.Right + 12;
             CaptionGrid.ColumnDefinitions[0].MinWidth = menuWidth;
             SongHeader.MaxWidth = Math.Max(128, Bounds.Width - 2 * menuWidth);
         }

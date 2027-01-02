@@ -21,8 +21,7 @@ internal sealed partial class WarningWindow : Window
         InitializeComponent();
         if (OperatingSystem.IsMacOS())
         {
-            ExtendClientAreaToDecorationsHint = false;
-            ExtendClientAreaTitleBarHeightHint = -1;
+            Heading.Margin = new Thickness(MainWindow.MacCaptionInset, 0, 14, 0);
             CloseList.IsVisible = false;
         }
         CloseList.Click += (_, _) => Close();

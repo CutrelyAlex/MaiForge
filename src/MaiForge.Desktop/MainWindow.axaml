@@ -27,7 +27,7 @@
     <Border x:Name="FileBar" Background="{DynamicResource Studio.Panel}" BorderBrush="{DynamicResource Studio.Line}" BorderThickness="0,0,0,1"
             WindowDecorationProperties.ElementRole="TitleBar">
       <Grid x:Name="CaptionGrid" ColumnDefinitions="*,Auto,*">
-        <StackPanel Classes="bar" Spacing="10" Margin="12,0,0,0" HorizontalAlignment="Left">
+        <StackPanel x:Name="CaptionBrandMenu" Classes="bar" Spacing="10" Margin="12,0,0,0" HorizontalAlignment="Left">
           <Image x:Name="BrandMark" Width="24" Height="24" Source="/Brand/Mark.png"
                  VerticalAlignment="Center" AutomationProperties.Name="MaiForge" ToolTip.Tip="MaiForge"/>
           <Menu x:Name="Commands" FontSize="12" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="User"/>
