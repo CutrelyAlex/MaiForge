@@ -59,6 +59,7 @@ Windows 也可双击 [MaiForge.cmd](MaiForge.cmd)。编辑谱面可以跳过 FFm
 | 检查内容 | 在仓库根目录运行 |
 | --- | --- |
 | 谱面与工程测试 | `dotnet test --solution MaiForge.slnx` |
+| [无理检测与多押边界](tools/MaiForge.Smoke/HandCounts.md) | `dotnet run --project tools/MaiForge.Smoke -- --muri` |
 | 快捷键和连续粘贴 | `dotnet run --project tools/MaiForge.Smoke -- --platform` |
 | 三语界面与设置 | `dotnet run --project tools/MaiForge.Smoke -- --languages` |
 | 音视频预处理与对齐 | `dotnet run --project tools/MaiForge.Smoke -- --media-tools` |

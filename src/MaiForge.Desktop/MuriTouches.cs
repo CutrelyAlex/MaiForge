@@ -147,8 +147,8 @@ internal sealed partial class MuriAnalysis
         foreach (var k in _keys.Values.SelectMany(ks => ks).Where(k => k.Note.Kind == SimaiNoteKind.TouchHold))
         {
             touches.Add(k);
-            double start = Frame(k.Start + 15d / 60), end = Frame(k.End - 12d / 60);
-            if (start >= end - Epsilon) continue;
+            double start = k.Start + 15d / 60, end = k.End - 12d / 60;
+            if (Frame(start) >= Frame(end)) continue;
             _hands.Add(new(k.Note, start, end, k.Pad, null, true));
             AddContact(k.Pad, k.Note, start, end);
         }
@@ -182,7 +182,7 @@ internal sealed partial class MuriAnalysis
             var members = batch.Where(k => (pending & Sensors.Bit(k.Pad)) != 0)
                 .OrderBy(k => k.Note.Span.Start).DistinctBy(k => k.Pad).ToArray();
             var last = members[^1];
-            _hands.Add(new(last.Note, Frame(last.Start), Frame(last.Start + 3 * Tick), last.Pad,
+            _hands.Add(new(last.Note, last.Start, last.Start + 3 * Tick, last.Pad,
                 null, true, new TouchChord(members, demands.ToArray())));
         }
     }
