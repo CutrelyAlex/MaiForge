@@ -88,7 +88,8 @@ internal partial class Program
                     throw new Exception($"Output clock/callback failure: {elapsed}, {data.BufferedBytes}");
                 Console.WriteLine($"Audio device advanced {elapsed:0.000}s, {data.BufferedBytes} bytes left");
             }
-            catch (IOException ex) when (OperatingSystem.IsMacOS() && ex.Message.StartsWith("Core Audio (OSStatus "))
+            catch (IOException ex) when ((OperatingSystem.IsMacOS() && ex.Message.StartsWith("Core Audio (OSStatus ")) ||
+                                          (OperatingSystem.IsLinux() && ex.Message.StartsWith("PulseAudio connection failed:")))
             {
                 Console.WriteLine($"::warning::No active output, skipping hardware playback: {ex.Message}");
                 break;

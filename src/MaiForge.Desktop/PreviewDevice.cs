@@ -9,6 +9,7 @@ namespace MaiForge.Desktop;
 internal sealed class PreviewDevice : IDisposable
 {
     private nint _window, _dc, _gl, _metal, _queue;
+    private EglPreviewContext? _egl;
     public GRContext Context { get; }
 
     public PreviewDevice()
@@ -17,7 +18,9 @@ internal sealed class PreviewDevice : IDisposable
         {
             var options = new GRContextOptions { RuntimeProgramCacheSize = 512 };
             Context = OperatingSystem.IsWindows() ? OpenGl(options) :
-                OperatingSystem.IsMacOS() ? Metal(options) : throw new PlatformNotSupportedException();
+                OperatingSystem.IsMacOS() ? Metal(options) :
+                OperatingSystem.IsLinux() ? (_egl = new EglPreviewContext()).CreateSkiaContext(options) :
+                throw new PlatformNotSupportedException();
         }
         catch { Release(); throw; }
     }
@@ -53,6 +56,7 @@ internal sealed class PreviewDevice : IDisposable
 
     private void Release()
     {
+        _egl?.Dispose();
         if (_gl != 0) { wglMakeCurrent(0, 0); wglDeleteContext(_gl); }
         if (_dc != 0) ReleaseDC(_window, _dc);
         if (_window != 0) DestroyWindow(_window);

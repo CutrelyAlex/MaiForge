@@ -14,7 +14,107 @@ internal interface IAudioOutput : IDisposable
     {
         if (OperatingSystem.IsMacOS()) return new MacAudioOutput(stream);
         if (OperatingSystem.IsWindows()) return new WindowsAudioOutput(stream);
+        if (OperatingSystem.IsLinux()) return new PulseAudioOutput(stream);
         throw new PlatformNotSupportedException();
+    }
+}
+
+internal sealed class PulseAudioOutput : IAudioOutput
+{
+    private const string Library = "libpulse-simple.so.0";
+    private const int ChunkBytes = 480 * 4;
+    private const uint SampleS16LE = 3;
+    private const int StreamPlayback = 1;
+    private readonly IWaveProvider _source;
+    private readonly Thread _writer;
+    private nint _stream;
+    private volatile bool _stopped;
+    private long _playedBytes;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SampleSpec { public uint Format, Rate, Channels; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BufferAttr { public uint MaxLength, TargetLength, Prebuffer, MinRequest, FragmentSize; }
+
+    [DllImport(Library, CharSet = CharSet.Ansi)]
+    private static extern nint pa_simple_new(string? server, string name, int direction, string? device,
+        string streamName, ref SampleSpec spec, nint channelMap, nint attributes, out int error);
+    [DllImport(Library)] private static extern int pa_simple_write(nint stream, byte[] data, nuint length, out int error);
+    [DllImport(Library)] private static extern int pa_simple_get_latency(nint stream, out int error);
+    [DllImport(Library)] private static extern int pa_simple_drain(nint stream, out int error);
+    [DllImport(Library)] private static extern void pa_simple_free(nint stream);
+    [DllImport("libpulse.so.0", CharSet = CharSet.Ansi)] private static extern nint pa_strerror(int error);
+
+    private static IOException Error(string operation, int code)
+    {
+        string detail = Marshal.PtrToStringAnsi(pa_strerror(code)) ?? $"PulseAudio error {code}";
+        return new IOException($"{operation}: {detail}");
+    }
+
+    public PulseAudioOutput(IWaveProvider source)
+    {
+        _source = source;
+        var spec = new SampleSpec { Format = SampleS16LE, Rate = AudioTrack.Rate, Channels = 2 };
+        int error;
+        _stream = pa_simple_new(null, "MaiForge", StreamPlayback, null, "Preview", ref spec, 0, 0, out error);
+        if (_stream == 0) throw Error("PulseAudio connection failed", error);
+        try
+        {
+            _writer = new Thread(Pump) { IsBackground = true, Name = "MaiForge audio" };
+            _writer.Start();
+        }
+        catch { pa_simple_free(_stream); _stream = 0; throw; }
+    }
+
+    private void Pump()
+    {
+        var block = new byte[ChunkBytes];
+        try
+        {
+            while (!_stopped)
+            {
+                int count = _source.Read(block, 0, block.Length);
+                if (count == 0)
+                {
+                    int error;
+                    if (pa_simple_drain(_stream, out error) < 0) throw Error("PulseAudio drain failed", error);
+                    return;
+                }
+                if (count % 4 != 0) throw new InvalidDataException("Unaligned stereo PCM block");
+                int writeError;
+                if (pa_simple_write(_stream, block, (nuint)count, out writeError) < 0)
+                    throw Error("PulseAudio write failed", writeError);
+                Interlocked.Add(ref _playedBytes, count);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_stopped) System.Diagnostics.Trace.TraceWarning(ex.Message);
+            _stopped = true;
+        }
+    }
+
+    public double? PlayedSeconds
+    {
+        get
+        {
+            if (_stopped || _stream == 0) return null;
+            int error;
+            int latency = pa_simple_get_latency(_stream, out error);
+            if (latency < 0) return null;
+            long played = Math.Max(0, Interlocked.Read(ref _playedBytes) - (long)latency * (AudioTrack.Rate * 4) / 1_000_000);
+            return played / (AudioTrack.Rate * 4d);
+        }
+    }
+
+    public void Dispose()
+    {
+        _stopped = true;
+        if (_stream == 0) return;
+        if (_writer.IsAlive) _writer.Join(1000);
+        var stream = Interlocked.Exchange(ref _stream, 0);
+        if (stream != 0) pa_simple_free(stream);
     }
 }
 
