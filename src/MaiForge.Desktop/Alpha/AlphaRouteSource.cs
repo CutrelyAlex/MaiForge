@@ -49,9 +49,13 @@ static readonly Dictionary<string,Vector3[]> Routes = new() { {"circle1",new Vec
 {"v6",new Vector3[]{new Vector3(1.657f,4.012f,0f),new Vector3(1.496f,3.589f,0f),new Vector3(1.3f,3.146f,0f),new Vector3(1.108f,2.6990001f,0f),new Vector3(0.947f,2.276f,0f),new Vector3(0.7509999f,1.833f,0f),new Vector3(0.576f,1.3910003f,0f),new Vector3(0.41500008f,0.9680002f,0f),new Vector3(0.219f,0.525f,0f),new Vector3(0.03699988f,0.096000075f,0f),new Vector3(-0.34602028f,-0.15344381f,0f),new Vector3(-0.79633695f,-0.33199692f,0f),new Vector3(-1.2374524f,-0.51117635f,0f),new Vector3(-1.6487873f,-0.7f,0f),new Vector3(-2.0991027f,-0.8785528f,0f),new Vector3(-2.5520868f,-1.0755136f,0f),new Vector3(-2.9634216f,-1.2643359f,0f),new Vector3(-3.413737f,-1.4428887f,0f),new Vector3(-3.8448715f,-1.6318817f,0f)}},
 {"v7",new Vector3[]{new Vector3(1.657f,4.012f,0f),new Vector3(1.496f,3.589f,0f),new Vector3(1.3f,3.146f,0f),new Vector3(1.108f,2.6990001f,0f),new Vector3(0.947f,2.276f,0f),new Vector3(0.7509999f,1.833f,0f),new Vector3(0.576f,1.3910003f,0f),new Vector3(0.41500008f,0.9680002f,0f),new Vector3(0.219f,0.525f,0f),new Vector3(0.03699988f,0.096000075f,0f),new Vector3(-0.34602028f,0.15257493f,0f),new Vector3(-0.7906985f,0.34474033f,0f),new Vector3(-1.2293134f,0.5299566f,0f),new Vector3(-1.6536896f,0.6872953f,0f),new Vector3(-2.0983667f,0.8794601f,0f),new Vector3(-2.5579476f,1.0604955f,0f),new Vector3(-2.982323f,1.2178352f,0f),new Vector3(-3.427f,1.41f,0f),new Vector3(-3.8654964f,1.5812193f,0f)}},
 {"v8",new Vector3[]{new Vector3(1.657f,4.012f,0f),new Vector3(1.496f,3.589f,0f),new Vector3(1.3f,3.146f,0f),new Vector3(1.108f,2.6990001f,0f),new Vector3(0.947f,2.276f,0f),new Vector3(0.7509999f,1.833f,0f),new Vector3(0.576f,1.3910003f,0f),new Vector3(0.41500008f,0.9680002f,0f),new Vector3(0.219f,0.525f,0f),new Vector3(0.03699988f,0.096000075f,0f),new Vector3(-0.12155181f,0.3011531f,0f),new Vector3(-0.30010623f,0.7514692f,0f),new Vector3(-0.479287f,1.1925839f,0f),new Vector3(-0.66811174f,1.6039181f,0f),new Vector3(-0.8466657f,2.054233f,0f),new Vector3(-1.0436283f,2.507217f,0f),new Vector3(-1.2324517f,2.9185512f,0f),new Vector3(-1.4110057f,3.368866f,0f),new Vector3(-1.6f,3.8f,0f)}} };
-public bool TryGetSlideVisualRoute(string text,out List<Vector3> result) {
+public bool TryGetSlideVisualRoute(string text,out List<Vector3> result) =>
+    TryGetSlideVisualRoute(text, out result, out _);
+internal static bool TryGetSlideVisualRoute(string text,out List<Vector3> result,out string prefab) {
+prefab=string.Empty;
 result=new(); if(!SlidePathParser.TryParsePath(text,out var parsed)||parsed.segments.Count!=1)return false;
 var segment=parsed.segments[0]; if(!SlideShapeResolver.TryResolve(segment,out var shape,out _,out _))return false;
+prefab=shape;
 var mirror=shape.StartsWith("-"); if(mirror)shape=shape.Substring(1);
 var reverse=shape.StartsWith("r");if(reverse)shape=shape.Substring(1);
 if(!Routes.TryGetValue(shape,out var route))return false;

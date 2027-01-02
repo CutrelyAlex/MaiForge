@@ -13,4 +13,6 @@ MaiForge 使用内置的 Simai 解析和 SkiaSharp 绘制。以上文件不需�
 
 桌面端的 Alpha/SlideCodePathGeometry.cs 来自上述 MajdataViewAlpha 的 Assets/Scripts/Notes。AlphaPathGeometry、AlphaPathCurves、AlphaRouteSource 来自 [Jian04/MajdataPlayAlpha](https://github.com/Jian04/MajdataPlayAlpha/tree/0abc49c/Assets/Scripts/Alpha)，沿用 GPL-3.0，改用 System.Numerics 计算路径和坐标。
 
+标准 Simai 与 MajdataAlpha 的常规键位星星共用 AlphaRouteSource 坐标。桌面端的 SlideAngles.cs 根据 [bbben 与 MajdataView 贡献者维护的预制体](https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a/Assets/SlidePrefab)中各箭头的旋转和水平缩放计算方向，按屏幕坐标保留到 0.01 度，沿用 GPL-3.0。Wi-Fi 单独使用扇形贴图。
+
 桌面端的 Alpha/Screen.sksl、Alpha/ScreenFilters.cs、Alpha/AlphaGlass.cs、Playfield.Noise.cs 和本目录的 AlphaTimeline.* 参考或移植自上述 MajdataViewAlpha 的 AlphaScreenEffects.shader、AlphaExtraFilters.cginc、AlphaGlassMesh.cs、AlphaGlassMesh.shader、SimaiProcess、ScreenEffectController、DisplayTimelineController 及噪域相关实现。MaiForge 使用 Skia、分段索引和独立的谱面时钟，玻璃边缘和抖动采样采用近似实现。沿用 GPL-3.0。

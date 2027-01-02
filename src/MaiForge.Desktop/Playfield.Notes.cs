@@ -12,9 +12,9 @@ internal static partial class Playfield
     private static readonly SKSamplingOptions Linear = new(SKFilterMode.Linear);
     // Local texture centres for the eleven strips of a 1w5. The original strips are slightly off-axis.
     private static readonly SKPoint[] FanCenters = [
-        new(157.8f,-389.4f), new(138.9f,-339.2f), new(115.62f,-281.1f), new(91.1f,-220.4f),
+        new(157.8f,-389.4f), new(138.9f,-339.2f), new(115.61913f,-281.1f), new(91.1f,-220.4f),
         new(64.1f,-159.7f), new(32.9f,-84.1f), new(1.7f,-11.3f), new(-28,61), new(-57.7f,132.1f),
-        new(-86.4f,204.9f), new(-122.5f,286.8f)];
+        new(-86.4f,205f), new(-122.5f,286.8f)];
     private static readonly SKColorFilter[] ExColors = new uint[] { 0xFFF2B0DB, 0xFFFFFF59, 0xFFFFB03B, 0xFF38B5EB }
         .Select(c => SKColorFilter.CreateBlendMode(new SKColor(c), SKBlendMode.Modulate)).ToArray();
     internal static SKColorFilter ExTint(VisualNote v) => ExTint(v.Flags, v.Each, v.Routes.Count > 0);
@@ -226,35 +226,71 @@ internal static partial class Playfield
         }
         if (!wifi && pathStyle.Opacity > 0)
         {
-            int start = 0, clearBefore = (int)(arrows * (pts.Length - 1));
+            int clearBefore = (int)(arrows * (pts.Length - 1));
             string sprite = "slide" + suffix;
-            for (int part = 0; part < route.Parts.Count; part++)
+            // At a crossing the first arrow of a standard slide is on top.
+            for (int part = route.Parts.Count - 1; part >= 0; part--)
             {
+                var step = route.Parts[part];
+                if (step.Fraction <= arrows) break;
+                double from = part == 0 ? 0 : route.Parts[part - 1].Fraction;
+                if (step.Layout is { } layout)
+                {
+                    if (step.Fraction <= from) continue;
+                    int first = (int)(Math.Max(0, arrows - from) / (step.Fraction - from) * (layout.Arrows.Length + 1));
+                    for (int i = layout.Arrows.Length - 1; i >= first; i--)
+                    {
+                        var bar = layout.Arrows[i];
+                        DrawArrow(bar.At, bar.Direction);
+                    }
+                    continue;
+                }
+                // Custom Alpha paths have no authored bars. Fit each step independently.
                 bool last = part == route.Parts.Count - 1;
-                int end = last ? pts.Length - 1 : (int)Math.Round(route.Parts[part].Fraction * (pts.Length - 1));
+                int start = (int)Math.Round(from * (pts.Length - 1));
+                int end = last ? pts.Length - 1 : (int)Math.Round(step.Fraction * (pts.Length - 1));
                 var run = ArrowRun(start, end, part != 0 || !route.First, !last || route.Continues);
-                start = end;
                 for (int i = 0; i < run.Count; i++)
                 {
                     int j = run.First + (int)Math.Round(i * run.Stride);
                     if (j < clearBefore) continue;
                     var delta = pts[j + 1] - pts[j - 1];
-                    float degrees = (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI);
-                    using var layer = new AlphaLayer(d, pts[j], pathStyle, single:true);
-                    if (!Sprite(d, art, sprite, pts[j], 1, degrees + 180, opacity))
-                        foreach (int side in new[] { -1, 1 })
-                            d.Line(pts[j] + Polar(degrees + side * 112, 34), pts[j] + Polar(degrees, 12), color, 16);
+                    DrawArrow(pts[j], (float)(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI));
                 }
+            }
+            void DrawArrow(SKPoint point, float degrees)
+            {
+                using var layer = new AlphaLayer(d, point, pathStyle, single:true);
+                if (Sprite(d, art, sprite, point, 1, degrees + 180, opacity)) return;
+                var tip = point + Polar(degrees, 12);
+                d.Line(point + Polar(degrees - 112, 34), tip, color, 16);
+                d.Line(point + Polar(degrees + 112, 34), tip, color, 16);
             }
         }
         if (seconds < hit || !route.First && seconds < route.Start) return;
         float appear = route.First && route.Start > hit ? (float)Math.Clamp((seconds - hit) / (route.Start - hit), 0, 1) : 1;
         if (appear <= 0) return;
-        var dir = pts[Math.Min(head + 1, pts.Length - 1)] - pts[Math.Max(0, head - 1)];
-        float rotation = (float)(Math.Atan2(dir.Y, dir.X) * 180 / Math.PI - 90);
-        var next = pts[Math.Min(head + 1, pts.Length - 1)];
-        float t = progress * (pts.Length - 1) - head;
-        var pos = wifi ? Lerp(pts[0], pts[^1], progress) : Lerp(pts[head], next, t);
+        var (pos, rotation) = GuidePose();
+        (SKPoint, float) GuidePose()
+        {
+            if (wifi) return (Lerp(pts[0], pts[^1], progress), 22.5f * (9 + route.Fan + 2 * (route.StartKey - 1)));
+            double from = 0;
+            for (int i = 0; i < route.Parts.Count; i++)
+            {
+                var step = route.Parts[i];
+                if (progress <= step.Fraction)
+                {
+                    if (step.Layout is { } layout && step.Fraction > from)
+                        return layout.Guide((progress - from) / (step.Fraction - from));
+                    break;
+                }
+                from = step.Fraction;
+            }
+            var next = pts[Math.Min(head + 1, pts.Length - 1)];
+            var dir = next - pts[Math.Max(0, head - 1)];
+            return (Lerp(pts[head], next, progress * (pts.Length - 1) - head),
+                (float)(Math.Atan2(dir.Y, dir.X) * 180 / Math.PI - 90));
+        }
         using var guide = new AlphaLayer(d, pos, alpha?.Style(v.Note, "slidestar", route.IsBreak,
             seconds, appearance, route.Mine) ?? AlphaStyle.Normal, single:true);
         if (!Sprite(d, art, "star" + suffix, pos, 1.5f * (1 + 2 * appear) / 3, rotation, appear, skin:route.Skin))

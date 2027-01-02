@@ -110,16 +110,19 @@ internal static class FieldGeometry
                     double Tangent(SKPoint p, int d) => Degrees(p - center) + d * Math.Acos(Math.Min(1, r / (p - center).Length)) * 180 / Math.PI;
                     double start = Tangent(a, direction), finish = Tangent(b, -direction);
                     double arc = Sweep(finish - start, direction);
-                    if (shape.Length == 2 && Math.Abs(arc) < 135) arc += direction * 360;
+                    // Only ppqq4 and ppqq5 make an extra turn. The short ppqq3
+                    // (1pp3, 8qq6, etc.) also sweeps less than 135 degrees.
+                    int offset = ((key - end) * direction + 8) % 8;
+                    if (shape.Length == 2 && offset is 3 or 4) arc += direction * 360;
                     Arc(center, r, start, arc);
                     break;
             }
             points.Add(b);
             if (parts != null)
             {
-                // Use the same pre-resampling polyline as the moving star, including turns and loops.
+                // Keep segment durations proportional to the continuous path used by the editor and judgement.
                 for (int i = from; i < points.Count; i++) length += (points[i] - points[i - 1]).Length;
-                parts.Add(new(part.Value, end, length));
+                parts.Add(new(part.Value, end, length, shape == "w" ? null : StandardSlide.Get(key, part.Value)));
             }
             key = end;
         }
@@ -190,7 +193,10 @@ internal static class FieldGeometry
                 if (points.Count > 0) length += (xy - points[^1]).Length;
                 points.Add(xy);
             }
-            parts.Add(new(tail, path.end.IsTouch ? 9 : path.end.position, length));
+            var layout = step.Start is [>= '1' and <= '8'] && step.End is [>= '1' and <= '8']
+                && step.Via.Length <= 1 && step.Shape != "w" && Notation.Shapes.Contains(step.Shape)
+                ? StandardSlide.Get(step.Start[0] - '0', tail) : null;
+            parts.Add(new(tail, path.end.IsTouch ? 9 : path.end.position, length, layout));
         }
         for (int i = 0; i < parts.Count; i++)
             parts[i] = parts[i] with { Fraction = length > 0 ? parts[i].Fraction / length : (i + 1d) / parts.Count };
@@ -198,7 +204,7 @@ internal static class FieldGeometry
     }
 }
 
-internal readonly record struct RoutePart(string Path, int Key, double Fraction);
+internal readonly record struct RoutePart(string Path, int Key, double Fraction, StandardSlide? Layout = null);
 internal sealed record SlideRoute(double Start, double End, SKPoint[] Points, int StartKey, int Fan, bool First, bool IsBreak,
     IReadOnlyList<RoutePart> Parts, bool Mine = false, string Skin = "", bool JudgedTail = false, bool Continues = false);
 internal sealed record VisualNote(SimaiNote Note, NoteFlags Flags, bool Each, bool SlideEach, List<SlideRoute> Routes)
